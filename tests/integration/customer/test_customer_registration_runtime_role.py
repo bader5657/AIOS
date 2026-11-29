@@ -60,9 +60,10 @@ class CustomerRegistrationRuntimeRoleTests(unittest.TestCase):
             connection.execute("DROP OWNED BY " + ROLE)
             connection.execute("DROP ROLE " + ROLE)
             connection.execute(SCRIPT.read_text())
+            # pg_roles masks rolpassword; read the real value from pg_authid (admin only).
             row = connection.execute(
                 "SELECT rolcanlogin, rolpassword IS NULL, rolsuper, rolcreatedb, rolcreaterole, "
-                "rolreplication, rolbypassrls FROM pg_roles WHERE rolname = %s", (ROLE,)).fetchone()
+                "rolreplication, rolbypassrls FROM pg_authid WHERE rolname = %s", (ROLE,)).fetchone()
         self.assertEqual(row, (False, True, False, False, False, False, False))
 
     def test_runtime_role_passes_privilege_check_and_registers_customer(self):
