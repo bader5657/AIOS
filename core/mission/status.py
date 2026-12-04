@@ -7,8 +7,16 @@ IMAGE_ROOT = Path("/opt/aios/data/documents/images")
 MANIFEST_ROOT = Path("/opt/aios/data/documents/manifests")
 
 
+def customer_registration_configured() -> bool:
+    """Whether runtime.env turns Customer Registration on (config, not health)."""
+    return os.getenv("AIOS_CUSTOMER_REGISTRATION_ENABLED") == "1" and bool(
+        os.getenv("AIOS_CUSTOMER_REGISTRATION_DATABASE_URL")
+    )
+
+
 def mission_status() -> str:
     environment = os.getenv("AIOS_ENV", "unknown")
+    customers = "aktif" if customer_registration_configured() else "nonaktif"
 
     image_count = len(list(IMAGE_ROOT.glob("*")))
     manifest_count = len(list(MANIFEST_ROOT.glob("*.json")))
@@ -23,5 +31,7 @@ def mission_status() -> str:
         "Storage\n"
         f"Images      : {image_count}\n"
         f"Manifest    : {manifest_count}\n\n"
+        "Fitur\n"
+        f"Pelanggan   : {customers}\n\n"
         f"Time        : {now}"
     )

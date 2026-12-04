@@ -30,7 +30,14 @@ class MissionStatusTests(unittest.TestCase):
                 patch.object(status, "IMAGE_ROOT", image_root),
                 patch.object(status, "MANIFEST_ROOT", manifest_root),
                 patch.object(status, "datetime", FixedDateTime),
-                patch.dict(os.environ, {"AIOS_ENV": "verification"}),
+                patch.dict(
+                    os.environ,
+                    {
+                        "AIOS_ENV": "verification",
+                        "AIOS_CUSTOMER_REGISTRATION_ENABLED": "1",
+                        "AIOS_CUSTOMER_REGISTRATION_DATABASE_URL": "host=db",
+                    },
+                ),
             ):
                 result = status.mission_status()
 
@@ -43,8 +50,31 @@ class MissionStatusTests(unittest.TestCase):
             "Storage\n"
             "Images      : 2\n"
             "Manifest    : 1\n\n"
+            "Fitur\n"
+            "Pelanggan   : aktif\n\n"
             "Time        : 2026-08-03 14:05:06",
         )
+        self.assertNotIn("host=db", result)
+
+    def test_customer_feature_is_reported_inactive_unless_fully_configured(self):
+        cases = (
+            {},
+            {"AIOS_CUSTOMER_REGISTRATION_ENABLED": "1"},
+            {"AIOS_CUSTOMER_REGISTRATION_DATABASE_URL": "host=db"},
+            {
+                "AIOS_CUSTOMER_REGISTRATION_ENABLED": "0",
+                "AIOS_CUSTOMER_REGISTRATION_DATABASE_URL": "host=db",
+            },
+        )
+        base = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("AIOS_CUSTOMER_REGISTRATION_")
+        }
+        for extra in cases:
+            with self.subTest(extra=extra), patch.dict(os.environ, {**base, **extra}, clear=True):
+                self.assertFalse(status.customer_registration_configured())
+                self.assertIn("Pelanggan   : nonaktif", status.mission_status())
 
     def test_uses_unknown_when_environment_is_absent(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

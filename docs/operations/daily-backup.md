@@ -44,11 +44,23 @@ baru/kosong, lalu bot diarahkan ke sana setelah diperiksa. File dokumen
 diekstrak dari `documents.tar.gz`. Pemulihan tidak dijalankan otomatis dan
 dilakukan langkah demi langkah agar data yang ada tidak tertimpa.
 
+## Lapisan perlindungan (dicek 2026-12-05)
+
+| Lapisan | Frekuensi | Lokasi | Disimpan |
+|---|---|---|---|
+| Backup AIOS (dokumen ini) | Setiap malam 02:17 WIB | VPS yang sama | 14 hari |
+| Backup VPS Hostinger | Mingguan, otomatis (seluruh disk) | Server backup Hostinger, terpisah dari VPS | 2 titik terakhir terlihat (25 Nov, 3 Des 2026) |
+| Snapshot VPS Hostinger | Manual dari hPanel (VPS → Snapshot & Backup) | Hostinger | **24 jam**, hanya satu; snapshot baru menimpa yang lama |
+
+Kebiasaan: buat snapshot **tepat sebelum** pembaruan besar di server.
+Pemasangan backup AIOS pertama berhasil 2026-12-05 02:41 WIB
+(`BACKUP OK`, 728 KB); timer aktif.
+
 ## Batasan
 
-- Backup berada di **server yang sama**. Jika VPS rusak total, backup ikut
-  hilang. Langkah berikutnya yang disarankan: salinan di luar server
-  (mis. snapshot VPS Hostinger atau unduhan berkala ke komputer Owner).
+- Backup AIOS berada di **server yang sama**. Jika VPS rusak total, yang
+  tersisa adalah backup mingguan Hostinger; data paling banyak hilang
+  sekitar satu minggu.
 - Backup dianggap gagal (tanpa folder baru) bila database, folder dokumen,
   atau `runtime.env` tidak ada.
 - Belum ada notifikasi otomatis bila backup gagal; cek dengan

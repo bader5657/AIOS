@@ -115,6 +115,11 @@ def main():
     app.add_handler(MessageHandler(~filters.COMMAND, handle_update))
 
     print("AIOS Telegram Adapter Online...")
+    # Visible in journalctl, so a missing runtime.env line is noticed early.
+    print(
+        "Customer registration: "
+        + ("enabled" if app.bot_data["customer_registration"] is not None else "DISABLED")
+    )
 
     app.run_polling()
 
