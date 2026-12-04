@@ -78,4 +78,5 @@ print(f"TELEGRAM_AUTH_EXIT_CODE={int(code)}", flush=True)
 raise SystemExit(code)
 PY
 run_suite INTEGRATION tests/integration/customer 'test_*.py'
+run_suite OPERATIONS tests/unit/operations 'test_*.py'
 git diff --exit-code
