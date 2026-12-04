@@ -3,8 +3,22 @@ import asyncio
 import os
 import re
 
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
 from core.app.customer_registration import Actor, CustomerRegistration
 from core.app.customer_form import input_kind
+
+# Telegram limits callback_data to 64 bytes: the bare token fits exactly.
+CONFIRM_DATA = re.compile(r"[0-9a-f]{64}")
+CANCEL_DATA = "batal_pelanggan"
+FAILURE = "Permintaan belum dapat dipastikan. Ulangi pesan konfirmasi yang sama."
+
+
+def confirmation_buttons(token):
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("\u2705 Simpan", callback_data=token),
+        InlineKeyboardButton("\u274c Batal", callback_data=CANCEL_DATA),
+    ]])
 
 def configured_registration():
     if os.environ.get("AIOS_CUSTOMER_REGISTRATION_ENABLED") != "1":
@@ -37,13 +51,44 @@ async def handle_customer_registration(update, registration):
             reply = await asyncio.to_thread(registration.handle, actor, message.message_id, message.text)
     except Exception:
         # Do not disclose database addresses, customer data, or bearer tokens.
-        reply = "Permintaan belum dapat dipastikan. Ulangi pesan konfirmasi yang sama."
-    # Send the bearer command alone so Telegram's Copy action cannot include
-    # preview instructions; the underlying confirmation mechanism is unchanged.
+        reply = FAILURE
+    # Buttons carry the same bearer command; typed commands remain accepted.
     preview, marker, confirmation = reply.rpartition("\nKirim: ")
-    if marker and re.fullmatch(r"konfirmasi_pelanggan [0-9a-f]{64}", confirmation):
-        await message.reply_text(preview + "\nSalin lalu kirim pesan berikut untuk konfirmasi. Untuk membatalkan: batal pelanggan.", parse_mode=None)
-        await message.reply_text(confirmation, parse_mode=None)
+    command, _, token = confirmation.partition(" ")
+    if marker and command == "konfirmasi_pelanggan" and CONFIRM_DATA.fullmatch(token):
+        await message.reply_text(
+            preview + "\nTekan Simpan untuk menyimpan atau Batal untuk membatalkan.",
+            reply_markup=confirmation_buttons(token), parse_mode=None)
     else:
         await message.reply_text(reply, parse_mode=None)
+    return True
+
+
+async def handle_customer_callback(update, registration):
+    """Map a preview button to the existing typed command; same authorization path."""
+    query = getattr(update, "callback_query", None)
+    data = getattr(query, "data", None)
+    if type(data) is not str or not (data == CANCEL_DATA or CONFIRM_DATA.fullmatch(data)):
+        return False
+    await query.answer()
+    message, user = query.message, query.from_user
+    chat = getattr(message, "chat", None)
+    if registration is None or message is None or user is None or chat is None:
+        reply = "Fungsi pelanggan belum diaktifkan." if registration is None else "Akses ditolak."
+        if chat is not None:
+            await query.get_bot().send_message(chat.id, reply, parse_mode=None)
+        return True
+    actor = Actor(user.id, chat.id, chat.type, user.is_bot)
+    text = "batal pelanggan" if data == CANCEL_DATA else "konfirmasi_pelanggan " + data
+    try:
+        # The pressed preview's own message ID orders the request after its draft.
+        reply = await asyncio.to_thread(registration.handle, actor, message.message_id, text)
+    except Exception:
+        reply = FAILURE
+    else:
+        try:
+            await query.edit_message_reply_markup(reply_markup=None)
+        except Exception:
+            pass  # A stale keyboard is harmless: every press is rechecked.
+    await query.get_bot().send_message(chat.id, reply, parse_mode=None)
     return True
