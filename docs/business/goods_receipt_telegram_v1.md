@@ -36,17 +36,25 @@ Form:
 ```
 Masukkan barang masuk:
 
-Supplier: Suplier Box
+Supplier: Pabrik Sheet
 No. Surat Jalan: SJ-01
 Tanggal: 01-09-2025
 Barang:
+Sheet E Flute 720x565 K150/M125/M125; 3.000 lbr; 1.663
+Single Face 585x525 M125/M125; 6000 lbr; 729
 Lem Pelangi; 200 kg; 31.000; 40 coli
-Kertas Duplex 60x90; 1.500 lembar; 2.500
 ```
 
 Baris barang: `nama; jumlah satuan; harga per satuan; jumlah coli`. Harga, coli,
 No. Surat Jalan dan Tanggal boleh kosong. Satuan: kg, lembar, pcs, roll, pack.
 Pemisah `|` juga diterima. Maksimal 20 barang per surat jalan.
+
+Nama bahan sebaiknya selalu ditulis dengan pola yang sama:
+`jenis ukuran gramatur`, misalnya `Sheet E Flute 720x565 K150/M125/M125`.
+Bot otomatis merapikan `720 x 565` atau `720X565` menjadi `720x565` dan
+`K150 / M125` menjadi `K150/M125`, sehingga tetap dihitung sebagai bahan yang
+sama. Urutan ukuran tidak ditukar: `920x510` dan `510x920` dianggap dua bahan.
+Ukuran yang sama dengan gramatur berbeda juga dua bahan.
 
 ## Aturan
 

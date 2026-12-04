@@ -42,6 +42,9 @@ _PRICE = re.compile(r"(?:rp\.?\s*)?(?P<digits>[0-9]{1,3}(?:[.,][0-9]{3})*|[0-9]+
 _COLLY = re.compile(r"(?P<count>[0-9]{1,5})\s*(?:coli|colly|koli)")
 _DATE = re.compile(r"(?P<d>[0-9]{1,2})[-/.](?P<m>[0-9]{1,2})[-/.](?P<y>[0-9]{4})")
 _SPACE = re.compile(r"\s+")
+# "720 X 565" and "K150 / M125" name the same sheet as "720x565" and "K150/M125".
+_SIZE = re.compile(r"(?<=\d)\s*[xX\u00d7]\s*(?=\d)")
+_SLASH = re.compile(r"\s*/\s*")
 
 
 def input_kind(text):
@@ -114,7 +117,7 @@ def _item(line):
         parts.pop()
     if not 2 <= len(parts) <= 4:
         raise ValueError("item needs name and quantity")
-    name = _clean(parts[0], 80)
+    name = _clean(_SLASH.sub("/", _SIZE.sub("x", parts[0])), 80)
     match = _QUANTITY.fullmatch(parts[1].casefold())
     if not match or match["unit"] not in UNITS:
         raise ValueError("invalid quantity or unit")

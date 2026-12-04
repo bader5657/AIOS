@@ -67,6 +67,16 @@ class GoodsReceiptFormTests(unittest.TestCase):
             with self.subTest(text=text[:40]), self.assertRaises(ValueError):
                 parse_form(text)
 
+    def test_sheet_sizes_and_gramatur_have_one_spelling(self):
+        form = ("Supplier: S\nBarang:\n"
+                "Sheet E Flute 540 X 920  K125 / M125/M125; 3.000 lbr; Rp 1.934\n"
+                "Box 2 x 3; 2 pcs\n")
+        items = parse_form(form)["items"]
+        self.assertEqual(items[0]["name"], "Sheet E Flute 540x920 K125/M125/M125")
+        self.assertEqual((items[0]["qty"], items[0]["unit"], items[0]["price"]), ("3000", "sheet", "1934"))
+        # Only an x between digits is a size; words keep their letters.
+        self.assertEqual(items[1]["name"], "Box 2x3")
+
     def test_number_formatting(self):
         self.assertEqual(rupiah(6200000), "Rp6.200.000")
         self.assertEqual(quantity_text("1500", "sheet"), "1.500 lembar")
