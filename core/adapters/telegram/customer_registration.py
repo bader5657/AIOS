@@ -83,12 +83,14 @@ async def handle_customer_callback(update, registration):
     try:
         # The pressed preview's own message ID orders the request after its draft.
         reply = await asyncio.to_thread(registration.handle, actor, message.message_id, text)
+        handled = True
     except Exception:
-        reply = FAILURE
-    else:
+        reply, handled = FAILURE, False
+    # Deliver the outcome first: if sending fails, the keyboard stays as the retry.
+    await query.get_bot().send_message(chat.id, reply, parse_mode=None)
+    if handled:
         try:
             await query.edit_message_reply_markup(reply_markup=None)
         except Exception:
             pass  # A stale keyboard is harmless: every press is rechecked.
-    await query.get_bot().send_message(chat.id, reply, parse_mode=None)
     return True

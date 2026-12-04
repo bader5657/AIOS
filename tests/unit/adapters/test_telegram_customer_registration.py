@@ -146,6 +146,25 @@ class TelegramCustomerRegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("secret", reply)
         self.assertNotIn("tersimpan", reply)
 
+    async def test_outcome_is_sent_before_keyboard_is_removed(self):
+        event, query, bot = callback(TOKEN)
+        order = []
+        bot.send_message.side_effect = lambda *a, **k: order.append("send")
+        query.edit_message_reply_markup.side_effect = lambda **k: order.append("remove")
+        service = Mock()
+        service.handle.return_value = "Pelanggan tersimpan. ID: x"
+        await handle_customer_callback(event, service)
+        self.assertEqual(order, ["send", "remove"])
+
+    async def test_failed_delivery_keeps_keyboard_for_retry(self):
+        event, query, bot = callback(TOKEN)
+        bot.send_message.side_effect = RuntimeError("telegram unavailable")
+        service = Mock()
+        service.handle.return_value = "Pelanggan tersimpan. ID: x"
+        with self.assertRaises(RuntimeError):
+            await handle_customer_callback(event, service)
+        query.edit_message_reply_markup.assert_not_awaited()
+
     async def test_button_when_disabled_does_not_open_database(self):
         event, _, bot = callback(TOKEN)
         self.assertTrue(await handle_customer_callback(event, None))
