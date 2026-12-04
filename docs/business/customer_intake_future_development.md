@@ -1,6 +1,7 @@
 # Rencana pengembangan: pencatatan pelanggan oleh karyawan dan foto KTP
 
-Status: **ditunda (backlog)** — dicatat 2026-12-05 atas permintaan Owner.
+Status: **ditunda (backlog)** — dicatat 2026-12-05 atas permintaan Owner;
+diperbarui 2026-12-05 setelah keputusan Owner tentang KTP.
 Dikerjakan setelah pekerjaan yang sedang berjalan selesai. Dokumen ini adalah
 catatan arah, bukan persetujuan implementasi.
 
@@ -9,6 +10,13 @@ catatan arah, bukan persetujuan implementasi.
 Untuk sementara hanya Owner yang mencatat pelanggan, lewat chat pribadi
 dengan bot: `catat pelanggan` → isi form → tombol **Simpan** / **Batal**.
 Alur dibuat sesederhana mungkin agar proses tidak lama.
+
+Keputusan Owner (2026-12-05): pencatatan cukup **manual lewat form**; foto
+KTP **tidak** dipakai. Gagasan jangka panjang: e-KTP ditempel ke pembaca
+(seperti kartu e-toll) lalu data muncul otomatis. Membaca chip e-KTP
+memerlukan pembaca bersertifikat dan kerja sama Dukcapil, jadi belum
+praktis sekarang. Bagian "foto KTP" di bawah disimpan sebagai arsip
+pemikiran dan **tidak** direncanakan.
 
 ## Arah pengembangan
 
@@ -34,8 +42,9 @@ Form teks / foto KTP ──►  baca dan rapikan data  ──►   ringkasan + S
 | Alur persetujuan | Draft milik karyawan diteruskan ke Admin dengan tombol; konfirmasi tidak lagi harus dari orang dan chat yang sama dengan pengirim draft. Audit mencatat pengirim dan penyetuju. |
 | Pembaca foto KTP | Mengubah foto menjadi Nama, Alamat, Kota. Bagian Brain/LLM di repositori masih berstatus belum diverifikasi. |
 
-Saran urutan: **Fase 1** peran dan alur persetujuan dengan form teks;
-**Fase 2** pembacaan foto KTP.
+Saran urutan: **Fase 1** peran dan alur persetujuan dengan form teks.
+~~Fase 2 pembacaan foto KTP~~ — dibatalkan (lihat keputusan di atas);
+diganti gagasan jangka panjang pembaca e-KTP.
 
 ## Keputusan yang masih terbuka
 

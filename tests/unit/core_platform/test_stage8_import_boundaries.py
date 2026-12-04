@@ -157,6 +157,18 @@ def _module_level_calls(path: Path) -> tuple[str, ...]:
     return tuple(calls)
 
 
+# Customer Registration adapters approved by
+# docs/business/minimum_business_authorization_p1.md (PRs #325-#328).
+# They stay outside the Stage 8 ingestion pipeline roots checked below.
+CUSTOMER_REGISTRATION_TELEGRAM_FILES = {
+    "core/adapters/telegram/customer_registration.py",
+}
+CUSTOMER_REGISTRATION_PSYCOPG_FILES = {
+    "core/adapters/postgres_customer_registration.py",
+    "core/adapters/postgres_customer_repository.py",
+}
+
+
 class Stage8ImportBoundaryTests(unittest.TestCase):
     BUSINESS_PREFIXES = (
         "core.domain.customer",
@@ -249,15 +261,28 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
             ),
         )
 
-    def test_adapter_internal_imports_have_only_two_exact_edges(self):
+    def test_adapter_internal_imports_are_an_exact_edge_set(self):
         actual = {
-            edge.target
+            (edge.source, edge.target)
             for edge in _edges_from("core.adapters.telegram")
             if edge.target.startswith("core.")
         }
         self.assertEqual(
             actual,
-            {"core.ingestion.universal_ingestion", "core.mission.status"},
+            {
+                ("core.adapters.telegram.main", "core.ingestion.universal_ingestion"),
+                ("core.adapters.telegram.main", "core.mission.status"),
+                # Owner authentication evidence capture (Telegram-local).
+                ("core.adapters.telegram.main", "core.adapters.telegram.auth_evidence"),
+                # Opt-in Customer Registration route.
+                ("core.adapters.telegram.main", "core.adapters.telegram.customer_registration"),
+                ("core.adapters.telegram.customer_registration", "core.app.customer_form"),
+                ("core.adapters.telegram.customer_registration", "core.app.customer_registration"),
+                (
+                    "core.adapters.telegram.customer_registration",
+                    "core.adapters.postgres_customer_registration",
+                ),
+            },
         )
 
     def test_telegram_sdk_exception_is_an_exact_file_set(self):
@@ -274,7 +299,8 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 "core/ingestion/universal_ingestion.py",
                 "core/pipeline/asset_pipeline.py",
                 "core/storage/telegram_storage.py",
-            },
+            }
+            | CUSTOMER_REGISTRATION_TELEGRAM_FILES,
         )
 
     def test_later_phase_and_business_imports_are_absent_from_stage8_pipeline(self):
@@ -320,7 +346,8 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 "core/registry/postgres_registry.py",
                 "core/material_receipts/repository.py",
                 "core/inventory_posting/repository.py",
-            },
+            }
+            | CUSTOMER_REGISTRATION_PSYCOPG_FILES,
         )
 
         registry_consumers = {
@@ -378,6 +405,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 "core/ingestion/universal_ingestion.py",
                 "core/pipeline/asset_pipeline.py",
                 "core/storage/telegram_storage.py",
+                *CUSTOMER_REGISTRATION_TELEGRAM_FILES,
             },
             "dotenv": {"core/adapters/telegram/main.py"},
             "PIL": {"core/storage/metadata_engine.py"},
@@ -385,6 +413,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 "core/registry/postgres_registry.py",
                 "core/material_receipts/repository.py",
                 "core/inventory_posting/repository.py",
+                *CUSTOMER_REGISTRATION_PSYCOPG_FILES,
             },
             "httpx": {
                 "core/brain/providers/ollama.py",
