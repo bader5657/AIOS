@@ -62,6 +62,8 @@ PY
 run_suite DOMAIN tests/unit/domain 'test_*.py'
 run_suite APP tests/unit/app 'test_customer*.py'
 run_suite ADAPTER tests/unit/adapters 'test_*customer*.py'
+run_suite GOODS_APP tests/unit/app 'test_goods*.py'
+run_suite GOODS_ADAPTER tests/unit/adapters 'test_*goods*.py'
 run_suite TELEGRAM_BOUNDARY tests/unit/core_platform 'test_telegram_input_boundary.py'
 run_suite CORE_PLATFORM tests/unit/core_platform 'test_*.py'
 "$PY" - "$WORK/pytest" <<'PY'
@@ -79,5 +81,6 @@ print(f"TELEGRAM_AUTH_EXIT_CODE={int(code)}", flush=True)
 raise SystemExit(code)
 PY
 run_suite INTEGRATION tests/integration/customer 'test_*.py'
+run_suite GOODS_INTEGRATION tests/integration/goods_receipt 'test_*.py'
 run_suite OPERATIONS tests/unit/operations 'test_*.py'
 git diff --exit-code

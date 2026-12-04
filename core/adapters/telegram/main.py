@@ -14,6 +14,11 @@ from telegram.ext import (
 from core.ingestion.universal_ingestion import ingest_telegram_message
 from core.mission.status import mission_status
 from core.adapters.telegram.auth_evidence import CAPTURE_DISPATCHER
+from core.adapters.telegram.goods_receipt import (
+    configured_goods_receipt,
+    handle_goods_callback,
+    handle_goods_receipt,
+)
 from core.adapters.telegram.customer_registration import (
     configured_registration,
     handle_customer_callback,
@@ -37,7 +42,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    goods = getattr(context, "bot_data", {}).get("goods_receipt")
     if getattr(update, "edited_message", None) is not None:
+        if await handle_goods_receipt(update, goods):
+            return
         registration = getattr(context, "bot_data", {}).get("customer_registration")
         await handle_customer_registration(update, registration)
         return
@@ -54,6 +62,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_registration(update, registration):
+        return
+    if await handle_goods_receipt(update, goods):
         return
 
     text = (update.message.text or "").strip().lower()
@@ -98,7 +108,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     registration = getattr(context, "bot_data", {}).get("customer_registration")
-    await handle_customer_callback(update, registration)
+    if await handle_customer_callback(update, registration):
+        return
+    await handle_goods_callback(update, getattr(context, "bot_data", {}).get("goods_receipt"))
 
 
 def main():
@@ -108,6 +120,7 @@ def main():
     app = Application.builder().token(TOKEN).build()
 
     app.bot_data["customer_registration"] = configured_registration()
+    app.bot_data["goods_receipt"] = configured_goods_receipt()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -120,6 +133,11 @@ def main():
     print(
         "Customer registration: "
         + ("enabled" if app.bot_data["customer_registration"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
+        "Goods receipt: "
+        + ("enabled" if app.bot_data["goods_receipt"] is not None else "DISABLED"),
         flush=True,
     )
 

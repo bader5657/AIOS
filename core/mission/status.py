@@ -14,9 +14,17 @@ def customer_registration_configured() -> bool:
     )
 
 
+def goods_receipt_configured() -> bool:
+    """Whether runtime.env turns goods receipt on (config, not health)."""
+    return os.getenv("AIOS_GOODS_RECEIPT_ENABLED") == "1" and bool(
+        os.getenv("AIOS_GOODS_RECEIPT_DATABASE_URL")
+    )
+
+
 def mission_status() -> str:
     environment = os.getenv("AIOS_ENV", "unknown")
     customers = "aktif" if customer_registration_configured() else "nonaktif"
+    goods = "aktif" if goods_receipt_configured() else "nonaktif"
 
     image_count = len(list(IMAGE_ROOT.glob("*")))
     manifest_count = len(list(MANIFEST_ROOT.glob("*.json")))
@@ -32,6 +40,7 @@ def mission_status() -> str:
         f"Images      : {image_count}\n"
         f"Manifest    : {manifest_count}\n\n"
         "Fitur\n"
-        f"Pelanggan   : {customers}\n\n"
+        f"Pelanggan   : {customers}\n"
+        f"Barang masuk: {goods}\n\n"
         f"Time        : {now}"
     )
