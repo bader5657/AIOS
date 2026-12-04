@@ -32,17 +32,14 @@ mkdir "$PARTIAL"
 "$DOCKER" exec -i "$CONTAINER" pg_restore --list < "$PARTIAL/aios-db.dump" > /dev/null
 
 # 2. Business originals and manifests (photos, documents, voice).
-if [[ -d "$DOCUMENT_ROOT" ]]; then
-    tar -C "$(dirname "$DOCUMENT_ROOT")" -czf "$PARTIAL/documents.tar.gz" "$(basename "$DOCUMENT_ROOT")"
-    tar -tzf "$PARTIAL/documents.tar.gz" > /dev/null
-else
-    echo "documents folder not found; skipped" >&2
-fi
+# A missing folder fails the run instead of publishing an incomplete backup.
+[[ -d "$DOCUMENT_ROOT" ]] || { echo "documents folder not found" >&2; exit 3; }
+tar -C "$(dirname "$DOCUMENT_ROOT")" -czf "$PARTIAL/documents.tar.gz" "$(basename "$DOCUMENT_ROOT")"
+tar -tzf "$PARTIAL/documents.tar.gz" > /dev/null
 
 # 3. Runtime configuration (contains secrets; root-only file mode).
-if [[ -f "$RUNTIME_ENV" ]]; then
-    cp "$RUNTIME_ENV" "$PARTIAL/runtime.env"
-fi
+[[ -f "$RUNTIME_ENV" ]] || { echo "runtime.env not found" >&2; exit 3; }
+cp "$RUNTIME_ENV" "$PARTIAL/runtime.env"
 
 (cd "$PARTIAL" && sha256sum -- * > SHA256SUMS)
 chmod 600 "$PARTIAL"/*
@@ -50,9 +47,11 @@ mv "$PARTIAL" "$TARGET"
 trap - EXIT
 
 # 4. Retention: remove completed backups older than KEEP_DAYS days.
-find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '20??????-??????' \
+#    Only folders named exactly YYYYMMDD-HHMMSS (digits) are touched.
+find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d \
+    -regextype posix-extended -regex '.*/[0-9]{8}-[0-9]{6}' \
     -mtime +"$((KEEP_DAYS - 1))" -exec rm -rf -- {} +
 
 SIZE="$(du -sh "$TARGET" | cut -f1)"
-COUNT="$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '20??????-??????' | wc -l)"
+COUNT="$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended -regex '.*/[0-9]{8}-[0-9]{6}' | wc -l)"
 echo "BACKUP OK $STAMP size=$SIZE kept=$COUNT"

@@ -49,5 +49,7 @@ dilakukan langkah demi langkah agar data yang ada tidak tertimpa.
 - Backup berada di **server yang sama**. Jika VPS rusak total, backup ikut
   hilang. Langkah berikutnya yang disarankan: salinan di luar server
   (mis. snapshot VPS Hostinger atau unduhan berkala ke komputer Owner).
+- Backup dianggap gagal (tanpa folder baru) bila database, folder dokumen,
+  atau `runtime.env` tidak ada.
 - Belum ada notifikasi otomatis bila backup gagal; cek dengan
   `systemctl status` di atas.
