@@ -93,17 +93,32 @@ class DailyBackupScriptTests(unittest.TestCase):
             folder = self.root / name
             folder.mkdir()
             os.utime(folder, (now - age_days * 86400, now - age_days * 86400))
-        unrelated = self.root / "keep-me"
-        unrelated.mkdir()
-        os.utime(unrelated, (now - 30 * 86400, now - 30 * 86400))
+        for name in ("keep-me", "20abcdef-abcdef", "20260101-021700-old"):
+            unrelated = self.root / name
+            unrelated.mkdir()
+            os.utime(unrelated, (now - 30 * 86400, now - 30 * 86400))
 
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         names = [p.name for p in self.backups()]
         self.assertNotIn("20260101-021700", names)
         self.assertIn("20260102-021700", names)
-        self.assertIn("keep-me", names)
-        self.assertEqual(len(names), 3)
+        for name in ("keep-me", "20abcdef-abcdef", "20260101-021700-old"):
+            self.assertIn(name, names)
+        self.assertEqual(len(names), 5)
+        self.assertIn("kept=2", result.stdout)
+
+    def test_missing_runtime_env_or_documents_fails_without_backup(self):
+        cases = (
+            {"AIOS_BACKUP_RUNTIME_ENV": str(self.tmp / "absent.env")},
+            {"AIOS_BACKUP_DOCUMENT_ROOT": str(self.tmp / "absent-documents")},
+        )
+        for extra in cases:
+            with self.subTest(extra=extra):
+                result = self.run_script(**extra)
+                self.assertEqual(result.returncode, 3)
+                self.assertNotIn("BACKUP OK", result.stdout)
+                self.assertEqual(self.backups(), [])
 
     def test_invalid_retention_is_rejected(self):
         for value in ("0", "-1", "abc", "1000"):
