@@ -183,6 +183,24 @@ class TelegramCustomerRegistrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(configured_registration())
 
 class TelegramHandlerSelectionTests(unittest.TestCase):
+    def test_startup_reports_customer_feature_state_with_flush(self):
+        from telegram.ext import Application
+        from core.adapters.telegram import main
+        for registration, expected in ((None, "DISABLED"), (object(), "enabled")):
+            with self.subTest(expected=expected):
+                app = Application.builder().token("123456:TEST_ONLY_TOKEN").build()
+                builder = Mock()
+                builder.token.return_value.build.return_value = app
+                with patch.object(main, "TOKEN", "123456:TEST_ONLY_TOKEN"), \
+                     patch.object(main.Application, "builder", return_value=builder), \
+                     patch.object(main, "configured_registration", return_value=registration), \
+                     patch.object(Application, "run_polling"), \
+                     patch("builtins.print") as printed:
+                    main.main()
+                lines = {call.args[0]: call.kwargs for call in printed.call_args_list}
+                self.assertEqual(lines["Customer registration: " + expected], {"flush": True})
+                self.assertEqual(lines["AIOS Telegram Adapter Online..."], {"flush": True})
+
     def test_command_edits_select_invalidation_before_start_or_generic_handler(self):
         from datetime import datetime, timezone
         from telegram import Chat, Message, MessageEntity, Update, User

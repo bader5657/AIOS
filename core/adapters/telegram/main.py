@@ -114,11 +114,13 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(~filters.COMMAND, handle_update))
 
-    print("AIOS Telegram Adapter Online...")
+    print("AIOS Telegram Adapter Online...", flush=True)
     # Visible in journalctl, so a missing runtime.env line is noticed early.
+    # flush: under systemd stdout is block-buffered while polling runs.
     print(
         "Customer registration: "
-        + ("enabled" if app.bot_data["customer_registration"] is not None else "DISABLED")
+        + ("enabled" if app.bot_data["customer_registration"] is not None else "DISABLED"),
+        flush=True,
     )
 
     app.run_polling()
