@@ -21,10 +21,18 @@ def goods_receipt_configured() -> bool:
     )
 
 
+def goods_photo_configured() -> bool:
+    """Whether runtime.env turns delivery-note photo reading on (config, not health)."""
+    return os.getenv("AIOS_GOODS_RECEIPT_PHOTO_ENABLED") == "1" and bool(
+        os.getenv("ANTHROPIC_API_KEY")
+    )
+
+
 def mission_status() -> str:
     environment = os.getenv("AIOS_ENV", "unknown")
     customers = "aktif" if customer_registration_configured() else "nonaktif"
     goods = "aktif" if goods_receipt_configured() else "nonaktif"
+    photo = "aktif" if goods_photo_configured() else "nonaktif"
 
     image_count = len(list(IMAGE_ROOT.glob("*")))
     manifest_count = len(list(MANIFEST_ROOT.glob("*.json")))
@@ -41,6 +49,7 @@ def mission_status() -> str:
         f"Manifest    : {manifest_count}\n\n"
         "Fitur\n"
         f"Pelanggan   : {customers}\n"
-        f"Barang masuk: {goods}\n\n"
+        f"Barang masuk: {goods}\n"
+        f"Baca foto   : {photo}\n\n"
         f"Time        : {now}"
     )

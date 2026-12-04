@@ -291,6 +291,12 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.goods_receipt", "core.app.customer_registration"),
                 ("core.adapters.telegram.goods_receipt", "core.app.goods_receipt"),
                 ("core.adapters.telegram.goods_receipt", "core.app.goods_receipt_form"),
+                ("core.adapters.telegram.goods_receipt", "core.app.goods_receipt_photo"),
+                # Opt-in delivery-note photo reading (Anthropic API).
+                (
+                    "core.adapters.telegram.goods_receipt",
+                    "core.adapters.anthropic_goods_reader",
+                ),
                 (
                     "core.adapters.telegram.goods_receipt",
                     "core.adapters.postgres_goods_receipt",
@@ -421,6 +427,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 *CUSTOMER_REGISTRATION_TELEGRAM_FILES,
             },
             "dotenv": {"core/adapters/telegram/main.py"},
+            "anthropic": {"core/adapters/anthropic_goods_reader.py"},
             "PIL": {"core/storage/metadata_engine.py"},
             "psycopg": {
                 "core/registry/postgres_registry.py",

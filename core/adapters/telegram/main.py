@@ -15,6 +15,7 @@ from core.ingestion.universal_ingestion import ingest_telegram_message
 from core.mission.status import mission_status
 from core.adapters.telegram.auth_evidence import CAPTURE_DISPATCHER
 from core.adapters.telegram.goods_receipt import (
+    configured_goods_photo_reader,
     configured_goods_receipt,
     handle_goods_callback,
     handle_goods_receipt,
@@ -43,6 +44,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     goods = getattr(context, "bot_data", {}).get("goods_receipt")
+    reader = getattr(context, "bot_data", {}).get("goods_photo_reader")
     if getattr(update, "edited_message", None) is not None:
         if await handle_goods_receipt(update, goods):
             return
@@ -63,7 +65,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_registration(update, registration):
         return
-    if await handle_goods_receipt(update, goods):
+    if await handle_goods_receipt(update, goods, reader):
         return
 
     text = (update.message.text or "").strip().lower()
@@ -121,6 +123,7 @@ def main():
 
     app.bot_data["customer_registration"] = configured_registration()
     app.bot_data["goods_receipt"] = configured_goods_receipt()
+    app.bot_data["goods_photo_reader"] = configured_goods_photo_reader()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -138,6 +141,11 @@ def main():
     print(
         "Goods receipt: "
         + ("enabled" if app.bot_data["goods_receipt"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
+        "Goods photo reading: "
+        + ("enabled" if app.bot_data["goods_photo_reader"] is not None else "DISABLED"),
         flush=True,
     )
 

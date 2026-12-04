@@ -71,6 +71,14 @@ class GoodsReceipt:
                 return self._prepare(tx, actor, message_id, text)
             return self._confirm(tx, actor, message_id, text.partition(" ")[2])
 
+    def authorized(self, actor, message_id):
+        """Owner check before paid work such as reading a photo."""
+        if not _admitted(actor, message_id):
+            return False
+        with self._transactions() as tx:
+            owner = tx.owner()
+            return owner is not None and owner[0] == actor.user_id and owner[1] is True
+
     def invalidate_edit(self, actor, message_id, quiet=False):
         """Cancel a draft whose form message was edited.
 

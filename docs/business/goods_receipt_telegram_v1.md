@@ -30,6 +30,8 @@ Dijawab Owner dalam percakapan, atas empat pertanyaan pilihan:
 | form yang sudah diisi | Pratinjau dengan tombol **Simpan** / **Batal** |
 | `stok` | Daftar stok semua bahan |
 | `batal barang` | Membatalkan draft yang sedang menunggu |
+| `barang masuk` | Sama dengan `catat barang masuk` |
+| foto + keterangan `barang masuk` | Foto surat jalan dibaca AI menjadi form |
 
 Form:
 
@@ -76,6 +78,32 @@ Bot otomatis merapikan `720 x 565` atau `720X565` menjadi `720x565` dan
 sama. Urutan ukuran tidak ditukar: `920x510` dan `510x920` dianggap dua bahan.
 Ukuran yang sama dengan gramatur berbeda juga dua bahan.
 
+## Baca foto surat jalan (AI)
+
+Keputusan Owner (2026-12-05): foto surat jalan dibaca AI, karena Owner memilih
+memotret daripada mengetik.
+
+- Kirim **foto** surat jalan dengan keterangan (caption) `barang masuk`, atau
+  balas (reply) foto yang sudah terkirim dengan `barang masuk`.
+- Bot mengirim foto ke Claude (Anthropic, model `claude-opus-5-5`, bisa diganti
+  lewat `AIOS_GOODS_RECEIPT_PHOTO_MODEL`), lalu menampilkan **form yang sudah
+  terisi** dan pratinjau dengan tombol Simpan/Batal.
+- AI hanya mengisi form. Form itu melewati pemeriksaan yang sama seperti form
+  ketikan, dan stok baru bertambah setelah Owner menekan Simpan. Kalau ada yang
+  salah, atau harga ingin ditambahkan, salin form, perbaiki, lalu kirim ulang.
+  Draft baru menggantikan draft dari foto.
+- Harga tidak tercetak di surat jalan, jadi hasil bacaan tidak memuat harga.
+- Pemeriksaan Owner dilakukan **sebelum** foto diunduh atau dikirim ke AI;
+  orang lain tidak bisa memakai kuota AI.
+- Foto tanpa keterangan `barang masuk` tetap masuk arsip seperti biasa.
+- Data: foto surat jalan (nama perusahaan, alamat, nomor kendaraan, isi
+  barang) dikirim ke Anthropic untuk dibaca. Kunci API disimpan hanya di
+  `runtime.env` (`ANTHROPIC_API_KEY`).
+- Biaya: kira-kira Rp 300-1.000 per foto (sekitar 1.600 token gambar + jawaban
+  pada tarif $4/$20 per juta token), ditagih ke akun Anthropic Console Owner.
+
+Aktivasi: `goods_receipt_photo_activation_runbook.md`.
+
 ## Aturan
 
 - Hanya Owner aktif (`business_owner`) di chat pribadi; pesan terusan ditolak.
@@ -98,13 +126,13 @@ Ukuran yang sama dengan gramatur berbeda juga dua bahan.
   Salah catat perlu fitur koreksi tersendiri (pergerakan pembalik), yang belum
   dibuat. Karena itu pratinjau harus diperiksa sebelum Simpan.
 - Barang keluar / pemakaian bahan, daftar supplier, laporan pembelian, HPP.
-- Membaca foto surat jalan otomatis (perlu fitur AI).
 
 ## Berkas
 
 `migrations/postgres/0009_goods_receipt_telegram.*.sql`,
 `core/app/goods_receipt_form.py`, `core/app/goods_receipt.py`,
 `core/adapters/postgres_goods_receipt.py`,
-`core/adapters/telegram/goods_receipt.py`, tes di `tests/unit/app/test_goods*`,
+`core/adapters/telegram/goods_receipt.py`, `core/app/goods_receipt_photo.py`,
+`core/adapters/anthropic_goods_reader.py`, tes di `tests/unit/app/test_goods*`,
 `tests/unit/adapters/test_telegram_goods_receipt.py`,
 `tests/integration/goods_receipt/`.

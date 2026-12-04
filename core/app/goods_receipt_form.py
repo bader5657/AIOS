@@ -16,7 +16,8 @@ HELP = (
     "- Coli tidak sama isi, seperti di surat jalan: Sheet E Flute 700x565 "
     "K125/M125/M125; 6.072 lbr; 1.936; 121 coli @ 50 (sisa 22 lembar = coli kecil)\n"
     "- Satuan: kg, lembar, pcs, roll, pack. Harga, coli, No. Surat Jalan dan "
-    "Tanggal boleh dikosongkan."
+    "Tanggal boleh dikosongkan.\n"
+    "- Atau kirim foto surat jalan dengan keterangan: barang masuk"
 )
 TEMPLATE = "Masukkan barang masuk:\n\nSupplier:\nNo. Surat Jalan:\nTanggal:\nBarang:\n"
 
@@ -28,6 +29,7 @@ HEADER_LABELS = {
 }
 ITEMS_LABEL = "barang"
 TEMPLATE_HEADING = "masukkan barang masuk:"
+START_COMMANDS = ("catat barang masuk", "barang masuk")
 UNITS = {
     "kg": "kg", "kilo": "kg", "kilogram": "kg",
     "lembar": "sheet", "lbr": "sheet", "sheet": "sheet",
@@ -57,7 +59,7 @@ def input_kind(text):
     if type(text) is not str:
         return None
     command = text.strip().casefold()
-    if command == "catat barang masuk":
+    if command in START_COMMANDS:
         return "start"
     if command == "batal barang":
         return "cancel"
@@ -71,6 +73,11 @@ def input_kind(text):
     if labels & (set(HEADER_LABELS) | {TEMPLATE_HEADING.rstrip(":")}):
         return "form"
     return None
+
+
+def is_photo_request(caption):
+    """A photo captioned (or a photo replied to) with a start command."""
+    return type(caption) is str and caption.strip().casefold() in START_COMMANDS
 
 
 def _clean(value, limit):
