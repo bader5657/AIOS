@@ -32,9 +32,9 @@ def confirmation_buttons(token):
 def configured_goods_photo_reader():
     if os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_ENABLED") != "1":
         return None
-    from core.adapters.anthropic_goods_reader import AnthropicDeliveryNoteReader
-    return AnthropicDeliveryNoteReader(
-        os.environ.get("ANTHROPIC_API_KEY"), os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_MODEL"))
+    from core.adapters.ollama_goods_reader import OllamaDeliveryNoteReader
+    return OllamaDeliveryNoteReader(
+        os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_OLLAMA_URL"), os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_MODEL"))
 
 
 def configured_goods_receipt():
@@ -118,7 +118,7 @@ async def _read_photo_steps(message, source, actor, goods, reader):
         await message.reply_text(PHOTO_DISABLED, parse_mode=None)
         return
     try:
-        # Only the Owner may spend on reading; checked before any download or API call.
+        # Only the Owner may use the reader; checked before any download or reading.
         allowed = await asyncio.to_thread(goods.authorized, actor, message.message_id)
     except Exception:
         await message.reply_text(FAILURE, parse_mode=None)
@@ -130,7 +130,7 @@ async def _read_photo_steps(message, source, actor, goods, reader):
     if (getattr(photo, "file_size", None) or 0) > MAX_PHOTO_BYTES:
         await message.reply_text(PHOTO_TOO_LARGE, parse_mode=None)
         return
-    await message.reply_text("Membaca foto surat jalan, tunggu sebentar...", parse_mode=None)
+    await message.reply_text("Membaca foto surat jalan, bisa sampai 3 menit. Tunggu ya...", parse_mode=None)
     try:
         file = await photo.get_file()
         image = bytes(await file.download_as_bytearray())
@@ -147,7 +147,7 @@ async def _read_photo_steps(message, source, actor, goods, reader):
         return
     note = "" if problem is None else "Perhatian: " + problem + "\n"
     await message.reply_text(
-        "Hasil baca foto (dibaca AI, periksa dulu):\n" + note + "\n" + form
+        "Hasil baca foto (dibaca AI, periksa dulu terutama tanggal dan jumlah):\n" + note + "\n" + form
         + "\n\nKalau ada yang salah atau ingin menambah harga: salin teks di atas, "
         "perbaiki, lalu kirim.", parse_mode=None)
     try:

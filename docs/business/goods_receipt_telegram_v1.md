@@ -78,29 +78,39 @@ Bot otomatis merapikan `720 x 565` atau `720X565` menjadi `720x565` dan
 sama. Urutan ukuran tidak ditukar: `920x510` dan `510x920` dianggap dua bahan.
 Ukuran yang sama dengan gramatur berbeda juga dua bahan.
 
-## Baca foto surat jalan (AI)
+## Baca foto surat jalan (AI lokal)
 
 Keputusan Owner (2026-12-05): foto surat jalan dibaca AI, karena Owner memilih
-memotret daripada mengetik.
+memotret daripada mengetik. Keputusan Owner (2026-12-04, sesudahnya): tanpa
+layanan berbayar, jadi AI dijalankan sendiri di server (Ollama, model gratis
+`qwen2.5vl:7b`), tanpa kunci API dan tanpa login.
 
 - Kirim **foto** surat jalan dengan keterangan (caption) `barang masuk`, atau
   balas (reply) foto yang sudah terkirim dengan `barang masuk`.
-- Bot mengirim foto ke Claude (Anthropic, model `claude-opus-5-5`, bisa diganti
-  lewat `AIOS_GOODS_RECEIPT_PHOTO_MODEL`), lalu menampilkan **form yang sudah
-  terisi** dan pratinjau dengan tombol Simpan/Batal.
-- AI hanya mengisi form. Form itu melewati pemeriksaan yang sama seperti form
-  ketikan, dan stok baru bertambah setelah Owner menekan Simpan. Kalau ada yang
-  salah, atau harga ingin ditambahkan, salin form, perbaiki, lalu kirim ulang.
-  Draft baru menggantikan draft dari foto.
+- Bot mengirim foto ke Ollama di server yang sama (`127.0.0.1:11434`), lalu
+  menampilkan **form yang sudah terisi** dan pratinjau dengan tombol
+  Simpan/Batal. Di server 4 CPU tanpa kartu grafis, satu foto butuh sekitar
+  40 detik, atau sekitar 2 menit kalau model baru dimuat. Foto dibaca satu per
+  satu.
+- AI hanya **menyalin tulisan** (jumlah seperti `3,138 Lbr`, catatan coli
+  seperti `(62 coly @ 50 Lbr)`, tanggal seperti `02 Jul 2026`). Angka dan
+  tanggal dibaca oleh program dengan aturan yang sama seperti form ketikan. Uji
+  dengan surat jalan asli menunjukkan model yang diminta langsung memberi angka
+  malah menghitung sendiri (62 x 50 = 6.200, padahal tercetak 3.138).
+- Model lokal masih bisa salah, terutama **tanggal**. Form itu melewati
+  pemeriksaan yang sama seperti form ketikan, dan stok baru bertambah setelah
+  Owner menekan Simpan. Kalau ada yang salah, atau harga ingin ditambahkan,
+  salin form, perbaiki, lalu kirim ulang. Draft baru menggantikan draft dari
+  foto.
 - Harga tidak tercetak di surat jalan, jadi hasil bacaan tidak memuat harga.
-- Pemeriksaan Owner dilakukan **sebelum** foto diunduh atau dikirim ke AI;
-  orang lain tidak bisa memakai kuota AI.
+- Pemeriksaan Owner dilakukan **sebelum** foto diunduh atau dibaca; orang lain
+  tidak bisa memakai AI.
 - Foto tanpa keterangan `barang masuk` tetap masuk arsip seperti biasa.
-- Data: foto surat jalan (nama perusahaan, alamat, nomor kendaraan, isi
-  barang) dikirim ke Anthropic untuk dibaca. Kunci API disimpan hanya di
-  `runtime.env` (`ANTHROPIC_API_KEY`).
-- Biaya: kira-kira Rp 300-1.000 per foto (sekitar 1.600 token gambar + jawaban
-  pada tarif $4/$20 per juta token), ditagih ke akun Anthropic Console Owner.
+- Data: foto tidak keluar dari server. Bot menolak alamat Ollama yang bukan
+  lokal/privat.
+- Pengaturan di `runtime.env`: `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1` (wajib),
+  `AIOS_GOODS_RECEIPT_PHOTO_OLLAMA_URL` (bawaan `http://127.0.0.1:11434`),
+  `AIOS_GOODS_RECEIPT_PHOTO_MODEL` (bawaan `qwen2.5vl:7b`).
 
 Aktivasi: `goods_receipt_photo_activation_runbook.md`.
 
@@ -133,6 +143,6 @@ Aktivasi: `goods_receipt_photo_activation_runbook.md`.
 `core/app/goods_receipt_form.py`, `core/app/goods_receipt.py`,
 `core/adapters/postgres_goods_receipt.py`,
 `core/adapters/telegram/goods_receipt.py`, `core/app/goods_receipt_photo.py`,
-`core/adapters/anthropic_goods_reader.py`, tes di `tests/unit/app/test_goods*`,
+`core/adapters/ollama_goods_reader.py`, tes di `tests/unit/app/test_goods*`,
 `tests/unit/adapters/test_telegram_goods_receipt.py`,
 `tests/integration/goods_receipt/`.
