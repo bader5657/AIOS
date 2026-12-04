@@ -160,12 +160,16 @@ def _module_level_calls(path: Path) -> tuple[str, ...]:
 # Customer Registration adapters approved by
 # docs/business/minimum_business_authorization_p1.md (PRs #325-#328).
 # They stay outside the Stage 8 ingestion pipeline roots checked below.
+# Goods receipt ("barang masuk"), docs/business/goods_receipt_telegram_v1.md,
+# follows the same opt-in adapter shape.
 CUSTOMER_REGISTRATION_TELEGRAM_FILES = {
     "core/adapters/telegram/customer_registration.py",
+    "core/adapters/telegram/goods_receipt.py",
 }
 CUSTOMER_REGISTRATION_PSYCOPG_FILES = {
     "core/adapters/postgres_customer_registration.py",
     "core/adapters/postgres_customer_repository.py",
+    "core/adapters/postgres_goods_receipt.py",
 }
 
 
@@ -281,6 +285,15 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 (
                     "core.adapters.telegram.customer_registration",
                     "core.adapters.postgres_customer_registration",
+                ),
+                # Opt-in goods receipt route.
+                ("core.adapters.telegram.main", "core.adapters.telegram.goods_receipt"),
+                ("core.adapters.telegram.goods_receipt", "core.app.customer_registration"),
+                ("core.adapters.telegram.goods_receipt", "core.app.goods_receipt"),
+                ("core.adapters.telegram.goods_receipt", "core.app.goods_receipt_form"),
+                (
+                    "core.adapters.telegram.goods_receipt",
+                    "core.adapters.postgres_goods_receipt",
                 ),
             },
         )

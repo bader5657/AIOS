@@ -36,6 +36,7 @@ class MissionStatusTests(unittest.TestCase):
                         "AIOS_ENV": "verification",
                         "AIOS_CUSTOMER_REGISTRATION_ENABLED": "1",
                         "AIOS_CUSTOMER_REGISTRATION_DATABASE_URL": "host=db",
+                        "AIOS_GOODS_RECEIPT_ENABLED": "0",
                     },
                 ),
             ):
@@ -51,10 +52,20 @@ class MissionStatusTests(unittest.TestCase):
             "Images      : 2\n"
             "Manifest    : 1\n\n"
             "Fitur\n"
-            "Pelanggan   : aktif\n\n"
+            "Pelanggan   : aktif\n"
+            "Barang masuk: nonaktif\n\n"
             "Time        : 2026-08-03 14:05:06",
         )
         self.assertNotIn("host=db", result)
+
+    def test_goods_receipt_feature_line(self):
+        base = {k: v for k, v in os.environ.items() if not k.startswith("AIOS_GOODS_RECEIPT_")}
+        with patch.dict(os.environ, {**base, "AIOS_GOODS_RECEIPT_ENABLED": "1",
+                                     "AIOS_GOODS_RECEIPT_DATABASE_URL": "host=db"}, clear=True):
+            self.assertIn("Barang masuk: aktif", status.mission_status())
+        for extra in ({}, {"AIOS_GOODS_RECEIPT_ENABLED": "1"}):
+            with patch.dict(os.environ, {**base, **extra}, clear=True):
+                self.assertIn("Barang masuk: nonaktif", status.mission_status())
 
     def test_customer_feature_is_reported_inactive_unless_fully_configured(self):
         cases = (

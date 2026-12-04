@@ -1,0 +1,82 @@
+# Barang masuk lewat Telegram (v1)
+
+Status: dibangun 2026-12-05; belum aktif di produksi sampai runbook
+`goods_receipt_production_activation_runbook.md` dijalankan.
+
+## Keputusan Owner (2026-12-05)
+
+Dijawab Owner dalam percakapan, atas empat pertanyaan pilihan:
+
+1. **Prosedur: cara sederhana.** Sama seperti fitur pelanggan: rencana,
+   tes otomatis, persetujuan Owner, lalu pemasangan langkah demi langkah dengan
+   backup. Untuk kemampuan ini, keputusan ini **menggantikan** rantai
+   persetujuan Stage 0.33C (Step 4–7, P4S7, rekonsiliasi baseline runtime) di
+   `docs/intelligence/`. Persetujuan lama sudah kedaluwarsa
+   (2026-09-26), dan acuan runtime-nya sudah usang setelah server dibersihkan
+   pada 2026-12-05. Kode kandidat/posting lama dan role database-nya
+   (`aios_material_receipt_candidate_*`, `aios_material_inventory_posting_*`)
+   tidak diubah dan tetap tidak aktif.
+2. **Harga dicatat.** Harga per satuan dan total per baris, dalam rupiah bulat.
+3. **Daftar bahan otomatis.** Bahan yang belum ada ditandai `[bahan baru]` di
+   pratinjau dan ditambahkan ke daftar saat Simpan.
+4. **Stok langsung bertambah.** Satu tombol Simpan mencatat surat jalan dan
+   menambah stok dalam satu transaksi.
+
+## Cara pakai (chat pribadi Owner dengan bot)
+
+| Ketik | Hasil |
+|---|---|
+| `catat barang masuk` | Petunjuk dan form kosong |
+| form yang sudah diisi | Pratinjau dengan tombol **Simpan** / **Batal** |
+| `stok` | Daftar stok semua bahan |
+| `batal barang` | Membatalkan draft yang sedang menunggu |
+
+Form:
+
+```
+Masukkan barang masuk:
+
+Supplier: Suplier Box
+No. Surat Jalan: SJ-01
+Tanggal: 01-09-2025
+Barang:
+Lem Pelangi; 200 kg; 31.000; 40 coli
+Kertas Duplex 60x90; 1.500 lembar; 2.500
+```
+
+Baris barang: `nama; jumlah satuan; harga per satuan; jumlah coli`. Harga, coli,
+No. Surat Jalan dan Tanggal boleh kosong. Satuan: kg, lembar, pcs, roll, pack.
+Pemisah `|` juga diterima. Maksimal 20 barang per surat jalan.
+
+## Aturan
+
+- Hanya Owner aktif (`business_owner`) di chat pribadi; pesan terusan ditolak.
+- Pratinjau berlaku 10 menit; draft baru atau `batal barang` membatalkan draft lama.
+- Simpan dua kali (atau tombol ditekan dua kali) hanya mencatat sekali.
+- Satu transaksi: `material_receipts` (status `POSTED`), `material_receipt_items`
+  (dengan harga), satu `inventory_movements` `RECEIPT` per baris dengan saldo
+  sebelum/sesudah, dan `material_stock`. Gagal di tengah berarti tidak ada yang
+  tersimpan.
+- Nama bahan dicocokkan tanpa membedakan huruf besar/kecil dan spasi ganda,
+  per satuan: "Lem Pelangi (kg)" dan "Lem Pelangi (pcs)" adalah dua bahan.
+- Role runtime `aios_goods_receipt_runtime`
+  (`scripts/admin/goods_receipt_runtime_role.sql`) tidak bisa mengubah atau
+  menghapus catatan barang masuk, item, maupun pergerakan stok. Bot juga
+  menolak berjalan jika role-nya diberi hak berlebih.
+
+## Belum termasuk (pengembangan berikutnya)
+
+- **Koreksi stok.** Catatan yang sudah disimpan tidak bisa diubah lewat bot.
+  Salah catat perlu fitur koreksi tersendiri (pergerakan pembalik), yang belum
+  dibuat. Karena itu pratinjau harus diperiksa sebelum Simpan.
+- Barang keluar / pemakaian bahan, daftar supplier, laporan pembelian, HPP.
+- Membaca foto surat jalan otomatis (perlu fitur AI).
+
+## Berkas
+
+`migrations/postgres/0009_goods_receipt_telegram.*.sql`,
+`core/app/goods_receipt_form.py`, `core/app/goods_receipt.py`,
+`core/adapters/postgres_goods_receipt.py`,
+`core/adapters/telegram/goods_receipt.py`, tes di `tests/unit/app/test_goods*`,
+`tests/unit/adapters/test_telegram_goods_receipt.py`,
+`tests/integration/goods_receipt/`.

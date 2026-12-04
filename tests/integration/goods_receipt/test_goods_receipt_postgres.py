@@ -1,0 +1,184 @@
+"""Goods receipt against a real disposable PostgreSQL (same opt-in as customers)."""
+from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
+import os
+from pathlib import Path
+import re
+import sys
+from threading import Barrier
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+import psycopg
+from psycopg import conninfo, sql
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests/integration/customer"))
+from test_postgres_customer_repository import disposable_parameters  # noqa: E402
+
+from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions, _Transaction  # noqa: E402
+from core.app.customer_registration import Actor  # noqa: E402
+from core.app.goods_receipt import GoodsReceipt, operator_reference  # noqa: E402
+from scripts.bootstrap_business_owner import enroll  # noqa: E402
+
+MIGRATIONS = ROOT / "migrations/postgres"
+UP = ("0002_create_material_stock", "0003_create_material_receipt_inventory_movement",
+      "0004_add_material_receipt_source_active_uniqueness",
+      "0005_add_material_receipt_creator_provenance",
+      "0006_create_customers", "0007_customer_registration", "0009_goods_receipt_telegram")
+OWNER = Actor(42, 42, "private", False)
+FORM = ("Supplier: Suplier Box\nNo. Surat Jalan: SJ-01\nTanggal: 01-09-2025\nBarang:\n"
+        "Lem Pelangi; 200 kg; 31.000; 40 coli\nKertas Duplex; 1.500 lembar; 2.500\nBenang; 2,5 roll")
+GRANTS = (ROOT / "scripts/admin/goods_receipt_runtime_role.sql").read_text()
+
+
+class GoodsReceiptPostgresTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.parameters = disposable_parameters()
+
+    def admin(self):
+        return psycopg.connect(**self.parameters)
+
+    def setUp(self):
+        self.role = "aios_goods_test_" + uuid4().hex
+        password = uuid4().hex
+        with self.admin() as connection:
+            # 0005 grants to the material candidate writer, which exists in production.
+            if connection.execute("SELECT 1 FROM pg_roles WHERE rolname = 'aios_material_receipt_candidate_writer'").fetchone() is None:
+                connection.execute("CREATE ROLE aios_material_receipt_candidate_writer NOLOGIN")
+            for name in UP:
+                connection.execute((MIGRATIONS / f"{name}.up.sql").read_text())
+            connection.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEROLE NOINHERIT").format(
+                sql.Identifier(self.role), sql.Literal(password)))
+            connection.execute(GRANTS.replace("aios_goods_receipt_runtime", '"' + self.role + '"'))
+            enroll(connection, 42, "disposable:synthetic", "disposable:test-approval")
+        self.dsn = conninfo.make_conninfo(**dict(self.parameters, user=self.role, password=password))
+        self.app = GoodsReceipt(PostgresGoodsReceiptTransactions(self.dsn))
+
+    def tearDown(self):
+        with self.admin() as connection:
+            connection.execute((MIGRATIONS / "0009_goods_receipt_telegram.down.sql").read_text())
+            for name in ("0007_customer_registration", "0006_create_customers",
+                         "0005_add_material_receipt_creator_provenance",
+                         "0004_add_material_receipt_source_active_uniqueness",
+                         "0003_create_material_receipt_inventory_movement", "0002_create_material_stock"):
+                connection.execute((MIGRATIONS / f"{name}.down.sql").read_text())
+            connection.execute(sql.SQL("REVOKE ALL ON SCHEMA public FROM {}").format(sql.Identifier(self.role)))
+            connection.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(self.role)))
+
+    def query(self, statement):
+        with self.admin() as connection:
+            return connection.execute(statement).fetchall()
+
+    def token(self, reply):
+        return re.search(r"konfirmasi_barang ([0-9a-f]{48})$", reply).group(1)
+
+    def test_confirm_records_receipt_items_movements_and_stock_once(self):
+        preview = self.app.handle(OWNER, 1, FORM)
+        self.assertEqual(preview.count("[bahan baru]"), 3)
+        self.assertEqual(self.query("SELECT count(*) FROM material_stock"), [(0,)])
+        token = self.token(preview)
+        reply = self.app.handle(OWNER, 2, "konfirmasi_barang " + token)
+        self.assertEqual(self.app.handle(OWNER, 3, "konfirmasi_barang " + token), reply)
+        self.assertEqual(self.query(
+            "SELECT supplier_name, document_number, document_date::text, status, confirmed_version, "
+            "created_by_actor_reference FROM material_receipts"),
+            [("Suplier Box", "SJ-01", "2025-09-01", "POSTED", 1, operator_reference(42))])
+        self.assertEqual(self.query(
+            "SELECT line_number, total_qty, unit, full_colly_count, qty_per_full_colly, unit_price, line_total, status "
+            "FROM material_receipt_items ORDER BY line_number"), [
+            (1, Decimal("200"), "kg", 40, Decimal("5"), Decimal("31000"), Decimal("6200000"), "POSTED"),
+            (2, Decimal("1500"), "sheet", 0, None, Decimal("2500"), Decimal("3750000"), "POSTED"),
+            (3, Decimal("2.5"), "roll", 0, None, None, None, "POSTED"),
+        ])
+        self.assertEqual(self.query("SELECT count(*) FROM inventory_movements"), [(3,)])
+        stock = self.app.handle(OWNER, 4, "stok")
+        self.assertIn("- Lem Pelangi: 200 kg", stock)
+        self.assertIn("- Kertas Duplex: 1.500 lembar", stock)
+
+    def test_second_receipt_adds_to_existing_material_with_balances(self):
+        self.app.handle(OWNER, 2, "konfirmasi_barang " + self.token(self.app.handle(OWNER, 1, FORM)))
+        preview = self.app.handle(OWNER, 3, "Supplier: B\nBarang:\n lem  PELANGI ; 50 kg")
+        self.assertNotIn("[bahan baru]", preview)
+        self.app.handle(OWNER, 4, "konfirmasi_barang " + self.token(preview))
+        self.assertEqual(self.query(
+            "SELECT name, stock_qty FROM material_stock WHERE unit = 'kg'"), [("Lem Pelangi", Decimal("250"))])
+        self.assertEqual(self.query(
+            "SELECT balance_before, balance_after FROM inventory_movements WHERE unit = 'kg' ORDER BY balance_after"),
+            [(Decimal("0"), Decimal("200")), (Decimal("200"), Decimal("250"))])
+
+    def test_concurrent_confirmation_posts_exactly_once(self):
+        token = self.token(self.app.handle(OWNER, 1, FORM))
+        barrier = Barrier(2)
+
+        def run(message_id):
+            barrier.wait(timeout=10)
+            return GoodsReceipt(PostgresGoodsReceiptTransactions(self.dsn)).handle(
+                OWNER, message_id, "konfirmasi_barang " + token)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            replies = list(executor.map(run, (2, 3)))
+        self.assertEqual(replies[0], replies[1])
+        self.assertEqual(self.query("SELECT count(*) FROM material_receipts"), [(1,)])
+        self.assertEqual(self.query("SELECT sum(stock_qty) FROM material_stock WHERE unit = 'kg'"), [(Decimal("200"),)])
+
+    def test_failure_mid_posting_rolls_back_everything(self):
+        token = self.token(self.app.handle(OWNER, 1, FORM))
+        with patch.object(_Transaction, "consume", side_effect=RuntimeError("injected")):
+            with self.assertRaises(RuntimeError):
+                self.app.handle(OWNER, 2, "konfirmasi_barang " + token)
+        for table in ("material_receipts", "material_receipt_items", "inventory_movements", "material_stock"):
+            self.assertEqual(self.query(f"SELECT count(*) FROM {table}"), [(0,)], table)
+        self.assertIn("stok bertambah", self.app.handle(OWNER, 3, "konfirmasi_barang " + token))
+
+    def test_expiry_during_persistence_rolls_back(self):
+        token = self.token(self.app.handle(OWNER, 1, FORM))
+        original = _Transaction.post_receipt
+
+        def expire(tx, row, reference):
+            result = original(tx, row, reference)
+            tx.connection.execute(
+                "UPDATE goods_receipt_confirmations SET created_at = t.now - INTERVAL '11 minutes', "
+                "expires_at = t.now - INTERVAL '1 minute' FROM (SELECT clock_timestamp() AS now) t")
+            return result
+
+        with patch.object(_Transaction, "post_receipt", expire), self.assertRaises(RuntimeError):
+            self.app.handle(OWNER, 2, "konfirmasi_barang " + token)
+        self.assertEqual(self.query("SELECT count(*) FROM material_stock"), [(0,)])
+
+    def test_runtime_role_cannot_rewrite_history_or_enrollment(self):
+        self.app.handle(OWNER, 2, "konfirmasi_barang " + self.token(self.app.handle(OWNER, 1, FORM)))
+        forbidden = (
+            "UPDATE material_receipts SET supplier_name = 'x'",
+            "UPDATE material_receipt_items SET total_qty = 1",
+            "UPDATE inventory_movements SET quantity_delta = 1",
+            "DELETE FROM material_stock",
+            "UPDATE material_stock SET name = 'x'",
+            "UPDATE business_owner SET active = FALSE",
+            "INSERT INTO business_owner (telegram_user_id, verification_evidence, approval_reference) VALUES (7, 'x', 'x')",
+            "DELETE FROM goods_receipt_confirmations",
+            "SELECT * FROM customers",
+        )
+        for statement in forbidden:
+            with self.subTest(statement=statement), psycopg.connect(self.dsn) as connection:
+                with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                    connection.execute(statement)
+
+    def test_overprivileged_role_is_refused(self):
+        with self.admin() as connection:
+            connection.execute(sql.SQL("GRANT UPDATE ON material_receipts TO {}").format(sql.Identifier(self.role)))
+        with self.assertRaises(PermissionError):
+            self.app.handle(OWNER, 1, "stok")
+
+    def test_non_owner_cannot_read_stock_or_confirm(self):
+        token = self.token(self.app.handle(OWNER, 1, FORM))
+        stranger = Actor(43, 43, "private", False)
+        self.assertEqual(self.app.handle(stranger, 2, "stok"), "Akses ditolak.")
+        self.assertEqual(self.app.handle(stranger, 3, "konfirmasi_barang " + token), "Akses ditolak.")
+        self.assertEqual(self.query("SELECT count(*) FROM material_receipts"), [(0,)])
+
+
+if __name__ == "__main__":
+    unittest.main()

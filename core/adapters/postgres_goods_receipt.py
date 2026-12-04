@@ -1,0 +1,189 @@
+"""PostgreSQL unit of work for the single-owner goods-receipt capability.
+
+Writes the existing material tables (migrations 0002-0005) plus 0009. One
+transaction records the receipt, its items, one RECEIPT movement per item
+and the stock balance, then consumes the confirmation; any error rolls back
+all of it.
+"""
+from contextlib import contextmanager
+from decimal import Decimal
+from uuid import uuid4
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+from core.app.goods_receipt_form import line_total
+
+# Serializes this capability's writes for the single Owner (no extra grants).
+_LOCK_KEY = 7_120_051_202
+
+
+class PostgresGoodsReceiptTransactions:
+    """Fresh connection per request, committed before any Telegram reply."""
+
+    def __init__(self, dsn):
+        if not dsn:
+            raise ValueError("explicit goods receipt database DSN is required")
+        self._dsn = dsn
+
+    @contextmanager
+    def __call__(self):
+        with psycopg.connect(self._dsn, autocommit=False) as connection:
+            with connection.transaction():
+                connection.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+                row = connection.execute("""
+                    SELECT r.rolsuper OR r.rolcreaterole OR r.rolbypassrls
+                      OR has_table_privilege(current_user, 'business_owner', 'INSERT,UPDATE,DELETE,TRUNCATE')
+                      OR has_table_privilege(current_user, 'inventory_movements', 'UPDATE,DELETE,TRUNCATE')
+                      OR has_table_privilege(current_user, 'material_receipts', 'UPDATE,DELETE,TRUNCATE')
+                      OR has_table_privilege(current_user, 'material_receipt_items', 'UPDATE,DELETE,TRUNCATE')
+                      OR has_table_privilege(current_user, 'material_stock', 'DELETE,TRUNCATE')
+                      OR pg_has_role(current_user, c.relowner, 'MEMBER')
+                    FROM pg_roles r, pg_class c
+                    WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
+                """).fetchone()
+                if row is None or row[0]:
+                    raise PermissionError("goods receipt runtime database role is overprivileged")
+                connection.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK_KEY,))
+                yield _Transaction(connection)
+
+
+def _key(name):
+    # Same normalization as the unique index lower(btrim(name)); inner spaces
+    # are collapsed before a name is stored.
+    return " ".join(name.split()).lower()
+
+
+class _Transaction:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def _one(self, sql, parameters=()):
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(sql, parameters)
+            return cursor.fetchone()
+
+    def owner(self):
+        return self.connection.execute(
+            "SELECT telegram_user_id, active FROM business_owner WHERE singleton = TRUE"
+        ).fetchone()
+
+    def clock(self):
+        return self.connection.execute("SELECT clock_timestamp()").fetchone()[0]
+
+    def last_message_id(self, owner_id):
+        return self.connection.execute(
+            "SELECT COALESCE(max(message_id), 0) FROM goods_receipt_confirmations WHERE owner_id = %s",
+            (owner_id,),
+        ).fetchone()[0]
+
+    def supersede_pending(self, owner_id):
+        self.connection.execute(
+            "UPDATE goods_receipt_confirmations SET state = 'superseded' "
+            "WHERE owner_id = %s AND state = 'pending'",
+            (owner_id,),
+        )
+
+    def by_message(self, owner_id, message_id):
+        return self._one(
+            "SELECT * FROM goods_receipt_confirmations WHERE owner_id = %s AND message_id = %s",
+            (owner_id, message_id),
+        )
+
+    def by_token(self, token):
+        return self._one("SELECT * FROM goods_receipt_confirmations WHERE token = %s FOR UPDATE", (token,))
+
+    def add_confirmation(self, row):
+        self.connection.execute(
+            """INSERT INTO goods_receipt_confirmations
+               (token, owner_id, chat_id, message_id, snapshot, created_at, expires_at, state)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,'pending')""",
+            (row["token"], row["owner_id"], row["chat_id"], row["message_id"],
+             Jsonb(row["snapshot"]), row["created_at"], row["expires_at"]),
+        )
+
+    def material_exists(self, name, unit):
+        return self.connection.execute(
+            "SELECT 1 FROM material_stock WHERE lower(btrim(name)) = %s AND unit = %s",
+            (_key(name), unit),
+        ).fetchone() is not None
+
+    def stock(self):
+        return self.connection.execute(
+            "SELECT name, stock_qty, unit FROM material_stock WHERE is_active "
+            "ORDER BY lower(name), unit"
+        ).fetchall()
+
+    def _material(self, name, unit, now):
+        found = self.connection.execute(
+            "SELECT material_id, stock_qty FROM material_stock "
+            "WHERE lower(btrim(name)) = %s AND unit = %s FOR UPDATE",
+            (_key(name), unit),
+        ).fetchone()
+        if found is not None:
+            return found
+        material_id = uuid4()
+        self.connection.execute(
+            """INSERT INTO material_stock (material_id, name, stock_qty, unit, is_active, updated_at)
+               VALUES (%s, %s, 0, %s, TRUE, %s)""",
+            (material_id, " ".join(name.split()), unit, now),
+        )
+        return material_id, Decimal(0)
+
+    def post_receipt(self, row, actor_reference):
+        snapshot = row["snapshot"]
+        now = self.clock()
+        receipt_id = uuid4()
+        self.connection.execute(
+            """INSERT INTO material_receipts
+               (receipt_id, supplier_name, document_number, document_date, received_at,
+                source_asset_reference, status, version, confirmed_version, confirmed_at,
+                confirmation_actor_reference, created_by_actor_reference)
+               VALUES (%s,%s,%s,%s,%s,%s,'POSTED',1,1,%s,%s,%s)""",
+            (receipt_id, snapshot["supplier"], snapshot["document_number"],
+             snapshot["document_date"], now,
+             f"telegram-form:{row['chat_id']}:{row['message_id']}",
+             now, actor_reference, actor_reference),
+        )
+        for number, item in enumerate(snapshot["items"], 1):
+            quantity = Decimal(item["qty"])
+            material_id, before = self._material(item["name"], item["unit"], now)
+            colly = item["colly"]
+            item_id = uuid4()
+            price = None if item["price"] is None else Decimal(item["price"])
+            self.connection.execute(
+                """INSERT INTO material_receipt_items
+                   (receipt_item_id, receipt_id, line_number, candidate_material_description,
+                    canonical_display_name, material_id, full_colly_count, qty_per_full_colly,
+                    partial_qty, total_qty, unit, status, unit_price, line_total)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'POSTED',%s,%s)""",
+                # Database formula: total = full colly x qty per colly + loose qty.
+                (item_id, receipt_id, number, item["name"], " ".join(item["name"].split()),
+                 material_id, colly or 0, None if not colly else quantity / colly,
+                 0 if colly else quantity, quantity, item["unit"], price, line_total(item)),
+            )
+            after = before + quantity
+            self.connection.execute(
+                """INSERT INTO inventory_movements
+                   (movement_id, material_id, movement_type, quantity_delta, unit,
+                    source_receipt_item_id, occurred_at, posting_actor_reference,
+                    balance_before, balance_after)
+                   VALUES (%s,%s,'RECEIPT',%s,%s,%s,%s,%s,%s,%s)""",
+                (uuid4(), material_id, quantity, item["unit"], item_id, now,
+                 actor_reference, before, after),
+            )
+            self.connection.execute(
+                "UPDATE material_stock SET stock_qty = %s, updated_at = %s WHERE material_id = %s",
+                (after, now, material_id),
+            )
+        return receipt_id
+
+    def consume(self, token, receipt_id):
+        result = self.connection.execute(
+            """UPDATE goods_receipt_confirmations SET state = 'consumed', receipt_id = %s
+               WHERE token = %s AND state = 'pending' AND expires_at > clock_timestamp()""",
+            (receipt_id, token),
+        )
+        if result.rowcount != 1:
+            raise RuntimeError("confirmation expired during persistence")

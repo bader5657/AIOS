@@ -1,0 +1,185 @@
+"""Single-owner goods-receipt ("barang masuk") workflow; transactions injected.
+
+One transaction per message; reply only after the transaction commits.
+Simpan records the supplier delivery note and posts stock in the same
+transaction (Owner decision 2026-12-05). Posted stock is never edited here.
+"""
+from datetime import timedelta
+import hashlib
+import json
+import re
+import secrets
+from uuid import UUID
+
+from core.app.customer_registration import Actor
+from core.app.goods_receipt_form import (
+    HELP, TEMPLATE, input_kind, line_total, parse_form, quantity_text, rupiah,
+)
+
+TOKEN = re.compile(r"[0-9a-f]{48}")
+CONFIRM_COMMAND = "konfirmasi_barang"
+INVALID = (
+    "Data barang masuk tidak valid. Periksa: Supplier wajib diisi; setiap barang "
+    "satu baris 'nama; jumlah satuan; harga; coli' dengan satuan kg, lembar, pcs, "
+    "roll atau pack; jumlah lembar harus bulat; jumlah harus habis dibagi coli; "
+    "Tanggal ditulis 01-09-2025; paling banyak 20 barang.\n\n"
+)
+
+
+def _positive_id(value):
+    return type(value) is int and 0 < value < 2**63
+
+
+def _admitted(actor, message_id):
+    return (isinstance(actor, Actor) and _positive_id(actor.user_id)
+            and _positive_id(actor.chat_id) and _positive_id(message_id)
+            and actor.chat_type == "private" and actor.chat_id == actor.user_id
+            and actor.is_bot is False)
+
+
+def operator_reference(telegram_user_id):
+    """Stable `operator:<uuid4-shaped>` reference required by migration 0005."""
+    digest = hashlib.sha256(b"aios-business-owner:" + str(telegram_user_id).encode()).digest()
+    return "operator:" + str(UUID(bytes=digest[:16], version=4))
+
+
+class GoodsReceipt:
+    def __init__(self, transactions):
+        self._transactions = transactions
+
+    def handle(self, actor, message_id, text):
+        kind = input_kind(text)
+        if kind is None:
+            return None
+        if not _admitted(actor, message_id):
+            return "Akses ditolak."
+        with self._transactions() as tx:
+            owner = tx.owner()
+            if owner is None or owner[0] != actor.user_id or owner[1] is not True:
+                return "Akses ditolak."
+            if kind == "stock":
+                return self._stock(tx.stock())
+            if kind == "start":
+                return HELP + "\n\n" + TEMPLATE
+            if kind == "cancel":
+                if message_id > tx.last_message_id(actor.user_id):
+                    tx.supersede_pending(actor.user_id)
+                return "Draft barang masuk dibatalkan."
+            if kind == "form":
+                return self._prepare(tx, actor, message_id, text)
+            return self._confirm(tx, actor, message_id, text.partition(" ")[2])
+
+    def invalidate_edit(self, actor, message_id):
+        if not _admitted(actor, message_id):
+            return "Akses ditolak."
+        with self._transactions() as tx:
+            owner = tx.owner()
+            if owner is None or owner[0] != actor.user_id or owner[1] is not True:
+                return "Akses ditolak."
+            if message_id == tx.last_message_id(actor.user_id):
+                tx.supersede_pending(actor.user_id)
+        return "Edit tidak disimpan. Draft barang masuk terkait dibatalkan; kirim form baru."
+
+    def _prepare(self, tx, actor, message_id, text):
+        previous = tx.by_message(actor.user_id, message_id)
+        if message_id <= tx.last_message_id(actor.user_id):
+            if previous is not None:
+                try:
+                    same = previous["snapshot"] == parse_form(text)
+                except ValueError:
+                    same = False
+                if same and previous["state"] == "consumed":
+                    return self._receipt(tx, previous)
+                if same and previous["state"] == "pending" and tx.clock() < previous["expires_at"]:
+                    return self._preview(tx, previous)
+            return "Draft lama tidak berlaku; kirim form barang masuk baru."
+        # A newer message, even an invalid one, replaces the pending draft.
+        tx.supersede_pending(actor.user_id)
+        try:
+            snapshot = parse_form(text)
+            if len(json.dumps(snapshot, ensure_ascii=False)) > 3000:
+                raise ValueError("preview too large")
+        except ValueError:
+            return INVALID + TEMPLATE
+        now = tx.clock()
+        row = dict(token=secrets.token_hex(24), owner_id=actor.user_id, chat_id=actor.chat_id,
+                   message_id=message_id, snapshot=snapshot, created_at=now,
+                   expires_at=now + timedelta(minutes=10), state="pending", receipt_id=None)
+        tx.add_confirmation(row)
+        return self._preview(tx, row)
+
+    def _confirm(self, tx, actor, message_id, token):
+        if not TOKEN.fullmatch(token):
+            return "Konfirmasi tidak valid."
+        row = tx.by_token(token)
+        if row is None:
+            return "Konfirmasi tidak valid."
+        if (row["owner_id"], row["chat_id"]) != (actor.user_id, actor.chat_id) or message_id <= row["message_id"]:
+            return "Akses ditolak."
+        if row["state"] == "consumed":
+            return self._receipt(tx, row)
+        if row["state"] != "pending":
+            return "Konfirmasi tidak berlaku; kirim form barang masuk baru."
+        if tx.clock() >= row["expires_at"]:
+            return "Konfirmasi kedaluwarsa; kirim form barang masuk baru."
+        reference = operator_reference(actor.user_id)
+        receipt_id = tx.post_receipt(row, reference)
+        tx.consume(token, receipt_id)
+        row = dict(row, state="consumed", receipt_id=receipt_id)
+        return self._receipt(tx, row)
+
+    @staticmethod
+    def _lines(tx, snapshot, mark_new):
+        lines = []
+        total = 0
+        priced = True
+        for number, item in enumerate(snapshot["items"], 1):
+            text = f"{number}. {json.dumps(item['name'], ensure_ascii=False)} — {quantity_text(item['qty'], item['unit'])}"
+            if item["colly"] is not None:
+                text += f" ({item['colly']} coli)"
+            amount = line_total(item)
+            if amount is None:
+                priced = False
+            else:
+                total += amount
+                text += f" × {rupiah(item['price'])} = {rupiah(amount)}"
+            if mark_new and not tx.material_exists(item["name"], item["unit"]):
+                text += " [bahan baru]"
+            lines.append(text)
+        if total:
+            lines.append("Total: " + rupiah(total) + ("" if priced else " (sebagian tanpa harga)"))
+        return lines
+
+    def _preview(self, tx, row):
+        snapshot = row["snapshot"]
+        date = snapshot["document_date"]
+        header = [
+            "Periksa barang masuk:",
+            "Supplier: " + json.dumps(snapshot["supplier"], ensure_ascii=False),
+            "No. Surat Jalan: " + json.dumps(snapshot["document_number"], ensure_ascii=False),
+            "Tanggal: " + ("-" if date is None else "-".join(reversed(date.split("-")))),
+        ]
+        return "\n".join(
+            header + self._lines(tx, snapshot, True)
+            + ["Berlaku 10 menit. Setelah Simpan, stok langsung bertambah dan tidak bisa diubah lewat bot.",
+               "Kirim: " + CONFIRM_COMMAND + " " + row["token"]]
+        )
+
+    @staticmethod
+    def _receipt(tx, row):
+        items = row["snapshot"]["items"]
+        return ("Barang masuk tersimpan dan stok bertambah.\n"
+                f"Supplier: {row['snapshot']['supplier']} — {len(items)} barang.\n"
+                f"No. catatan: {str(row['receipt_id'])[:8]}\n"
+                "Ketik stok untuk melihat stok.")
+
+    @staticmethod
+    def _stock(rows):
+        if not rows:
+            return "Stok masih kosong. Catat barang masuk dulu dengan: catat barang masuk"
+        lines = ["Stok bahan:"]
+        for name, quantity, unit in rows[:60]:
+            lines.append(f"- {name}: {quantity_text(quantity, unit)}")
+        if len(rows) > 60:
+            lines.append(f"... dan {len(rows) - 60} bahan lain")
+        return "\n".join(lines)
