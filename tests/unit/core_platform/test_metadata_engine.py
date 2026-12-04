@@ -43,6 +43,33 @@ class MetadataEngineTests(unittest.TestCase):
         self.assertEqual(metadata["height_pixels"], 2)
         self.assertEqual(metadata["color_mode"], "RGB")
 
+    def test_image_without_filename_gets_mime_from_detected_format(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "12345678-1234-4abc-8def-1234567890ab"
+            path.write_bytes(b"jpeg")
+            image = MagicMock(width=4, height=5, format="JPEG", mode="RGB")
+            image.__enter__.return_value = image
+            with patch.object(metadata_engine.Image, "open", return_value=image):
+                metadata = metadata_engine.extract_basic_metadata(
+                    media_type="image",
+                    file_path=str(path),
+                )
+
+        self.assertEqual(metadata["mime_type"], "image/jpeg")
+        self.assertEqual(metadata["format"], "jpeg")
+        self.assertNotIn("original_filename", metadata)
+
+    def test_audio_stored_with_extension_reports_mime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "12345678-1234-4abc-8def-1234567890ab.mp3"
+            path.write_bytes(b"mp3")
+            metadata = metadata_engine.extract_basic_metadata(
+                media_type="audio",
+                file_path=str(path),
+            )
+        self.assertEqual(metadata["mime_type"], "audio/mpeg")
+        self.assertEqual(metadata["format"], "mp3")
+
     def test_file_backed_classes_emit_only_available_common_fields(self):
         cases = (
             ("voice", "voice.ogg"),

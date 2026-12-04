@@ -51,6 +51,44 @@ class StoragePathContractTests(unittest.TestCase):
                     expected,
                 )
 
+    def test_fallback_extension_applies_only_without_usable_original(self):
+        cases = (
+            (None, ".jpg", f"{UUID_V4}.jpg"),
+            (None, ".OGG", f"{UUID_V4}.ogg"),
+            ("name.bad-ext", ".jpg", f"{UUID_V4}.jpg"),
+            ("report.PDF", ".jpg", f"{UUID_V4}.pdf"),
+            (None, ".bad-ext", str(UUID_V4)),
+            (None, "../x", str(UUID_V4)),
+            (None, "", str(UUID_V4)),
+        )
+        for original_filename, fallback, expected in cases:
+            with self.subTest(original_filename=original_filename, fallback=fallback):
+                self.assertEqual(
+                    file_storage.generate_storage_name(
+                        original_filename,
+                        uuid_factory=lambda: UUID_V4,
+                        fallback_extension=fallback,
+                    ),
+                    expected,
+                )
+
+    def test_photo_without_filename_is_saved_with_fallback_extension(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            temporary_root = Path(temporary_directory)
+            source = temporary_root / "received.tmp"
+            source.write_bytes(b"jpeg-bytes")
+            roots = dict(file_storage.STORAGE_ROOTS)
+            roots["image"] = temporary_root / "images"
+            with patch.object(file_storage, "STORAGE_ROOTS", roots):
+                stored_path = file_storage.save_file(
+                    source,
+                    storage_class="image",
+                    original_filename=None,
+                    uuid_factory=lambda: UUID_V4,
+                    fallback_extension=".jpg",
+                )
+            self.assertEqual(Path(stored_path).name, f"{UUID_V4}.jpg")
+
     def test_non_v4_candidate_is_rejected(self):
         candidate = UUID("12345678-1234-1abc-8def-1234567890ab")
         with self.assertRaises(ValueError):
