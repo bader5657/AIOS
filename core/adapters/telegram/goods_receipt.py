@@ -1,5 +1,6 @@
 """Thin opt-in Telegram transport for the goods-receipt application."""
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import os
 import re
 
@@ -20,6 +21,9 @@ PHOTO_FAILURE = ("Foto surat jalan belum bisa dibaca. Coba foto ulang lebih tera
                  "atau ketik: catat barang masuk, lalu isi form.")
 PHOTO_TOO_LARGE = "Foto terlalu besar. Kirim sebagai foto biasa (bukan file)."
 PHOTO_TASKS = set()  # Strong references until each background reading ends.
+# One dedicated worker: a backlog of slow readings queues here and never takes
+# the shared executor threads that typed forms and Simpan presses need.
+PHOTO_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="goods-photo")
 
 
 def confirmation_buttons(token):
@@ -134,7 +138,7 @@ async def _read_photo_steps(message, source, actor, goods, reader):
     try:
         file = await photo.get_file()
         image = bytes(await file.download_as_bytearray())
-        reading = await asyncio.to_thread(reader.read, image)
+        reading = await asyncio.get_running_loop().run_in_executor(PHOTO_EXECUTOR, reader.read, image)
         form, problem = form_from_reading(reading)
     except TooManyItems as error:
         await message.reply_text(

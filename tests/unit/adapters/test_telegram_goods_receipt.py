@@ -1,4 +1,5 @@
 import asyncio
+import threading
 import os
 import unittest
 from types import SimpleNamespace
@@ -241,6 +242,22 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(*list(PHOTO_TASKS))
         self.assertIn("21 barang", event.message.reply_text.call_args.args[0])
         service.handle.assert_not_called()
+
+    async def test_readings_use_their_own_worker_not_the_shared_executor(self):
+        event, _ = self.photo_update()
+        service = Mock()
+        service.authorized.return_value = True
+        service.handle.return_value = "ok"
+        reader = self.reader()
+        reading, threads = reader.read.return_value, []
+
+        def read(image):
+            threads.append(threading.current_thread().name)
+            return reading
+        reader.read.side_effect = read
+        self.assertTrue(await self.handle_photo(event, service, reader))
+        self.assertEqual(len(threads), 1)
+        self.assertTrue(threads[0].startswith("goods-photo"))
 
     async def test_uncaptioned_photo_is_left_for_the_archive(self):
         for caption in (None, "foto kemarin"):
