@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import (
     Application,
+    CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
     MessageHandler,
@@ -13,7 +14,11 @@ from telegram.ext import (
 from core.ingestion.universal_ingestion import ingest_telegram_message
 from core.mission.status import mission_status
 from core.adapters.telegram.auth_evidence import CAPTURE_DISPATCHER
-from core.adapters.telegram.customer_registration import configured_registration, handle_customer_registration
+from core.adapters.telegram.customer_registration import (
+    configured_registration,
+    handle_customer_callback,
+    handle_customer_registration,
+)
 
 load_dotenv("/opt/aios/runtime/config/runtime.env")
 
@@ -91,6 +96,11 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(response)
 
 
+async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    registration = getattr(context, "bot_data", {}).get("customer_registration")
+    await handle_customer_callback(update, registration)
+
+
 def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN belum diisi di runtime.env")
@@ -100,6 +110,7 @@ def main():
     app.bot_data["customer_registration"] = configured_registration()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
+    app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(~filters.COMMAND, handle_update))
 

@@ -245,3 +245,69 @@ class CustomerRegistrationIntegrationTests(unittest.TestCase):
             self.assertIsNone(after[-1])
             connection.execute("INSERT INTO customers(customer_id,name,address,city) VALUES ('old-writer','Budi','Jalan Uji 456','Solo')")
             self.assertIsNone(connection.execute("SELECT phone FROM customers WHERE customer_id='old-writer'").fetchone()[0])
+
+    # Buttons reuse the typed commands; the pressed preview's message ID orders them.
+    FORM_A = "Nama: Ani\nAlamat: Jalan Uji 123\nKota: Solo\nNo. Telp: 0812\nKet:"
+    FORM_B = "Nama: Budi\nAlamat: Jalan Uji 456\nKota: Solo\nNo. Telp:\nKet:"
+
+    def press(self, data, preview_mid):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from core.adapters.telegram.customer_registration import handle_customer_callback
+        bot = SimpleNamespace(send_message=AsyncMock())
+        query = SimpleNamespace(
+            data=data, answer=AsyncMock(), edit_message_reply_markup=AsyncMock(),
+            message=SimpleNamespace(message_id=preview_mid, chat=SimpleNamespace(id=42, type="private")),
+            from_user=SimpleNamespace(id=42, is_bot=False), get_bot=lambda: bot)
+        self.assertTrue(asyncio.run(handle_customer_callback(SimpleNamespace(callback_query=query), self.app)))
+        return bot.send_message.await_args.args[1]
+
+    def pending_token(self):
+        with self.admin() as connection:
+            return connection.execute("SELECT token FROM customer_confirmations WHERE state='pending'").fetchone()[0]
+
+    def test_save_button_after_form_persists_once(self):
+        self.send(10, self.FORM_A)
+        token = self.pending_token()
+        receipt = self.press(token, 11)
+        self.assertEqual(receipt, "Pelanggan tersimpan. ID: tg-customer-" + token)
+        self.assertEqual(self.press(token, 11), receipt)
+        self.assertEqual(self.counts(), (1, 1))
+        with self.admin() as connection:
+            self.assertEqual(connection.execute("SELECT name, phone FROM customers").fetchone(), ("Ani", "0812"))
+
+    def test_cancel_button_then_save_button_saves_nothing(self):
+        self.send(10, self.FORM_A)
+        token = self.pending_token()
+        self.assertEqual(self.press("batal_pelanggan", 11), "Draft pelanggan dibatalkan.")
+        self.assertEqual(self.press(token, 11), "Konfirmasi tidak berlaku; kirim draft baru.")
+        self.assertEqual(self.counts(), (0, 0))
+
+    def test_buttons_on_older_preview_cannot_touch_newer_draft(self):
+        self.send(10, self.FORM_A)
+        old = self.pending_token()
+        self.send(12, self.FORM_B)
+        new = self.pending_token()
+        self.assertEqual(self.press(old, 11), "Konfirmasi tidak berlaku; kirim draft baru.")
+        self.assertEqual(self.press("batal_pelanggan", 11), "Pesan lama tidak berlaku; gunakan pesan baru.")
+        self.assertEqual(self.pending_token(), new)
+        self.assertEqual(self.press(new, 13), "Pelanggan tersimpan. ID: tg-customer-" + new)
+        with self.admin() as connection:
+            self.assertEqual(connection.execute("SELECT name FROM customers").fetchall(), [("Budi",)])
+
+    def test_other_user_pressing_owner_button_is_denied(self):
+        self.send(10, self.FORM_A)
+        token = self.pending_token()
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from core.adapters.telegram.customer_registration import handle_customer_callback
+        bot = SimpleNamespace(send_message=AsyncMock())
+        query = SimpleNamespace(
+            data=token, answer=AsyncMock(), edit_message_reply_markup=AsyncMock(),
+            message=SimpleNamespace(message_id=11, chat=SimpleNamespace(id=7, type="private")),
+            from_user=SimpleNamespace(id=7, is_bot=False), get_bot=lambda: bot)
+        asyncio.run(handle_customer_callback(SimpleNamespace(callback_query=query), self.app))
+        self.assertEqual(bot.send_message.await_args.args[1], "Akses ditolak.")
+        self.assertEqual(self.counts(), (0, 0))

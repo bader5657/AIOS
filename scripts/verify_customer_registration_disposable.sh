@@ -34,10 +34,10 @@ DB="aios_customer_disposable_p1_$(date +%s)"
 PASSWORD="$("$PY" -c 'import secrets; print(secrets.token_hex(24))')"
 CID="$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_DB="$DB" -e POSTGRES_PASSWORD="$PASSWORD" postgres:16-alpine)"
 for attempt in $(seq 1 60); do
-    if docker exec "$CID" pg_isready -U postgres -d "$DB" >/dev/null; then break; fi
+    if docker exec "$CID" pg_isready -h 127.0.0.1 -U postgres -d "$DB" >/dev/null; then break; fi
     sleep 1
 done
-docker exec "$CID" pg_isready -U postgres -d "$DB"
+docker exec "$CID" pg_isready -h 127.0.0.1 -U postgres -d "$DB"
 PORT="$(docker port "$CID" 5432/tcp | sed -n 's/^127\.0\.0\.1://p')"
 [[ "$PORT" =~ ^[0-9]+$ ]] && [[ "$PORT" != 5432 ]]
 unset AIOS_OWNER_BOOTSTRAP_DATABASE_URL AIOS_CUSTOMER_REGISTRATION_DATABASE_URL AIOS_CUSTOMER_REGISTRATION_ENABLED

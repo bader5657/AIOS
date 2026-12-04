@@ -17,15 +17,17 @@ class TelegramCustomerFormTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await handle_customer_registration(event, None))
         self.assertIn("belum diaktifkan", event.message.reply_text.call_args.args[0])
 
-    async def test_preview_confirmation_is_copyable_as_separate_message(self):
+    async def test_preview_confirmation_is_offered_as_buttons(self):
         event = update("Nama: Ani")
         service = Mock()
-        command = "konfirmasi_pelanggan " + "a"*64
-        service.handle.return_value = "Preview\nKirim: " + command
+        token = "a" * 64
+        service.handle.return_value = "Preview\nKirim: konfirmasi_pelanggan " + token
         await handle_customer_registration(event, service)
-        self.assertEqual(event.message.reply_text.await_count, 2)
-        self.assertEqual(event.message.reply_text.await_args_list[-1].args, (command,))
-        self.assertIsNone(event.message.reply_text.await_args_list[-1].kwargs["parse_mode"])
+        self.assertEqual(event.message.reply_text.await_count, 1)
+        call = event.message.reply_text.await_args
+        self.assertNotIn(token, call.args[0])
+        self.assertIsNone(call.kwargs["parse_mode"])
+        self.assertEqual(call.kwargs["reply_markup"].inline_keyboard[0][0].callback_data, token)
 
     async def test_forwarded_form_never_reaches_authorization_service(self):
         event = update("Nama: Ani")
