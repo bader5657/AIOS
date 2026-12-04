@@ -305,18 +305,24 @@ class TestTelegramStorageDependencyBoundary(unittest.IsolatedAsyncioTestCase):
 
     async def test_neutral_media_value_preserves_attachment_and_storage_behavior(self):
         cases = (
-            ("image", telegram_message(photo=[SimpleNamespace(file_id="image")]), "image", ".jpg", None),
-            ("voice", telegram_message(voice=SimpleNamespace(file_id="voice")), "voice", ".ogg", None),
-            ("document", telegram_message(document=SimpleNamespace(file_id="document", file_name="notes.txt")), "document", ".txt", "notes.txt"),
-            ("pdf", telegram_message(document=SimpleNamespace(file_id="pdf", file_name="report.PDF")), "pdf", ".PDF", "report.PDF"),
-            ("doc", telegram_message(document=SimpleNamespace(file_id="doc", file_name="letter.docx")), "doc", ".docx", "letter.docx"),
-            ("spreadsheet", telegram_message(document=SimpleNamespace(file_id="sheet", file_name="ledger.xlsx")), "sheet", ".xlsx", "ledger.xlsx"),
-            ("video", telegram_message(video=SimpleNamespace(file_id="video", file_name=None)), "video", ".mp4", None),
-            ("audio", telegram_message(audio=SimpleNamespace(file_id="audio", file_name=None)), "audio", ".mp3", None),
+            ("image", telegram_message(photo=[SimpleNamespace(file_id="image")]), "image", ".jpg", None, ".jpg"),
+            ("voice", telegram_message(voice=SimpleNamespace(file_id="voice")), "voice", ".ogg", None, ""),
+            ("document", telegram_message(document=SimpleNamespace(file_id="document", file_name="notes.txt")), "document", ".txt", "notes.txt", ""),
+            ("pdf", telegram_message(document=SimpleNamespace(file_id="pdf", file_name="report.PDF")), "pdf", ".PDF", "report.PDF", ""),
+            ("doc", telegram_message(document=SimpleNamespace(file_id="doc", file_name="letter.docx")), "doc", ".docx", "letter.docx", ""),
+            ("spreadsheet", telegram_message(document=SimpleNamespace(file_id="sheet", file_name="ledger.xlsx")), "sheet", ".xlsx", "ledger.xlsx", ""),
+            ("video", telegram_message(video=SimpleNamespace(file_id="video", file_name=None)), "video", ".mp4", None, ""),
+            ("audio", telegram_message(audio=SimpleNamespace(file_id="audio", file_name=None)), "audio", ".mp3", None, ""),
+            ("voice", telegram_message(voice=SimpleNamespace(file_id="voice", mime_type="audio/ogg")), "voice", ".ogg", None, ".ogg"),
+            ("audio", telegram_message(audio=SimpleNamespace(file_id="audio", file_name=None, mime_type="audio/mp4")), "audio", ".mp3", None, ".m4a"),
+            ("audio", telegram_message(audio=SimpleNamespace(file_id="audio", file_name=None, mime_type="audio/mpeg")), "audio", ".mp3", None, ".mp3"),
+            ("video", telegram_message(video=SimpleNamespace(file_id="video", file_name=None, mime_type="video/quicktime")), "video", ".mp4", None, ".mov"),
+            ("audio", telegram_message(audio=SimpleNamespace(file_id="audio", file_name=None, mime_type="application/x-unknown-aios")), "audio", ".mp3", None, ""),
+            ("audio", telegram_message(audio=SimpleNamespace(file_id="audio", file_name="song.flac", mime_type="audio/mp4")), "audio", ".flac", "song.flac", ".m4a"),
         )
 
-        for media_type, message, file_id, suffix, original_filename in cases:
-            with self.subTest(media_type=media_type):
+        for media_type, message, file_id, suffix, original_filename, fallback in cases:
+            with self.subTest(media_type=media_type, fallback=fallback):
                 telegram_file = SimpleNamespace(download_to_drive=AsyncMock())
                 bot = SimpleNamespace(get_file=AsyncMock(return_value=telegram_file))
                 temporary_file = Mock()
@@ -351,7 +357,7 @@ class TestTelegramStorageDependencyBoundary(unittest.IsolatedAsyncioTestCase):
                     "/tmp/aios-stage-3-5-1",
                     storage_class=media_type,
                     original_filename=original_filename,
-                    fallback_extension=suffix,
+                    fallback_extension=fallback,
                 )
                 self.assertEqual(result, f"/stored/{media_type}")
 
