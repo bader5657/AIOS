@@ -13,7 +13,7 @@ from uuid import UUID
 
 from core.app.customer_registration import Actor
 from core.app.goods_receipt_form import (
-    HELP, TEMPLATE, input_kind, line_total, parse_form, quantity_text, rupiah,
+    HELP, TEMPLATE, colly_text, input_kind, line_total, parse_form, quantity_text, rupiah,
 )
 
 TOKEN = re.compile(r"[0-9a-f]{48}")
@@ -21,7 +21,8 @@ CONFIRM_COMMAND = "konfirmasi_barang"
 INVALID = (
     "Data barang masuk tidak valid. Periksa: Supplier wajib diisi; setiap barang "
     "satu baris 'nama; jumlah satuan; harga; coli' dengan satuan kg, lembar, pcs, "
-    "roll atau pack; jumlah lembar harus bulat; jumlah harus habis dibagi coli; "
+    "roll atau pack; jumlah lembar harus bulat; coli ditulis '40 coli' (isi sama) "
+    "atau '121 coli @ 50' (sisa kurang dari satu coli); "
     "Tanggal ditulis 01-09-2025; paling banyak 20 barang.\n\n"
 )
 
@@ -136,7 +137,7 @@ class GoodsReceipt:
         for number, item in enumerate(snapshot["items"], 1):
             text = f"{number}. {json.dumps(item['name'], ensure_ascii=False)} — {quantity_text(item['qty'], item['unit'])}"
             if item["colly"] is not None:
-                text += f" ({item['colly']} coli)"
+                text += " (" + colly_text(item) + ")"
             amount = line_total(item)
             if amount is None:
                 priced = False

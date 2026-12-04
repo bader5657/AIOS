@@ -13,6 +13,8 @@ HELP = (
     "- Salin form di bawah, isi, lalu kirim.\n"
     "- Satu baris per barang: nama; jumlah satuan; harga per satuan; jumlah coli\n"
     "- Contoh: Lem Pelangi; 200 kg; 31.000; 40 coli\n"
+    "- Coli tidak sama isi, seperti di surat jalan: Sheet E Flute 700x565 "
+    "K125/M125/M125; 6.072 lbr; 1.936; 121 coli @ 50 (sisa 22 lembar = coli kecil)\n"
     "- Satuan: kg, lembar, pcs, roll, pack. Harga, coli, No. Surat Jalan dan "
     "Tanggal boleh dikosongkan."
 )
@@ -39,7 +41,10 @@ MAX_QTY = Decimal("100000000")
 MAX_PRICE = Decimal("10000000000")
 _QUANTITY = re.compile(r"(?P<qty>[0-9][0-9.,]*)\s*(?P<unit>[^\W\d_]+)")
 _PRICE = re.compile(r"(?:rp\.?\s*)?(?P<digits>[0-9]{1,3}(?:[.,][0-9]{3})*|[0-9]+)(?:,-)?")
-_COLLY = re.compile(r"(?P<count>[0-9]{1,5})\s*(?:coli|colly|koli)")
+_COLLY = re.compile(
+    r"(?P<count>[0-9]{1,5})(?:coli|colly|coly|koli)(?:@(?P<per>[0-9][0-9.,]*)(?P<unit>[^\W\d_]+)?)?")
+# Printed delivery notes write 6,072 Lbr; a sheet count is never fractional.
+_COMMA_THOUSANDS = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+")
 _DATE = re.compile(r"(?P<d>[0-9]{1,2})[-/.](?P<m>[0-9]{1,2})[-/.](?P<y>[0-9]{4})")
 _SPACE = re.compile(r"\s+")
 # "720 X 565" and "K150 / M125" name the same sheet as "720x565" and "K150/M125".
@@ -75,8 +80,10 @@ def _clean(value, limit):
     return value
 
 
-def _quantity(raw):
-    if "," in raw:
+def _quantity(raw, unit):
+    if unit != "kg" and _COMMA_THOUSANDS.fullmatch(raw):
+        text = raw.replace(",", "")
+    elif "," in raw:
         text = raw.replace(".", "").replace(",", ".")
     elif re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{3})+", raw):
         text = raw.replace(".", "")
@@ -122,11 +129,11 @@ def _item(line):
     if not match or match["unit"] not in UNITS:
         raise ValueError("invalid quantity or unit")
     unit = UNITS[match["unit"]]
-    qty = _quantity(match["qty"])
+    qty = _quantity(match["qty"], unit)
     if unit == "sheet" and qty != qty.to_integral_value():
         raise ValueError("sheet quantities must be whole numbers")
     price = None
-    colly = None
+    colly = per_colly = None
     for extra in parts[2:]:
         if not extra or extra == "-":
             continue
@@ -137,21 +144,32 @@ def _item(line):
             colly = int(colly_match["count"])
             if colly <= 0:
                 raise ValueError("invalid colly")
+            if colly_match["per"]:
+                if colly_match["unit"] and UNITS.get(colly_match["unit"]) != unit:
+                    raise ValueError("colly unit differs from item unit")
+                per_colly = _quantity(colly_match["per"], unit)
         elif price is None:
             price = _price(extra)
         else:
             raise ValueError("unexpected item part")
-    if colly is not None:
+    if colly is not None and per_colly is None:
         per_colly = qty / colly
-        if per_colly != per_colly.quantize(Decimal("0.000001")) or (
-                unit == "sheet" and per_colly != per_colly.to_integral_value()):
+        if per_colly != per_colly.quantize(Decimal("0.000001")):
             raise ValueError("quantity does not divide evenly per colly")
+    if per_colly is not None:
+        # Full colly plus at most one smaller loose colly, as delivery notes list.
+        loose = qty - colly * per_colly
+        if loose < 0 or loose >= per_colly:
+            raise ValueError("colly do not match the quantity")
+        if unit == "sheet" and per_colly != per_colly.to_integral_value():
+            raise ValueError("sheet quantities must be whole numbers")
     return {
         "name": name,
         "qty": format(qty, "f"),
         "unit": unit,
         "price": None if price is None else format(price, "f"),
         "colly": colly,
+        "per_colly": None if per_colly is None else format(per_colly.normalize(), "f"),
     }
 
 
@@ -210,3 +228,20 @@ def quantity_text(value, unit):
     whole, _, fraction = number.partition(".")
     whole = f"{int(whole):,}".replace(",", ".")
     return (whole + ("," + fraction if fraction else "")) + " " + UNIT_LABELS[unit]
+
+
+def colly_layout(item):
+    """(full colly, quantity per full colly, loose quantity) for the database formula."""
+    quantity = Decimal(item["qty"])
+    if not item["colly"]:
+        return 0, None, quantity
+    per = Decimal(item["per_colly"]) if item.get("per_colly") else quantity / item["colly"]
+    return item["colly"], per, quantity - item["colly"] * per
+
+
+def colly_text(item):
+    full, per, loose = colly_layout(item)
+    text = f"{full} coli @ {quantity_text(per, item['unit'])}"
+    if loose:
+        text += f" + 1 coli {quantity_text(loose, item['unit'])}"
+    return text

@@ -45,6 +45,26 @@ Single Face 585x525 M125/M125; 6000 lbr; 729
 Lem Pelangi; 200 kg; 31.000; 40 coli
 ```
 
+Menyalin dari surat jalan pabrik sheet (nama ditulis persis seperti di surat
+jalan; harga diambil dari PO):
+
+```
+Supplier: Pabrik Sheet
+No. Surat Jalan: SJ-26093454
+Tanggal: 19-09-2026
+Barang:
+SH EF 700x565 K125/M125/M125; 6,072 Lbr; 1.936; 121 coli @ 50
+SH EF 700x565 K125/M125/M125; 10,500 Lbr; 1.936; 210 coli @ 50
+```
+
+- `6,072 Lbr` dibaca 6.072 lembar (koma ribuan seperti cetakan surat jalan).
+  Untuk kg, koma tetap desimal: `1,5 kg` = satu setengah kg.
+- `121 coli @ 50` artinya 121 coli isi 50; sisanya (22 lembar) dicatat sebagai
+  satu coli kecil, sama seperti "(1 coly @ 22 Lbr)" di surat jalan. Coli yang
+  isinya sama cukup ditulis `40 coli`.
+- Satu bahan boleh muncul di beberapa baris (misalnya dari dua PO); stoknya
+  dijumlahkan.
+
 Baris barang: `nama; jumlah satuan; harga per satuan; jumlah coli`. Harga, coli,
 No. Surat Jalan dan Tanggal boleh kosong. Satuan: kg, lembar, pcs, roll, pack.
 Pemisah `|` juga diterima. Maksimal 20 barang per surat jalan.

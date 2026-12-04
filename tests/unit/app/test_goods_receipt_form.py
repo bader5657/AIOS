@@ -1,7 +1,8 @@
 import unittest
+from decimal import Decimal
 
 from core.app.goods_receipt_form import (
-    HELP, TEMPLATE, input_kind, line_total, parse_form, quantity_text, rupiah,
+    HELP, TEMPLATE, colly_layout, colly_text, input_kind, line_total, parse_form, quantity_text, rupiah,
 )
 
 FORM = (
@@ -32,9 +33,9 @@ class GoodsReceiptFormTests(unittest.TestCase):
             "document_number": "0123",
             "document_date": "2025-09-01",
             "items": [
-                {"name": "Lem Pelangi", "qty": "200", "unit": "kg", "price": "31000", "colly": 40},
-                {"name": "Kertas Duplex 60x90", "qty": "1500", "unit": "sheet", "price": "2500", "colly": None},
-                {"name": "Benang", "qty": "2.5", "unit": "roll", "price": None, "colly": None},
+                {"name": "Lem Pelangi", "qty": "200", "unit": "kg", "price": "31000", "colly": 40, "per_colly": "5"},
+                {"name": "Kertas Duplex 60x90", "qty": "1500", "unit": "sheet", "price": "2500", "colly": None, "per_colly": None},
+                {"name": "Benang", "qty": "2.5", "unit": "roll", "price": None, "colly": None, "per_colly": None},
             ],
         })
 
@@ -45,7 +46,7 @@ class GoodsReceiptFormTests(unittest.TestCase):
         self.assertIsNone(snapshot["document_number"])
         self.assertIsNone(snapshot["document_date"])
         self.assertEqual(snapshot["items"], [
-            {"name": "Kardus", "qty": "10", "unit": "pcs", "price": None, "colly": 2}])
+            {"name": "Kardus", "qty": "10", "unit": "pcs", "price": None, "colly": 2, "per_colly": "5"}])
 
     def test_invalid_forms_are_rejected(self):
         bad = (
@@ -76,6 +77,30 @@ class GoodsReceiptFormTests(unittest.TestCase):
         self.assertEqual((items[0]["qty"], items[0]["unit"], items[0]["price"]), ("3000", "sheet", "1934"))
         # Only an x between digits is a size; words keep their letters.
         self.assertEqual(items[1]["name"], "Box 2x3")
+
+    def test_printed_delivery_note_lines(self):
+        # As printed on real delivery notes: comma thousands, full colly plus one loose colly.
+        form = ("Supplier: Pabrik Sheet\nNo. Surat Jalan: SJ-1\nTanggal: 19-09-2026\nBarang:\n"
+                "SH EF 700 X 565 K125/M125/M125; 6,072 Lbr; 1.936; 121 coly @ 50 Lbr\n"
+                "SH EF 700 X 565 K125/M125/M125; 10,500 Lbr; ; 210 coly @ 50\n"
+                "Lem; 1,5 kg\n")
+        items = parse_form(form)["items"]
+        self.assertEqual(items[0], {"name": "SH EF 700x565 K125/M125/M125", "qty": "6072", "unit": "sheet",
+                                    "price": "1936", "colly": 121, "per_colly": "50"})
+        self.assertEqual((items[1]["qty"], items[1]["colly"], items[1]["per_colly"]), ("10500", 210, "50"))
+        self.assertEqual(items[2]["qty"], "1.5")  # kg keeps the decimal comma
+        self.assertEqual(colly_text(items[0]), "121 coli @ 50 lembar + 1 coli 22 lembar")
+        self.assertEqual(colly_layout(items[0]), (121, Decimal(50), Decimal(22)))
+        self.assertEqual(colly_text(items[1]), "210 coli @ 50 lembar")
+
+    def test_colly_that_do_not_match_the_quantity_are_rejected(self):
+        for line in ("A; 6072 lbr; 122 coli",           # uneven split needs @
+                     "A; 6000 lbr; 121 coli @ 50",      # colly exceed the quantity
+                     "A; 6100 lbr; 121 coli @ 50",      # loose part bigger than a colly
+                     "A; 100 lbr; 2 coli @ 33,5",       # fractional sheets
+                     "A; 100 kg; 2 coli @ 40 lbr"):     # unit differs
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                parse_form("Supplier: S\nBarang:\n" + line)
 
     def test_number_formatting(self):
         self.assertEqual(rupiah(6200000), "Rp6.200.000")

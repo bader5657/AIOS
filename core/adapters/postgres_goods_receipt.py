@@ -13,7 +13,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from core.app.goods_receipt_form import line_total
+from core.app.goods_receipt_form import colly_layout, line_total
 
 # Serializes this capability's writes for the single Owner (no extra grants).
 _LOCK_KEY = 7_120_051_202
@@ -149,7 +149,7 @@ class _Transaction:
         for number, item in enumerate(snapshot["items"], 1):
             quantity = Decimal(item["qty"])
             material_id, before = self._material(item["name"], item["unit"], now)
-            colly = item["colly"]
+            full, per_colly, loose = colly_layout(item)
             item_id = uuid4()
             price = None if item["price"] is None else Decimal(item["price"])
             self.connection.execute(
@@ -160,8 +160,7 @@ class _Transaction:
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'POSTED',%s,%s)""",
                 # Database formula: total = full colly x qty per colly + loose qty.
                 (item_id, receipt_id, number, item["name"], " ".join(item["name"].split()),
-                 material_id, colly or 0, None if not colly else quantity / colly,
-                 0 if colly else quantity, quantity, item["unit"], price, line_total(item)),
+                 material_id, full, per_colly, loose, quantity, item["unit"], price, line_total(item)),
             )
             after = before + quantity
             self.connection.execute(

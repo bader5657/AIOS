@@ -109,6 +109,26 @@ class GoodsReceiptPostgresTests(unittest.TestCase):
             "SELECT balance_before, balance_after FROM inventory_movements WHERE unit = 'kg' ORDER BY balance_after"),
             [(Decimal("0"), Decimal("200")), (Decimal("200"), Decimal("250"))])
 
+    def test_delivery_note_with_loose_colly_and_repeated_material(self):
+        # Shaped like a real printed delivery note: one sheet on two lines (two orders).
+        form = ("Supplier: Pabrik Sheet\nNo. Surat Jalan: SJ-26093454\nTanggal: 19-09-2026\nBarang:\n"
+                "SH EF 700 X 565 K125/M125/M125; 6,072 Lbr; 1.936; 121 coly @ 50 Lbr\n"
+                "SH EF 700x565 K125 / M125 / M125; 10,500 Lbr; 1.936; 210 coly @ 50\n")
+        preview = self.app.handle(OWNER, 1, form)
+        self.assertIn("6.072 lembar (121 coli @ 50 lembar + 1 coli 22 lembar)", preview)
+        self.app.handle(OWNER, 2, "konfirmasi_barang " + self.token(preview))
+        self.assertEqual(self.query(
+            "SELECT full_colly_count, qty_per_full_colly, partial_qty, total_qty FROM material_receipt_items "
+            "ORDER BY line_number"), [
+            (121, Decimal("50"), Decimal("22"), Decimal("6072")),
+            (210, Decimal("50"), Decimal("0"), Decimal("10500")),
+        ])
+        self.assertEqual(self.query("SELECT name, stock_qty, unit FROM material_stock"),
+                         [("SH EF 700x565 K125/M125/M125", Decimal("16572"), "sheet")])
+        self.assertEqual(self.query(
+            "SELECT balance_before, balance_after FROM inventory_movements ORDER BY balance_after"),
+            [(Decimal("0"), Decimal("6072")), (Decimal("6072"), Decimal("16572"))])
+
     def test_concurrent_confirmation_posts_exactly_once(self):
         token = self.token(self.app.handle(OWNER, 1, FORM))
         barrier = Barrier(2)

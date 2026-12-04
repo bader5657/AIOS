@@ -81,7 +81,7 @@ class GoodsReceiptTests(unittest.TestCase):
 
     def test_preview_then_confirm_posts_once_and_retry_is_stable(self):
         preview = self.app.handle(OWNER, 1, FORM)
-        self.assertIn('1. "Lem Pelangi" — 200 kg (40 coli) × Rp31.000 = Rp6.200.000 [bahan baru]', preview)
+        self.assertIn('1. "Lem Pelangi" — 200 kg (40 coli @ 5 kg) × Rp31.000 = Rp6.200.000 [bahan baru]', preview)
         self.assertIn('2. "Kertas" — 10 lembar [bahan baru]', preview)
         self.assertIn("Total: Rp6.200.000 (sebagian tanpa harga)", preview)
         self.assertEqual(self.store["posted"], [])
