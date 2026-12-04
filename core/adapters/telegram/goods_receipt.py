@@ -7,13 +7,18 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import CONFIRM_COMMAND, GoodsReceipt
-from core.app.goods_receipt_form import input_kind
+from core.app.goods_receipt_form import input_kind, is_photo_request
+from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, form_from_reading
 
 # Prefixed so goods and customer buttons never collide (64-byte limit).
 CONFIRM_DATA = re.compile(r"bm:([0-9a-f]{48})")
 CANCEL_DATA = "batal_barang"
 DISABLED = "Fungsi barang masuk belum diaktifkan."
 FAILURE = "Permintaan barang masuk belum dapat dipastikan. Ulangi pesan atau tombol yang sama."
+PHOTO_DISABLED = "Membaca foto belum diaktifkan. Ketik: catat barang masuk, lalu isi form."
+PHOTO_FAILURE = ("Foto surat jalan belum bisa dibaca. Coba foto ulang lebih terang dan lurus, "
+                 "atau ketik: catat barang masuk, lalu isi form.")
+PHOTO_TOO_LARGE = "Foto terlalu besar. Kirim sebagai foto biasa (bukan file)."
 
 
 def confirmation_buttons(token):
@@ -21,6 +26,14 @@ def confirmation_buttons(token):
         InlineKeyboardButton("✅ Simpan", callback_data="bm:" + token),
         InlineKeyboardButton("❌ Batal", callback_data=CANCEL_DATA),
     ]])
+
+
+def configured_goods_photo_reader():
+    if os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_ENABLED") != "1":
+        return None
+    from core.adapters.anthropic_goods_reader import AnthropicDeliveryNoteReader
+    return AnthropicDeliveryNoteReader(
+        os.environ.get("ANTHROPIC_API_KEY"), os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_MODEL"))
 
 
 def configured_goods_receipt():
@@ -31,7 +44,17 @@ def configured_goods_receipt():
     return GoodsReceipt(PostgresGoodsReceiptTransactions(dsn))
 
 
-async def handle_goods_receipt(update, goods):
+def _photo_source(message, kind):
+    """The photo to read: captioned with a start command, or replied to with one."""
+    if getattr(message, "photo", None) and is_photo_request(getattr(message, "caption", None)):
+        return message
+    replied = getattr(message, "reply_to_message", None)
+    if kind == "start" and replied is not None and getattr(replied, "photo", None):
+        return replied
+    return None
+
+
+async def handle_goods_receipt(update, goods, reader=None):
     edited = getattr(update, "edited_message", None)
     message = update.message or edited
     if message is None:
@@ -39,7 +62,8 @@ async def handle_goods_receipt(update, goods):
     kind = input_kind(message.text) if type(message.text) is str else None
     if edited is not None and kind != "form":
         return await _quiet_edit(update, edited, goods)
-    if kind is None:
+    source = None if edited is not None else _photo_source(message, kind)
+    if kind is None and source is None:
         return False
     # Business messages never fall through to the generic ingestion/storage path.
     if goods is None:
@@ -51,6 +75,9 @@ async def handle_goods_receipt(update, goods):
         await message.reply_text("Akses ditolak.")
         return True
     actor = Actor(user.id, chat.id, chat.type, user.is_bot)
+    if source is not None:
+        await _read_photo(message, source, actor, goods, reader)
+        return True
     try:
         if edited is not None:
             reply = await asyncio.to_thread(goods.invalidate_edit, actor, message.message_id)
@@ -59,6 +86,11 @@ async def handle_goods_receipt(update, goods):
     except Exception:
         # Do not disclose database addresses, business data or bearer tokens.
         reply = FAILURE
+    await _send(message, reply)
+    return True
+
+
+async def _send(message, reply):
     preview, marker, confirmation = reply.rpartition("\nKirim: ")
     command, _, token = confirmation.partition(" ")
     if marker and command == CONFIRM_COMMAND and CONFIRM_DATA.fullmatch("bm:" + token):
@@ -67,7 +99,44 @@ async def handle_goods_receipt(update, goods):
             reply_markup=confirmation_buttons(token), parse_mode=None)
     else:
         await message.reply_text(reply, parse_mode=None)
-    return True
+
+
+async def _read_photo(message, source, actor, goods, reader):
+    if reader is None:
+        await message.reply_text(PHOTO_DISABLED, parse_mode=None)
+        return
+    try:
+        # Only the Owner may spend on reading; checked before any download or API call.
+        allowed = await asyncio.to_thread(goods.authorized, actor, message.message_id)
+    except Exception:
+        await message.reply_text(FAILURE, parse_mode=None)
+        return
+    if not allowed:
+        await message.reply_text("Akses ditolak.", parse_mode=None)
+        return
+    photo = source.photo[-1]  # Telegram lists sizes smallest first.
+    if (getattr(photo, "file_size", None) or 0) > MAX_PHOTO_BYTES:
+        await message.reply_text(PHOTO_TOO_LARGE, parse_mode=None)
+        return
+    await message.reply_text("Membaca foto surat jalan, tunggu sebentar...", parse_mode=None)
+    try:
+        file = await photo.get_file()
+        image = bytes(await file.download_as_bytearray())
+        reading = await asyncio.to_thread(reader.read, image)
+        form, problem = form_from_reading(reading)
+    except Exception:
+        await message.reply_text(PHOTO_FAILURE, parse_mode=None)
+        return
+    note = "" if problem is None else "Perhatian: " + problem + "\n"
+    await message.reply_text(
+        "Hasil baca foto (dibaca AI, periksa dulu):\n" + note + "\n" + form
+        + "\n\nKalau ada yang salah atau ingin menambah harga: salin teks di atas, "
+        "perbaiki, lalu kirim.", parse_mode=None)
+    try:
+        reply = await asyncio.to_thread(goods.handle, actor, message.message_id, form)
+    except Exception:
+        reply = FAILURE
+    await _send(message, reply)
 
 
 async def _quiet_edit(update, edited, goods):

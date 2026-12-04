@@ -53,7 +53,8 @@ class MissionStatusTests(unittest.TestCase):
             "Manifest    : 1\n\n"
             "Fitur\n"
             "Pelanggan   : aktif\n"
-            "Barang masuk: nonaktif\n\n"
+            "Barang masuk: nonaktif\n"
+            "Baca foto   : nonaktif\n\n"
             "Time        : 2026-08-03 14:05:06",
         )
         self.assertNotIn("host=db", result)
@@ -66,6 +67,18 @@ class MissionStatusTests(unittest.TestCase):
         for extra in ({}, {"AIOS_GOODS_RECEIPT_ENABLED": "1"}):
             with patch.dict(os.environ, {**base, **extra}, clear=True):
                 self.assertIn("Barang masuk: nonaktif", status.mission_status())
+
+    def test_photo_reading_line_needs_flag_and_key(self):
+        base = {k: v for k, v in os.environ.items()
+                if not k.startswith("AIOS_GOODS_RECEIPT_") and k != "ANTHROPIC_API_KEY"}
+        with patch.dict(os.environ, {**base, "AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1",
+                                     "ANTHROPIC_API_KEY": "secret-value"}, clear=True):
+            result = status.mission_status()
+        self.assertIn("Baca foto   : aktif", result)
+        self.assertNotIn("secret-value", result)
+        for extra in ({"AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1"}, {"ANTHROPIC_API_KEY": "k"}):
+            with patch.dict(os.environ, {**base, **extra}, clear=True):
+                self.assertIn("Baca foto   : nonaktif", status.mission_status())
 
     def test_customer_feature_is_reported_inactive_unless_fully_configured(self):
         cases = (
