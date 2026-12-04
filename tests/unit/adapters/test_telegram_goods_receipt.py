@@ -79,7 +79,23 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         service.invalidate_edit.assert_called_once()
         service.handle.assert_not_called()
         other = SimpleNamespace(text="halo", message_id=11, reply_text=AsyncMock())
+        service.invalidate_edit.return_value = None  # not a stored goods draft
         self.assertFalse(await handle_goods_receipt(update("halo", message=None, edited_message=other), service))
+        self.assertEqual(service.invalidate_edit.call_args.args[1:], (11, True))
+        other.reply_text.assert_not_called()
+
+    async def test_draft_edited_into_non_form_text_is_still_cancelled(self):
+        message = SimpleNamespace(text="Lem; 9 kg", message_id=10, reply_text=AsyncMock())
+        service = Mock()
+        service.invalidate_edit.return_value = "Edit tidak disimpan."
+        self.assertTrue(await handle_goods_receipt(update("x", message=None, edited_message=message), service))
+        self.assertEqual(service.invalidate_edit.call_args.args[1:], (10, True))
+        message.reply_text.assert_awaited_once()
+        service.handle.assert_not_called()
+        # Disabled or failing goods never swallow an edit meant for customers.
+        self.assertFalse(await handle_goods_receipt(update("x", message=None, edited_message=message), None))
+        service.invalidate_edit.side_effect = RuntimeError("db down")
+        self.assertFalse(await handle_goods_receipt(update("x", message=None, edited_message=message), service))
 
     async def test_save_button_maps_to_typed_confirmation_and_removes_keyboard(self):
         event, query, bot = callback("bm:" + TOKEN)

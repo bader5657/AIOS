@@ -187,10 +187,33 @@ class GoodsReceiptPostgresTests(unittest.TestCase):
                     connection.execute(statement)
 
     def test_overprivileged_role_is_refused(self):
+        for privilege in ("UPDATE ON material_receipts", "UPDATE ON material_stock",
+                          "UPDATE (name) ON material_stock", "UPDATE (is_active) ON material_stock"):
+            with self.subTest(privilege=privilege):
+                with self.admin() as connection:
+                    connection.execute(sql.SQL("GRANT " + privilege + " TO {}").format(sql.Identifier(self.role)))
+                with self.assertRaises(PermissionError):
+                    self.app.handle(OWNER, 1, "stok")
+                with self.admin() as connection:
+                    connection.execute(sql.SQL("REVOKE " + privilege + " FROM {}").format(sql.Identifier(self.role)))
+        self.assertIn("Stok", self.app.handle(OWNER, 1, "stok"))
+
+    def test_half_priced_item_is_rejected_by_the_database(self):
+        self.app.handle(OWNER, 2, "konfirmasi_barang " + self.token(self.app.handle(OWNER, 1, FORM)))
+        for assignment in ("line_total = NULL", "unit_price = NULL"):
+            with self.subTest(assignment=assignment), self.admin() as connection:
+                with self.assertRaises(psycopg.errors.CheckViolation):
+                    connection.execute("UPDATE material_receipt_items SET " + assignment + " WHERE line_number = 1")
+
+    def test_inactive_material_is_never_posted(self):
+        token = self.token(self.app.handle(OWNER, 1, "Supplier: A\nBarang:\nLem; 1 kg"))
         with self.admin() as connection:
-            connection.execute(sql.SQL("GRANT UPDATE ON material_receipts TO {}").format(sql.Identifier(self.role)))
-        with self.assertRaises(PermissionError):
-            self.app.handle(OWNER, 1, "stok")
+            connection.execute("INSERT INTO material_stock (material_id, name, stock_qty, unit, is_active, updated_at) "
+                               "VALUES (gen_random_uuid(), 'Lem', 5, 'kg', FALSE, now())")
+        with self.assertRaises(ValueError):
+            self.app.handle(OWNER, 2, "konfirmasi_barang " + token)
+        self.assertEqual(self.query("SELECT count(*) FROM material_receipts"), [(0,)])
+        self.assertIn("dinonaktifkan", self.app.handle(OWNER, 3, "Supplier: A\nBarang:\nlem; 1 kg"))
 
     def test_non_owner_cannot_read_stock_or_confirm(self):
         token = self.token(self.app.handle(OWNER, 1, FORM))

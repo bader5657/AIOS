@@ -34,9 +34,12 @@ def configured_goods_receipt():
 async def handle_goods_receipt(update, goods):
     edited = getattr(update, "edited_message", None)
     message = update.message or edited
-    if message is None or type(message.text) is not str or input_kind(message.text) is None:
+    if message is None:
         return False
-    if edited is not None and input_kind(message.text) != "form":
+    kind = input_kind(message.text) if type(message.text) is str else None
+    if edited is not None and kind != "form":
+        return await _quiet_edit(update, edited, goods)
+    if kind is None:
         return False
     # Business messages never fall through to the generic ingestion/storage path.
     if goods is None:
@@ -64,6 +67,22 @@ async def handle_goods_receipt(update, goods):
             reply_markup=confirmation_buttons(token), parse_mode=None)
     else:
         await message.reply_text(reply, parse_mode=None)
+    return True
+
+
+async def _quiet_edit(update, edited, goods):
+    """An edit that no longer reads as a form still cancels its stored draft."""
+    user, chat = update.effective_user, update.effective_chat
+    if goods is None or user is None or chat is None:
+        return False
+    actor = Actor(user.id, chat.id, chat.type, user.is_bot)
+    try:
+        reply = await asyncio.to_thread(goods.invalidate_edit, actor, edited.message_id, True)
+    except Exception:
+        return False  # Customer handling continues; a stale preview is rechecked on press.
+    if reply is None:
+        return False
+    await edited.reply_text(reply, parse_mode=None)
     return True
 
 

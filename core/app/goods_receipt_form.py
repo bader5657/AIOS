@@ -45,6 +45,7 @@ _COLLY = re.compile(
     r"(?P<count>[0-9]{1,5})(?:coli|colly|coly|koli)(?:@(?P<per>[0-9][0-9.,]*)(?P<unit>[^\W\d_]+)?)?")
 # Printed delivery notes write 6,072 Lbr; a sheet count is never fractional.
 _COMMA_THOUSANDS = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+")
+_DECIMAL_COMMA = re.compile(r"(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+),[0-9]+")
 _DATE = re.compile(r"(?P<d>[0-9]{1,2})[-/.](?P<m>[0-9]{1,2})[-/.](?P<y>[0-9]{4})")
 _SPACE = re.compile(r"\s+")
 # "720 X 565" and "K150 / M125" name the same sheet as "720x565" and "K150/M125".
@@ -84,6 +85,9 @@ def _quantity(raw, unit):
     if unit != "kg" and _COMMA_THOUSANDS.fullmatch(raw):
         text = raw.replace(",", "")
     elif "," in raw:
+        # Only "1.234,5" or "1234,5": dots must group thousands left of one comma.
+        if not _DECIMAL_COMMA.fullmatch(raw):
+            raise ValueError("invalid quantity")
         text = raw.replace(".", "").replace(",", ".")
     elif re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{3})+", raw):
         text = raw.replace(".", "")

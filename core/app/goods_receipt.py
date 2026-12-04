@@ -18,6 +18,7 @@ from core.app.goods_receipt_form import (
 
 TOKEN = re.compile(r"[0-9a-f]{48}")
 CONFIRM_COMMAND = "konfirmasi_barang"
+STOCK_REPLY_LIMIT = 3900
 INVALID = (
     "Data barang masuk tidak valid. Periksa: Supplier wajib diisi; setiap barang "
     "satu baris 'nama; jumlah satuan; harga; coli' dengan satuan kg, lembar, pcs, "
@@ -70,13 +71,20 @@ class GoodsReceipt:
                 return self._prepare(tx, actor, message_id, text)
             return self._confirm(tx, actor, message_id, text.partition(" ")[2])
 
-    def invalidate_edit(self, actor, message_id):
+    def invalidate_edit(self, actor, message_id, quiet=False):
+        """Cancel a draft whose form message was edited.
+
+        quiet: the edited text no longer looks like a form; answer only when
+        the message is a stored goods draft, else None so others handle it.
+        """
         if not _admitted(actor, message_id):
-            return "Akses ditolak."
+            return None if quiet else "Akses ditolak."
         with self._transactions() as tx:
             owner = tx.owner()
             if owner is None or owner[0] != actor.user_id or owner[1] is not True:
-                return "Akses ditolak."
+                return None if quiet else "Akses ditolak."
+            if quiet and tx.by_message(actor.user_id, message_id) is None:
+                return None
             if message_id == tx.last_message_id(actor.user_id):
                 tx.supersede_pending(actor.user_id)
         return "Edit tidak disimpan. Draft barang masuk terkait dibatalkan; kirim form baru."
@@ -102,6 +110,10 @@ class GoodsReceipt:
                 raise ValueError("preview too large")
         except ValueError:
             return INVALID + TEMPLATE
+        for item in snapshot["items"]:
+            if tx.material_state(item["name"], item["unit"]) is False:
+                return (f"Bahan {json.dumps(item['name'], ensure_ascii=False)} sudah dinonaktifkan "
+                        "di daftar stok, jadi stoknya tidak bisa ditambah. Kirim ulang form tanpa bahan itu.")
         now = tx.clock()
         row = dict(token=secrets.token_hex(24), owner_id=actor.user_id, chat_id=actor.chat_id,
                    message_id=message_id, snapshot=snapshot, created_at=now,
@@ -144,7 +156,7 @@ class GoodsReceipt:
             else:
                 total += amount
                 text += f" × {rupiah(item['price'])} = {rupiah(amount)}"
-            if mark_new and not tx.material_exists(item["name"], item["unit"]):
+            if mark_new and tx.material_state(item["name"], item["unit"]) is None:
                 text += " [bahan baru]"
             lines.append(text)
         if total:
@@ -179,8 +191,13 @@ class GoodsReceipt:
         if not rows:
             return "Stok masih kosong. Catat barang masuk dulu dengan: catat barang masuk"
         lines = ["Stok bahan:"]
-        for name, quantity, unit in rows[:60]:
-            lines.append(f"- {name}: {quantity_text(quantity, unit)}")
-        if len(rows) > 60:
-            lines.append(f"... dan {len(rows) - 60} bahan lain")
+        size = len(lines[0])
+        for shown, (name, quantity, unit) in enumerate(rows):
+            line = f"- {name}: {quantity_text(quantity, unit)}"
+            # Telegram rejects texts over 4096 characters; keep room for the tail.
+            if size + 1 + len(line) > STOCK_REPLY_LIMIT:
+                lines.append(f"... dan {len(rows) - shown} bahan lain")
+                break
+            lines.append(line)
+            size += 1 + len(line)
         return "\n".join(lines)

@@ -39,8 +39,11 @@ class FakeTx:
     def add_confirmation(self, row):
         self.s["rows"].append(dict(row))
 
-    def material_exists(self, name, unit):
-        return (name.lower(), unit) in self.s["stock"]
+    def material_state(self, name, unit):
+        key = (name.lower(), unit)
+        if key not in self.s["stock"]:
+            return None
+        return key not in self.s.get("inactive", set())
 
     def stock(self):
         return [(self.s["names"][key], qty, key[1]) for key, qty in sorted(self.s["stock"].items())]
@@ -73,6 +76,32 @@ class GoodsReceiptTests(unittest.TestCase):
 
     def token(self, reply):
         return re.search(r"konfirmasi_barang ([0-9a-f]{48})$", reply).group(1)
+
+    def test_inactive_material_is_refused_before_preview(self):
+        self.store["stock"][("lem", "kg")] = Decimal(5)
+        self.store["names"][("lem", "kg")] = "Lem"
+        self.store["inactive"] = {("lem", "kg")}
+        reply = self.app.handle(OWNER, 1, "Supplier: A\nBarang:\nLem; 1 kg")
+        self.assertIn("dinonaktifkan", reply)
+        self.assertNotIn("konfirmasi_barang", reply)
+        self.assertEqual(self.store["rows"], [])
+
+    def test_stock_reply_stays_within_telegram_limit(self):
+        for number in range(200):
+            key = (f"bahan {number:03d} " + "x" * 70, "kg")
+            self.store["stock"][key] = Decimal(number + 1)
+            self.store["names"][key] = key[0]
+        reply = self.app.handle(OWNER, 1, "stok")
+        self.assertLessEqual(len(reply), 4096)
+        self.assertRegex(reply, r"\.\.\. dan [0-9]+ bahan lain$")
+
+    def test_quiet_edit_only_answers_for_a_stored_draft(self):
+        self.app.handle(OWNER, 5, "Supplier: A\nBarang:\nLem; 1 kg")
+        self.assertIsNone(self.app.invalidate_edit(OWNER, 4, True))
+        self.assertIsNone(self.app.invalidate_edit(Actor(7, 7, "private", False), 5, True))
+        self.assertEqual(self.store["rows"][0]["state"], "pending")
+        self.assertIn("dibatalkan", self.app.invalidate_edit(OWNER, 5, True))
+        self.assertEqual(self.store["rows"][0]["state"], "superseded")
 
     def test_start_shows_help_and_form(self):
         reply = self.app.handle(OWNER, 1, "catat barang masuk")

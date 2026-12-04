@@ -8,7 +8,8 @@ ALTER TABLE material_receipt_items
     ADD COLUMN line_total NUMERIC(18,0) NULL,
     ADD CONSTRAINT material_receipt_items_price_valid CHECK (
         (unit_price IS NULL AND line_total IS NULL)
-        OR (unit_price >= 0 AND line_total = round(total_qty * unit_price))
+        OR (unit_price IS NOT NULL AND line_total IS NOT NULL
+            AND unit_price >= 0 AND line_total = round(total_qty * unit_price))
     );
 
 -- One stock row per material name and unit; names compare case-insensitively.

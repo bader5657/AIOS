@@ -102,6 +102,12 @@ class GoodsReceiptFormTests(unittest.TestCase):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 parse_form("Supplier: S\nBarang:\n" + line)
 
+    def test_malformed_separators_are_rejected(self):
+        for quantity in ("1.2,3 kg", "12.34,5 kg", "1,2,3 kg", "1.234,5.6 kg"):
+            with self.subTest(quantity=quantity), self.assertRaises(ValueError):
+                parse_form("Supplier: S\nBarang:\nA; " + quantity)
+        self.assertEqual(parse_form("Supplier: S\nBarang:\nA; 1.234,5 kg")["items"][0]["qty"], "1234.5")
+
     def test_number_formatting(self):
         self.assertEqual(rupiah(6200000), "Rp6.200.000")
         self.assertEqual(quantity_text("1500", "sheet"), "1.500 lembar")

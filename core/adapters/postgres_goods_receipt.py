@@ -38,7 +38,13 @@ class PostgresGoodsReceiptTransactions:
                       OR has_table_privilege(current_user, 'inventory_movements', 'UPDATE,DELETE,TRUNCATE')
                       OR has_table_privilege(current_user, 'material_receipts', 'UPDATE,DELETE,TRUNCATE')
                       OR has_table_privilege(current_user, 'material_receipt_items', 'UPDATE,DELETE,TRUNCATE')
-                      OR has_table_privilege(current_user, 'material_stock', 'DELETE,TRUNCATE')
+                      OR has_table_privilege(current_user, 'material_stock', 'UPDATE,DELETE,TRUNCATE')
+                      OR EXISTS (
+                          SELECT 1 FROM pg_attribute a
+                          WHERE a.attrelid = 'material_stock'::regclass AND a.attnum > 0
+                            AND NOT a.attisdropped
+                            AND a.attname NOT IN ('stock_qty', 'updated_at')
+                            AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       OR pg_has_role(current_user, c.relowner, 'MEMBER')
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
@@ -103,11 +109,13 @@ class _Transaction:
              Jsonb(row["snapshot"]), row["created_at"], row["expires_at"]),
         )
 
-    def material_exists(self, name, unit):
-        return self.connection.execute(
-            "SELECT 1 FROM material_stock WHERE lower(btrim(name)) = %s AND unit = %s",
+    def material_state(self, name, unit):
+        """None for a new material, else whether the existing one is active."""
+        row = self.connection.execute(
+            "SELECT is_active FROM material_stock WHERE lower(btrim(name)) = %s AND unit = %s",
             (_key(name), unit),
-        ).fetchone() is not None
+        ).fetchone()
+        return None if row is None else row[0]
 
     def stock(self):
         return self.connection.execute(
@@ -117,12 +125,14 @@ class _Transaction:
 
     def _material(self, name, unit, now):
         found = self.connection.execute(
-            "SELECT material_id, stock_qty FROM material_stock "
+            "SELECT material_id, stock_qty, is_active FROM material_stock "
             "WHERE lower(btrim(name)) = %s AND unit = %s FOR UPDATE",
             (_key(name), unit),
         ).fetchone()
         if found is not None:
-            return found
+            if not found[2]:
+                raise ValueError("material is inactive")
+            return found[0], found[1]
         material_id = uuid4()
         self.connection.execute(
             """INSERT INTO material_stock (material_id, name, stock_qty, unit, is_active, updated_at)
