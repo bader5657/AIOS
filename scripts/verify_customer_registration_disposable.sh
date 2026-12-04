@@ -28,7 +28,7 @@ while IFS= read -r path; do
 done < <(git diff --name-only "$BASE" HEAD)
 python3 -m venv "$WORK/venv"
 PY="$WORK/venv/bin/python"
-"$PY" -m pip install -r requirements.txt
+"$PY" -m pip install -r requirements-dev.txt
 "$PY" -m pip install pytest==8.3.5
 DB="aios_customer_disposable_p1_$(date +%s)"
 PASSWORD="$("$PY" -c 'import secrets; print(secrets.token_hex(24))')"
@@ -63,6 +63,7 @@ run_suite DOMAIN tests/unit/domain 'test_*.py'
 run_suite APP tests/unit/app 'test_customer*.py'
 run_suite ADAPTER tests/unit/adapters 'test_*customer*.py'
 run_suite TELEGRAM_BOUNDARY tests/unit/core_platform 'test_telegram_input_boundary.py'
+run_suite CORE_PLATFORM tests/unit/core_platform 'test_*.py'
 "$PY" - "$WORK/pytest" <<'PY'
 import sys, pytest
 class Evidence:

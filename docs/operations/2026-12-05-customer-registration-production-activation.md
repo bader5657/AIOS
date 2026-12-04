@@ -44,10 +44,24 @@ atau token konfirmasi yang dicatat di sini.
 - Registry: `0001_create_registry_records.down.sql`.
 - Database: pulihkan dari dump yang dibuat sebelum langkah terkait.
 
+## Pembaruan setelah aktivasi
+
+| Waktu (WIB) | Kode produksi | Isi | Hasil uji nyata |
+|---|---|---|---|
+| 2026-12-05 | `48b0d72` (PR #328, #329) | Tombol **Simpan** / **Batal** menggantikan perintah `konfirmasi_pelanggan`/`batal pelanggan` | Satu pelanggan tersimpan lewat tombol, satu draft dibatalkan |
+| 2026-12-05 | `277bc81` (PR #330) | Foto/suara disimpan dengan akhiran file; Mime foto terbaca | Foto tersimpan sebagai `<uuid>.jpg`, balasan `Mime : image/jpeg` |
+
+Setiap pembaruan: `git merge --ff-only origin/main`, cek `KODE OK`,
+`systemctl restart aios`, lalu uji di Telegram.
+
+Kejadian: baris `AIOS_CUSTOMER_REGISTRATION_ENABLED=1` sempat hilang dari
+`runtime.env` (bot membalas "Fungsi pelanggan belum aktif") dan ditambahkan
+kembali. Pelajaran: perintah contoh/rollback tidak ditaruh di kotak perintah
+yang siap dijalankan.
+
 ## Catatan lanjutan
 
-- Balasan bot untuk foto menampilkan `Mime : None`; jenis format foto belum
-  tercatat di metadata.
+- ~~Balasan bot untuk foto menampilkan `Mime : None`~~ — selesai di PR #330.
 - Pemeriksaan otomatis `verify_customer_registration_disposable.sh` bisa
   gagal acak saat PostgreSQL di Docker sedang inisialisasi; diperbaiki di
   PR #328 (cek kesiapan lewat TCP).
