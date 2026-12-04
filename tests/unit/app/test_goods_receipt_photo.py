@@ -1,7 +1,7 @@
 import unittest
 
 from core.app.goods_receipt_form import input_kind, is_photo_request, parse_form
-from core.app.goods_receipt_photo import READING_SCHEMA, form_from_reading
+from core.app.goods_receipt_photo import READING_SCHEMA, TooManyItems, form_from_reading
 
 
 def reading(**changes):
@@ -70,6 +70,27 @@ class GoodsReceiptPhotoTests(unittest.TestCase):
         form, _ = form_from_reading(reading(document_number=None, document_date="19 Sep"))
         self.assertIn("No. Surat Jalan: \nTanggal: \n", form)
         self.assertIsNone(parse_form(form)["document_date"])
+
+    def test_fractions_survive_the_form_round_trip(self):
+        items = [{"name": f"A{n}", "quantity": q, "unit": u, "full_colly": c, "qty_per_colly": p}
+                 for n, (q, u, c, p) in enumerate((
+                     (0.125, "kg", None, None), (2.5, "kg", None, None), (1.234, "roll", None, None),
+                     (12.5, "kg", 2, 6.125), (1234.5, "kg", None, None), (0.000001, "kg", None, None)))]
+        parsed = parse_form(form_from_reading(reading(items=items))[0])["items"]
+        self.assertEqual([i["qty"] for i in parsed], ["0.125", "2.5", "1.234", "12.5", "1234.5", "0.000001"])
+        self.assertEqual(parsed[3]["per_colly"], "6.125")
+
+    def test_unit_casing_is_normalized(self):
+        items = [{"name": "A", "quantity": 3, "unit": " Lembar ", "full_colly": None, "qty_per_colly": None}]
+        self.assertEqual(parse_form(form_from_reading(reading(items=items))[0])["items"][0]["unit"], "sheet")
+
+    def test_more_than_twenty_items_is_refused_not_truncated(self):
+        items = [{"name": f"A{n}", "quantity": 1, "unit": "kg", "full_colly": None, "qty_per_colly": None}
+                 for n in range(21)]
+        with self.assertRaises(TooManyItems) as caught:
+            form_from_reading(reading(items=items))
+        self.assertEqual(caught.exception.count, 21)
+        self.assertEqual(len(parse_form(form_from_reading(reading(items=items[:20]))[0])["items"]), 20)
 
     def test_schema_is_closed(self):
         self.assertFalse(READING_SCHEMA["additionalProperties"])

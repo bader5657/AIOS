@@ -7,8 +7,8 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import CONFIRM_COMMAND, GoodsReceipt
-from core.app.goods_receipt_form import input_kind, is_photo_request
-from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, form_from_reading
+from core.app.goods_receipt_form import MAX_ITEMS, input_kind, is_photo_request
+from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, TooManyItems, form_from_reading
 
 # Prefixed so goods and customer buttons never collide (64-byte limit).
 CONFIRM_DATA = re.compile(r"bm:([0-9a-f]{48})")
@@ -19,6 +19,7 @@ PHOTO_DISABLED = "Membaca foto belum diaktifkan. Ketik: catat barang masuk, lalu
 PHOTO_FAILURE = ("Foto surat jalan belum bisa dibaca. Coba foto ulang lebih terang dan lurus, "
                  "atau ketik: catat barang masuk, lalu isi form.")
 PHOTO_TOO_LARGE = "Foto terlalu besar. Kirim sebagai foto biasa (bukan file)."
+PHOTO_TASKS = set()  # Strong references until each background reading ends.
 
 
 def confirmation_buttons(token):
@@ -76,7 +77,11 @@ async def handle_goods_receipt(update, goods, reader=None):
         return True
     actor = Actor(user.id, chat.id, chat.type, user.is_bot)
     if source is not None:
-        await _read_photo(message, source, actor, goods, reader)
+        # Reading can take a while; never hold up the serial update queue for it.
+        # A later message has a newer ID, so a slow reading cannot overtake it.
+        task = asyncio.get_running_loop().create_task(_read_photo(message, source, actor, goods, reader))
+        PHOTO_TASKS.add(task)
+        task.add_done_callback(PHOTO_TASKS.discard)
         return True
     try:
         if edited is not None:
@@ -102,6 +107,13 @@ async def _send(message, reply):
 
 
 async def _read_photo(message, source, actor, goods, reader):
+    try:
+        await _read_photo_steps(message, source, actor, goods, reader)
+    except Exception:
+        pass  # Telegram delivery failed; nothing was posted without a Simpan press.
+
+
+async def _read_photo_steps(message, source, actor, goods, reader):
     if reader is None:
         await message.reply_text(PHOTO_DISABLED, parse_mode=None)
         return
@@ -124,6 +136,12 @@ async def _read_photo(message, source, actor, goods, reader):
         image = bytes(await file.download_as_bytearray())
         reading = await asyncio.to_thread(reader.read, image)
         form, problem = form_from_reading(reading)
+    except TooManyItems as error:
+        await message.reply_text(
+            f"Surat jalan ini berisi {error.count} barang; satu catatan maksimal {MAX_ITEMS} barang. "
+            "Tidak ada yang dicatat. Ketik: catat barang masuk, lalu isi form dibagi dua.",
+            parse_mode=None)
+        return
     except Exception:
         await message.reply_text(PHOTO_FAILURE, parse_mode=None)
         return

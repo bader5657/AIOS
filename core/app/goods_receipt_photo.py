@@ -72,6 +72,14 @@ never guess. The photo may be rotated, creased or have stamps over it.
   (one short sentence in Indonesian) and return the items you could read.
 """
 
+class TooManyItems(ValueError):
+    """More goods lines than one entry may hold; never post a partial note."""
+
+    def __init__(self, count):
+        super().__init__(f"{count} items")
+        self.count = count
+
+
 _UNSAFE = re.compile(r"[;|:\r\n\t]+")
 _SPACE = re.compile(r"\s+")
 
@@ -91,8 +99,13 @@ def _number(value):
         raise ValueError("not a number") from error
     if not number.is_finite() or number <= 0:
         raise ValueError("not a positive number")
-    # Plain digits with an optional "." decimal: the form parser reads it as such.
-    return format(number.normalize(), "f")
+    # The form parser reads "1.234" as thousands and "6,072" (non-kg) as
+    # thousands, so a fraction is written with a comma and never with
+    # exactly three digits: 0.125 -> "0,1250", 2.5 -> "2,5".
+    whole, _, fraction = format(number.normalize(), "f").partition(".")
+    if not fraction:
+        return whole
+    return whole + "," + (fraction + "0" if len(fraction) == 3 else fraction)
 
 
 def _date(value):
@@ -106,14 +119,19 @@ def form_from_reading(reading):
     """Return (form text, problem or None); raise ValueError if nothing usable."""
     if type(reading) is not dict or type(reading.get("items")) is not list:
         raise ValueError("unexpected reading")
+    if len(reading["items"]) > MAX_ITEMS:
+        raise TooManyItems(len(reading["items"]))
     lines = []
-    for item in reading["items"][:MAX_ITEMS]:
-        if type(item) is not dict or item.get("unit") not in PHOTO_UNITS:
+    for item in reading["items"]:
+        unit = item.get("unit") if type(item) is dict else None
+        # Enum casing is not guaranteed by structured outputs.
+        unit = unit.strip().casefold() if type(unit) is str else None
+        if unit not in PHOTO_UNITS:
             raise ValueError("unexpected item")
         name = _text(item.get("name"), 80)
         if not name:
             raise ValueError("item without a name")
-        line = f"{name}; {_number(item.get('quantity'))} {item['unit']}; "
+        line = f"{name}; {_number(item.get('quantity'))} {unit}; "
         colly = item.get("full_colly")
         if type(colly) is int and colly > 0:
             line += f"; {colly} coli"
@@ -130,6 +148,6 @@ def form_from_reading(reading):
         "Barang:\n" + "\n".join(lines)
     )
     problem = None
-    if reading.get("readable") is not True or len(reading["items"]) > MAX_ITEMS:
+    if reading.get("readable") is not True:
         problem = _text(reading.get("problem"), 200) or "Sebagian isi foto kurang jelas."
     return text, problem

@@ -1,3 +1,4 @@
+import asyncio
 import os
 import unittest
 from types import SimpleNamespace
@@ -7,6 +8,7 @@ from test_telegram_customer_registration import callback, update
 from core.adapters.telegram.customer_registration import handle_customer_callback
 from core.adapters.telegram.goods_receipt import (
     CANCEL_DATA,
+    PHOTO_TASKS,
     configured_goods_photo_reader,
     configured_goods_receipt,
     handle_goods_callback,
@@ -152,6 +154,11 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         event.message.reply_to_message = source
         return event
 
+    async def handle_photo(self, event, service, reader):
+        handled = await handle_goods_receipt(event, service, reader)
+        await asyncio.gather(*list(PHOTO_TASKS))
+        return handled
+
     def reader(self):
         reader = Mock()
         reader.read.return_value = {
@@ -166,7 +173,7 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         service.authorized.return_value = True
         service.handle.return_value = "Periksa barang masuk:\n...\nKirim: konfirmasi_barang " + TOKEN
         reader = self.reader()
-        self.assertTrue(await handle_goods_receipt(event, service, reader))
+        self.assertTrue(await self.handle_photo(event, service, reader))
         reader.read.assert_called_once_with(b"jpeg")
         photo.get_file.assert_awaited_once()  # the largest size, listed last
         actor, message_id, form = service.handle.call_args.args
@@ -185,7 +192,7 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         service = Mock()
         service.authorized.return_value = True
         service.handle.return_value = "ok"
-        self.assertTrue(await handle_goods_receipt(event, service, self.reader()))
+        self.assertTrue(await self.handle_photo(event, service, self.reader()))
         photo.get_file.assert_awaited_once()
         self.assertIn("Barang:", service.handle.call_args.args[2])
 
@@ -194,28 +201,45 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         service = Mock()
         service.authorized.return_value = False
         reader = self.reader()
-        self.assertTrue(await handle_goods_receipt(event, service, reader))
+        self.assertTrue(await self.handle_photo(event, service, reader))
         photo.get_file.assert_not_called()
         reader.read.assert_not_called()
         self.assertEqual(event.message.reply_text.call_args.args[0], "Akses ditolak.")
 
     async def test_photo_reading_disabled_large_and_failed(self):
         event, _ = self.photo_update()
-        self.assertTrue(await handle_goods_receipt(event, Mock(), None))
+        self.assertTrue(await self.handle_photo(event, Mock(), None))
         self.assertIn("belum diaktifkan", event.message.reply_text.call_args.args[0])
         event, photo = self.photo_update(size=10_000_000)
         service = Mock()
         service.authorized.return_value = True
-        self.assertTrue(await handle_goods_receipt(event, service, self.reader()))
+        self.assertTrue(await self.handle_photo(event, service, self.reader()))
         self.assertIn("terlalu besar", event.message.reply_text.call_args.args[0])
         photo.get_file.assert_not_called()
         event, _ = self.photo_update()
         reader = Mock()
         reader.read.side_effect = RuntimeError("api key sk-ant-secret rejected")
-        self.assertTrue(await handle_goods_receipt(event, service, reader))
+        self.assertTrue(await self.handle_photo(event, service, reader))
         last = event.message.reply_text.call_args.args[0]
         self.assertIn("belum bisa dibaca", last)
         self.assertNotIn("sk-ant", last)
+        service.handle.assert_not_called()
+
+    async def test_reading_runs_in_background_and_refuses_long_notes(self):
+        event, _ = self.photo_update()
+        service = Mock()
+        service.authorized.return_value = True
+        reader = Mock()
+
+        def slow(image):
+            return {"readable": True, "problem": None, "supplier": "A", "document_number": None,
+                    "document_date": None, "items": [{"name": f"B{n}", "quantity": 1, "unit": "Kg",
+                    "full_colly": None, "qty_per_colly": None} for n in range(21)]}
+        reader.read.side_effect = slow
+        self.assertTrue(await handle_goods_receipt(event, service, reader))
+        self.assertEqual(len(PHOTO_TASKS), 1)  # the handler returned before reading finished
+        await asyncio.gather(*list(PHOTO_TASKS))
+        self.assertIn("21 barang", event.message.reply_text.call_args.args[0])
         service.handle.assert_not_called()
 
     async def test_uncaptioned_photo_is_left_for_the_archive(self):
