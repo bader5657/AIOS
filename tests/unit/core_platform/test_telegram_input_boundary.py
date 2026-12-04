@@ -351,6 +351,7 @@ class TestTelegramStorageDependencyBoundary(unittest.IsolatedAsyncioTestCase):
                     "/tmp/aios-stage-3-5-1",
                     storage_class=media_type,
                     original_filename=original_filename,
+                    fallback_extension=suffix,
                 )
                 self.assertEqual(result, f"/stored/{media_type}")
 

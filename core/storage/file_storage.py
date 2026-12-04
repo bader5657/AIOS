@@ -42,11 +42,17 @@ def generate_storage_name(
     original_filename: str | None,
     *,
     uuid_factory: Callable[[], UUID] = uuid4,
+    fallback_extension: str = "",
 ) -> str:
     candidate = uuid_factory()
     if candidate.version != 4:
         raise ValueError("storage filename requires a UUID v4 candidate")
-    return f"{str(candidate).lower()}{_accepted_extension(original_filename)}"
+    # The fallback (e.g. ".jpg" for a Telegram photo) applies only when the
+    # sender supplied no usable filename extension of its own.
+    extension = _accepted_extension(original_filename) or _accepted_extension(
+        f"x{fallback_extension}" if fallback_extension else None
+    )
+    return f"{str(candidate).lower()}{extension}"
 
 
 def save_file(
@@ -55,6 +61,7 @@ def save_file(
     storage_class: str = "image",
     original_filename: str | None = None,
     uuid_factory: Callable[[], UUID] = uuid4,
+    fallback_extension: str = "",
 ) -> str:
     """Persist exact source bytes once without overwrite, rename, or retry."""
     source = Path(source_path)
@@ -63,6 +70,7 @@ def save_file(
     destination = target_root / generate_storage_name(
         original_filename,
         uuid_factory=uuid_factory,
+        fallback_extension=fallback_extension,
     )
 
     with source.open("rb") as source_file, destination.open("xb") as target_file:

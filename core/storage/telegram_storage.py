@@ -57,6 +57,7 @@ async def save_telegram_attachment(
             temporary_path,
             storage_class=media_type,
             original_filename=original_filename,
+            fallback_extension=suffix,
         )
     except OSError:
         return None

@@ -76,5 +76,10 @@ def extract_basic_metadata(
                 metadata["format"] = image.format.lower()
             if image.mode:
                 metadata["color_mode"] = image.mode
+        if "mime_type" not in metadata and "format" in metadata:
+            # Fall back to the format Pillow detected from the bytes.
+            detected = mimetypes.guess_type("image." + metadata["format"])[0]
+            if detected and detected.startswith("image/"):
+                metadata["mime_type"] = detected
 
     return metadata
