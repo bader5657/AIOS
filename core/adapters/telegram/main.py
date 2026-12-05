@@ -1,7 +1,11 @@
 import os
+import sys
+import time
+import traceback
 
 from dotenv import load_dotenv
 from telegram import Update
+from telegram.error import BadRequest, NetworkError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -134,6 +138,32 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await handle_goods_callback(update, getattr(context, "bot_data", {}).get("goods_receipt"))
 
 
+# Times of recent polling connection problems, to show when they persist.
+NETWORK_WINDOW_SECONDS = 600
+_NETWORK_PROBLEMS = []
+
+
+async def handle_error(update, context: ContextTypes.DEFAULT_TYPE):
+    """One line for a polling connection problem; full detail otherwise.
+
+    The library retries polling by itself; without a handler every short
+    network drop printed a whole traceback to the journal. The line keeps the
+    cause and how many happened in the last 10 minutes, so a lasting outage
+    stays visible.
+    """
+    error = getattr(context, "error", None)
+    if update is None and isinstance(error, NetworkError) and not isinstance(error, BadRequest):
+        now = time.monotonic()
+        _NETWORK_PROBLEMS[:] = [t for t in _NETWORK_PROBLEMS if now - t < NETWORK_WINDOW_SECONDS] + [now]
+        cause = type(error.__cause__ or error).__name__
+        print(f"Telegram connection problem ({cause}), {len(_NETWORK_PROBLEMS)} in the last 10 minutes; "
+              "retrying automatically.", flush=True)
+        return
+    # Type and stack only: messages can carry user text or addresses.
+    print(f"Unhandled Telegram exception: {type(error).__name__}", file=sys.stderr, flush=True)
+    traceback.print_tb(getattr(error, "__traceback__", None), file=sys.stderr)
+
+
 def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN belum diisi di runtime.env")
@@ -150,6 +180,7 @@ def main():
     app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(~filters.COMMAND, handle_update))
+    app.add_error_handler(handle_error)
 
     print("AIOS Telegram Adapter Online...", flush=True)
     # Visible in journalctl, so a missing runtime.env line is noticed early.
