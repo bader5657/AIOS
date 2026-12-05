@@ -5,12 +5,16 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'core/app/customer*.py'
+      - 'core/app/business_members.py'
+      - 'core/adapters/postgres_business_members.py'
       - 'core/domain/**'
       - 'core/adapters/postgres_customer*.py'
       - 'core/adapters/telegram/**'
       - 'migrations/postgres/0006*'
       - 'migrations/postgres/0007*'
       - 'migrations/postgres/0008*'
+      - 'migrations/postgres/0010*'
+      - 'scripts/admin/business_members_runtime_role.sql'
       - 'tests/**'
       - 'scripts/bootstrap_business_owner.py'
       - 'scripts/verify_customer_registration_disposable.sh'

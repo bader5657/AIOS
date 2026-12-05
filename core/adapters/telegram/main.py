@@ -14,6 +14,11 @@ from telegram.ext import (
 from core.ingestion.universal_ingestion import ingest_telegram_message
 from core.mission.status import mission_status
 from core.adapters.telegram.auth_evidence import CAPTURE_DISPATCHER
+from core.adapters.telegram.business_members import (
+    configured_members,
+    handle_members,
+    handle_members_callback,
+)
 from core.adapters.telegram.goods_receipt import (
     configured_goods_photo_reader,
     configured_goods_receipt,
@@ -62,6 +67,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # single nonblocking admission slot and never delays unrelated ingestion.
     CAPTURE_DISPATCHER.submit(update)
 
+    if await handle_members(update, getattr(context, "bot_data", {}).get("business_members")):
+        return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_registration(update, registration):
         return
@@ -109,6 +116,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if await handle_members_callback(update, getattr(context, "bot_data", {}).get("business_members")):
+        return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_callback(update, registration):
         return
@@ -124,6 +133,7 @@ def main():
     app.bot_data["customer_registration"] = configured_registration()
     app.bot_data["goods_receipt"] = configured_goods_receipt()
     app.bot_data["goods_photo_reader"] = configured_goods_photo_reader()
+    app.bot_data["business_members"] = configured_members()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -146,6 +156,12 @@ def main():
     print(
         "Goods photo reading: "
         + ("enabled" if app.bot_data["goods_photo_reader"] is not None else "DISABLED"),
+        flush=True,
+    )
+
+    print(
+        "Business members: "
+        + ("enabled" if app.bot_data["business_members"] is not None else "DISABLED"),
         flush=True,
     )
 

@@ -163,10 +163,12 @@ def _module_level_calls(path: Path) -> tuple[str, ...]:
 # Goods receipt ("barang masuk"), docs/business/goods_receipt_telegram_v1.md,
 # follows the same opt-in adapter shape.
 CUSTOMER_REGISTRATION_TELEGRAM_FILES = {
+    "core/adapters/telegram/business_members.py",
     "core/adapters/telegram/customer_registration.py",
     "core/adapters/telegram/goods_receipt.py",
 }
 CUSTOMER_REGISTRATION_PSYCOPG_FILES = {
+    "core/adapters/postgres_business_members.py",
     "core/adapters/postgres_customer_registration.py",
     "core/adapters/postgres_customer_repository.py",
     "core/adapters/postgres_goods_receipt.py",
@@ -285,6 +287,14 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 (
                     "core.adapters.telegram.customer_registration",
                     "core.adapters.postgres_customer_registration",
+                ),
+                # Opt-in Admin / Karyawan registration (docs/business/sistem_peran.md).
+                ("core.adapters.telegram.main", "core.adapters.telegram.business_members"),
+                ("core.adapters.telegram.business_members", "core.app.business_members"),
+                ("core.adapters.telegram.business_members", "core.app.customer_registration"),
+                (
+                    "core.adapters.telegram.business_members",
+                    "core.adapters.postgres_business_members",
                 ),
                 # Opt-in goods receipt route.
                 ("core.adapters.telegram.main", "core.adapters.telegram.goods_receipt"),

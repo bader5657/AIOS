@@ -1,0 +1,92 @@
+# Sistem peran: Owner, Admin, Karyawan
+
+Status: **tahap 3a dibuat** (pendaftaran dan pengaturan pengguna). Rencana
+kerja no 3 di `rencana_pengembangan.md`. Keputusan Owner 2026-12-05.
+
+## Peran
+
+| Peran | Siapa | Boleh apa |
+|---|---|---|
+| Owner | Satu orang, didaftarkan administrator (`business_owner`, migrasi 0007; tidak berubah) | Semua, termasuk menerima, menolak dan mencabut pengguna |
+| Admin | Didaftarkan Owner lewat bot | Memakai fitur bisnis. **Tidak** boleh mengatur pengguna |
+| Karyawan | Didaftarkan Owner lewat bot | Memakai fitur bisnis; data yang dikirim **langsung tersimpan**, dan Owner mendapat pemberitahuan |
+
+Keputusan Owner:
+
+- Hanya Owner yang menerima, menolak dan mencabut pengguna.
+- Data dari Karyawan langsung tersimpan tanpa persetujuan, tetapi Owner
+  selalu diberi tahu.
+
+## Tahapan
+
+- **3a (dokumen ini):** pendaftaran `daftar`, tombol Izinkan/Tolak,
+  daftar `pengguna` dan tombol Cabut akses. Belum ada fitur bisnis yang
+  terbuka untuk Admin/Karyawan; semua fitur tetap hanya untuk Owner.
+- **3b:** barang masuk dan pelanggan terbuka untuk Admin dan Karyawan; setiap
+  data dari Karyawan diberitahukan ke Owner. Fitur baru (no 4 dan seterusnya)
+  langsung mengikuti aturan peran ini.
+
+## Cara pakai
+
+**Calon pengguna** membuka chat pribadi dengan bot dan mengirim `daftar`.
+Bot menjawab "Permintaan akses sudah dikirim ke Owner".
+
+**Owner** menerima pesan "Permintaan akses baru dari: (nama Telegram)" dengan
+tombol **Izinkan Karyawan**, **Izinkan Admin** dan **Tolak**. Setelah dipilih,
+orang itu diberi tahu hasilnya.
+
+**Owner** mengirim `pengguna` untuk melihat semua pengguna aktif dan
+permintaan yang menunggu. Setiap pengguna aktif punya tombol **Cabut akses**.
+
+Aturan pengaman:
+
+- Hanya chat pribadi; pesan terusan dan grup ditolak.
+- Permintaan yang masih menunggu tidak dikirim ulang ke Owner.
+- Orang yang ditolak atau dicabut baru bisa meminta lagi setelah 24 jam.
+- Paling banyak 10 permintaan menunggu sekaligus; selebihnya diminta mencoba
+  lagi nanti, tanpa mengganggu Owner.
+- Nama yang ditampilkan adalah nama Telegram orang itu (karakter kontrol
+  dibuang, maks. 80 karakter), ditambah @username bila ada.
+- Menekan tombol dua kali tidak mengubah apa pun; setiap tekan diperiksa ulang.
+- Setiap tombol terikat pada satu permintaan. Tombol dari permintaan lama
+  (misalnya yang dulu ditolak) tidak berlaku untuk permintaan baru dari orang
+  yang sama; bot membalas "Tombol ini sudah tidak berlaku".
+- Daftar `pengguna` dikirim satu pesan per detik, sesuai batas Telegram, jadi
+  daftar panjang butuh beberapa detik sampai lengkap.
+
+## Data
+
+Migrasi `0010_business_members`:
+
+- `business_members`: satu baris per orang (ID Telegram, nama, peran, status
+  `pending`/`active`/`rejected`/`revoked`, waktu minta dan waktu diputuskan,
+  dan nomor permintaan ke-berapa).
+- `business_member_events`: catatan siapa meminta, siapa mengizinkan,
+  menolak atau mencabut, dan kapan. Hanya bisa ditambah, tidak bisa diubah
+  atau dihapus.
+
+Bot memakai role database barang masuk (`aios_goods_receipt_runtime`) dan
+koneksinya (`AIOS_GOODS_RECEIPT_DATABASE_URL`), dengan hak tambahan dari
+`scripts/admin/business_members_runtime_role.sql`. Jadi tidak ada role,
+password atau koneksi baru. Role itu tetap hanya bisa **membaca**
+`business_owner`; bot tidak pernah bisa mengubah Owner.
+
+## Pemasangan di server (sekali)
+
+Prasyarat: PR sudah di-merge, barang masuk sudah aktif.
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| R1 | Backup (`aios-backup.service`) | `BACKUP OK` |
+| R2 | Ambil kode terbaru | `KODE OK` |
+| R3 | Migrasi 0010 dalam satu transaksi: `docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < /opt/aios-src/migrations/postgres/0010_business_members.up.sql` | `CREATE TABLE`, `CREATE INDEX`, `CREATE TABLE`, `CREATE FUNCTION`, `CREATE TRIGGER`, `REVOKE` |
+| R4 | Hak akses: perintah yang sama dengan `scripts/admin/business_members_runtime_role.sql` | `GRANT` ×2 |
+| R5 | Tambah `AIOS_BUSINESS_MEMBERS_ENABLED=1` ke `runtime.env` dengan `sudo tee -a`, restart `aios` | `Business members: enabled` di journal |
+| R6 | Telegram: `status`, lalu `pengguna` | `Pendaftaran : aktif`; "Belum ada pengguna lain" |
+
+## Kembali ke kondisi semula
+
+- Matikan: hapus baris `AIOS_BUSINESS_MEMBERS_ENABLED=1` dari `runtime.env`,
+  restart. `daftar` dan `pengguna` dijawab "Pendaftaran pengguna belum
+  diaktifkan."
+- Hapus tabel (hanya bila belum dipakai): `0010_business_members.down.sql`.

@@ -9,6 +9,12 @@ Added
 - Delivery-note photo reading on a local Ollama model; images sent as files
   are read too
 - Nightly backup of database, documents and runtime config
+- Simple Telegram monitoring of the bot, database, photo reader, backup and disk
+
+Not yet in production
+
+- Admin / Karyawan registration (`daftar`, `pengguna`), Owner-managed
+  (`docs/business/sistem_peran.md`, migration 0010)
 
 ## 0.1.0-alpha
 
