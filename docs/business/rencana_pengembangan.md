@@ -59,6 +59,10 @@ Keputusan Owner (2026-12-05):
   hanya memilih supplier yang sudah ada di daftar.
 - Mengganti nama dan menggabungkan dua supplier yang ternyata sama boleh
   dilakukan **Owner dan Admin**.
+- Barang masuk dari Karyawan dengan supplier yang belum ada di daftar
+  **tetap tersimpan** (stok ikut bertambah) dengan tanda "supplier belum
+  terdaftar". Owner dan Admin diberi tahu, lalu memilih atau menambah
+  suppliernya dengan tombol.
 - Nama supplier lama dari catatan barang masuk tidak digabung otomatis;
   nama yang mirip ditampilkan untuk diputuskan.
 
