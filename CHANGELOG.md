@@ -21,8 +21,14 @@ Added
   names are added by the Owner / Admin, or asked of them with buttons
   (`docs/business/daftar_supplier.md`, migration 0013)
 - Supplier rename and merge for the Owner / Admin, with history
-  (migration 0014)
+  (migration 0014); ✏️ / 🔗 buttons on the supplier list
 - Telegram polling connection problems logged as one counted line
+
+Not yet in production
+
+- Stock update from counted leftovers (`sisa bahan`): usage and surplus
+  recorded, the Owner told of reports by Admin / Karyawan
+  (`docs/business/sisa_bahan.md`, migration 0015)
 
 ## 0.1.0-alpha
 

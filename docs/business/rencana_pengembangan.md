@@ -13,8 +13,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 2 | Monitoring sederhana: pesan Telegram ke Owner bila bot mati, backup malam gagal, atau disk hampir penuh (`docs/operations/monitoring.md`) | selesai (PR #340), aktif di server |
 | 2b | Perbaikan: file umum (mis. JPG yang dikirim sebagai File) tersimpan tanpa error arsip | selesai (PR #341), aktif di server |
 | 3 | Sistem peran Owner / Admin / Karyawan (sementara hanya Owner), `sistem_peran.md`. 3a: pendaftaran dan pengaturan pengguna; 3b: fitur terbuka untuk Admin/Karyawan | selesai: 3a (PR #343), 3b-1 barang masuk (PR #344), 3b-2 pelanggan (PR #345); semua aktif di server |
-| 4 | Daftar supplier, `daftar_supplier.md`. 4a: daftar, pencocokan nama saat Simpan, tombol pilih; 4b: ganti nama dan gabung | selesai: 4a (PR #347), 4b (PR #349); aktif di server |
-| 5 | Update stok (sisa bahan) | berikutnya |
+| 4 | Daftar supplier, `daftar_supplier.md`. 4a: daftar, pencocokan nama saat Simpan, tombol pilih; 4b: ganti nama dan gabung (perintah teks dan tombol ✏️ / 🔗) | selesai: 4a (PR #347), 4b (PR #349), tombol (PR #351); aktif di server |
+| 5 | Update stok (sisa bahan), `sisa_bahan.md`: form sisa hasil hitung, selisih menjadi pemakaian atau selisih lebih | dibuat (PR #352), belum aktif di server |
 | 6 | Koreksi stok (catatan barang masuk yang salah) | menunggu |
 | 7 | Produk dan resep bahan | menunggu |
 | 8 | Laporan pembelian | menunggu |
