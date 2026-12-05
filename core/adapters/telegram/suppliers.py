@@ -4,7 +4,8 @@ import os
 
 from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.app.customer_registration import Actor
-from core.app.suppliers import CALLBACK, Suppliers, command_kind
+from core.app.business_members import Reply
+from core.app.suppliers import CALLBACK, RENAME_PROMPT_ID, Suppliers, command_kind
 
 DISABLED = "Daftar supplier belum diaktifkan."
 
@@ -21,9 +22,27 @@ def configured_suppliers():
     return Suppliers(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")))
 
 
+def _rename_prompt(message):
+    """The bot's own rename question this message replies to, else None."""
+    replied = getattr(message, "reply_to_message", None)
+    author = getattr(replied, "from_user", None)
+    if author is None or getattr(author, "is_bot", None) is not True:
+        return None
+    try:
+        if author.id != message.get_bot().id:
+            return None
+    except Exception:
+        return None
+    text = getattr(replied, "text", None)
+    return text if type(text) is str and RENAME_PROMPT_ID.search(text) else None
+
+
 async def handle_suppliers(update, suppliers):
     message = getattr(update, "message", None)
-    if message is None or command_kind(getattr(message, "text", None)) is None:
+    if message is None:
+        return False
+    prompt = _rename_prompt(message)
+    if prompt is None and command_kind(getattr(message, "text", None)) is None:
         return False
     # Business messages never fall through to the generic ingestion/storage path.
     if suppliers is None:
@@ -36,7 +55,12 @@ async def handle_suppliers(update, suppliers):
         return True
     actor = Actor(user.id, chat.id, chat.type, user.is_bot)
     try:
-        replies = await asyncio.to_thread(suppliers.handle, actor, message.text)
+        if prompt is not None:
+            replies = await asyncio.to_thread(suppliers.rename_reply, actor, prompt, message.text)
+        else:
+            replies = await asyncio.to_thread(suppliers.handle, actor, message.text)
+        if replies is None:
+            replies = [Reply(chat.id, "Ketik nama barunya sebagai teks.")]
     except Exception:
         # Do not disclose database addresses or business data.
         await message.reply_text(FAILURE, parse_mode=None)

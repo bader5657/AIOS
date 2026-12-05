@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -38,6 +39,38 @@ class TelegramSuppliersTests(unittest.IsolatedAsyncioTestCase):
         service.decide.return_value = [Reply(42, "ok")]
         self.assertTrue(await handle_suppliers_callback(event, service))
         self.assertEqual(service.decide.call_args.args[1], "sp:gabung:2:1")
+
+    async def test_reply_to_the_bots_rename_question_is_a_rename(self):
+        prompt = "Ketik nama baru untuk supplier A (no. 3), lalu kirim sebagai balasan pesan ini."
+        event, bot = members_update("PT Baru")
+        bot.id = 555
+        event.message.reply_to_message = SimpleNamespace(text=prompt, from_user=SimpleNamespace(id=555, is_bot=True))
+        service = Mock()
+        service.rename_reply.return_value = [Reply(7, "ok")]
+        self.assertTrue(await handle_suppliers(event, service))
+        self.assertEqual(service.rename_reply.call_args.args[1:], (prompt, "PT Baru"))
+        # Replies to other people's messages, or another bot, are not renames.
+        for author in (SimpleNamespace(id=556, is_bot=True), SimpleNamespace(id=555, is_bot=False)):
+            event, bot = members_update("PT Baru")
+            bot.id = 555
+            event.message.reply_to_message = SimpleNamespace(text=prompt, from_user=author)
+            self.assertFalse(await handle_suppliers(event, Mock()))
+        # A photo or sticker reply gets a hint instead of silence.
+        event, bot = members_update(None)
+        bot.id = 555
+        event.message.reply_to_message = SimpleNamespace(text=prompt, from_user=SimpleNamespace(id=555, is_bot=True))
+        service.rename_reply.return_value = None
+        self.assertTrue(await handle_suppliers(event, service))
+        self.assertEqual(bot.send_message.await_args.args[1], "Ketik nama barunya sebagai teks.")
+
+    def test_rows_and_force_reply_markup(self):
+        from core.adapters.telegram.business_members import _markup
+        rows = _markup(((("a", "sp:ubah:1"), ("b", "sp:pilih:1")), (("c", "sp:ubah:2"), ("d", "sp:pilih:2"))))
+        self.assertEqual([[b.callback_data for b in row] for row in rows.inline_keyboard],
+                         [["sp:ubah:1", "sp:pilih:1"], ["sp:ubah:2", "sp:pilih:2"]])
+        self.assertEqual(len(_markup((("a", "x"), ("b", "y"))).inline_keyboard), 1)
+        self.assertTrue(_markup((), True).force_reply)
+        self.assertIsNone(_markup(()))
 
     async def test_other_text_and_disabled(self):
         for text in ("Supplier: A", "stok", "daftar", None):

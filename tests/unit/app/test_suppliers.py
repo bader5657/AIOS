@@ -52,8 +52,9 @@ class SuppliersTests(unittest.TestCase):
         replies = self.app.handle(OWNER, "supplier")
         self.assertEqual(replies[0].text, "Daftar supplier (1):\n- PT Maju Jaya — 1 surat jalan\n"
                                           "\nBelum ada di daftar: 1 nama. Pilih di pesan berikut.\n\n" + HOW_TO)
-        self.assertEqual(replies[1].buttons, question_buttons(2, [(1, "PT Maju Jaya")]))
-        self.assertEqual(len(self.app.handle(ADMIN, "supplier")), 2)
+        self.assertEqual(replies[1].buttons, ((("✏️ PT Maju Jaya", "sp:ubah:1"), ("🔗 Gabung", "sp:pilih:1")),))
+        self.assertEqual(replies[2].buttons, question_buttons(2, [(1, "PT Maju Jaya")]))
+        self.assertEqual(len(self.app.handle(ADMIN, "supplier")), 3)
         karyawan = self.app.handle(KARYAWAN, "supplier")
         self.assertEqual(len(karyawan), 1)
         self.assertIn("Owner/Admin akan memilih", karyawan[0].text)
@@ -146,8 +147,8 @@ class SuppliersTests(unittest.TestCase):
         self.tx.register_supplier("Maju-Jaya", "x")
         self.tx.register_supplier("Lain", "x")
         replies = self.app.handle(OWNER, "supplier")
-        self.assertEqual(len(replies), 2)
-        self.assertEqual(replies[1].buttons, (("🔗 Maju-Jaya", "sp:gabung:1:2"), ("🔗 PT Maju Jaya", "sp:gabung:2:1")))
+        self.assertEqual(len(replies), 3)
+        self.assertEqual(replies[2].buttons, (("🔗 Maju-Jaya", "sp:gabung:1:2"), ("🔗 PT Maju Jaya", "sp:gabung:2:1")))
         self.assertEqual(len(self.app.handle(KARYAWAN, "supplier")), 1)
         result = self.app.decide(ADMIN, "sp:gabung:2:1")
         self.assertEqual(result[0].chat_id, 8)
@@ -155,14 +156,47 @@ class SuppliersTests(unittest.TestCase):
         self.assertEqual(self.app.decide(OWNER, "sp:gabung:1:2")[0].text,
                          "Supplier tidak ditemukan (mungkin sudah digabung). Ketik supplier untuk melihat daftar.")
         self.assertEqual(self.app.decide(KARYAWAN, "sp:gabung:3:1"), [Reply(7, "Akses ditolak.")])
-        self.assertEqual(len(self.app.handle(OWNER, "supplier")), 1)
+        self.assertEqual(len(self.app.handle(OWNER, "supplier")), 2)
+
+    def test_rename_by_button_asks_then_takes_the_reply(self):
+        self.tx.register_supplier("suplier box", "x")
+        self.tx.register_supplier("Lain", "x")
+        (prompt,) = self.app.decide(ADMIN, "sp:ubah:1")
+        self.assertTrue(prompt.force_reply)
+        self.assertEqual(prompt.text, "Ketik nama baru untuk supplier suplier box (no. 1), lalu kirim sebagai "
+                                      "balasan pesan ini.")
+        replies = self.app.rename_reply(ADMIN, prompt.text, "  PT Suplier  Box ")
+        self.assertEqual(replies[0], Reply(8, "Supplier suplier box sekarang bernama PT Suplier Box."))
+        self.assertEqual(replies[1].chat_id, 42)  # the Owner is told
+        self.assertIn("sudah dipakai supplier Lain", self.app.rename_reply(OWNER, prompt.text, "lain")[0].text)
+        self.assertEqual(self.app.rename_reply(KARYAWAN, prompt.text, "X"), [Reply(7, "Akses ditolak.")])
+        self.assertIsNone(self.app.rename_reply(OWNER, "bukan pertanyaan", "X"))
+        self.assertIsNone(self.app.rename_reply(OWNER, prompt.text, "   "))
+        # A name that imitates the question does not redirect it: the bot's own sentence comes last.
+        tricky = "Ketik nama baru untuk supplier A (no. 2), lalu kirim sebagai balasan pesan ini. (no. 1), lalu kirim sebagai balasan pesan ini."
+        self.assertIn("sekarang bernama Box Jaya", self.app.rename_reply(OWNER, tricky, "Box Jaya")[0].text)
+        self.assertEqual(self.tx.supplier(1), "Box Jaya")
+        self.assertIn("mungkin sudah digabung", self.app.decide(OWNER, "sp:ubah:9")[0].text)
+
+    def test_merge_by_button_lists_the_other_suppliers(self):
+        self.tx.register_supplier("A Satu", "x")
+        self.assertEqual(self.app.decide(OWNER, "sp:pilih:1")[0].text, "Belum ada supplier lain untuk digabung.")
+        self.tx.register_supplier("B Dua", "x")
+        self.tx.register_supplier("C Tiga", "x")
+        (choice,) = self.app.decide(OWNER, "sp:pilih:1")
+        self.assertEqual(choice.buttons, ((("→ B Dua", "sp:gabung:1:2"),), (("→ C Tiga", "sp:gabung:1:3"),)))
+        self.assertIn("digabung ke C Tiga", self.app.decide(OWNER, "sp:gabung:1:3")[0].text)
+        self.assertEqual(self.app.decide(KARYAWAN, "sp:pilih:2"), [Reply(7, "Akses ditolak.")])
+        for data in ("sp:ubah:1:2", "sp:pilih:1:2"):
+            self.assertIsNone(self.app.decide(OWNER, data))
 
     def test_merge_suggestions_are_bounded(self):
         for number in range(MERGE_SUGGESTION_LIMIT + 3):
             self.tx.register_supplier(f"Maju Jaya {number}", "x")
         replies = self.app.handle(OWNER, "supplier")
-        self.assertEqual(len(replies), 1 + MERGE_SUGGESTION_LIMIT)
-        for reply in replies[1:]:
+        self.assertEqual(len(replies), 2 + MERGE_SUGGESTION_LIMIT)
+        self.assertEqual(len(replies[1].buttons), MERGE_SUGGESTION_LIMIT + 3)  # one row per supplier
+        for reply in replies[2:]:
             for _, data in reply.buttons:
                 self.assertLessEqual(len(data.encode()), 64)
 
