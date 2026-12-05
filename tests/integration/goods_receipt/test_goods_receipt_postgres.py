@@ -26,11 +26,14 @@ MIGRATIONS = ROOT / "migrations/postgres"
 UP = ("0002_create_material_stock", "0003_create_material_receipt_inventory_movement",
       "0004_add_material_receipt_source_active_uniqueness",
       "0005_add_material_receipt_creator_provenance",
-      "0006_create_customers", "0007_customer_registration", "0009_goods_receipt_telegram")
+      "0006_create_customers", "0007_customer_registration", "0009_goods_receipt_telegram",
+      "0010_business_members", "0011_goods_receipt_members")
 OWNER = Actor(42, 42, "private", False)
 FORM = ("Supplier: Suplier Box\nNo. Surat Jalan: SJ-01\nTanggal: 01-09-2025\nBarang:\n"
         "Lem Pelangi; 200 kg; 31.000; 40 coli\nKertas Duplex; 1.500 lembar; 2.500\nBenang; 2,5 roll")
-GRANTS = (ROOT / "scripts/admin/goods_receipt_runtime_role.sql").read_text()
+GRANTS = ((ROOT / "scripts/admin/goods_receipt_runtime_role.sql").read_text()
+          + (ROOT / "scripts/admin/business_members_runtime_role.sql").read_text())
+WORKER = Actor(7, 7, "private", False)
 
 
 class GoodsReceiptPostgresTests(unittest.TestCase):
@@ -59,6 +62,8 @@ class GoodsReceiptPostgresTests(unittest.TestCase):
 
     def tearDown(self):
         with self.admin() as connection:
+            # 0011 down would re-add the Owner-only key; dropping the tables makes it moot.
+            connection.execute((MIGRATIONS / "0010_business_members.down.sql").read_text())
             connection.execute((MIGRATIONS / "0009_goods_receipt_telegram.down.sql").read_text())
             for name in ("0007_customer_registration", "0006_create_customers",
                          "0005_add_material_receipt_creator_provenance",
@@ -221,6 +226,65 @@ class GoodsReceiptPostgresTests(unittest.TestCase):
         self.assertEqual(self.app.handle(stranger, 2, "stok"), "Akses ditolak.")
         self.assertEqual(self.app.handle(stranger, 3, "konfirmasi_barang " + token), "Akses ditolak.")
         self.assertEqual(self.query("SELECT count(*) FROM material_receipts"), [(0,)])
+
+
+    def add_member(self, user_id, role, status="active"):
+        with self.admin() as connection:
+            connection.execute(
+                "INSERT INTO business_members (telegram_user_id, display_name, role, status, requested_at, decided_at) "
+                "VALUES (%s, 'Budi', %s, %s, now(), CASE WHEN %s = 'pending' THEN NULL ELSE now() END)",
+                (user_id, role, status, status))
+
+    def test_active_member_posts_with_own_reference_and_the_owner_is_told(self):
+        self.add_member(7, "karyawan")
+        token = self.token(self.app.handle(WORKER, 1, FORM))
+        reply = self.app.handle(WORKER, 2, "konfirmasi_barang " + token)
+        self.assertIn("Barang masuk tersimpan", reply)
+        self.assertEqual(reply.notice[0], 42)
+        self.assertIn("Budi (Karyawan) mencatat barang masuk", reply.notice[1])
+        self.assertEqual(self.query("SELECT created_by_actor_reference, confirmation_actor_reference FROM material_receipts"),
+                         [(operator_reference(7), operator_reference(7))])
+        self.assertEqual(self.query("SELECT owner_id, state FROM goods_receipt_confirmations"), [(7, "consumed")])
+        self.assertIsNone(getattr(self.app.handle(WORKER, 3, "konfirmasi_barang " + token), "notice", None))
+
+    def test_owner_and_member_drafts_do_not_cancel_each_other(self):
+        self.add_member(7, "admin")
+        owner_token = self.token(self.app.handle(OWNER, 1, FORM))
+        worker_token = self.token(self.app.handle(WORKER, 1, FORM))
+        self.assertIn("tersimpan", self.app.handle(OWNER, 2, "konfirmasi_barang " + owner_token))
+        self.assertIn("tersimpan", self.app.handle(WORKER, 2, "konfirmasi_barang " + worker_token))
+        self.assertEqual(self.query("SELECT count(*) FROM material_receipts"), [(2,)])
+
+    def test_waiting_refused_or_revoked_people_have_no_access(self):
+        for user_id, status, role in ((7, "pending", None), (8, "rejected", None), (9, "revoked", "karyawan")):
+            self.add_member(user_id, role, status)
+            person = Actor(user_id, user_id, "private", False)
+            self.assertEqual(self.app.handle(person, 1, "stok"), "Akses ditolak.")
+            self.assertFalse(self.app.authorized(person, 1))
+
+    def test_inactive_owner_closes_goods_receipt_for_members_too(self):
+        self.add_member(7, "admin")
+        self.assertTrue(self.app.authorized(WORKER, 1))
+        with self.admin() as connection:
+            connection.execute("UPDATE business_owner SET active = FALSE")
+        self.assertFalse(self.app.authorized(WORKER, 1))
+
+    def test_migration_0011_rolls_back_after_members_saved_and_keeps_history(self):
+        self.add_member(7, "karyawan")
+        self.app.handle(OWNER, 1, FORM)
+        token = self.token(self.app.handle(WORKER, 1, FORM))
+        self.app.handle(WORKER, 2, "konfirmasi_barang " + token)
+        with self.admin() as connection:
+            connection.execute((MIGRATIONS / "0011_goods_receipt_members.down.sql").read_text())
+        self.assertEqual(self.query("SELECT owner_id, state FROM goods_receipt_confirmations ORDER BY owner_id"),
+                         [(7, "consumed"), (42, "pending")])
+        # After the rollback only the Owner can start new drafts again.
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            self.app.handle(WORKER, 3, FORM)
+        self.assertIn("Periksa barang masuk", self.app.handle(OWNER, 2, FORM))
+        with self.admin() as connection:
+            connection.execute((MIGRATIONS / "0011_goods_receipt_members.up.sql").read_text())
+        self.assertIn("Periksa barang masuk", self.app.handle(WORKER, 4, FORM))
 
 
 if __name__ == "__main__":

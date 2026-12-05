@@ -114,7 +114,20 @@ async def handle_goods_receipt(update, goods, reader=None):
         # Do not disclose database addresses, business data or bearer tokens.
         reply = FAILURE
     await _send(message, reply)
+    if edited is None:
+        await _notify(message, reply)
     return True
+
+
+async def _notify(source, reply):
+    """Tell the Owner what an Admin / Karyawan saved; never undoes the save."""
+    notice = getattr(reply, "notice", None)
+    if notice is None:
+        return
+    try:
+        await source.get_bot().send_message(notice[0], notice[1], parse_mode=None)
+    except Exception:
+        pass
 
 
 async def _send(message, reply):
@@ -140,7 +153,8 @@ async def _read_photo_steps(message, source, actor, goods, reader):
         await message.reply_text(PHOTO_DISABLED, parse_mode=None)
         return
     try:
-        # Only the Owner may use the reader; checked before any download or reading.
+        # Only the Owner and active Admin / Karyawan may use the reader;
+        # checked before any download or reading.
         allowed = await asyncio.to_thread(goods.authorized, actor, message.message_id)
     except Exception:
         await message.reply_text(FAILURE, parse_mode=None)
@@ -223,6 +237,7 @@ async def handle_goods_callback(update, goods):
         reply, handled = FAILURE, False
     # Deliver the outcome first: if sending fails, the keyboard stays as the retry.
     await query.get_bot().send_message(chat.id, reply, parse_mode=None)
+    await _notify(query, reply)
     if handled:
         try:
             await query.edit_message_reply_markup(reply_markup=None)

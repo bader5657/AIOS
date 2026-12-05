@@ -1,6 +1,7 @@
 # Sistem peran: Owner, Admin, Karyawan
 
-Status: **tahap 3a dibuat** (pendaftaran dan pengaturan pengguna). Rencana
+Status: **3a aktif di server** (PR #343, 2026-12-05); **3b-1 dibuat**
+(barang masuk untuk Admin / Karyawan); 3b-2 (pelanggan) berikutnya. Rencana
 kerja no 3 di `rencana_pengembangan.md`. Keputusan Owner 2026-12-05.
 
 ## Peran
@@ -22,9 +23,13 @@ Keputusan Owner:
 - **3a (dokumen ini):** pendaftaran `daftar`, tombol Izinkan/Tolak,
   daftar `pengguna` dan tombol Cabut akses. Belum ada fitur bisnis yang
   terbuka untuk Admin/Karyawan; semua fitur tetap hanya untuk Owner.
-- **3b:** barang masuk dan pelanggan terbuka untuk Admin dan Karyawan; setiap
-  data dari Karyawan diberitahukan ke Owner. Fitur baru (no 4 dan seterusnya)
-  langsung mengikuti aturan peran ini.
+- **3b-1:** barang masuk terbuka untuk Admin dan Karyawan: `catat barang
+  masuk`, foto surat jalan, `stok`, Simpan sendiri. Setiap Simpan dari Admin
+  atau Karyawan diberitahukan ke Owner (keputusan Owner: keduanya). Karyawan
+  juga boleh memakai baca foto (antre satu per satu).
+- **3b-2:** pelanggan terbuka untuk Admin dan Karyawan, dengan pemberitahuan
+  yang sama. Fitur baru (no 4 dan seterusnya) langsung mengikuti aturan
+  peran ini.
 
 ## Cara pakai
 
@@ -84,9 +89,29 @@ Prasyarat: PR sudah di-merge, barang masuk sudah aktif.
 | R5 | Tambah `AIOS_BUSINESS_MEMBERS_ENABLED=1` ke `runtime.env` dengan `sudo tee -a`, restart `aios` | `Business members: enabled` di journal |
 | R6 | Telegram: `status`, lalu `pengguna` | `Pendaftaran : aktif`; "Belum ada pengguna lain" |
 
+## Tahap 3b-1: barang masuk untuk Admin / Karyawan
+
+- Setiap orang punya draft sendiri; draft orang lain tidak ikut batal dan
+  tombol Simpan hanya berlaku untuk pembuat draftnya.
+- Catatan barang masuk menyimpan referensi pembuatnya
+  (`created_by_actor_reference`), jadi bisa dilacak siapa yang menyimpan.
+- Pemberitahuan ke Owner, contoh: "ℹ️ Budi (Karyawan) mencatat barang masuk.
+  Supplier: … — 4 barang. No. catatan: d9bc1ebb". Pemberitahuan dikirim
+  setelah data tersimpan; kalau gagal terkirim, data tetap tersimpan.
+- Bila Owner dinonaktifkan, barang masuk tertutup untuk semua orang.
+- Migrasi `0011_goods_receipt_members` melepas kunci "draft harus milik
+  Owner" pada `goods_receipt_confirmations`. Tidak ada hak akses database
+  baru.
+
+Pemasangan: backup, ambil kode, jalankan migrasi 0011 dengan perintah yang
+sama seperti R3 (`ALTER TABLE`, `COMMENT`), restart `aios`.
+
 ## Kembali ke kondisi semula
 
 - Matikan: hapus baris `AIOS_BUSINESS_MEMBERS_ENABLED=1` dari `runtime.env`,
   restart. `daftar` dan `pengguna` dijawab "Pendaftaran pengguna belum
   diaktifkan."
 - Hapus tabel (hanya bila belum dipakai): `0010_business_members.down.sql`.
+- Kembalikan barang masuk ke Owner saja: `0011_goods_receipt_members.down.sql`.
+  Catatan lama dari Admin / Karyawan tetap tersimpan sebagai riwayat; draft
+  baru hanya bisa dibuat Owner.
