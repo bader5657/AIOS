@@ -67,7 +67,7 @@ class FakeTx:
         return " ".join(name.split()).lower()
 
     def _sp(self):
-        return self.s.setdefault("sp", {"suppliers": {}, "names": {}})
+        return self.s.setdefault("sp", {"suppliers": {}, "names": {}, "merged": {}, "events": []})
 
     def active_admins(self):
         return sorted(u for u, m in self.s.get("members", {}).items() if m[0] == "admin")
@@ -85,14 +85,46 @@ class FakeTx:
         return self._name_row(next((r for r in self._sp()["names"].values() if r["name_id"] == name_id), None))
 
     def supplier(self, supplier_id):
+        if supplier_id in self._sp()["merged"]:
+            return None
         return self._sp()["suppliers"].get(supplier_id)
 
     def suppliers(self):
-        return sorted(self._sp()["suppliers"].items(), key=lambda p: (p[1].lower(), p[0]))
+        return sorted(((i, n) for i, n in self._sp()["suppliers"].items() if i not in self._sp()["merged"]),
+                      key=lambda p: (p[1].lower(), p[0]))
 
     def supplier_counts(self):
-        return [(name, sum(1 for r in self._sp()["names"].values() if r["supplier_id"] == sid))
+        return [(sid, name, sum(1 for r in self._sp()["names"].values() if r["supplier_id"] == sid))
                 for sid, name in self.suppliers()]
+
+    def find_supplier(self, name):
+        key = self._key(name)
+        for sid, current in self.suppliers():
+            if current.lower() == key:
+                return (sid, current)
+        row = self._sp()["names"].get(key)
+        if row is not None and row["supplier_id"] is not None and self.supplier(row["supplier_id"]) is not None:
+            return (row["supplier_id"], self.supplier(row["supplier_id"]))
+        return None
+
+    def rename_supplier(self, supplier_id, new_name, reference):
+        old = self.supplier(supplier_id)
+        new = " ".join(new_name.split())
+        self._sp()["suppliers"][supplier_id] = new
+        self.pending_name(new)
+        row = self._sp()["names"][self._key(new)]
+        if row["supplier_id"] is None:
+            row.update(supplier_id=supplier_id, by=reference)
+        self._sp()["events"].append(("rename", supplier_id, old, new, reference))
+        return new
+
+    def merge_suppliers(self, source_id, target_id, reference):
+        assert self.supplier(source_id) and self.supplier(target_id) and source_id != target_id
+        for row in self._sp()["names"].values():
+            if row["supplier_id"] == source_id:
+                row["supplier_id"] = target_id
+        self._sp()["merged"][source_id] = target_id
+        self._sp()["events"].append(("merge", source_id, target_id, reference))
 
     def pending_names(self):
         return [(r["name_id"], r["sample_name"], 1) for r in self._sp()["names"].values()
