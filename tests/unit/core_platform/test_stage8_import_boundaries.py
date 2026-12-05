@@ -427,7 +427,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 *CUSTOMER_REGISTRATION_TELEGRAM_FILES,
             },
             "dotenv": {"core/adapters/telegram/main.py"},
-            "PIL": {"core/storage/metadata_engine.py"},
+            "PIL": {"core/adapters/ollama_goods_reader.py", "core/storage/metadata_engine.py"},
             "psycopg": {
                 "core/registry/postgres_registry.py",
                 "core/material_receipts/repository.py",

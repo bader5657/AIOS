@@ -1,7 +1,7 @@
 # Barang masuk lewat Telegram (v1)
 
-Status: dibangun 2026-12-05; belum aktif di produksi sampai runbook
-`goods_receipt_production_activation_runbook.md` dijalankan.
+Status: **aktif di produksi** sejak 2026-12-05, baik form ketikan maupun baca
+foto. Sudah diuji dengan dua surat jalan asli (SJ-26070256 dan SJ-26120861).
 
 ## Keputusan Owner (2026-12-05)
 
@@ -86,12 +86,21 @@ layanan berbayar, jadi AI dijalankan sendiri di server (Ollama, model gratis
 `qwen2.5vl:7b`), tanpa kunci API dan tanpa login.
 
 - Kirim **foto** surat jalan dengan keterangan (caption) `barang masuk`, atau
-  balas (reply) foto yang sudah terkirim dengan `barang masuk`.
+  balas (reply) foto yang sudah terkirim dengan `barang masuk`. Gambar yang
+  dikirim sebagai **file** (JPG/PNG) juga dibaca. Format lain (HEIC, PDF)
+  dijawab dengan pesan agar dikirim sebagai foto.
+- Gambar diputar sesuai orientasi kamera lalu diperkecil menjadi paling besar
+  1600 piksel, karena gambar 4000 piksel jauh lebih lambat di CPU.
 - Bot mengirim foto ke Ollama di server yang sama (`127.0.0.1:11434`), lalu
   menampilkan **form yang sudah terisi** dan pratinjau dengan tombol
-  Simpan/Batal. Di server 4 CPU tanpa kartu grafis, satu foto butuh sekitar
-  40 detik, atau sekitar 2 menit kalau model baru dimuat. Foto dibaca satu per
-  satu.
+  Simpan/Batal. Di produksi (4 CPU tanpa kartu grafis), satu foto butuh 4–6
+  menit; uji di server dengan foto lebih kecil butuh 40 detik sampai 2 menit.
+  Bot memberi tahu bahwa prosesnya bisa sampai 10 menit. Foto dibaca satu per
+  satu, di jalur terpisah, jadi form ketikan tidak ikut tertunda.
+- Hasil uji produksi: jumlah, coli dan nama barang terbaca tepat. **Tanggal**
+  sekali salah terbaca, dan **nama supplier** sekali terpotong. Keduanya
+  dibetulkan Owner lewat perintah database, karena koreksi lewat bot belum
+  ada (lihat `rencana_pengembangan.md` no 6).
 - AI hanya **menyalin tulisan** (jumlah seperti `3,138 Lbr`, catatan coli
   seperti `(62 coly @ 50 Lbr)`, tanggal seperti `02 Jul 2026`). Angka dan
   tanggal dibaca oleh program dengan aturan yang sama seperti form ketikan. Uji

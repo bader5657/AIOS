@@ -1,0 +1,88 @@
+# Rencana pengembangan bisnis AIOS
+
+Status: **aktif**. Disetujui Owner 2026-12-05. Ini adalah daftar kerja yang
+dipakai bersama. Setiap kali satu nomor selesai, daftar ini diperbarui, lalu
+nomor berikutnya diperiksa dan dilaporkan ke Owner sebelum dikerjakan.
+Satu nomor = satu PR (boleh lebih bila perlu).
+
+## Urutan pengerjaan
+
+| No | Pekerjaan | Status |
+|---|---|---|
+| 1 | Perbarui dokumen (README, roadmap, catatan teknis); rapikan baca foto (pesan tunggu 10 menit, gambar yang dikirim sebagai file); tutup PR #1 dengan branch tetap disimpan | sedang dikerjakan |
+| 2 | Monitoring sederhana: pesan Telegram ke Owner bila bot mati, backup malam gagal, atau disk hampir penuh | menunggu |
+| 3 | Sistem peran Owner / Admin / Karyawan (sementara hanya Owner) | menunggu |
+| 4 | Daftar supplier | menunggu |
+| 5 | Update stok (sisa bahan) | menunggu |
+| 6 | Koreksi stok (catatan barang masuk yang salah) | menunggu |
+| 7 | Produk dan resep bahan | menunggu |
+| 8 | Laporan pembelian | menunggu |
+| 9 | HPP | menunggu |
+| 10 | Pesanan, penjualan, laporan penjualan | menunggu |
+| nanti | Catatan aktivasi barang masuk dan baca foto di `docs/operations` | ditunda atas keputusan Owner |
+
+Alasan urutannya:
+
+- Peran (3) dibuat sebelum fitur baru supaya setiap fitur langsung tahu siapa
+  boleh melakukan apa.
+- Supplier (4) harus ada sebelum laporan pembelian (8), supaya satu supplier
+  tidak terhitung dua kali karena namanya ditulis berbeda.
+- Koreksi (6) dibuat setelah update stok (5), supaya bisa membetulkan
+  keduanya.
+- HPP (9) membutuhkan produk dan resepnya (7) serta harga bahan.
+- Pesanan dan penjualan (10) membutuhkan pelanggan dan produk.
+
+## Catatan Owner (2026-12-05)
+
+### No 3: peran
+
+Sekarang Owner bekerja sendiri. Peran tetap dibuat, tetapi isinya hanya Owner.
+Nanti karyawan cukup mengirim `daftar` ke bot, lalu Owner menekan **Izinkan
+sebagai Karyawan / Admin** atau **Tolak**. Setelah itu karyawan langsung
+mendapat akses sesuai perannya. Ini juga menjawab backlog pelanggan di
+`customer_intake_future_development.md`.
+
+### No 5: stok diperbarui dari sisa bahan
+
+Owner **tidak** mencatat barang keluar atau pemakaian per kejadian. Cara
+kerjanya:
+
+1. Stok awal berasal dari surat jalan (barang masuk).
+2. Pada hari berikutnya Owner menghitung **sisa bahan** dan mengirimkannya ke
+   bot.
+3. Bot menghitung bahan yang terpakai (stok sebelumnya dikurangi sisa) dan
+   mencatatnya sebagai pemakaian.
+
+Alasannya: belum ada karyawan gudang, dan pemakaian bahan cenderung tidak
+pasti. Pencatatan per pemakaian bisa ditambahkan nanti.
+
+### No 7 dan 9: produk, resep dan HPP
+
+- Bahan saat ini adalah **lembaran (sheet) E-flute dan Single Face**. Nanti
+  bertambah **B-flute**.
+- **Acuan harga** per lembar adalah PO/DO ke pabrik (PT Universal Jasa Kemas)
+  yang sudah dikirim Owner.
+- Ada dua macam pemotongan: **out 1** dan **out 2**, yaitu satu lembar menjadi
+  1 atau 2 potong. Jadi resep produk = lembar mana yang dipakai dan berapa
+  out-nya. Contoh: produk 2 out memakai ½ lembar.
+- Tahap pertama dibatasi pada kebutuhan itu, supaya cepat berdampak pada
+  bisnis.
+- Harapan jangka panjang: AI/agent mempelajari data PO, barang masuk, update
+  stok dan penjualan, lalu memberi **rekomendasi HPP sebagai estimasi** yang
+  menyesuaikan diri secara otomatis. Ini termasuk tahap Intelligence, yang
+  harus dinilai tersendiri (lihat
+  `docs/core-platform/stage-10.6.1-final-closure/03_HISTORICAL_CHAIN_ROLLBACK_AND_NEXT_ELIGIBILITY.md`).
+
+### Infrastruktur
+
+- **Redis**: belum perlu. Penggunanya sedikit dan PostgreSQL sudah cukup.
+- **Monitoring**: perlu, dalam versi sederhana lewat Telegram (no 2).
+- **AIOS Stack / Intelligence**: belum. Fitur bisnis didahulukan. Satu-satunya
+  pemakaian AI saat ini adalah baca foto surat jalan dengan Ollama lokal.
+
+### PR #1
+
+PR #1 (`sprint-18-conversation-engine`) ditutup 2026-12-05 tanpa merge, atas
+keputusan Owner. **Branch-nya tetap disimpan**, karena
+`CORE_PLATFORM_AUTHORITY_DECISION.md` dan `CORE_PLATFORM_MILESTONE_OPENING.md`
+merujuk commit `e6ac77a` di branch itu sebagai bukti sejarah.

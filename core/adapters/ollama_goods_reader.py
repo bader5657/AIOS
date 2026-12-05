@@ -6,12 +6,14 @@ answer is a JSON reading that the application turns into the typed form for
 the Owner to check.
 """
 import base64
+import io
 import ipaddress
 import json
 import threading
 from urllib.parse import urlsplit
 
 import httpx
+from PIL import Image, ImageOps
 
 from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, READING_INSTRUCTIONS, READING_SCHEMA
 
@@ -19,6 +21,10 @@ DEFAULT_URL = "http://127.0.0.1:11434"
 DEFAULT_MODEL = "qwen2.5vl:7b"
 # On 4 CPU cores a cold start plus reading takes about two minutes.
 TIMEOUT_SECONDS = 600.0
+# Telegram photos are at most 1280 px; images sent as files can be 4000 px,
+# which a CPU reads many times slower and which overflows the context window.
+MAX_SIDE = 1600
+MAX_PIXELS = 50_000_000
 
 
 class ReadingFailed(Exception):
@@ -45,6 +51,21 @@ def _local_base_url(url):
     return url.rstrip("/")
 
 
+def _fit(image):
+    """Upright, at most MAX_SIDE pixels on the long side, as JPEG bytes."""
+    try:
+        with Image.open(io.BytesIO(image)) as picture:
+            if picture.width * picture.height > MAX_PIXELS:
+                raise ValueError("image too large")
+            picture = ImageOps.exif_transpose(picture).convert("RGB")
+            picture.thumbnail((MAX_SIDE, MAX_SIDE))
+            output = io.BytesIO()
+            picture.save(output, format="JPEG", quality=90)
+            return output.getvalue()
+    except (OSError, Image.DecompressionBombError) as error:
+        raise ValueError("not a readable image") from error
+
+
 class OllamaDeliveryNoteReader:
     def __init__(self, base_url=None, model=None, client=None):
         self._url = _local_base_url(base_url or DEFAULT_URL) + "/api/chat"
@@ -64,7 +85,7 @@ class OllamaDeliveryNoteReader:
             "messages": [{
                 "role": "user",
                 "content": READING_INSTRUCTIONS,
-                "images": [base64.standard_b64encode(image).decode("ascii")],
+                "images": [base64.standard_b64encode(_fit(image)).decode("ascii")],
             }],
         }
         with self._lock:
