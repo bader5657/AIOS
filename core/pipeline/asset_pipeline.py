@@ -86,6 +86,11 @@ async def run_asset_pipeline(
         )
         if stored_path is None:
             return _result()
+        if recognized_input_type == "document":
+            # A generic file (e.g. a JPEG sent "as file") is outside the
+            # ten-class Manifest contract: keep the original, add no
+            # metadata, Manifest or Registry record, and do not fail.
+            return _result(stored_path=stored_path)
 
         metadata = extract_basic_metadata(
             media_type=recognized_input_type,

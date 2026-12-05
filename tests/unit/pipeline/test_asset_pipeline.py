@@ -146,6 +146,23 @@ class AssetPipelineContractTests(unittest.IsolatedAsyncioTestCase):
             observed.add(media_type)
         self.assertEqual(observed, set(approved))
 
+    async def test_generic_file_is_stored_without_metadata_or_manifest(self):
+        storage = AsyncMock(return_value="/stored/IMG_0601.jpeg")
+        metadata = Mock()
+        manifest = Mock()
+        with (
+            patch.object(asset_pipeline, "save_telegram_attachment", storage),
+            patch.object(asset_pipeline, "extract_basic_metadata", metadata),
+            patch.object(asset_pipeline, "create_document_manifest", manifest),
+        ):
+            result = await asset_pipeline.run_asset_pipeline(**pipeline_arguments("document"))
+        storage.assert_awaited_once()
+        metadata.assert_not_called()
+        manifest.assert_not_called()
+        self.assertEqual(result.stored_path, "/stored/IMG_0601.jpeg")
+        self.assertFalse(result.success)
+        self.assertFalse(result.register_handoff_ready)
+
     async def test_multi_file_stores_each_primitive_then_stops_before_metadata(self):
         storage = AsyncMock(side_effect=["/image", None, "/audio"])
         metadata = Mock()
