@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from test_telegram_customer_registration import callback, update
+from core.app.business_members import Reply
 from core.adapters.telegram.customer_registration import handle_customer_callback
 from core.adapters.telegram.goods_receipt import (
     CANCEL_DATA,
@@ -114,7 +115,7 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
     async def test_member_save_sends_the_owner_notice_after_the_reply(self):
         from core.app.goods_receipt import Answer
         answer = Answer("Barang masuk tersimpan")
-        answer.notice = (99, "ℹ️ Budi (Karyawan) mencatat barang masuk.")
+        answer.notices = (Reply(99, "ℹ️ Budi (Karyawan) mencatat barang masuk."),)
         event, query, bot = callback("bm:" + TOKEN)
         service = Mock()
         service.handle.return_value = answer
@@ -130,26 +131,45 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         typed_bot = SimpleNamespace(send_message=AsyncMock())
         event.message.get_bot = lambda: typed_bot
         self.assertTrue(await handle_goods_receipt(event, service))
-        typed_bot.send_message.assert_awaited_once_with(99, answer.notice[1], parse_mode=None)
+        typed_bot.send_message.assert_awaited_once_with(
+            99, answer.notices[0].text, reply_markup=None, parse_mode=None)
+
+    async def test_supplier_questions_carry_buttons_and_one_failure_spares_the_rest(self):
+        from core.app.goods_receipt import Answer
+        answer = Answer("Barang masuk tersimpan")
+        answer.notices = (Reply(99, "ℹ️ notice"), Reply(99, "Supplier? ", (("➕ Supplier baru", "sp:baru:5"),)),
+                          Reply(77, "Supplier? ", (("➕ Supplier baru", "sp:baru:5"),)))
+        service = Mock()
+        service.handle.return_value = answer
+        event = update("konfirmasi_barang " + TOKEN)
+        typed_bot = SimpleNamespace(send_message=AsyncMock(side_effect=[RuntimeError("blocked"), None, None]))
+        event.message.get_bot = lambda: typed_bot
+        with patch("core.adapters.telegram.goods_receipt.asyncio.sleep", AsyncMock()) as pause:
+            self.assertTrue(await handle_goods_receipt(event, service))
+        self.assertEqual([c.args[0] for c in typed_bot.send_message.await_args_list], [99, 99, 77])
+        markup = typed_bot.send_message.await_args_list[2].kwargs["reply_markup"]
+        self.assertEqual(markup.inline_keyboard[0][0].callback_data, "sp:baru:5")
+        self.assertEqual(pause.await_count, 1)  # paced only between messages to one chat
 
     async def test_owner_is_told_even_when_the_members_reply_fails(self):
         from core.app.goods_receipt import Answer
         answer = Answer("Barang masuk tersimpan")
-        answer.notice = (99, "ℹ️ Budi (Karyawan) mencatat barang masuk.")
+        answer.notices = (Reply(99, "ℹ️ Budi (Karyawan) mencatat barang masuk."),)
         service = Mock()
         service.handle.return_value = answer
         event, query, bot = callback("bm:" + TOKEN)
         bot.send_message.side_effect = [RuntimeError("member chat down"), None]
         with self.assertRaises(RuntimeError):
             await handle_goods_callback(event, service)
-        self.assertEqual(bot.send_message.await_args_list[-1].args[:2], (99, answer.notice[1]))
+        self.assertEqual(bot.send_message.await_args_list[-1].args[:2], (99, answer.notices[0].text))
         event = update("konfirmasi_barang " + TOKEN)
         event.message.reply_text.side_effect = RuntimeError("member chat down")
         typed_bot = SimpleNamespace(send_message=AsyncMock())
         event.message.get_bot = lambda: typed_bot
         with self.assertRaises(RuntimeError):
             await handle_goods_receipt(event, service)
-        typed_bot.send_message.assert_awaited_once_with(99, answer.notice[1], parse_mode=None)
+        typed_bot.send_message.assert_awaited_once_with(
+            99, answer.notices[0].text, reply_markup=None, parse_mode=None)
 
     async def test_cancel_button_and_failed_delivery_keeps_keyboard(self):
         event, query, bot = callback(CANCEL_DATA)

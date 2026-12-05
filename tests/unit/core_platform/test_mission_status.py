@@ -55,7 +55,8 @@ class MissionStatusTests(unittest.TestCase):
             "Pelanggan   : aktif\n"
             "Barang masuk: nonaktif\n"
             "Baca foto   : nonaktif\n"
-            "Pendaftaran : nonaktif\n\n"
+            "Pendaftaran : nonaktif\n"
+            "Supplier    : nonaktif\n\n"
             "Time        : 2026-08-03 14:05:06",
         )
         self.assertNotIn("host=db", result)
@@ -68,6 +69,16 @@ class MissionStatusTests(unittest.TestCase):
         for extra in ({}, {"AIOS_GOODS_RECEIPT_ENABLED": "1"}):
             with patch.dict(os.environ, {**base, **extra}, clear=True):
                 self.assertIn("Barang masuk: nonaktif", status.mission_status())
+
+    def test_supplier_line_needs_goods_receipt(self):
+        base = {k: v for k, v in os.environ.items()
+                if not k.startswith("AIOS_GOODS_RECEIPT_") and k != "AIOS_SUPPLIERS_ENABLED"}
+        goods = {"AIOS_GOODS_RECEIPT_ENABLED": "1", "AIOS_GOODS_RECEIPT_DATABASE_URL": "host=db"}
+        with patch.dict(os.environ, {**base, **goods, "AIOS_SUPPLIERS_ENABLED": "1"}, clear=True):
+            self.assertIn("Supplier    : aktif", status.mission_status())
+        for extra in (goods, {"AIOS_SUPPLIERS_ENABLED": "1"}):
+            with patch.dict(os.environ, {**base, **extra}, clear=True):
+                self.assertIn("Supplier    : nonaktif", status.mission_status())
 
     def test_photo_reading_line_follows_the_flag(self):
         base = {k: v for k, v in os.environ.items() if not k.startswith("AIOS_GOODS_RECEIPT_")}

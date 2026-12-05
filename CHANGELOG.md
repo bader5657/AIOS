@@ -15,11 +15,14 @@ Added
 
 - Goods receipt for active Admin / Karyawan, with a notice to the Owner on
   every save (migration 0011)
+- Customer registration for active Admin / Karyawan, with a notice to the
+  Owner on every save (migration 0012)
 
 Not yet in production
 
-- Customer registration for active Admin / Karyawan, with a notice to the
-  Owner on every save (migration 0012)
+- Supplier list (`supplier`): spellings of one supplier count once; new
+  names are added by the Owner / Admin, or asked of them with buttons
+  (`docs/business/daftar_supplier.md`, migration 0013)
 
 ## 0.1.0-alpha
 

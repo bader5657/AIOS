@@ -19,6 +19,11 @@ from core.adapters.telegram.business_members import (
     handle_members,
     handle_members_callback,
 )
+from core.adapters.telegram.suppliers import (
+    configured_suppliers,
+    handle_suppliers,
+    handle_suppliers_callback,
+)
 from core.adapters.telegram.goods_receipt import (
     configured_goods_photo_reader,
     configured_goods_receipt,
@@ -69,6 +74,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if await handle_members(update, getattr(context, "bot_data", {}).get("business_members")):
         return
+    # Before goods receipt: a bare "supplier" line would read as a form label.
+    if await handle_suppliers(update, getattr(context, "bot_data", {}).get("suppliers")):
+        return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_registration(update, registration):
         return
@@ -118,6 +126,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_members_callback(update, getattr(context, "bot_data", {}).get("business_members")):
         return
+    if await handle_suppliers_callback(update, getattr(context, "bot_data", {}).get("suppliers")):
+        return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_callback(update, registration):
         return
@@ -134,6 +144,7 @@ def main():
     app.bot_data["goods_receipt"] = configured_goods_receipt()
     app.bot_data["goods_photo_reader"] = configured_goods_photo_reader()
     app.bot_data["business_members"] = configured_members()
+    app.bot_data["suppliers"] = configured_suppliers()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -162,6 +173,10 @@ def main():
     print(
         "Business members: "
         + ("enabled" if app.bot_data["business_members"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
+        "Suppliers: " + ("enabled" if app.bot_data["suppliers"] is not None else "DISABLED"),
         flush=True,
     )
 

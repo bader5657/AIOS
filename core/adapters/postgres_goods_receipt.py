@@ -46,6 +46,11 @@ class PostgresGoodsReceiptTransactions:
                             AND a.attname NOT IN ('stock_qty', 'updated_at')
                             AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       OR pg_has_role(current_user, c.relowner, 'MEMBER')
+                      -- Supplier list (0013), checked only once it exists.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('suppliers'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('supplier_names'),
+                                                      'DELETE,TRUNCATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -195,6 +200,106 @@ class _Transaction:
                 (after, now, material_id),
             )
         return receipt_id
+
+    def active_admins(self):
+        return [row[0] for row in self.connection.execute(
+            "SELECT telegram_user_id FROM business_members "
+            "WHERE status = 'active' AND role = 'admin' ORDER BY telegram_user_id"
+        ).fetchall()]
+
+    # Supplier list (migration 0013, docs/business/daftar_supplier.md).
+
+    def supplier_by_name(self, name):
+        """The spelling's row with its supplier's name, or None if never seen."""
+        return self._one(
+            """SELECT n.name_id, n.sample_name, n.supplier_id, s.name AS supplier_name
+               FROM supplier_names n LEFT JOIN suppliers s USING (supplier_id)
+               WHERE n.name_key = supplier_name_key(%s)""",
+            (name,),
+        )
+
+    def supplier_name(self, name_id):
+        return self._one(
+            """SELECT n.name_id, n.sample_name, n.supplier_id, s.name AS supplier_name
+               FROM supplier_names n LEFT JOIN suppliers s USING (supplier_id)
+               WHERE n.name_id = %s FOR UPDATE OF n""",
+            (name_id,),
+        )
+
+    def supplier(self, supplier_id):
+        row = self.connection.execute(
+            "SELECT name FROM suppliers WHERE supplier_id = %s", (supplier_id,)).fetchone()
+        return None if row is None else row[0]
+
+    def suppliers(self):
+        """(supplier_id, name) of every supplier, by name."""
+        return self.connection.execute(
+            "SELECT supplier_id, name FROM suppliers ORDER BY supplier_name_key(name), supplier_id"
+        ).fetchall()
+
+    def supplier_counts(self):
+        """(name, number of delivery notes) of every supplier, by name."""
+        return self.connection.execute(
+            """SELECT s.name, count(r.receipt_id)
+               FROM suppliers s
+               LEFT JOIN supplier_names n ON n.supplier_id = s.supplier_id
+               LEFT JOIN material_receipts r ON supplier_name_key(r.supplier_name) = n.name_key
+               GROUP BY s.supplier_id, s.name
+               ORDER BY supplier_name_key(s.name), s.supplier_id"""
+        ).fetchall()
+
+    def pending_names(self):
+        """(name_id, written name, number of delivery notes) not on the list yet, oldest first."""
+        return self.connection.execute(
+            """SELECT n.name_id, n.sample_name, count(r.receipt_id)
+               FROM supplier_names n
+               LEFT JOIN material_receipts r ON supplier_name_key(r.supplier_name) = n.name_key
+               WHERE n.supplier_id IS NULL
+               GROUP BY n.name_id, n.sample_name
+               ORDER BY n.name_id"""
+        ).fetchall()
+
+    def pending_name(self, name):
+        """The name_id of this spelling, recorded as waiting if it is new."""
+        self.connection.execute(
+            """INSERT INTO supplier_names (name_key, sample_name, created_at)
+               VALUES (supplier_name_key(%s), supplier_name_clean(%s), clock_timestamp())
+               ON CONFLICT (name_key) DO NOTHING""",
+            (name, name),
+        )
+        return self.connection.execute(
+            "SELECT name_id FROM supplier_names WHERE name_key = supplier_name_key(%s)", (name,)
+        ).fetchone()[0]
+
+    def register_supplier(self, name, actor_reference):
+        """Add a supplier named as written; its spelling points at it."""
+        supplier_id = self.connection.execute(
+            """INSERT INTO suppliers (name, created_at, created_by_actor_reference)
+               VALUES (supplier_name_clean(%s), clock_timestamp(), %s) RETURNING supplier_id""",
+            (name, actor_reference),
+        ).fetchone()[0]
+        self.connection.execute(
+            """INSERT INTO supplier_names
+                   (name_key, sample_name, supplier_id, created_at, decided_at, decided_by_actor_reference)
+               VALUES (supplier_name_key(%s), supplier_name_clean(%s), %s,
+                       clock_timestamp(), clock_timestamp(), %s)
+               ON CONFLICT (name_key) DO UPDATE
+                   SET supplier_id = EXCLUDED.supplier_id, decided_at = EXCLUDED.decided_at,
+                       decided_by_actor_reference = EXCLUDED.decided_by_actor_reference
+                   WHERE supplier_names.supplier_id IS NULL""",
+            (name, name, supplier_id, actor_reference),
+        )
+        return supplier_id
+
+    def link_name(self, name_id, supplier_id, actor_reference):
+        result = self.connection.execute(
+            """UPDATE supplier_names
+               SET supplier_id = %s, decided_at = clock_timestamp(), decided_by_actor_reference = %s
+               WHERE name_id = %s AND supplier_id IS NULL""",
+            (supplier_id, actor_reference, name_id),
+        )
+        if result.rowcount != 1:
+            raise RuntimeError("supplier name was decided meanwhile")
 
     def consume(self, token, receipt_id):
         result = self.connection.execute(

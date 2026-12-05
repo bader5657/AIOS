@@ -6,6 +6,7 @@ import re
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+from core.adapters.telegram.business_members import PACE_SECONDS, _send as _send_reply
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import CONFIRM_COMMAND, GoodsReceipt
 from core.app.goods_receipt_form import MAX_ITEMS, input_kind, is_photo_request
@@ -50,7 +51,9 @@ def configured_goods_receipt():
         return None
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
     dsn = os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")
-    return GoodsReceipt(PostgresGoodsReceiptTransactions(dsn))
+    # Supplier list (rencana no 4) needs migration 0013 and its grants first.
+    return GoodsReceipt(PostgresGoodsReceiptTransactions(dsn),
+                        suppliers=os.environ.get("AIOS_SUPPLIERS_ENABLED") == "1")
 
 
 def _has_picture(message):
@@ -123,14 +126,22 @@ async def handle_goods_receipt(update, goods, reader=None):
 
 
 async def _notify(source, reply):
-    """Tell the Owner what an Admin / Karyawan saved; never undoes the save."""
-    notice = getattr(reply, "notice", None)
-    if notice is None:
+    """Messages after a save (Owner notice, supplier questions); never undo it."""
+    notices = getattr(reply, "notices", ())
+    if not notices:
         return
     try:
-        await source.get_bot().send_message(notice[0], notice[1], parse_mode=None)
+        bot = source.get_bot()
     except Exception:
-        pass
+        return
+    for number, notice in enumerate(notices):
+        # Paced per chat; one failed message never stops the others.
+        if number and notice.chat_id == notices[number - 1].chat_id:
+            await asyncio.sleep(PACE_SECONDS)
+        try:
+            await _send_reply(bot, notice)
+        except Exception:
+            pass
 
 
 async def _send(message, reply):

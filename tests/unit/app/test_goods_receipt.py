@@ -61,6 +61,65 @@ class FakeTx:
             self.s["stock"][key] = self.s["stock"].get(key, Decimal(0)) + Decimal(item["qty"])
         return uuid4()
 
+    # Supplier list (migration 0013).
+    @staticmethod
+    def _key(name):
+        return " ".join(name.split()).lower()
+
+    def _sp(self):
+        return self.s.setdefault("sp", {"suppliers": {}, "names": {}})
+
+    def active_admins(self):
+        return sorted(u for u, m in self.s.get("members", {}).items() if m[0] == "admin")
+
+    def _name_row(self, row):
+        if row is None:
+            return None
+        supplier = row["supplier_id"]
+        return dict(row, supplier_name=None if supplier is None else self._sp()["suppliers"][supplier])
+
+    def supplier_by_name(self, name):
+        return self._name_row(self._sp()["names"].get(self._key(name)))
+
+    def supplier_name(self, name_id):
+        return self._name_row(next((r for r in self._sp()["names"].values() if r["name_id"] == name_id), None))
+
+    def supplier(self, supplier_id):
+        return self._sp()["suppliers"].get(supplier_id)
+
+    def suppliers(self):
+        return sorted(self._sp()["suppliers"].items(), key=lambda p: (p[1].lower(), p[0]))
+
+    def supplier_counts(self):
+        return [(name, sum(1 for r in self._sp()["names"].values() if r["supplier_id"] == sid))
+                for sid, name in self.suppliers()]
+
+    def pending_names(self):
+        return [(r["name_id"], r["sample_name"], 1) for r in self._sp()["names"].values()
+                if r["supplier_id"] is None]
+
+    def pending_name(self, name):
+        names = self._sp()["names"]
+        key = self._key(name)
+        if key not in names:
+            names[key] = dict(name_id=len(names) + 1, sample_name=" ".join(name.split()), supplier_id=None)
+        return names[key]["name_id"]
+
+    def register_supplier(self, name, reference):
+        sp = self._sp()
+        supplier_id = len(sp["suppliers"]) + 1
+        sp["suppliers"][supplier_id] = " ".join(name.split())
+        self.pending_name(name)
+        row = sp["names"][self._key(name)]
+        if row["supplier_id"] is None:
+            row.update(supplier_id=supplier_id, by=reference)
+        return supplier_id
+
+    def link_name(self, name_id, supplier_id, reference):
+        row = next(r for r in self._sp()["names"].values() if r["name_id"] == name_id)
+        assert row["supplier_id"] is None
+        row.update(supplier_id=supplier_id, by=reference)
+
     def consume(self, token, receipt_id):
         row = self.by_token(token)
         row["state"], row["receipt_id"] = "consumed", receipt_id
@@ -226,19 +285,20 @@ class GoodsReceiptMemberTests(unittest.TestCase):
                              (Actor(8, 8, "private", False), "Ani (Admin)")):
             reply = self.save(actor)
             self.assertIn("Barang masuk tersimpan", reply)
-            chat, text = reply.notice
+            (notice,) = reply.notices
+            chat, text = notice.chat_id, notice.text
             self.assertEqual(chat, 42)
             self.assertTrue(text.startswith(f"ℹ️ {label} mencatat barang masuk."))
             self.assertIn("Supplier: Suplier Box — 2 barang.", text)
         self.assertEqual([r for _, r in self.store["posted"]], [operator_reference(7), operator_reference(8)])
 
     def test_owner_saves_without_a_notice_and_repeats_are_not_announced(self):
-        self.assertIsNone(getattr(self.save(OWNER), "notice", None))
+        self.assertEqual(self.save(OWNER).notices, ())
         worker = Actor(7, 7, "private", False)
         reply = self.app.handle(worker, 1, FORM)
         token = re.search(r"konfirmasi_barang ([0-9a-f]{48})$", reply).group(1)
-        self.assertIsNotNone(self.app.handle(worker, 2, "konfirmasi_barang " + token).notice)
-        self.assertIsNone(getattr(self.app.handle(worker, 3, "konfirmasi_barang " + token), "notice", None))
+        self.assertEqual(len(self.app.handle(worker, 2, "konfirmasi_barang " + token).notices), 1)
+        self.assertEqual(getattr(self.app.handle(worker, 3, "konfirmasi_barang " + token), "notices", ()), ())
 
     def test_members_use_stock_start_and_photo_check(self):
         worker = Actor(7, 7, "private", False)
@@ -258,6 +318,95 @@ class GoodsReceiptMemberTests(unittest.TestCase):
         self.store["owner"] = (42, False)
         self.assertEqual(self.app.handle(Actor(7, 7, "private", False), 1, "stok"), "Akses ditolak.")
         self.assertFalse(self.app.authorized(Actor(7, 7, "private", False), 2))
+
+
+KARYAWAN = Actor(7, 7, "private", False)
+ADMIN = Actor(8, 8, "private", False)
+
+
+class GoodsReceiptSupplierTests(unittest.TestCase):
+    def setUp(self):
+        self.store = {"owner": (42, True), "now": datetime(2026, 12, 5, tzinfo=timezone.utc),
+                      "rows": [], "stock": {}, "names": {}, "posted": [],
+                      "members": {7: ("karyawan", "Budi"), 8: ("admin", "Ani"), 9: ("admin", "Rina")}}
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        self.app = GoodsReceipt(transactions, suppliers=True)
+        self.message = 0
+
+    def form(self, supplier):
+        return f"Supplier: {supplier}\nBarang:\nKertas; 10 lembar"
+
+    def save(self, actor, supplier):
+        self.message += 2
+        preview = self.app.handle(actor, self.message, self.form(supplier))
+        token = re.search(r"konfirmasi_barang ([0-9a-f]{48})$", preview).group(1)
+        return preview, self.app.handle(actor, self.message + 1, "konfirmasi_barang " + token)
+
+    def sp(self):
+        return self.store["sp"]
+
+    def test_off_by_default_changes_nothing(self):
+        app = GoodsReceipt(lambda: None)
+        self.assertFalse(app._suppliers)
+        self.assertFalse(GoodsReceipt(lambda: None, suppliers="1")._suppliers)
+
+    def test_owner_or_admin_new_name_joins_the_list_quietly(self):
+        for actor, name in ((OWNER, "PT Maju Jaya"), (ADMIN, "Sinar Kertas")):
+            preview, reply = self.save(actor, name)
+            self.assertIn("[supplier baru, masuk daftar saat Simpan]", preview)
+            self.assertNotIn("sp:", "".join(n.text for n in reply.notices))
+        self.assertEqual(sorted(self.sp()["suppliers"].values()), ["PT Maju Jaya", "Sinar Kertas"])
+        self.assertEqual(self.sp()["names"]["sinar kertas"]["by"], operator_reference(8))
+
+    def test_known_spelling_counts_for_its_supplier(self):
+        self.save(OWNER, "PT Maju Jaya")
+        preview, reply = self.save(OWNER, "pt  MAJU jaya")
+        self.assertIn('[terdaftar sebagai "PT Maju Jaya"]', preview)
+        self.assertEqual(reply.notices, ())
+        self.assertEqual(len(self.sp()["suppliers"]), 1)
+        preview, _ = self.save(OWNER, "PT Maju Jaya")
+        self.assertIn('Supplier: "PT Maju Jaya"\n', preview)
+
+    def test_similar_name_is_asked_not_merged(self):
+        self.save(OWNER, "PT Maju Jaya")
+        preview, reply = self.save(ADMIN, "Maju-Jaya")
+        self.assertIn("setelah Simpan Anda diminta memilih", preview)
+        self.assertIn("Barang masuk tersimpan", reply)
+        question = reply.notices[-1]
+        self.assertEqual(question.chat_id, 8)
+        self.assertIn('Supplier "Maju-Jaya" belum ada di daftar supplier.', question.text)
+        self.assertEqual(question.buttons, (("➕ Supplier baru", "sp:baru:2"), ("= PT Maju Jaya", "sp:sama:2:1")))
+        self.assertEqual(len(self.sp()["suppliers"]), 1)
+        self.assertIsNone(self.sp()["names"]["maju-jaya"]["supplier_id"])
+
+    def test_karyawan_never_adds_and_owner_and_admins_choose(self):
+        self.save(OWNER, "PT Maju Jaya")
+        preview, reply = self.save(KARYAWAN, "Toko Baru")
+        self.assertIn("[belum ada di daftar supplier; Owner/Admin akan memilih]", preview)
+        self.assertIn("Barang masuk tersimpan", reply)
+        self.assertEqual(len(self.store["posted"]), 2)  # saved and stock posted anyway
+        notice, *questions = reply.notices
+        self.assertEqual(notice.chat_id, 42)
+        self.assertEqual([q.chat_id for q in questions], [42, 8, 9])
+        for question in questions:
+            self.assertIn("Ditulis oleh Budi (Karyawan)", question.text)
+            self.assertEqual(question.buttons, (("➕ Supplier baru", "sp:baru:2"),))
+        self.assertEqual(list(self.sp()["suppliers"].values()), ["PT Maju Jaya"])
+        # A known name from a Karyawan is just counted.
+        _, reply = self.save(KARYAWAN, "PT Maju Jaya")
+        self.assertEqual(len(reply.notices), 1)
+
+    def test_repeated_press_files_nothing_again(self):
+        self.message += 2
+        preview = self.app.handle(KARYAWAN, self.message, self.form("Toko Baru"))
+        token = re.search(r"konfirmasi_barang ([0-9a-f]{48})$", preview).group(1)
+        self.assertEqual(len(self.app.handle(KARYAWAN, self.message + 1, "konfirmasi_barang " + token).notices), 4)
+        again = self.app.handle(KARYAWAN, self.message + 2, "konfirmasi_barang " + token)
+        self.assertEqual(getattr(again, "notices", ()), ())
 
 
 if __name__ == "__main__":
