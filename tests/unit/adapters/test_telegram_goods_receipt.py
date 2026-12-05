@@ -132,6 +132,25 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await handle_goods_receipt(event, service))
         typed_bot.send_message.assert_awaited_once_with(99, answer.notice[1], parse_mode=None)
 
+    async def test_owner_is_told_even_when_the_members_reply_fails(self):
+        from core.app.goods_receipt import Answer
+        answer = Answer("Barang masuk tersimpan")
+        answer.notice = (99, "ℹ️ Budi (Karyawan) mencatat barang masuk.")
+        service = Mock()
+        service.handle.return_value = answer
+        event, query, bot = callback("bm:" + TOKEN)
+        bot.send_message.side_effect = [RuntimeError("member chat down"), None]
+        with self.assertRaises(RuntimeError):
+            await handle_goods_callback(event, service)
+        self.assertEqual(bot.send_message.await_args_list[-1].args[:2], (99, answer.notice[1]))
+        event = update("konfirmasi_barang " + TOKEN)
+        event.message.reply_text.side_effect = RuntimeError("member chat down")
+        typed_bot = SimpleNamespace(send_message=AsyncMock())
+        event.message.get_bot = lambda: typed_bot
+        with self.assertRaises(RuntimeError):
+            await handle_goods_receipt(event, service)
+        typed_bot.send_message.assert_awaited_once_with(99, answer.notice[1], parse_mode=None)
+
     async def test_cancel_button_and_failed_delivery_keeps_keyboard(self):
         event, query, bot = callback(CANCEL_DATA)
         service = Mock()

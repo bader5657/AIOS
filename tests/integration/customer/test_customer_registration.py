@@ -359,6 +359,22 @@ class CustomerRegistrationMemberIntegrationTests(CustomerRegistrationIntegration
                 with self.subTest(statement=statement), self.assertRaises(psycopg.errors.InsufficientPrivilege):
                     connection.execute(statement)
 
+    def test_column_grants_on_business_members_are_refused(self):
+        for grant in ("GRANT UPDATE (status, role, decided_at) ON business_members TO {}",
+                      "GRANT INSERT (telegram_user_id) ON business_members TO {}"):
+            with self.subTest(grant=grant):
+                with self.admin() as connection:
+                    connection.execute(sql.SQL(grant).format(sql.Identifier(self.role)))
+                with self.assertRaises(PermissionError):
+                    self.send(1, TEXT, self.WORKER)
+                with self.admin() as connection:
+                    connection.execute(sql.SQL("REVOKE INSERT, UPDATE ON business_members FROM {}").format(
+                        sql.Identifier(self.role)))
+                    for column in ("status", "role", "decided_at", "telegram_user_id"):
+                        connection.execute(sql.SQL("REVOKE INSERT ({c}), UPDATE ({c}) ON business_members FROM {r}").format(
+                            c=sql.Identifier(column), r=sql.Identifier(self.role)))
+        self.assertIn("Periksa data pelanggan", self.send(1, TEXT, self.WORKER))
+
     def test_migration_0012_rolls_back_after_a_member_saved(self):
         self.send(1, TEXT, self.WORKER)
         token = self.rows("SELECT token FROM customer_confirmations")[0][0]

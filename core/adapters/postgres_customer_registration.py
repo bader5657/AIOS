@@ -33,7 +33,9 @@ class PostgresCustomerRegistrationTransactions:
                       OR has_column_privilege(current_user, 'business_owner', 'active', 'UPDATE')
                       OR has_column_privilege(current_user, 'business_owner', 'telegram_user_id', 'UPDATE')
                       OR has_table_privilege(current_user, 'customer_registration_audit', 'UPDATE,DELETE,TRUNCATE')
-                      OR has_table_privilege(current_user, 'business_members', 'INSERT,UPDATE,DELETE,TRUNCATE')
+                      OR has_table_privilege(current_user, 'business_members', 'DELETE,TRUNCATE')
+                      -- Also column grants: only the Owner manages people.
+                      OR has_any_column_privilege(current_user, 'business_members', 'INSERT,UPDATE')
                       OR pg_has_role(current_user, c.relowner, 'MEMBER')
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'business_owner'::regclass

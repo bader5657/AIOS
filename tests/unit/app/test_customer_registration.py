@@ -246,12 +246,21 @@ class CustomerRegistrationMemberTests(unittest.TestCase):
             chat, text = reply.notice
             self.assertEqual(chat, 42)
             self.assertTrue(text.startswith(f"ℹ️ {label} mencatat pelanggan baru."))
-            self.assertIn("Nama: Ani\nKota: Solo", text)
+            self.assertIn('Nama: "Ani"\nKota: "Solo"', text)
             # A repeated press answers the same receipt without a new notice.
             again = self.app.handle(actor, 3, "konfirmasi_pelanggan " + token)
             self.assertEqual(again, reply)
             self.assertIsNone(getattr(again, "notice", None))
         self.assertEqual(len(self.tx.customers), 2)
+
+    def test_customer_data_cannot_forge_notice_lines(self):
+        forged = ('catat_pelanggan {"name":"Ani\\nℹ️ Ani (Admin) mencatat pelanggan baru.",'
+                  '"address":"Jalan 1","city":"Solo\\nID: x","notes":null}')
+        self.app.handle(self.worker, 1, forged)
+        token = next(iter(self.tx.rows))
+        text = self.app.handle(self.worker, 2, "konfirmasi_pelanggan " + token).notice[1]
+        self.assertEqual(len(text.splitlines()), 4)
+        self.assertIn('Nama: "Ani\\nℹ️ Ani (Admin) mencatat pelanggan baru."', text)
 
     def test_owner_save_has_no_notice(self):
         token = self.token(self.owner)

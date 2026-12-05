@@ -244,3 +244,22 @@ class CustomerNoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await handle_customer_registration(event, service))  # failed notice is harmless
         event.message.reply_text.assert_awaited_once_with(answer, parse_mode=None)
 
+    async def test_owner_is_told_even_when_the_members_reply_fails(self):
+        from core.app.customer_registration import Answer
+        answer = Answer("Pelanggan tersimpan. ID: tg-customer-x")
+        answer.notice = (99, "ℹ️ Budi (Karyawan) mencatat pelanggan baru.")
+        service = Mock()
+        service.handle.return_value = answer
+        event, query, bot = callback("ab" * 32)
+        bot.send_message.side_effect = [RuntimeError("member chat down"), None]
+        with self.assertRaises(RuntimeError):
+            await handle_customer_callback(event, service)
+        self.assertEqual(bot.send_message.await_args_list[-1].args[:2], (99, answer.notice[1]))
+        event = update("konfirmasi_pelanggan " + "ab" * 32)
+        event.message.reply_text.side_effect = RuntimeError("member chat down")
+        typed_bot = SimpleNamespace(send_message=AsyncMock())
+        event.message.get_bot = lambda: typed_bot
+        with self.assertRaises(RuntimeError):
+            await handle_customer_registration(event, service)
+        typed_bot.send_message.assert_awaited_once_with(99, answer.notice[1], parse_mode=None)
+

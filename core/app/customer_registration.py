@@ -193,7 +193,10 @@ class CustomerRegistration:
             snapshot = row["snapshot"]
             answer.notice = (owner_id, (
                 f"ℹ️ {name} ({ROLE_NAMES[role]}) mencatat pelanggan baru.\n"
-                f"Nama: {snapshot['name']}\nKota: {snapshot['city']}\nID: {customer_id}"))
+                # JSON escapes, as in the preview: data cannot forge notice lines.
+                "Nama: " + json.dumps(snapshot["name"], ensure_ascii=False)
+                + "\nKota: " + json.dumps(snapshot["city"], ensure_ascii=False)
+                + "\nID: " + customer_id))
         return answer
 
     @staticmethod
