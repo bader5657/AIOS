@@ -60,6 +60,13 @@ class PostgresGoodsReceiptTransactions:
                                                        'created_at', 'UPDATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('supplier_events'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      -- Sisa bahan (0015): counts and their lines are add-only.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('stock_counts'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('stock_count_lines'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('stock_count_confirmations'),
+                                                      'DELETE,TRUNCATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -368,6 +375,92 @@ class _Transaction:
                VALUES (%s, 'merge', %s, %s, %s)""",
             (source_id, source, target_id, actor_reference),
         )
+
+    # Sisa bahan (migration 0015, docs/business/sisa_bahan.md).
+
+    def active_materials(self):
+        """(material_id, name, unit, stock) of every active material, by name."""
+        return self.connection.execute(
+            "SELECT material_id, name, unit, stock_qty FROM material_stock WHERE is_active "
+            "ORDER BY lower(name), unit"
+        ).fetchall()
+
+    def last_count_message_id(self, owner_id):
+        return self.connection.execute(
+            "SELECT COALESCE(max(message_id), 0) FROM stock_count_confirmations WHERE owner_id = %s",
+            (owner_id,),
+        ).fetchone()[0]
+
+    def supersede_count_drafts(self, owner_id):
+        self.connection.execute(
+            "UPDATE stock_count_confirmations SET state = 'superseded' WHERE owner_id = %s AND state = 'pending'",
+            (owner_id,),
+        )
+
+    def add_count_draft(self, row):
+        self.connection.execute(
+            """INSERT INTO stock_count_confirmations
+               (token, owner_id, chat_id, message_id, snapshot, created_at, expires_at, state)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,'pending')""",
+            (row["token"], row["owner_id"], row["chat_id"], row["message_id"],
+             Jsonb(row["snapshot"]), row["created_at"], row["expires_at"]),
+        )
+
+    def count_draft(self, token):
+        return self._one("SELECT * FROM stock_count_confirmations WHERE token = %s FOR UPDATE", (token,))
+
+    def lock_stock(self, material_ids):
+        """{material_id (str): stock} of the active materials among these, locked."""
+        rows = self.connection.execute(
+            "SELECT material_id, stock_qty FROM material_stock "
+            "WHERE material_id = ANY(%s::uuid[]) AND is_active ORDER BY material_id FOR UPDATE",
+            (list(material_ids),),
+        ).fetchall()
+        return {str(material_id): stock for material_id, stock in rows}
+
+    def post_count(self, row, actor_reference):
+        """The count, one line per material, a movement for each difference, new stock."""
+        now = self.clock()
+        count_id = uuid4()
+        self.connection.execute(
+            """INSERT INTO stock_counts (count_id, counted_at, source_reference, created_by_actor_reference)
+               VALUES (%s, %s, %s, %s)""",
+            (count_id, now, f"telegram-form:{row['chat_id']}:{row['message_id']}", actor_reference),
+        )
+        for line in row["snapshot"]["lines"]:
+            system, counted = Decimal(line["system"]), Decimal(line["counted"])
+            line_id = uuid4()
+            self.connection.execute(
+                """INSERT INTO stock_count_lines
+                   (count_line_id, count_id, material_id, unit, system_qty, counted_qty)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (line_id, count_id, line["material_id"], line["unit"], system, counted),
+            )
+            if counted == system:
+                continue
+            self.connection.execute(
+                """INSERT INTO inventory_movements
+                   (movement_id, material_id, movement_type, quantity_delta, unit,
+                    source_count_line_id, occurred_at, posting_actor_reference,
+                    balance_before, balance_after)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (uuid4(), line["material_id"], "USAGE" if counted < system else "COUNT_SURPLUS",
+                 counted - system, line["unit"], line_id, now, actor_reference, system, counted),
+            )
+            self.connection.execute(
+                "UPDATE material_stock SET stock_qty = %s, updated_at = %s WHERE material_id = %s",
+                (counted, now, line["material_id"]),
+            )
+        return count_id
+
+    def consume_count(self, token, count_id):
+        result = self.connection.execute(
+            """UPDATE stock_count_confirmations SET state = 'consumed', count_id = %s
+               WHERE token = %s AND state = 'pending' AND expires_at > clock_timestamp()""",
+            (count_id, token),
+        )
+        if result.rowcount != 1:
+            raise RuntimeError("confirmation expired during persistence")
 
     def consume(self, token, receipt_id):
         result = self.connection.execute(

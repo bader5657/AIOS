@@ -38,6 +38,11 @@ def suppliers_configured() -> bool:
     return os.getenv("AIOS_SUPPLIERS_ENABLED") == "1" and goods_receipt_configured()
 
 
+def stock_count_configured() -> bool:
+    """Whether runtime.env turns leftover-stock reports on (config, not health)."""
+    return os.getenv("AIOS_STOCK_COUNT_ENABLED") == "1" and goods_receipt_configured()
+
+
 def mission_status() -> str:
     environment = os.getenv("AIOS_ENV", "unknown")
     customers = "aktif" if customer_registration_configured() else "nonaktif"
@@ -45,6 +50,7 @@ def mission_status() -> str:
     photo = "aktif" if goods_photo_configured() else "nonaktif"
     members = "aktif" if business_members_configured() else "nonaktif"
     suppliers = "aktif" if suppliers_configured() else "nonaktif"
+    counts = "aktif" if stock_count_configured() else "nonaktif"
 
     image_count = len(list(IMAGE_ROOT.glob("*")))
     manifest_count = len(list(MANIFEST_ROOT.glob("*.json")))
@@ -64,6 +70,7 @@ def mission_status() -> str:
         f"Barang masuk: {goods}\n"
         f"Baca foto   : {photo}\n"
         f"Pendaftaran : {members}\n"
-        f"Supplier    : {suppliers}\n\n"
+        f"Supplier    : {suppliers}\n"
+        f"Sisa bahan  : {counts}\n\n"
         f"Time        : {now}"
     )

@@ -1,0 +1,171 @@
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+import unittest
+
+from core.app.business_members import Reply
+from core.app.customer_registration import Actor
+from core.app.goods_receipt import operator_reference
+from core.app.stock_count import CANCEL_DATA, CHANGED, INVALID, StockCount, input_kind, parse_counts
+
+OWNER = Actor(42, 42, "private", False)
+KARYAWAN = Actor(7, 7, "private", False)
+ADMIN = Actor(8, 8, "private", False)
+START = datetime(2026, 12, 5, tzinfo=timezone.utc)
+
+
+class FakeTx:
+    def __init__(self, store):
+        self.s = store
+
+    def owner(self):
+        return self.s["owner"]
+
+    def active_member(self, user_id):
+        return self.s["members"].get(user_id)
+
+    def clock(self):
+        return self.s["now"]
+
+    def active_materials(self):
+        return sorted(((i, n, u, q) for i, (n, u, q, active) in self.s["materials"].items() if active),
+                      key=lambda m: (m[1].lower(), m[2]))
+
+    def last_count_message_id(self, owner_id):
+        return max((r["message_id"] for r in self.s["drafts"] if r["owner_id"] == owner_id), default=0)
+
+    def supersede_count_drafts(self, owner_id):
+        for row in self.s["drafts"]:
+            if row["owner_id"] == owner_id and row["state"] == "pending":
+                row["state"] = "superseded"
+
+    def add_count_draft(self, row):
+        self.s["drafts"].append(dict(row, state="pending", count_id=None))
+
+    def count_draft(self, token):
+        return next((r for r in self.s["drafts"] if r["token"] == token), None)
+
+    def lock_stock(self, ids):
+        return {i: q for i, (n, u, q, active) in self.s["materials"].items() if i in ids and active}
+
+    def post_count(self, row, reference):
+        self.s["posted"].append((row["snapshot"]["lines"], reference))
+        for line in row["snapshot"]["lines"]:
+            name, unit, _, active = self.s["materials"][line["material_id"]]
+            self.s["materials"][line["material_id"]] = (name, unit, Decimal(line["counted"]), active)
+        return "count-%d" % len(self.s["posted"])
+
+    def consume_count(self, token, count_id):
+        row = self.count_draft(token)
+        row.update(state="consumed", count_id=count_id)
+
+
+FORM = "Sisa bahan:\nSH EF 1200x1020: 2.500 lembar\nLem: 12,5\nBenang:\n"
+
+
+class StockCountTests(unittest.TestCase):
+    def setUp(self):
+        self.store = {"owner": (42, True), "now": START, "drafts": [], "posted": [],
+                      "members": {7: ("karyawan", "Budi"), 8: ("admin", "Ani")},
+                      "materials": {"m1": ("SH EF 1200x1020", "sheet", Decimal("3138"), True),
+                                    "m2": ("Lem", "kg", Decimal("10"), True),
+                                    "m3": ("Benang", "roll", Decimal("4"), True),
+                                    "m4": ("Lama", "kg", Decimal("1"), False)}}
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        self.app = StockCount(transactions)
+
+    def preview(self, actor=OWNER, message_id=5, form=FORM):
+        replies = self.app.handle(actor, message_id, form)
+        return replies[0]
+
+    def save(self, actor=OWNER, message_id=5, form=FORM):
+        preview = self.preview(actor, message_id, form)
+        return preview, self.app.press(actor, preview.buttons[0][1])
+
+    def test_commands(self):
+        self.assertEqual(input_kind(" Sisa  Bahan "), "start")
+        self.assertEqual(input_kind("batal sisa"), "cancel")
+        self.assertEqual(input_kind("\n sisa bahan: \nLem: 1"), "form")
+        for text in ("stok", "Supplier: A", "sisa", None):
+            self.assertIsNone(input_kind(text))
+        self.assertIsNone(self.app.handle(OWNER, 1, "stok"))
+        self.assertIsNone(self.app.press(OWNER, "bm:" + "a" * 48))
+
+    def test_start_sends_help_and_a_form_of_active_materials(self):
+        help_text, form = self.app.handle(KARYAWAN, 1, "sisa bahan")
+        self.assertIn("Cara melaporkan sisa bahan", help_text.text)
+        self.assertEqual(form.text, "Sisa bahan:\nBenang: 4 roll\nLem: 10 kg\nSH EF 1200x1020: 3.138 lembar")
+        self.store["materials"] = {}
+        self.assertIn("Belum ada bahan", self.app.handle(OWNER, 2, "sisa bahan")[0].text)
+
+    def test_parse_counts(self):
+        materials = FakeTx(self.store).active_materials()
+        self.assertEqual(parse_counts(FORM, materials), {"m1": Decimal("2500"), "m2": Decimal("12.5")})
+        self.assertEqual(parse_counts("Sisa bahan:\nlem : 0\nbenang: -", materials), {"m2": Decimal(0)})
+        for bad in ("Sisa bahan:\nTidak Ada: 1", "Sisa bahan:\nLem: 1\nlem: 2", "Sisa bahan:\nSH EF 1200x1020: 2,5",
+                    "Sisa bahan:\nLem: 1 lembar", "Sisa bahan:\nLem 1", "Sisa bahan:\nLama: 1",
+                    "Sisa bahan:\nBenang:", "Lem: 1", "Sisa bahan:\nLem: banyak"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                parse_counts(bad, materials)
+
+    def test_preview_shows_usage_and_surplus_then_saves(self):
+        preview = self.preview()
+        self.assertEqual(preview.text, "Periksa sisa bahan:\n"
+                                       "- Lem: 10 kg → 12,5 kg (selisih lebih 2,5 kg, mohon dicek)\n"
+                                       "- SH EF 1200x1020: 3.138 lembar → 2.500 lembar (terpakai 638 lembar)\n"
+                                       "Berlaku 10 menit. Setelah Simpan, stok menjadi angka sisa ini.")
+        self.assertEqual(preview.buttons[1], ("❌ Batal", CANCEL_DATA))
+        self.assertEqual(self.store["posted"], [])
+        (saved,) = self.app.press(OWNER, preview.buttons[0][1])
+        self.assertTrue(saved.text.startswith("Sisa bahan tersimpan; stok sudah diperbarui.\n- Lem"))
+        self.assertEqual(self.store["materials"]["m1"][2], Decimal(2500))
+        self.assertEqual(self.store["posted"][0][1], operator_reference(42))
+        self.assertIn("sudah tersimpan", self.app.press(OWNER, preview.buttons[0][1])[0].text)
+        self.assertEqual(len(self.store["posted"]), 1)
+
+    def test_karyawan_saves_and_the_owner_is_told_with_surplus_warning(self):
+        _, replies = self.save(KARYAWAN)
+        self.assertEqual([r.chat_id for r in replies], [7, 42])
+        self.assertTrue(replies[1].text.startswith("ℹ️ Budi (Karyawan) melaporkan sisa bahan.\n"))
+        self.assertIn("Ada selisih lebih", replies[1].text)
+        _, replies = self.save(ADMIN, form="Sisa bahan:\nBenang: 3")
+        self.assertNotIn("selisih lebih", replies[1].text)
+
+    def test_stock_changed_after_preview_is_refused(self):
+        preview = self.preview()
+        name, unit, _, active = self.store["materials"]["m1"]
+        self.store["materials"]["m1"] = (name, unit, Decimal(4000), active)  # a receipt meanwhile
+        self.assertEqual(self.app.press(OWNER, preview.buttons[0][1]), [Reply(42, CHANGED)])
+        self.assertEqual(self.store["posted"], [])
+        self.assertEqual(self.store["drafts"][0]["state"], "superseded")
+
+    def test_expired_cancelled_foreign_and_stale_previews(self):
+        preview = self.preview()
+        self.assertEqual(self.app.press(KARYAWAN, preview.buttons[0][1]), [Reply(7, "Konfirmasi tidak valid.")])
+        self.assertIn("Form lama", self.app.handle(OWNER, 4, FORM)[0].text)
+        self.store["now"] += timedelta(minutes=10)
+        self.assertIn("tidak berlaku", self.app.press(OWNER, preview.buttons[0][1])[0].text)
+        self.store["now"] = START
+        preview = self.preview(message_id=6)
+        self.assertEqual(self.app.press(OWNER, CANCEL_DATA), [Reply(42, "Laporan sisa bahan dibatalkan.")])
+        self.assertIn("tidak berlaku", self.app.press(OWNER, preview.buttons[0][1])[0].text)
+        self.assertEqual(self.store["posted"], [])
+
+    def test_invalid_form_and_access(self):
+        self.assertEqual(self.app.handle(OWNER, 5, "Sisa bahan:\nTidak Ada: 1"), [Reply(42, INVALID)])
+        self.assertEqual(self.app.handle(Actor(5, 5, "private", False), 1, "sisa bahan"), [Reply(5, "Akses ditolak.")])
+        self.assertEqual(self.app.handle(Actor(42, -100, "group", False), 1, "sisa bahan"), [Reply(-100, "Akses ditolak.")])
+        self.store["owner"] = (42, False)
+        self.assertEqual(self.app.handle(KARYAWAN, 1, "sisa bahan"), [Reply(7, "Akses ditolak.")])
+
+    def test_buttons_fit_telegram(self):
+        for _, data in self.preview().buttons:
+            self.assertLessEqual(len(data.encode()), 64)
+
+
+if __name__ == "__main__":
+    unittest.main()
