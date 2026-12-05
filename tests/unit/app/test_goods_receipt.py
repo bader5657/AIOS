@@ -19,6 +19,9 @@ class FakeTx:
     def owner(self):
         return self.s["owner"]
 
+    def active_member(self, user_id):
+        return self.s.get("members", {}).get(user_id)
+
     def clock(self):
         return self.s["now"]
 
@@ -199,6 +202,62 @@ class GoodsReceiptTests(unittest.TestCase):
     def test_unrelated_text_is_not_handled(self):
         self.assertIsNone(self.app.handle(OWNER, 1, "halo"))
         self.assertIn("kosong", self.app.handle(OWNER, 1, "stok"))
+
+
+
+class GoodsReceiptMemberTests(unittest.TestCase):
+    def setUp(self):
+        self.store = {"owner": (42, True), "now": datetime(2026, 12, 5, tzinfo=timezone.utc),
+                      "rows": [], "stock": {}, "names": {}, "posted": [],
+                      "members": {7: ("karyawan", "Budi"), 8: ("admin", "Ani")}}
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        self.app = GoodsReceipt(transactions)
+
+    def save(self, actor, first=1):
+        token = re.search(r"konfirmasi_barang ([0-9a-f]{48})$", self.app.handle(actor, first, FORM)).group(1)
+        return self.app.handle(actor, first + 1, "konfirmasi_barang " + token)
+
+    def test_karyawan_and_admin_save_and_the_owner_is_told(self):
+        for actor, label in ((Actor(7, 7, "private", False), "Budi (Karyawan)"),
+                             (Actor(8, 8, "private", False), "Ani (Admin)")):
+            reply = self.save(actor)
+            self.assertIn("Barang masuk tersimpan", reply)
+            chat, text = reply.notice
+            self.assertEqual(chat, 42)
+            self.assertTrue(text.startswith(f"ℹ️ {label} mencatat barang masuk."))
+            self.assertIn("Supplier: Suplier Box — 2 barang.", text)
+        self.assertEqual([r for _, r in self.store["posted"]], [operator_reference(7), operator_reference(8)])
+
+    def test_owner_saves_without_a_notice_and_repeats_are_not_announced(self):
+        self.assertIsNone(getattr(self.save(OWNER), "notice", None))
+        worker = Actor(7, 7, "private", False)
+        reply = self.app.handle(worker, 1, FORM)
+        token = re.search(r"konfirmasi_barang ([0-9a-f]{48})$", reply).group(1)
+        self.assertIsNotNone(self.app.handle(worker, 2, "konfirmasi_barang " + token).notice)
+        self.assertIsNone(getattr(self.app.handle(worker, 3, "konfirmasi_barang " + token), "notice", None))
+
+    def test_members_use_stock_start_and_photo_check(self):
+        worker = Actor(7, 7, "private", False)
+        self.assertIn("Stok masih kosong", self.app.handle(worker, 1, "stok"))
+        self.assertIn("Supplier:", self.app.handle(worker, 2, "catat barang masuk"))
+        self.assertTrue(self.app.authorized(worker, 3))
+
+    def test_a_member_cannot_press_someone_elses_preview(self):
+        token = re.search(r"konfirmasi_barang ([0-9a-f]{48})$", self.app.handle(OWNER, 1, FORM)).group(1)
+        self.assertEqual(self.app.handle(Actor(7, 7, "private", False), 2, "konfirmasi_barang " + token),
+                         "Akses ditolak.")
+        self.assertEqual(self.store["posted"], [])
+
+    def test_unknown_role_or_inactive_owner_denies_members(self):
+        self.store["members"][9] = ("owner", "Palsu")
+        self.assertEqual(self.app.handle(Actor(9, 9, "private", False), 1, "stok"), "Akses ditolak.")
+        self.store["owner"] = (42, False)
+        self.assertEqual(self.app.handle(Actor(7, 7, "private", False), 1, "stok"), "Akses ditolak.")
+        self.assertFalse(self.app.authorized(Actor(7, 7, "private", False), 2))
 
 
 if __name__ == "__main__":

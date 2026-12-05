@@ -12,7 +12,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 1 | Perbarui dokumen (README, roadmap, catatan teknis); rapikan baca foto (pesan tunggu 10 menit, gambar yang dikirim sebagai file); tutup PR #1 dengan branch tetap disimpan | selesai (PR #339) |
 | 2 | Monitoring sederhana: pesan Telegram ke Owner bila bot mati, backup malam gagal, atau disk hampir penuh (`docs/operations/monitoring.md`) | selesai (PR #340), aktif di server |
 | 2b | Perbaikan: file umum (mis. JPG yang dikirim sebagai File) tersimpan tanpa error arsip | selesai (PR #341), aktif di server |
-| 3 | Sistem peran Owner / Admin / Karyawan (sementara hanya Owner), `sistem_peran.md`. 3a: pendaftaran dan pengaturan pengguna; 3b: fitur terbuka untuk Admin/Karyawan | 3a sedang dikerjakan |
+| 3 | Sistem peran Owner / Admin / Karyawan (sementara hanya Owner), `sistem_peran.md`. 3a: pendaftaran dan pengaturan pengguna; 3b: fitur terbuka untuk Admin/Karyawan | 3a selesai (PR #343), aktif di server; 3b-1 (barang masuk) sedang dikerjakan; 3b-2 (pelanggan) berikutnya |
 | 4 | Daftar supplier | menunggu |
 | 5 | Update stok (sisa bahan) | menunggu |
 | 6 | Koreksi stok (catatan barang masuk yang salah) | menunggu |
@@ -48,6 +48,8 @@ Keputusan tambahan (2026-12-05):
 - Data dari **Karyawan langsung tersimpan**, tanpa menunggu Simpan dari
   Owner/Admin; Owner mendapat pemberitahuan setiap kali.
 - **Hanya Owner** yang menerima, menolak dan mencabut pengguna. Admin tidak.
+- Pemberitahuan dikirim untuk data dari **Admin dan Karyawan**.
+- **Karyawan boleh** memakai baca foto surat jalan.
 
 ### No 5: stok diperbarui dari sisa bahan
 

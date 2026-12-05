@@ -125,7 +125,10 @@ Aktivasi: `goods_receipt_photo_activation_runbook.md`.
 
 ## Aturan
 
-- Hanya Owner aktif (`business_owner`) di chat pribadi; pesan terusan ditolak.
+- Owner aktif (`business_owner`) dan, sejak tahap 3b sistem peran, Admin /
+  Karyawan aktif (`business_members`), di chat pribadi; pesan terusan ditolak.
+  Setiap orang punya draft sendiri. Simpan dari Admin / Karyawan langsung
+  tersimpan, dan Owner menerima pemberitahuan (`sistem_peran.md`).
 - Pratinjau berlaku 10 menit; draft baru atau `batal barang` membatalkan draft lama.
 - Simpan dua kali (atau tombol ditekan dua kali) hanya mencatat sekali.
 - Satu transaksi: `material_receipts` (status `POSTED`), `material_receipt_items`

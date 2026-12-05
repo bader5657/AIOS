@@ -1,4 +1,4 @@
-"""PostgreSQL unit of work for the single-owner goods-receipt capability.
+"""PostgreSQL unit of work for the goods-receipt capability.
 
 Writes the existing material tables (migrations 0002-0005) plus 0009. One
 transaction records the receipt, its items, one RECEIPT movement per item
@@ -15,7 +15,7 @@ from psycopg.types.json import Jsonb
 
 from core.app.goods_receipt_form import colly_layout, line_total
 
-# Serializes this capability's writes for the single Owner (no extra grants).
+# Serializes this capability's writes for everyone (no extra grants).
 _LOCK_KEY = 7_120_051_202
 
 
@@ -73,6 +73,14 @@ class _Transaction:
     def owner(self):
         return self.connection.execute(
             "SELECT telegram_user_id, active FROM business_owner WHERE singleton = TRUE"
+        ).fetchone()
+
+    def active_member(self, user_id):
+        """(role, display name) of an active Admin / Karyawan, else None."""
+        return self.connection.execute(
+            "SELECT role, display_name FROM business_members "
+            "WHERE telegram_user_id = %s AND status = 'active'",
+            (user_id,),
         ).fetchone()
 
     def clock(self):
