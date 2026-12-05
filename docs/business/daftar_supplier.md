@@ -1,6 +1,6 @@
 # Daftar supplier
 
-Status: **4a dibuat** (PR ini). Rencana kerja no 4 di
+Status: **4a aktif di server** (PR #347, 2026-12-05). Rencana kerja no 4 di
 `rencana_pengembangan.md`. Keputusan Owner 2026-12-05.
 
 ## Tujuan

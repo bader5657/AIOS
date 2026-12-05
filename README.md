@@ -73,7 +73,7 @@ Every entry is previewed and saved only after its author presses Simpan.
 Goods received and customer registration are open to active Admin /
 Karyawan (migrations 0011, 0012); the Owner is told of each of their saves.
 The supplier list (`supplier`, migration 0013,
-`docs/business/daftar_supplier.md`) is not in production yet. The
+`docs/business/daftar_supplier.md`) is active too. The
 work plan for the next features is `docs/business/rencana_pengembangan.md`.
 
 ## Project Structure
