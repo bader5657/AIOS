@@ -1,7 +1,10 @@
 import os
+import sys
+import traceback
 
 from dotenv import load_dotenv
 from telegram import Update
+from telegram.error import BadRequest, NetworkError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -134,6 +137,21 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await handle_goods_callback(update, getattr(context, "bot_data", {}).get("goods_receipt"))
 
 
+async def handle_error(update, context: ContextTypes.DEFAULT_TYPE):
+    """One line for a dropped connection while polling; full detail otherwise.
+
+    The library retries polling by itself; without a handler every short
+    network drop printed a whole traceback to the journal.
+    """
+    error = getattr(context, "error", None)
+    if update is None and isinstance(error, NetworkError) and not isinstance(error, BadRequest):
+        print("Telegram connection dropped briefly; reconnecting automatically.", flush=True)
+        return
+    # Type and stack only: messages can carry user text or addresses.
+    print(f"Unhandled Telegram exception: {type(error).__name__}", file=sys.stderr, flush=True)
+    traceback.print_tb(getattr(error, "__traceback__", None), file=sys.stderr)
+
+
 def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN belum diisi di runtime.env")
@@ -150,6 +168,7 @@ def main():
     app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(~filters.COMMAND, handle_update))
+    app.add_error_handler(handle_error)
 
     print("AIOS Telegram Adapter Online...", flush=True)
     # Visible in journalctl, so a missing runtime.env line is noticed early.
