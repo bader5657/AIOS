@@ -1,26 +1,27 @@
-# Baca foto surat jalan: runbook aktivasi produksi
+# Baca foto surat jalan (AI lokal): runbook aktivasi produksi
 
 Prosedur, bukan catatan eksekusi. Dijalankan Owner di `aios-prod-01` sebagai
-`aiosadmin`, dengan screenshot hasil setiap langkah. Kunci API tidak pernah
-ditampilkan, dikirim lewat chat, atau dicatat di repository.
+`aiosadmin`, dengan screenshot hasil setiap langkah. Tidak ada kunci API atau
+akun yang diperlukan.
 
 Prasyarat: barang masuk sudah aktif (`Barang masuk: aktif` di `status`); PR
-baca foto sudah di-merge.
+baca foto AI lokal sudah di-merge.
 
 | Kode | Langkah | Hasil yang benar |
 |---|---|---|
-| F0 | Buat kunci API di Anthropic Console (platform.claude.com): akun Console terpisah dari claude.ai, isi saldo (Billing), lalu API Keys → Create Key. Disarankan memasang batas belanja bulanan di Console. | Kunci tersalin di clipboard, tidak dikirim ke siapa pun |
+| F0 | Container Ollama berjalan dan hanya terbuka untuk server sendiri: `docker run -d --name aios-ollama --restart unless-stopped -p 127.0.0.1:11434:11434 -v aios-ollama:/root/.ollama --memory 10g --cpus 3 ollama/ollama`, lalu `docker exec aios-ollama ollama pull qwen2.5vl:7b` | `ollama list` memuat `qwen2.5vl:7b` |
 | F1 | `systemctl start aios-backup.service`, cek journal | `BACKUP OK` |
 | F2 | `git merge --ff-only origin/main`, cek `KODE OK` | `KODE OK` |
-| F3 | Pasang library: `/opt/aios/runtime/venv/bin/pip install -r /opt/aios-src/requirements.txt` | `Successfully installed anthropic-2.17.0 ...`, lalu uji import `IMPORT OK` |
-| F4 | Simpan kunci dengan `read -rs` (tidak tampil di layar) lalu `sudo tee -a` ke `runtime.env`, bersama `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1` | `KUNCI DISIMPAN` |
-| F5 | `systemctl restart aios`, journal | `Goods photo reading: enabled` |
-| F6 | Telegram: `status` | `Baca foto   : aktif` |
-| F7 | Kirim foto surat jalan asli dengan keterangan `barang masuk` → periksa form dan pratinjau → Simpan hanya jika benar | Form terisi sesuai surat jalan |
+| F3 | `sudo tee -a` ke `runtime.env`: `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1` | `SAKLAR DISIMPAN` |
+| F4 | `systemctl restart aios`, journal | `Goods photo reading: enabled` |
+| F5 | Telegram: `status` | `Baca foto   : aktif` |
+| F6 | Kirim foto surat jalan asli dengan keterangan `barang masuk` → tunggu hingga 3 menit → periksa form dan pratinjau, terutama tanggal dan jumlah → Simpan hanya jika benar | Form terisi sesuai surat jalan |
+
+Library Python tidak berubah: bot memakai `httpx` yang sudah terpasang.
 
 ## Kembali ke kondisi semula
 
 - Matikan baca foto: hapus baris `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1` dari
   `runtime.env`, restart. Form ketikan tetap berjalan.
-- Kunci bocor atau tidak dipakai lagi: hapus kunci di Anthropic Console
-  (API Keys), lalu hapus baris `ANTHROPIC_API_KEY` dari `runtime.env`.
+- Bebaskan RAM dan disk: `docker rm -f aios-ollama` lalu
+  `docker volume rm aios-ollama` (model terhapus; unduh ulang bila perlu).

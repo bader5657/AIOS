@@ -23,9 +23,7 @@ def goods_receipt_configured() -> bool:
 
 def goods_photo_configured() -> bool:
     """Whether runtime.env turns delivery-note photo reading on (config, not health)."""
-    return os.getenv("AIOS_GOODS_RECEIPT_PHOTO_ENABLED") == "1" and bool(
-        os.getenv("ANTHROPIC_API_KEY")
-    )
+    return os.getenv("AIOS_GOODS_RECEIPT_PHOTO_ENABLED") == "1"
 
 
 def mission_status() -> str:

@@ -1,4 +1,5 @@
 import asyncio
+import threading
 import os
 import unittest
 from types import SimpleNamespace
@@ -162,9 +163,9 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
     def reader(self):
         reader = Mock()
         reader.read.return_value = {
-            "readable": True, "problem": None, "supplier": "PT A", "document_number": "SJ-1",
-            "document_date": "2026-09-19", "items": [{"name": "SH EF 700x565", "quantity": 6072,
-            "unit": "lembar", "full_colly": 121, "qty_per_colly": 50}]}
+            "supplier": "PT A", "document_number": "SJ-1", "date_text": "19 Sep 2026",
+            "items": [{"name": "SH EF 700x565", "quantity_text": "6,072 Lbr",
+                       "packing_text": "(121 coly @ 50 Lbr)(1 coly @ 22 Lbr)"}]}
         return reader
 
     async def test_captioned_photo_is_read_then_previewed_with_buttons(self):
@@ -178,7 +179,7 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         photo.get_file.assert_awaited_once()  # the largest size, listed last
         actor, message_id, form = service.handle.call_args.args
         self.assertEqual((actor.user_id, message_id), (42, 10))
-        self.assertIn("SH EF 700x565; 6072 lembar; ; 121 coli @ 50", form)
+        self.assertIn("SH EF 700x565; 6,072 lembar; ; 121 coli @ 50", form)
         replies = [c.args[0] for c in event.message.reply_text.call_args_list]
         self.assertIn("Membaca foto", replies[0])
         self.assertIn("dibaca AI", replies[1])
@@ -196,7 +197,7 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         photo.get_file.assert_awaited_once()
         self.assertIn("Barang:", service.handle.call_args.args[2])
 
-    async def test_stranger_never_triggers_download_or_paid_reading(self):
+    async def test_stranger_never_triggers_download_or_reading(self):
         event, photo = self.photo_update()
         service = Mock()
         service.authorized.return_value = False
@@ -218,11 +219,11 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         photo.get_file.assert_not_called()
         event, _ = self.photo_update()
         reader = Mock()
-        reader.read.side_effect = RuntimeError("api key sk-ant-secret rejected")
+        reader.read.side_effect = RuntimeError("connect to http://127.0.0.1:11434 refused")
         self.assertTrue(await self.handle_photo(event, service, reader))
         last = event.message.reply_text.call_args.args[0]
         self.assertIn("belum bisa dibaca", last)
-        self.assertNotIn("sk-ant", last)
+        self.assertNotIn("11434", last)
         service.handle.assert_not_called()
 
     async def test_reading_runs_in_background_and_refuses_long_notes(self):
@@ -232,15 +233,31 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         reader = Mock()
 
         def slow(image):
-            return {"readable": True, "problem": None, "supplier": "A", "document_number": None,
-                    "document_date": None, "items": [{"name": f"B{n}", "quantity": 1, "unit": "Kg",
-                    "full_colly": None, "qty_per_colly": None} for n in range(21)]}
+            return {"supplier": "A", "document_number": "", "date_text": "",
+                    "items": [{"name": f"B{n}", "quantity_text": "1 Kg", "packing_text": ""}
+                              for n in range(21)]}
         reader.read.side_effect = slow
         self.assertTrue(await handle_goods_receipt(event, service, reader))
         self.assertEqual(len(PHOTO_TASKS), 1)  # the handler returned before reading finished
         await asyncio.gather(*list(PHOTO_TASKS))
         self.assertIn("21 barang", event.message.reply_text.call_args.args[0])
         service.handle.assert_not_called()
+
+    async def test_readings_use_their_own_worker_not_the_shared_executor(self):
+        event, _ = self.photo_update()
+        service = Mock()
+        service.authorized.return_value = True
+        service.handle.return_value = "ok"
+        reader = self.reader()
+        reading, threads = reader.read.return_value, []
+
+        def read(image):
+            threads.append(threading.current_thread().name)
+            return reading
+        reader.read.side_effect = read
+        self.assertTrue(await self.handle_photo(event, service, reader))
+        self.assertEqual(len(threads), 1)
+        self.assertTrue(threads[0].startswith("goods-photo"))
 
     async def test_uncaptioned_photo_is_left_for_the_archive(self):
         for caption in (None, "foto kemarin"):
@@ -256,13 +273,16 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 configured_goods_receipt()
 
-    def test_photo_reader_requires_flag_and_key(self):
-        with patch.dict(os.environ, {"AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "0", "ANTHROPIC_API_KEY": "k"}):
+    def test_photo_reader_requires_flag_and_a_local_ollama(self):
+        with patch.dict(os.environ, {"AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "0"}):
             self.assertIsNone(configured_goods_photo_reader())
-        with patch.dict(os.environ, {"AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1", "ANTHROPIC_API_KEY": ""}):
+        with patch.dict(os.environ, {"AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1"}):
+            os.environ.pop("AIOS_GOODS_RECEIPT_PHOTO_OLLAMA_URL", None)
+            self.assertIsNotNone(configured_goods_photo_reader())
+        with patch.dict(os.environ, {"AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1",
+                                     "AIOS_GOODS_RECEIPT_PHOTO_OLLAMA_URL": "http://ollama.example.com:11434"}):
             with self.assertRaises(ValueError):
                 configured_goods_photo_reader()
-
 
 if __name__ == "__main__":
     unittest.main()

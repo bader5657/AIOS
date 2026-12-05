@@ -1,76 +1,52 @@
 """Turn an AI reading of a delivery-note photo into the typed goods form.
 
-The reading only fills the same form the Owner could type. The result then
-goes through `parse_form`, the preview and the Simpan button unchanged, so
-nothing read from a photo reaches stock without the Owner checking it.
+The model only copies printed text (amounts, packing notes, the date) and
+never does arithmetic: small local models tend to compute 62 x 50 instead of
+copying "3,138 Lbr". This module interprets the copied text with the same
+rules the Owner's typed form uses. The result then goes through `parse_form`,
+the preview and the Simpan button unchanged, so nothing read from a photo
+reaches stock without the Owner checking it.
 """
 from datetime import date
-from decimal import Decimal, InvalidOperation
 import re
 
-from core.app.goods_receipt_form import MAX_ITEMS, TEMPLATE_HEADING
+from core.app.goods_receipt_form import MAX_ITEMS, TEMPLATE_HEADING, UNIT_LABELS, UNITS
 
-PHOTO_UNITS = ("lembar", "kg", "pcs", "roll", "pack")
-# Base64 grows a file by a third; the API takes at most 5 MB per encoded image.
-MAX_PHOTO_BYTES = 3_700_000
+# Telegram compresses photos to well under this; the cap bounds memory.
+MAX_PHOTO_BYTES = 8_000_000
 
-_NULLABLE_TEXT = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+_TEXT = {"type": "string"}
 READING_SCHEMA = {
     "type": "object",
     "properties": {
-        "readable": {"type": "boolean"},
-        "problem": _NULLABLE_TEXT,
-        "supplier": _NULLABLE_TEXT,
-        "document_number": _NULLABLE_TEXT,
-        "document_date": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]},
+        "supplier": _TEXT,
+        "document_number": _TEXT,
+        "date_text": _TEXT,
         "items": {
             "type": "array",
             "items": {
                 "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "quantity": {"type": "number"},
-                    "unit": {"type": "string", "enum": list(PHOTO_UNITS)},
-                    "full_colly": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
-                    "qty_per_colly": {"anyOf": [{"type": "number"}, {"type": "null"}]},
-                },
-                "required": ["name", "quantity", "unit", "full_colly", "qty_per_colly"],
+                "properties": {"name": _TEXT, "quantity_text": _TEXT, "packing_text": _TEXT},
+                "required": ["name", "quantity_text", "packing_text"],
                 "additionalProperties": False,
             },
         },
     },
-    "required": ["readable", "problem", "supplier", "document_number", "document_date", "items"],
+    "required": ["supplier", "document_number", "date_text", "items"],
     "additionalProperties": False,
 }
 
-READING_INSTRUCTIONS = """\
-You read one photo of an Indonesian delivery note (surat jalan) for goods a
-small packaging business received from its supplier. Copy what is printed;
-never guess. The photo may be rotated, creased or have stamps over it.
+READING_INSTRUCTIONS = (
+    "This photo is an Indonesian delivery note (surat jalan); it may be rotated. Copy text exactly as "
+    "printed, character by character. Never calculate, convert or guess. "
+    "supplier: sending company printed top left. document_number: like SJ-26093454. "
+    "date_text: the printed date next to 'Tanggal' exactly as printed, e.g. '19 Sep 2026'. "
+    "items: one per goods row. name: goods description in one line, e.g. 'SH EF 630 X 560 K150/M125/M125'. "
+    "quantity_text: the amount printed in the 'Banyaknya' column for that row, e.g. '6,072 Lbr'. "
+    "packing_text: the packing text in brackets for that row exactly as printed, e.g. "
+    "'(121 coly @ 50 Lbr)(1 coly @ 22 Lbr)', or empty string. Ignore handwriting and stamps."
+)
 
-- supplier: the company that SENT the goods, usually printed top left (for
-  example "PT. ..."). Not the recipient after "Kepada Yth".
-- document_number: the delivery note number, e.g. "SJ-26093454", as printed.
-- document_date: the note's date as YYYY-MM-DD (e.g. "19 Sep 2026" ->
-  2026-09-19). Null if absent or unreadable.
-- items: one entry per goods line, in printed order.
-  - name: the goods name exactly as printed, joined into one line with single
-    spaces: kind, size and gramatur, e.g. "SH EF 700 X 565 K125/M125/M125".
-    Do not expand abbreviations.
-  - quantity: the line's total amount. Printed notes write thousands with a
-    comma: "6,072 Lbr" is 6072.
-  - unit: Lbr/lembar/sheet -> lembar; kg -> kg; pcs/biji/buah -> pcs;
-    roll/rol -> roll; pack/pak/bungkus -> pack.
-  - full_colly / qty_per_colly: from packing notes like
-    "(121 coly @ 50 Lbr) (1 coly @ 22 Lbr)" give full_colly 121 and
-    qty_per_colly 50 (the smaller last colly is implied by the total). Both
-    null when no colly are printed.
-- Ignore handwriting, signatures, stamps, vehicle numbers and order references
-  (Keterangan, No PO).
-- readable: false if this is not a delivery note, or any field you would
-  return is too unclear to copy with confidence; then say why in `problem`
-  (one short sentence in Indonesian) and return the items you could read.
-"""
 
 class TooManyItems(ValueError):
     """More goods lines than one entry may hold; never post a partial note."""
@@ -82,6 +58,17 @@ class TooManyItems(ValueError):
 
 _UNSAFE = re.compile(r"[;|:\r\n\t]+")
 _SPACE = re.compile(r"\s+")
+_AMOUNT = re.compile(r"(?P<qty>[0-9][0-9.,]*)\s*(?P<unit>[^\W\d_]+)\.?")
+_PACKING = re.compile(r"(?P<count>[0-9]{1,5})\s*(?:coly|colly|coli|koli)\s*@\s*(?P<per>[0-9][0-9.,]*)",
+                      re.IGNORECASE)
+_NUMERIC_DATE = re.compile(r"(?P<d>[0-9]{1,2})\s*[-/.]\s*(?P<m>[0-9]{1,2})\s*[-/.]\s*(?P<y>[0-9]{4})")
+_ISO_DATE = re.compile(r"(?P<y>[0-9]{4})-(?P<m>[0-9]{1,2})-(?P<d>[0-9]{1,2})")
+_NAMED_DATE = re.compile(r"(?P<d>[0-9]{1,2})[\s-]+(?P<month>[^\W\d_]+)\.?[\s-]+(?P<y>[0-9]{4})")
+_MONTHS = {
+    "jan": 1, "feb": 2, "peb": 2, "mar": 3, "apr": 4, "mei": 5, "may": 5, "jun": 6, "jul": 7,
+    "agu": 8, "agt": 8, "ags": 8, "aug": 8, "sep": 9, "okt": 10, "oct": 10, "nov": 11,
+    "nop": 11, "des": 12, "dec": 12,
+}
 
 
 def _text(value, limit):
@@ -90,29 +77,37 @@ def _text(value, limit):
     return _SPACE.sub(" ", _UNSAFE.sub(" ", value)).strip()[:limit]
 
 
-def _number(value):
-    if type(value) not in (int, float) or isinstance(value, bool):
-        raise ValueError("not a number")
-    try:
-        number = Decimal(str(value))
-    except InvalidOperation as error:
-        raise ValueError("not a number") from error
-    if not number.is_finite() or number <= 0:
-        raise ValueError("not a positive number")
-    # The form parser reads "1.234" as thousands and "6,072" (non-kg) as
-    # thousands, so a fraction is written with a comma and never with
-    # exactly three digits: 0.125 -> "0,1250", 2.5 -> "2,5".
-    whole, _, fraction = format(number.normalize(), "f").partition(".")
-    if not fraction:
-        return whole
-    return whole + "," + (fraction + "0" if len(fraction) == 3 else fraction)
+def _amount(value):
+    """'6,250 Lbr' -> ('6,250', 'lembar'); the form parser reads the number."""
+    match = _AMOUNT.fullmatch(_text(value, 40))
+    unit = UNITS.get(match["unit"].casefold()) if match else None
+    if unit is None:
+        raise ValueError("unreadable amount")
+    return match["qty"], UNIT_LABELS[unit]
+
+
+def _packing(value):
+    """'(62 coly @ 50 Lbr)(1 coly @ 38 Lbr)' -> '62 coli @ 50'; the loose colly is implied."""
+    match = _PACKING.search(_text(value, 120))
+    if not match or int(match["count"]) <= 0:
+        return ""
+    return f"{int(match['count'])} coli @ {match['per'].rstrip('.,')}"
 
 
 def _date(value):
-    try:
-        return date.fromisoformat(value).strftime("%d-%m-%Y") if type(value) is str else ""
-    except ValueError:
-        return ""
+    text = _text(value, 40)
+    for pattern in (_NUMERIC_DATE, _ISO_DATE, _NAMED_DATE):
+        match = pattern.fullmatch(text)
+        if not match:
+            continue
+        month = match.groupdict().get("m")
+        month = int(month) if month else _MONTHS.get(match["month"].casefold()[:3])
+        try:
+            parsed = date(int(match["y"]), month or 0, int(match["d"]))
+        except ValueError:
+            return ""
+        return parsed.strftime("%d-%m-%Y")
+    return ""
 
 
 def form_from_reading(reading):
@@ -123,31 +118,32 @@ def form_from_reading(reading):
         raise TooManyItems(len(reading["items"]))
     lines = []
     for item in reading["items"]:
-        unit = item.get("unit") if type(item) is dict else None
-        # Enum casing is not guaranteed by structured outputs.
-        unit = unit.strip().casefold() if type(unit) is str else None
-        if unit not in PHOTO_UNITS:
+        if type(item) is not dict:
             raise ValueError("unexpected item")
         name = _text(item.get("name"), 80)
         if not name:
             raise ValueError("item without a name")
-        line = f"{name}; {_number(item.get('quantity'))} {unit}; "
-        colly = item.get("full_colly")
-        if type(colly) is int and colly > 0:
-            line += f"; {colly} coli"
-            if item.get("qty_per_colly") is not None:
-                line += " @ " + _number(item["qty_per_colly"])
+        qty, unit = _amount(item.get("quantity_text"))
+        line = f"{name}; {qty} {unit}; "
+        colly = _packing(item.get("packing_text"))
+        if colly:
+            line += "; " + colly
         lines.append(line)
     if not lines:
-        raise ValueError(_text(reading.get("problem"), 200) or "no items")
+        raise ValueError("no items")
+    supplier = _text(reading.get("supplier"), 128)
+    number = _text(reading.get("document_number"), 64)
+    when = _date(reading.get("date_text"))
     text = (
         TEMPLATE_HEADING[:1].upper() + TEMPLATE_HEADING[1:] + "\n\n"
-        f"Supplier: {_text(reading.get('supplier'), 128)}\n"
-        f"No. Surat Jalan: {_text(reading.get('document_number'), 64)}\n"
-        f"Tanggal: {_date(reading.get('document_date'))}\n"
+        f"Supplier: {supplier}\n"
+        f"No. Surat Jalan: {number}\n"
+        f"Tanggal: {when}\n"
         "Barang:\n" + "\n".join(lines)
     )
+    missing = [label for label, value in (("supplier", supplier), ("nomor surat jalan", number),
+                                          ("tanggal", when)) if not value]
     problem = None
-    if reading.get("readable") is not True:
-        problem = _text(reading.get("problem"), 200) or "Sebagian isi foto kurang jelas."
+    if missing:
+        problem = "Tidak terbaca: " + ", ".join(missing) + ". Isi sendiri bila perlu."
     return text, problem

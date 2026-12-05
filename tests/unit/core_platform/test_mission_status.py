@@ -68,15 +68,11 @@ class MissionStatusTests(unittest.TestCase):
             with patch.dict(os.environ, {**base, **extra}, clear=True):
                 self.assertIn("Barang masuk: nonaktif", status.mission_status())
 
-    def test_photo_reading_line_needs_flag_and_key(self):
-        base = {k: v for k, v in os.environ.items()
-                if not k.startswith("AIOS_GOODS_RECEIPT_") and k != "ANTHROPIC_API_KEY"}
-        with patch.dict(os.environ, {**base, "AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1",
-                                     "ANTHROPIC_API_KEY": "secret-value"}, clear=True):
-            result = status.mission_status()
-        self.assertIn("Baca foto   : aktif", result)
-        self.assertNotIn("secret-value", result)
-        for extra in ({"AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1"}, {"ANTHROPIC_API_KEY": "k"}):
+    def test_photo_reading_line_follows_the_flag(self):
+        base = {k: v for k, v in os.environ.items() if not k.startswith("AIOS_GOODS_RECEIPT_")}
+        with patch.dict(os.environ, {**base, "AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1"}, clear=True):
+            self.assertIn("Baca foto   : aktif", status.mission_status())
+        for extra in ({}, {"AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "0"}):
             with patch.dict(os.environ, {**base, **extra}, clear=True):
                 self.assertIn("Baca foto   : nonaktif", status.mission_status())
 
