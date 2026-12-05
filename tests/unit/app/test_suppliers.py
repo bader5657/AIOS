@@ -133,6 +133,14 @@ class SuppliersTests(unittest.TestCase):
         self.assertIn("Kedua supplier harus ada", self.app.handle(OWNER, "gabung supplier A ke B")[0].text)
         self.assertIn("supplier yang sama", self.app.handle(OWNER, "gabung supplier PT Ke Jaya ke pt ke jaya")[0].text)
 
+    def test_merge_text_with_two_readings_changes_nothing(self):
+        for name in ("A", "B ke C", "A ke B", "C"):
+            self.tx.register_supplier(name, "x")
+        reply = self.app.handle(OWNER, "gabung supplier A ke B ke C")
+        self.assertIn("lebih dari satu cara", reply[0].text)
+        self.assertEqual(len(self.tx.suppliers()), 4)
+        self.assertEqual(self.store["sp"]["events"], [])
+
     def test_similar_suppliers_are_offered_with_both_directions(self):
         self.tx.register_supplier("PT Maju Jaya", "x")
         self.tx.register_supplier("Maju-Jaya", "x")

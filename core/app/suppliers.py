@@ -141,15 +141,23 @@ class Suppliers:
                           f"mengganti nama supplier {current} menjadi {renamed}.")
 
     def _merge_text(self, tx, actor, access, rest):
-        # A name may itself contain " ke "; use the split where both are suppliers.
+        # A name may itself contain " ke "; use the split where both are
+        # suppliers, and ask again if more than one split works.
         words = rest.split(" ")
+        pairs = set()
         for cut in range(1, len(words) - 1):
             if words[cut].casefold() != "ke":
                 continue
             source = tx.find_supplier(" ".join(words[:cut]))
             target = tx.find_supplier(" ".join(words[cut + 1:]))
             if source is not None and target is not None:
-                return self._merge(tx, actor, access, source[0], target[0])
+                pairs.add((source[0], target[0]))
+        if len(pairs) == 1:
+            return self._merge(tx, actor, access, *pairs.pop())
+        if pairs:
+            return [Reply(actor.chat_id, "Perintah ini bisa dibaca lebih dari satu cara karena ada nama "
+                                         "supplier yang memuat kata \"ke\". Tidak ada yang diubah. Ganti "
+                                         "dulu nama salah satu supplier, atau pakai tombol di daftar supplier.")]
         return [Reply(actor.chat_id, "Kedua supplier harus ada di daftar. Contoh: gabung supplier "
                                      "Maju-Jaya ke PT Maju Jaya. Ketik supplier untuk melihat daftar.")]
 
