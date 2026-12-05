@@ -71,7 +71,8 @@ class SupplierPostgresTests(GoodsReceiptPostgresTests):
         listing = self.suppliers.handle(OWNER, "supplier")
         self.assertIn("- PT Maju Jaya — 2 surat jalan", listing[0].text)
         self.assertIn("Belum ada di daftar: 1 nama.", listing[0].text)
-        self.assertEqual(listing[1].buttons, question.buttons)
+        self.assertEqual(listing[1].buttons, ((("✏️ PT Maju Jaya", "sp:ubah:1"), ("🔗 Gabung", "sp:pilih:1")),))
+        self.assertEqual(listing[2].buttons, question.buttons)
         reply = self.suppliers.decide(OWNER, question.buttons[1][1])
         self.assertEqual(reply[0].text, "Maju-Jaya dicatat sebagai supplier PT Maju Jaya.")
         self.assertIn("- PT Maju Jaya — 3 surat jalan", self.suppliers.handle(OWNER, "supplier")[0].text)
@@ -167,6 +168,18 @@ class SupplierPostgresTests(GoodsReceiptPostgresTests):
         # Then the 0014 rollback stops instead of breaking the names (documented).
         with self.admin() as connection, self.assertRaises(psycopg.errors.UniqueViolation):
             connection.execute((MIGRATIONS / "0014_supplier_changes.down.sql").read_text())
+
+    def test_rename_and_merge_by_buttons(self):
+        self.save(OWNER, "suplier box")
+        self.save(OWNER, "Lain Sekali")
+        (prompt,) = self.suppliers.decide(OWNER, "sp:ubah:1")
+        self.assertIn("sekarang bernama PT Suplier Box",
+                      self.suppliers.rename_reply(OWNER, prompt.text, "PT Suplier Box")[0].text)
+        (choice,) = self.suppliers.decide(OWNER, "sp:pilih:2")
+        self.assertEqual(choice.buttons, ((("→ PT Suplier Box", "sp:gabung:2:1"),),))
+        self.assertIn("digabung ke PT Suplier Box", self.suppliers.decide(OWNER, "sp:gabung:2:1")[0].text)
+        self.assertIn("- PT Suplier Box — 2 surat jalan", self.suppliers.handle(OWNER, "supplier")[0].text)
+        self.assertEqual(self.query("SELECT action FROM supplier_events ORDER BY event_id"), [("rename",), ("merge",)])
 
     def test_migration_0014_rolls_back(self):
         self.save(OWNER, "Toko Baru")

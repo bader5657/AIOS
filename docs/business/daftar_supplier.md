@@ -85,14 +85,21 @@ belum bisa diubah oleh bot (tahap 4b).
 
 Hanya Owner dan Admin. Bila Admin yang melakukan, Owner diberi tahu.
 
-- **Ganti nama:** kirim `ganti nama supplier NAMA LAMA menjadi NAMA BARU`.
+- Di daftar `supplier`, Owner/Admin mendapat satu pesan berisi tombol untuk
+  setiap supplier: **✏️ (nama)** dan **🔗 Gabung**.
+- **Ganti nama:** tekan **✏️**; bot bertanya "Ketik nama baru untuk supplier
+  … (no. …)". Ketik nama barunya sebagai balasan pesan itu. Bisa juga
+  diketik langsung: `ganti nama supplier NAMA LAMA menjadi NAMA BARU`.
   Tulisan lama tetap dihitung ke supplier ini, dan nama baru juga dikenali
   di surat jalan berikutnya. Kalau nama baru sudah dipakai supplier lain,
   bot menyarankan menggabungkan.
-- **Gabung:** kirim `gabung supplier NAMA ke NAMA YANG DIPAKAI`, atau tekan
-  tombol di daftar `supplier`. Bot menawarkan supplier yang namanya mirip
-  (paling banyak 5 pasang), dengan dua tombol **🔗 (nama)**: pilih nama yang
-  dipakai. Kalau ternyata berbeda, pesannya diabaikan saja.
+- **Gabung:** tekan **🔗 Gabung** pada supplier yang mau digabung, lalu
+  pilih supplier tujuan (**→ nama**). Bisa juga diketik:
+  `gabung supplier NAMA ke NAMA YANG DIPAKAI`. Bot juga menawarkan pasangan
+  supplier yang namanya mirip (paling banyak 5 pasang), dengan dua tombol
+  **🔗 (nama)** untuk memilih nama yang dipakai; kalau ternyata berbeda,
+  pesannya diabaikan saja. Perintah ketik yang bisa dibaca dua cara (nama
+  memuat kata "ke") tidak mengubah apa pun.
 - Setelah digabung, semua tulisan nama dan surat jalan supplier itu dihitung
   ke supplier yang dipakai; supplier yang digabung hilang dari daftar.
   Surat jalan tidak diubah, dan tidak ada data yang dihapus.
@@ -115,7 +122,7 @@ Pemasangan:
 | G3 | Migrasi 0014 (perintah seperti S3 dengan `0014_supplier_changes.up.sql`) | `ALTER TABLE`, `DROP INDEX`, `CREATE INDEX`, `CREATE TABLE`, `CREATE FUNCTION`, `CREATE TRIGGER`, `REVOKE` |
 | G4 | Hak akses `scripts/admin/supplier_changes_runtime_role.sql` (seperti S4) | `GRANT` ×2 |
 | G5 | Restart `aios` | `Suppliers: enabled` |
-| G6 | Telegram: `supplier` | Daftar tampil dengan petunjuk ganti nama dan gabung |
+| G6 | Telegram: `supplier` | Daftar tampil, lalu pesan tombol ✏️ / 🔗 per supplier |
 
 Kembali: `0014_supplier_changes.down.sql` menghapus riwayat dan kolom gabung.
 Gabungan yang sudah terjadi tetap (tulisan nama tetap menunjuk ke supplier

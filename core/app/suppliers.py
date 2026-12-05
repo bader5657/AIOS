@@ -24,14 +24,24 @@ from core.app.supplier_match import question_buttons, question_text, similar
 COMMANDS = {"supplier", "daftar supplier"}
 RENAME = re.compile(r"ganti nama supplier (.+?) menjadi (.+)", re.IGNORECASE)
 MERGE = re.compile(r"gabung supplier (.+)", re.IGNORECASE)
-CALLBACK = re.compile(r"sp:(baru|sama|gabung):([1-9][0-9]{0,17})(?::([1-9][0-9]{0,17}))?")
+CALLBACK = re.compile(r"sp:(baru|sama|gabung|ubah|pilih):([1-9][0-9]{0,17})(?::([1-9][0-9]{0,17}))?")
+SINGLE = {"baru", "ubah", "pilih"}  # actions on one number; the others take two
+# The bot's own question; a reply to it carries the new name (stateless).
+RENAME_PROMPT = "Ketik nama baru untuk supplier {name} (no. {supplier_id}), lalu kirim sebagai balasan pesan ini."
+# The whole message must be the prompt: a supplier name quoted in another
+# bot message (a notice, the list) can never pass for one. Greedy, so the id
+# is the one the bot's own sentence ends with.
+RENAME_PROMPT_ID = re.compile(r"Ketik nama baru untuk supplier .+ \(no\. ([1-9][0-9]{0,17})\), "
+                              r"lalu kirim sebagai balasan pesan ini\.")
+BUTTON_ROWS = 30
 LIST_REPLY_LIMIT = 3900
 QUESTION_LIMIT = 10
 MERGE_SUGGESTION_LIMIT = 5
 NAME_LIMIT = 128
 DECIDERS = {"owner", "admin"}
-HOW_TO = ("Ganti nama: ganti nama supplier NAMA LAMA menjadi NAMA BARU\n"
-          "Gabung dua supplier yang sama: gabung supplier NAMA ke NAMA YANG DIPAKAI")
+HOW_TO = ("Ganti nama atau gabung: pakai tombol di pesan berikut. Bisa juga diketik:\n"
+          "- ganti nama supplier NAMA LAMA menjadi NAMA BARU\n"
+          "- gabung supplier NAMA ke NAMA YANG DIPAKAI")
 NOT_FOUND = "Supplier tidak ditemukan (mungkin sudah digabung). Ketik supplier untuk melihat daftar."
 
 
@@ -85,7 +95,7 @@ class Suppliers:
     def decide(self, actor, data):
         """Replies for a supplier button; None if the data is not ours."""
         match = CALLBACK.fullmatch(data) if type(data) is str else None
-        if match is None or (match.group(1) == "baru") != (match.group(3) is None):
+        if match is None or (match.group(1) in SINGLE) != (match.group(3) is None):
             return None
         action, name_id = match.group(1), int(match.group(2))
         supplier_id = None if match.group(3) is None else int(match.group(3))
@@ -97,6 +107,14 @@ class Suppliers:
                 return [Reply(actor.chat_id, DENIED)]
             if action == "gabung":
                 return self._merge(tx, actor, access, name_id, supplier_id)
+            if action == "ubah":
+                current = tx.supplier(name_id)
+                if current is None:
+                    return [Reply(actor.chat_id, NOT_FOUND)]
+                return [Reply(actor.chat_id, RENAME_PROMPT.format(name=current, supplier_id=name_id),
+                              force_reply=True)]
+            if action == "pilih":
+                return self._merge_choices(tx, actor, name_id)
             row = tx.supplier_name(name_id)
             if row is None:
                 return [Reply(actor.chat_id, "Nama supplier tidak ditemukan. Ketik supplier untuk melihat daftar.")]
@@ -122,10 +140,45 @@ class Suppliers:
             replies.append(Reply(owner_id, f"ℹ️ {name} ({ROLE_NAMES[role]}) {text}"))
         return replies
 
+    def rename_reply(self, actor, prompt, text):
+        """The new name sent as a reply to the bot's rename question; None if not one."""
+        found = RENAME_PROMPT_ID.fullmatch(prompt) if type(prompt) is str else None
+        if found is None or type(text) is not str or not text.strip():
+            return None
+        supplier_id = int(found.group(1))
+        if not _private(actor):
+            return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)
+            if access is None or access[0] not in DECIDERS:
+                return [Reply(actor.chat_id, DENIED)]
+            current = tx.supplier(supplier_id)
+            if current is None:
+                return [Reply(actor.chat_id, NOT_FOUND)]
+            return self._renamed(tx, actor, access, (supplier_id, current), text)
+
+    def _merge_choices(self, tx, actor, source_id):
+        source = tx.supplier(source_id)
+        if source is None:
+            return [Reply(actor.chat_id, NOT_FOUND)]
+        others = [(other_id, name) for other_id, name in tx.suppliers() if other_id != source_id]
+        if not others:
+            return [Reply(actor.chat_id, "Belum ada supplier lain untuk digabung.")]
+        rows = tuple((("→ " + _label(name, 40), f"sp:gabung:{source_id}:{other_id}"),)
+                     for other_id, name in others[:BUTTON_ROWS])
+        text = (f"Gabungkan supplier {source} ke supplier mana? Semua surat jalannya akan dihitung "
+                "untuk supplier yang dipilih.")
+        if len(others) > BUTTON_ROWS:
+            text += f" (Hanya {BUTTON_ROWS} yang ditampilkan; untuk yang lain ketik: gabung supplier … ke …)"
+        return [Reply(actor.chat_id, text, rows)]
+
     def _rename(self, tx, actor, access, old, new):
         found = tx.find_supplier(old)
         if found is None:
             return [Reply(actor.chat_id, f"Supplier {old} tidak ada di daftar. Ketik supplier untuk melihat daftar.")]
+        return self._renamed(tx, actor, access, found, new)
+
+    def _renamed(self, tx, actor, access, found, new):
         supplier_id, current = found
         new = " ".join(new.split())
         if len(new) > NAME_LIMIT or "\x00" in new:
@@ -202,6 +255,11 @@ class Suppliers:
             if len(pending) > QUESTION_LIMIT:
                 replies.append(Reply(chat_id, f"... dan {len(pending) - QUESTION_LIMIT} nama lain. "
                                               "Pilih yang di atas dulu, lalu ketik supplier lagi."))
+            if counts:
+                rows = tuple((("✏️ " + _label(name, 30), f"sp:ubah:{supplier_id}"),
+                              ("🔗 Gabung", f"sp:pilih:{supplier_id}"))
+                             for supplier_id, name, _ in counts[:BUTTON_ROWS])
+                replies.insert(1, Reply(chat_id, "Atur supplier: ✏️ ganti nama, 🔗 gabung ke supplier lain.", rows))
             replies.extend(Suppliers._merge_suggestions(chat_id, counts))
         return replies
 

@@ -38,7 +38,9 @@ PRIVATE_ONLY = "Pendaftaran hanya lewat chat pribadi dengan bot."
 class Reply:
     chat_id: int
     text: str
-    buttons: tuple = field(default=())  # ((label, callback data), ...) on one row
+    # ((label, callback data), ...) on one row, or a tuple of such rows.
+    buttons: tuple = field(default=())
+    force_reply: bool = False  # Telegram opens a reply to this message
 
 
 def command_kind(text):
