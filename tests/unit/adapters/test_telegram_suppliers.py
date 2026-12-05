@@ -26,6 +26,19 @@ class TelegramSuppliersTests(unittest.IsolatedAsyncioTestCase):
         second = bot.send_message.await_args_list[1]
         self.assertEqual(second.kwargs["reply_markup"].inline_keyboard[0][0].callback_data, "sp:baru:3")
 
+    async def test_rename_merge_text_and_merge_button_are_routed(self):
+        for text in ("ganti nama supplier A menjadi B", "gabung supplier A ke B"):
+            event, _ = members_update(text)
+            service = Mock()
+            service.handle.return_value = [Reply(7, "ok")]
+            self.assertTrue(await handle_suppliers(event, service))
+            self.assertEqual(service.handle.call_args.args[1], text)
+        event, query, _ = callback("sp:gabung:2:1")
+        service = Mock()
+        service.decide.return_value = [Reply(42, "ok")]
+        self.assertTrue(await handle_suppliers_callback(event, service))
+        self.assertEqual(service.decide.call_args.args[1], "sp:gabung:2:1")
+
     async def test_other_text_and_disabled(self):
         for text in ("Supplier: A", "stok", "daftar", None):
             event, _ = members_update(text)

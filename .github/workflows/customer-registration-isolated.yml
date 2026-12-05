@@ -23,6 +23,8 @@ on:
       - 'scripts/admin/business_members_runtime_role.sql'
       - 'core/app/supplier*.py'
       - 'migrations/postgres/0013*'
+      - 'migrations/postgres/0014*'
+      - 'scripts/admin/supplier_changes_runtime_role.sql'
       - 'scripts/admin/suppliers_runtime_role.sql'
       - 'tests/**'
       - 'scripts/bootstrap_business_owner.py'

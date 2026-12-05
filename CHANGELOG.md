@@ -23,6 +23,8 @@ Not yet in production
 - Supplier list (`supplier`): spellings of one supplier count once; new
   names are added by the Owner / Admin, or asked of them with buttons
   (`docs/business/daftar_supplier.md`, migration 0013)
+- Supplier rename and merge for the Owner / Admin, with history
+  (migration 0014)
 
 ## 0.1.0-alpha
 

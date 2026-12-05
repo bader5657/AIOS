@@ -51,6 +51,15 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('supplier_names'),
                                                       'DELETE,TRUNCATE'), FALSE)
+                      -- 0014: only the name and merge columns may change.
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('suppliers'),
+                                                       'supplier_id', 'UPDATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('suppliers'),
+                                                       'created_by_actor_reference', 'UPDATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('suppliers'),
+                                                       'created_at', 'UPDATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('supplier_events'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -228,22 +237,25 @@ class _Transaction:
 
     def supplier(self, supplier_id):
         row = self.connection.execute(
-            "SELECT name FROM suppliers WHERE supplier_id = %s", (supplier_id,)).fetchone()
+            "SELECT name FROM suppliers WHERE supplier_id = %s AND merged_into_supplier_id IS NULL FOR UPDATE",
+            (supplier_id,)).fetchone()
         return None if row is None else row[0]
 
     def suppliers(self):
         """(supplier_id, name) of every supplier, by name."""
         return self.connection.execute(
-            "SELECT supplier_id, name FROM suppliers ORDER BY supplier_name_key(name), supplier_id"
+            "SELECT supplier_id, name FROM suppliers WHERE merged_into_supplier_id IS NULL "
+            "ORDER BY supplier_name_key(name), supplier_id"
         ).fetchall()
 
     def supplier_counts(self):
-        """(name, number of delivery notes) of every supplier, by name."""
+        """(supplier_id, name, number of delivery notes) of every supplier in use, by name."""
         return self.connection.execute(
-            """SELECT s.name, count(r.receipt_id)
+            """SELECT s.supplier_id, s.name, count(r.receipt_id)
                FROM suppliers s
                LEFT JOIN supplier_names n ON n.supplier_id = s.supplier_id
                LEFT JOIN material_receipts r ON supplier_name_key(r.supplier_name) = n.name_key
+               WHERE s.merged_into_supplier_id IS NULL
                GROUP BY s.supplier_id, s.name
                ORDER BY supplier_name_key(s.name), s.supplier_id"""
         ).fetchall()
@@ -278,6 +290,11 @@ class _Transaction:
                VALUES (supplier_name_clean(%s), clock_timestamp(), %s) RETURNING supplier_id""",
             (name, actor_reference),
         ).fetchone()[0]
+        self._spelling(name, supplier_id, actor_reference)
+        return supplier_id
+
+    def _spelling(self, name, supplier_id, actor_reference):
+        """This spelling points at the supplier, unless it already points elsewhere."""
         self.connection.execute(
             """INSERT INTO supplier_names
                    (name_key, sample_name, supplier_id, created_at, decided_at, decided_by_actor_reference)
@@ -289,7 +306,6 @@ class _Transaction:
                    WHERE supplier_names.supplier_id IS NULL""",
             (name, name, supplier_id, actor_reference),
         )
-        return supplier_id
 
     def link_name(self, name_id, supplier_id, actor_reference):
         result = self.connection.execute(
@@ -300,6 +316,58 @@ class _Transaction:
         )
         if result.rowcount != 1:
             raise RuntimeError("supplier name was decided meanwhile")
+
+    # Ganti nama dan gabung (migration 0014).
+
+    def find_supplier(self, name):
+        """(supplier_id, name) of the supplier in use with this name or spelling."""
+        return self.connection.execute(
+            """SELECT supplier_id, name FROM (
+                   SELECT s.supplier_id, s.name, 0 AS rank FROM suppliers s
+                   WHERE s.merged_into_supplier_id IS NULL
+                     AND supplier_name_key(s.name) = supplier_name_key(%s)
+                   UNION ALL
+                   SELECT s.supplier_id, s.name, 1 FROM supplier_names n JOIN suppliers s USING (supplier_id)
+                   WHERE s.merged_into_supplier_id IS NULL AND n.name_key = supplier_name_key(%s)
+               ) found ORDER BY rank LIMIT 1""",
+            (name, name),
+        ).fetchone()
+
+    def rename_supplier(self, supplier_id, new_name, actor_reference):
+        old = self.supplier(supplier_id)
+        if old is None:
+            raise RuntimeError("supplier is no longer in use")
+        renamed = self.connection.execute(
+            """UPDATE suppliers SET name = supplier_name_clean(%s)
+               WHERE supplier_id = %s AND merged_into_supplier_id IS NULL RETURNING name""",
+            (new_name, supplier_id),
+        ).fetchone()[0]
+        # The new name, written on a later delivery note, counts here too.
+        self._spelling(new_name, supplier_id, actor_reference)
+        self.connection.execute(
+            """INSERT INTO supplier_events (supplier_id, action, old_name, new_name, actor_reference)
+               VALUES (%s, 'rename', %s, %s, %s)""",
+            (supplier_id, old, renamed, actor_reference),
+        )
+        return renamed
+
+    def merge_suppliers(self, source_id, target_id, actor_reference):
+        """Every spelling of source now counts for target; source leaves the list."""
+        source, target = self.supplier(source_id), self.supplier(target_id)
+        if source is None or target is None or source_id == target_id:
+            raise RuntimeError("both suppliers must be different and in use")
+        self.connection.execute(
+            "UPDATE supplier_names SET supplier_id = %s WHERE supplier_id = %s", (target_id, source_id))
+        self.connection.execute(
+            """UPDATE suppliers SET merged_into_supplier_id = %s, merged_at = clock_timestamp()
+               WHERE supplier_id = %s""",
+            (target_id, source_id),
+        )
+        self.connection.execute(
+            """INSERT INTO supplier_events (supplier_id, action, old_name, merged_into_supplier_id, actor_reference)
+               VALUES (%s, 'merge', %s, %s, %s)""",
+            (source_id, source, target_id, actor_reference),
+        )
 
     def consume(self, token, receipt_id):
         result = self.connection.execute(

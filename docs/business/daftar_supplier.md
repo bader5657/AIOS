@@ -1,6 +1,7 @@
 # Daftar supplier
 
-Status: **4a dibuat** (PR ini). Rencana kerja no 4 di
+Status: **4a aktif di server** (PR #347, 2026-12-05); **4b dibuat**
+(ganti nama dan gabung). Rencana kerja no 4 di
 `rencana_pengembangan.md`. Keputusan Owner 2026-12-05.
 
 ## Tujuan
@@ -17,7 +18,7 @@ pembelian (no 8).
 | Memakai supplier yang sudah ada | ✅ | ✅ | ✅ |
 | Menambah supplier baru | ✅ | ✅ | ❌ |
 | Memilih "sama dengan supplier …" | ✅ | ✅ | ❌ |
-| Mengganti nama, menggabungkan (tahap 4b) | ✅ | ✅ | ❌ |
+| Mengganti nama, menggabungkan (4b) | ✅ | ✅ | ❌ |
 
 ## Cara kerja (tahap 4a)
 
@@ -80,7 +81,43 @@ belum bisa diubah oleh bot (tahap 4b).
   diaktifkan."
 - Hapus data daftar: `0013_suppliers.down.sql` (surat jalan tidak berubah).
 
-## Tahap berikutnya (4b)
+## Tahap 4b: ganti nama dan gabung
 
-Ganti nama supplier dan gabungkan dua supplier yang ternyata sama (Owner dan
-Admin), dengan catatan riwayat.
+Hanya Owner dan Admin. Bila Admin yang melakukan, Owner diberi tahu.
+
+- **Ganti nama:** kirim `ganti nama supplier NAMA LAMA menjadi NAMA BARU`.
+  Tulisan lama tetap dihitung ke supplier ini, dan nama baru juga dikenali
+  di surat jalan berikutnya. Kalau nama baru sudah dipakai supplier lain,
+  bot menyarankan menggabungkan.
+- **Gabung:** kirim `gabung supplier NAMA ke NAMA YANG DIPAKAI`, atau tekan
+  tombol di daftar `supplier`. Bot menawarkan supplier yang namanya mirip
+  (paling banyak 5 pasang), dengan dua tombol **🔗 (nama)**: pilih nama yang
+  dipakai. Kalau ternyata berbeda, pesannya diabaikan saja.
+- Setelah digabung, semua tulisan nama dan surat jalan supplier itu dihitung
+  ke supplier yang dipakai; supplier yang digabung hilang dari daftar.
+  Surat jalan tidak diubah, dan tidak ada data yang dihapus.
+
+Migrasi `0014_supplier_changes`:
+
+- `suppliers` mendapat kolom "digabung ke" dan "kapan digabung". Nama harus
+  berbeda hanya di antara supplier yang masih dipakai.
+- `supplier_events`: riwayat setiap ganti nama dan gabung (siapa, kapan,
+  nama lama, nama baru, digabung ke mana). Hanya bisa ditambah.
+- `supplier_changes_runtime_role.sql`: bot boleh mengubah **hanya** nama dan
+  kolom gabung, dan menambah riwayat. Tetap tidak ada hak hapus.
+
+Pemasangan:
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| G1 | Backup | `BACKUP OK` |
+| G2 | Ambil kode terbaru | `KODE OK` |
+| G3 | Migrasi 0014 (perintah seperti S3 dengan `0014_supplier_changes.up.sql`) | `ALTER TABLE`, `DROP INDEX`, `CREATE INDEX`, `CREATE TABLE`, `CREATE FUNCTION`, `CREATE TRIGGER`, `REVOKE` |
+| G4 | Hak akses `scripts/admin/supplier_changes_runtime_role.sql` (seperti S4) | `GRANT` ×2 |
+| G5 | Restart `aios` | `Suppliers: enabled` |
+| G6 | Telegram: `supplier` | Daftar tampil dengan petunjuk ganti nama dan gabung |
+
+Kembali: `0014_supplier_changes.down.sql` menghapus riwayat dan kolom gabung.
+Gabungan yang sudah terjadi tetap (tulisan nama tetap menunjuk ke supplier
+yang dipakai). Langkah ini berhenti dengan error bila nama supplier yang
+sudah digabung dipakai lagi oleh supplier lain; tidak ada yang berubah.
