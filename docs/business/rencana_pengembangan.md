@@ -80,6 +80,15 @@ kerjanya:
 Alasannya: belum ada karyawan gudang, dan pemakaian bahan cenderung tidak
 pasti. Pencatatan per pemakaian bisa ditambahkan nanti.
 
+Keputusan Owner (2026-12-05):
+
+- Sisa bahan boleh dilaporkan **Owner, Admin dan Karyawan**; langsung
+  tersimpan, dan Owner diberi tahu setiap laporan dari Admin / Karyawan.
+- Kalau sisa hasil hitung **lebih banyak** dari stok di sistem, laporan
+  diterima: stok mengikuti hasil hitung, dan kelebihannya dicatat sebagai
+  **selisih lebih** (bukan pemakaian). Owner diberi tahu supaya bisa dicek,
+  misalnya ada surat jalan yang belum dicatat.
+
 ### No 7 dan 9: produk, resep dan HPP
 
 - Bahan saat ini adalah **lembaran (sheet) E-flute dan Single Face**. Nanti
