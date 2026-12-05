@@ -53,7 +53,9 @@ def latest_backup(root=None):
         return None
     if not names:
         return None
-    return datetime.strptime(names[-1], "%Y%m%d-%H%M%S").replace(tzinfo=ZONE)
+    # The backup script stamps folders with the host's local `date`, so read
+    # the stamp in the host's local zone, whatever it is.
+    return datetime.strptime(names[-1], "%Y%m%d-%H%M%S").astimezone(ZONE)
 
 
 def disk_used_percent(path=None):
@@ -87,11 +89,19 @@ def problems(now, env, runner=run, backup=latest_backup, disk=disk_used_percent)
     return found
 
 
+NO_OWNER = "no active owner"
+
+
 def owner_chat(runner=run):
+    """The active Owner's chat; NO_OWNER if none; None if the database could not say."""
     code, out = runner("docker", "exec", "aios-postgres", "sh", "-c",
                        'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc '
                        '"SELECT telegram_user_id FROM business_owner WHERE active"')
-    return int(out) if code == 0 and out.isdigit() else None
+    if code != 0:
+        return None
+    if out == "":
+        return NO_OWNER
+    return int(out) if out.isdigit() else None
 
 
 def send(token, chat_id, text):
@@ -163,9 +173,16 @@ def main():
     now = datetime.now(ZONE)
     found = problems(now, os.environ)
     state = load_state()
-    chat = owner_chat() or state.get("chat")
+    chat = owner_chat()
+    if chat == NO_OWNER:
+        # A revoked Owner must stop receiving alerts: forget the cached chat.
+        save_state({key: value for key, value in state.items() if key != "chat"})
+        print("HEALTH CONFIG ERROR: no active Owner", file=sys.stderr)
+        return 2
+    # Only when the database itself is unreachable, alert the last known Owner.
+    chat = chat if chat is not None else state.get("chat")
     if chat is None:
-        print("HEALTH CONFIG ERROR: no active Owner found", file=sys.stderr)
+        print("HEALTH CONFIG ERROR: Owner unknown and database unreachable", file=sys.stderr)
         return 2
     texts, state = messages(now, found, state, disk_used_percent(), latest_backup())
     for text in texts:
