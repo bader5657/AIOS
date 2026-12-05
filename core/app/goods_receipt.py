@@ -7,6 +7,12 @@ transaction (Owner decision 2026-12-05). Posted stock is never edited here.
 Used by the Owner and by active Admin / Karyawan (docs/business/sistem_peran.md,
 tahap 3b). Each person has their own drafts. When an Admin or Karyawan saves,
 the Owner gets a notice (Owner decision 2026-12-05).
+
+With the supplier list on (rencana no 4, docs/business/daftar_supplier.md),
+Simpan also files the written supplier name: a known spelling counts for its
+supplier; a new one is added by the Owner / an Admin, or, when similar names
+exist or a Karyawan wrote it, is asked of them with buttons. The delivery
+note itself is always saved as written.
 """
 from datetime import timedelta
 import hashlib
@@ -15,10 +21,12 @@ import re
 import secrets
 from uuid import UUID
 
+from core.app.business_members import Reply
 from core.app.customer_registration import Actor
 from core.app.goods_receipt_form import (
     HELP, TEMPLATE, colly_text, input_kind, line_total, parse_form, quantity_text, rupiah,
 )
+from core.app.supplier_match import question_buttons, question_text, similar
 
 TOKEN = re.compile(r"[0-9a-f]{48}")
 CONFIRM_COMMAND = "konfirmasi_barang"
@@ -47,8 +55,8 @@ ROLE_NAMES = {"admin": "Admin", "karyawan": "Karyawan"}
 
 
 class Answer(str):
-    """A reply, plus an optional notice (chat_id, text) for someone else."""
-    notice = None
+    """A reply, plus messages (Reply) to send after it, in order."""
+    notices = ()
 
 
 def _access(tx, user_id):
@@ -75,8 +83,9 @@ def operator_reference(telegram_user_id):
 
 
 class GoodsReceipt:
-    def __init__(self, transactions):
+    def __init__(self, transactions, suppliers=False):
         self._transactions = transactions
+        self._suppliers = suppliers is True
 
     def handle(self, actor, message_id, text):
         kind = input_kind(text)
@@ -97,7 +106,7 @@ class GoodsReceipt:
                     tx.supersede_pending(actor.user_id)
                 return "Draft barang masuk dibatalkan."
             if kind == "form":
-                return self._prepare(tx, actor, message_id, text)
+                return self._prepare(tx, actor, message_id, text, access)
             return self._confirm(tx, actor, message_id, text.partition(" ")[2], access)
 
     def authorized(self, actor, message_id):
@@ -124,7 +133,7 @@ class GoodsReceipt:
                 tx.supersede_pending(actor.user_id)
         return "Edit tidak disimpan. Draft barang masuk terkait dibatalkan; kirim form baru."
 
-    def _prepare(self, tx, actor, message_id, text):
+    def _prepare(self, tx, actor, message_id, text, access):
         previous = tx.by_message(actor.user_id, message_id)
         if message_id <= tx.last_message_id(actor.user_id):
             if previous is not None:
@@ -135,7 +144,7 @@ class GoodsReceipt:
                 if same and previous["state"] == "consumed":
                     return self._receipt(tx, previous)
                 if same and previous["state"] == "pending" and tx.clock() < previous["expires_at"]:
-                    return self._preview(tx, previous)
+                    return self._preview(tx, previous, access)
             return "Draft lama tidak berlaku; kirim form barang masuk baru."
         # A newer message, even an invalid one, replaces the pending draft.
         tx.supersede_pending(actor.user_id)
@@ -154,7 +163,7 @@ class GoodsReceipt:
                    message_id=message_id, snapshot=snapshot, created_at=now,
                    expires_at=now + timedelta(minutes=10), state="pending", receipt_id=None)
         tx.add_confirmation(row)
-        return self._preview(tx, row)
+        return self._preview(tx, row, access)
 
     def _confirm(self, tx, actor, message_id, token, access):
         if not TOKEN.fullmatch(token):
@@ -176,15 +185,38 @@ class GoodsReceipt:
         row = dict(row, state="consumed", receipt_id=receipt_id)
         answer = Answer(self._receipt(tx, row))
         role, name, owner_id = access
+        notices = []
         if role != "owner":
             # Only a new posting is announced; a repeated press is not.
             items = row["snapshot"]["items"]
-            answer.notice = (owner_id, (
+            notices.append(Reply(owner_id, (
                 f"ℹ️ {name} ({ROLE_NAMES[role]}) mencatat barang masuk.\n"
                 f"Supplier: {row['snapshot']['supplier']} — {len(items)} barang.\n"
                 f"No. catatan: {str(receipt_id)[:8]}\n"
-                "Ketik stok untuk melihat stok."))
+                "Ketik stok untuk melihat stok.")))
+        if self._suppliers:
+            notices.extend(self._file_supplier(tx, row["snapshot"]["supplier"], actor, access, reference))
+        answer.notices = tuple(notices)
         return answer
+
+    def _file_supplier(self, tx, written, actor, access, reference):
+        """Link the written supplier name; questions for whoever must choose."""
+        found = tx.supplier_by_name(written)
+        if found is not None and found["supplier_id"] is not None:
+            return []
+        role, name, owner_id = access
+        if role != "karyawan":
+            candidates = similar(written, tx.suppliers())
+            if not candidates:
+                tx.register_supplier(written, reference)
+                return []
+            name_id = tx.pending_name(written)
+            return [Reply(actor.chat_id, question_text(written), question_buttons(name_id, candidates))]
+        # A Karyawan does not add suppliers: the Owner and every Admin choose.
+        name_id = tx.pending_name(written)
+        buttons = question_buttons(name_id, similar(written, tx.suppliers()))
+        text = question_text(written, f"{name} (Karyawan)")
+        return [Reply(chat, text, buttons) for chat in [owner_id] + tx.active_admins()]
 
     @staticmethod
     def _lines(tx, snapshot, mark_new):
@@ -208,12 +240,27 @@ class GoodsReceipt:
             lines.append("Total: " + rupiah(total) + ("" if priced else " (sebagian tanpa harga)"))
         return lines
 
-    def _preview(self, tx, row):
+    def _supplier_note(self, tx, written, role):
+        if not self._suppliers:
+            return ""
+        found = tx.supplier_by_name(written)
+        if found is not None and found["supplier_id"] is not None:
+            if found["supplier_name"] == " ".join(written.split()):
+                return ""
+            return " [terdaftar sebagai " + json.dumps(found["supplier_name"], ensure_ascii=False) + "]"
+        if role == "karyawan":
+            return " [belum ada di daftar supplier; Owner/Admin akan memilih]"
+        if similar(written, tx.suppliers()):
+            return " [belum ada di daftar supplier; setelah Simpan Anda diminta memilih]"
+        return " [supplier baru, masuk daftar saat Simpan]"
+
+    def _preview(self, tx, row, access):
         snapshot = row["snapshot"]
         date = snapshot["document_date"]
         header = [
             "Periksa barang masuk:",
-            "Supplier: " + json.dumps(snapshot["supplier"], ensure_ascii=False),
+            "Supplier: " + json.dumps(snapshot["supplier"], ensure_ascii=False)
+            + self._supplier_note(tx, snapshot["supplier"], access[0]),
             "No. Surat Jalan: " + json.dumps(snapshot["document_number"], ensure_ascii=False),
             "Tanggal: " + ("-" if date is None else "-".join(reversed(date.split("-")))),
         ]

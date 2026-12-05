@@ -240,12 +240,12 @@ class GoodsReceiptPostgresTests(unittest.TestCase):
         token = self.token(self.app.handle(WORKER, 1, FORM))
         reply = self.app.handle(WORKER, 2, "konfirmasi_barang " + token)
         self.assertIn("Barang masuk tersimpan", reply)
-        self.assertEqual(reply.notice[0], 42)
-        self.assertIn("Budi (Karyawan) mencatat barang masuk", reply.notice[1])
+        self.assertEqual(reply.notices[0].chat_id, 42)
+        self.assertIn("Budi (Karyawan) mencatat barang masuk", reply.notices[0].text)
         self.assertEqual(self.query("SELECT created_by_actor_reference, confirmation_actor_reference FROM material_receipts"),
                          [(operator_reference(7), operator_reference(7))])
         self.assertEqual(self.query("SELECT owner_id, state FROM goods_receipt_confirmations"), [(7, "consumed")])
-        self.assertIsNone(getattr(self.app.handle(WORKER, 3, "konfirmasi_barang " + token), "notice", None))
+        self.assertEqual(getattr(self.app.handle(WORKER, 3, "konfirmasi_barang " + token), "notices", ()), ())
 
     def test_owner_and_member_drafts_do_not_cancel_each_other(self):
         self.add_member(7, "admin")

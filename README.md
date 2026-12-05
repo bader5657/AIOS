@@ -70,9 +70,10 @@ Owner (`docs/business/sistem_peran.md`):
 | Admin / Karyawan registration (`daftar`; Owner: `pengguna`, Izinkan / Tolak / Cabut) | 2026-12-05 | `docs/business/sistem_peran.md` |
 
 Every entry is previewed and saved only after its author presses Simpan.
-Goods received is open to active Admin / Karyawan (migration 0011), and
-customer registration once migration 0012 is applied; the Owner is told of
-each of their saves. The
+Goods received and customer registration are open to active Admin /
+Karyawan (migrations 0011, 0012); the Owner is told of each of their saves.
+The supplier list (`supplier`, migration 0013,
+`docs/business/daftar_supplier.md`) is not in production yet. The
 work plan for the next features is `docs/business/rencana_pengembangan.md`.
 
 ## Project Structure
