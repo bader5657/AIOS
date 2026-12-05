@@ -53,6 +53,7 @@ Docker Compose : v5.3.1
 Ordered work list: `docs/business/rencana_pengembangan.md`.
 
 - Monitoring: Telegram alerts for bot down, failed backup, disk nearly full
+  (`docs/operations/monitoring.md`)
 - Backup Strategy: done (see above)
 - Redis: not needed yet (few users; PostgreSQL is enough), Owner 2026-12-05
 - AIOS Stack / Intelligence: deferred; business features first
