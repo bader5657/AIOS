@@ -65,6 +65,10 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('stock_count_lines'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('stock_counts'),
+                                                           'UPDATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('stock_count_lines'),
+                                                           'UPDATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('stock_count_confirmations'),
                                                       'DELETE,TRUNCATE'), FALSE)
                     FROM pg_roles r, pg_class c
@@ -408,6 +412,16 @@ class _Transaction:
 
     def count_draft(self, token):
         return self._one("SELECT * FROM stock_count_confirmations WHERE token = %s FOR UPDATE", (token,))
+
+    def count_draft_by_message(self, owner_id, message_id):
+        return self._one("SELECT * FROM stock_count_confirmations WHERE owner_id = %s AND chat_id = %s "
+                         "AND message_id = %s FOR UPDATE", (owner_id, owner_id, message_id))
+
+    def cancel_count_draft(self, token):
+        self.connection.execute(
+            "UPDATE stock_count_confirmations SET state = 'superseded' WHERE token = %s AND state = 'pending'",
+            (token,),
+        )
 
     def lock_stock(self, material_ids):
         """{material_id (str): stock} of the active materials among these, locked."""

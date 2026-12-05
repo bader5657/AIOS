@@ -58,6 +58,10 @@ belum dicatat. Owner diberi tahu supaya bisa mengecek.
   menghapus barang masuk.
 - Tombol Simpan hanya berlaku untuk orang yang mengirim form itu.
 - Form lama (dikirim sebelum form terakhir) tidak berlaku.
+- Kalau pesan form diedit setelah pratinjau, pratinjaunya dibatalkan; kirim
+  form baru. Tombol ❌ di pratinjau lama hanya membatalkan pratinjau itu.
+- Form yang dikirim bot dan pratinjaunya selalu muat dalam satu pesan
+  Telegram; bahan yang tidak muat dilaporkan di form berikutnya.
 
 ## Data
 

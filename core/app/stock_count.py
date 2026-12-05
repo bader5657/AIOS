@@ -29,9 +29,15 @@ START = "sisa bahan"
 CANCEL = "batal sisa"
 HEADING = "sisa bahan:"
 CONFIRM = re.compile(r"sb:([0-9a-f]{48})")
-CANCEL_DATA = "batal_sisa"
+# Cancel names its own draft: an old preview's ❌ never cancels a newer form.
+CANCEL_BUTTON = re.compile(r"sbx:([0-9a-f]{48})")
 MAX_MATERIALS = 60
 FORM_LIMIT = 3900
+# Telegram allows 4096 characters per message. The form leaves room for the
+# person's own numbers, which may be longer than the system's.
+FORM_BUDGET = 3300
+REPLY_BUDGET = 3700
+EDITED = "Edit tidak disimpan. Pratinjau sisa bahan dari pesan itu dibatalkan; kirim form baru."
 HELP = ("Cara melaporkan sisa bahan:\n"
         "1. Salin pesan berikut (mulai dari \"Sisa bahan:\").\n"
         "2. Ganti angkanya dengan sisa hasil hitung. Bahan yang tidak dihitung: "
@@ -127,10 +133,9 @@ class StockCount:
 
     def press(self, actor, data):
         """Replies for Simpan / Batal on a preview; None if the data is not ours."""
-        if data == CANCEL_DATA:
-            return self.handle(actor, 1, CANCEL)
         match = CONFIRM.fullmatch(data) if type(data) is str else None
-        if match is None:
+        cancel = CANCEL_BUTTON.fullmatch(data) if type(data) is str else None
+        if match is None and cancel is None:
             return None
         if not _private(actor):
             chat = getattr(actor, "chat_id", None)
@@ -139,19 +144,56 @@ class StockCount:
             access = _access(tx, actor.user_id)
             if access is None:
                 return [Reply(actor.chat_id, DENIED)]
+            if cancel is not None:
+                return self._cancel(tx, actor, cancel.group(1))
             return self._confirm(tx, actor, match.group(1), access)
+
+    def invalidate_edit(self, actor, message_id):
+        """An edited form cancels its pending preview; None if it made none."""
+        if not _private(actor) or not _positive_id(message_id):
+            return None
+        with self._transactions() as tx:
+            if _access(tx, actor.user_id) is None:
+                return None
+            row = tx.count_draft_by_message(actor.user_id, message_id)
+            if row is None:
+                return None
+            if row["state"] == "consumed":
+                return [Reply(actor.chat_id, "Edit tidak mengubah sisa bahan yang sudah tersimpan. "
+                                             "Kirim form baru bila perlu.")]
+            tx.cancel_count_draft(row["token"])
+            return [Reply(actor.chat_id, EDITED)]
+
+    @staticmethod
+    def _cancel(tx, actor, token):
+        row = tx.count_draft(token)
+        if row is None or (row["owner_id"], row["chat_id"]) != (actor.user_id, actor.chat_id):
+            return [Reply(actor.chat_id, "Konfirmasi tidak valid.")]
+        if row["state"] == "consumed":
+            return [Reply(actor.chat_id, "Sisa bahan ini sudah tersimpan; tidak bisa dibatalkan.")]
+        if row["state"] != "pending":
+            return [Reply(actor.chat_id, "Pratinjau ini sudah tidak berlaku.")]
+        tx.cancel_count_draft(token)
+        return [Reply(actor.chat_id, "Laporan sisa bahan dibatalkan.")]
 
     @staticmethod
     def _start(tx, actor):
         materials = tx.active_materials()
         if not materials:
             return [Reply(actor.chat_id, "Belum ada bahan di stok. Catat barang masuk dulu.")]
-        lines = ["Sisa bahan:"] + [f"{name}: {quantity_text(stock, unit)}"
-                                   for _, name, unit, stock in materials[:MAX_MATERIALS]]
+        lines, size = ["Sisa bahan:"], len("Sisa bahan:")
+        for _, name, unit, stock in materials[:MAX_MATERIALS]:
+            line = f"{name}: {quantity_text(stock, unit)}"
+            if size + 1 + len(line) > FORM_BUDGET:
+                break
+            lines.append(line)
+            size += 1 + len(line)
         replies = [Reply(actor.chat_id, HELP), Reply(actor.chat_id, "\n".join(lines))]
-        if len(materials) > MAX_MATERIALS:
-            replies.append(Reply(actor.chat_id, f"Ada {len(materials) - MAX_MATERIALS} bahan lain yang "
-                                                "tidak muat; laporkan di form berikutnya."))
+        left = len(materials) - (len(lines) - 1)
+        if left:
+            replies.append(Reply(actor.chat_id, f"Ada {left} bahan lain yang tidak muat; laporkan di form "
+                                                "berikutnya: kirim form ini dulu, lalu tulis sendiri "
+                                                "\"Sisa bahan:\" dan baris bahan lainnya."))
         return replies
 
     def _prepare(self, tx, actor, message_id, text):
@@ -171,9 +213,10 @@ class StockCount:
                    message_id=message_id, snapshot={"lines": lines}, created_at=now,
                    expires_at=now + timedelta(minutes=10))
         tx.add_count_draft(row)
-        text = "\n".join(["Periksa sisa bahan:"] + [_line_text(line) for line in lines]
-                         + ["Berlaku 10 menit. Setelah Simpan, stok menjadi angka sisa ini."])
-        return [Reply(actor.chat_id, text, (("✅ Simpan", "sb:" + row["token"]), ("❌ Batal", CANCEL_DATA)))]
+        text = ("Periksa sisa bahan:\n" + _summary(lines)
+                + "\nBerlaku 10 menit. Setelah Simpan, stok menjadi angka sisa ini.")
+        return [Reply(actor.chat_id, text, (("✅ Simpan", "sb:" + row["token"]),
+                                            ("❌ Batal", "sbx:" + row["token"])))]
 
     def _confirm(self, tx, actor, token, access):
         row = tx.count_draft(token)
@@ -213,5 +256,14 @@ def _line_text(line):
     return text + " (tetap)"
 
 
-def _summary(lines):
-    return "\n".join(_line_text(line) for line in lines)
+def _summary(lines, budget=REPLY_BUDGET):
+    """One line per material, cut to fit one Telegram message; all are saved."""
+    shown, size = [], 0
+    for number, line in enumerate(lines):
+        text = _line_text(line)
+        if size + len(text) + 1 > budget:
+            shown.append(f"... dan {len(lines) - number} bahan lain (ikut disimpan)")
+            break
+        shown.append(text)
+        size += len(text) + 1
+    return "\n".join(shown)

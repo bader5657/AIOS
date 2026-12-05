@@ -4,7 +4,7 @@ import os
 
 from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.app.customer_registration import Actor
-from core.app.stock_count import CANCEL_DATA, CONFIRM, StockCount, input_kind
+from core.app.stock_count import CANCEL_BUTTON, CONFIRM, StockCount, input_kind
 
 DISABLED = "Laporan sisa bahan belum diaktifkan."
 
@@ -41,10 +41,27 @@ async def handle_stock_count(update, counts):
     return True
 
 
+async def handle_stock_count_edit(update, counts):
+    """An edited form cancels its pending preview; False if it made none."""
+    edited = getattr(update, "edited_message", None)
+    user, chat = update.effective_user, update.effective_chat
+    if edited is None or counts is None or user is None or chat is None:
+        return False
+    actor = Actor(user.id, chat.id, chat.type, user.is_bot)
+    try:
+        replies = await asyncio.to_thread(counts.invalidate_edit, actor, edited.message_id)
+    except Exception:
+        return False  # Other edit handling continues; Simpan rechecks the stock anyway.
+    if not replies:
+        return False
+    await _deliver(edited.get_bot(), replies)
+    return True
+
+
 async def handle_stock_count_callback(update, counts):
     query = getattr(update, "callback_query", None)
     data = getattr(query, "data", None)
-    if type(data) is not str or (data != CANCEL_DATA and CONFIRM.fullmatch(data) is None):
+    if type(data) is not str or (CANCEL_BUTTON.fullmatch(data) is None and CONFIRM.fullmatch(data) is None):
         return False
     await query.answer()
     message, user = query.message, query.from_user

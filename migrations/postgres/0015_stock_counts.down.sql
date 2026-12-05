@@ -1,5 +1,12 @@
 -- Undo 0015. Only possible before any count was saved: usage movements
 -- would otherwise lose their source. Stock levels are not changed back.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM stock_counts) THEN
+        RAISE EXCEPTION 'stock counts were saved; 0015 cannot be undone';
+    END IF;
+END
+$$;
 ALTER TABLE inventory_movements
     DROP CONSTRAINT inventory_movements_quantity_sign,
     DROP CONSTRAINT inventory_movements_source_matches_type,

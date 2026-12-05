@@ -27,6 +27,7 @@ from core.adapters.telegram.stock_count import (
     configured_stock_count,
     handle_stock_count,
     handle_stock_count_callback,
+    handle_stock_count_edit,
 )
 from core.adapters.telegram.suppliers import (
     configured_suppliers,
@@ -65,6 +66,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     goods = getattr(context, "bot_data", {}).get("goods_receipt")
     reader = getattr(context, "bot_data", {}).get("goods_photo_reader")
     if getattr(update, "edited_message", None) is not None:
+        if await handle_stock_count_edit(update, getattr(context, "bot_data", {}).get("stock_count")):
+            return
         if await handle_goods_receipt(update, goods):
             return
         registration = getattr(context, "bot_data", {}).get("customer_registration")

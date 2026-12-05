@@ -39,6 +39,9 @@ class StockCountPostgresTests(GoodsReceiptPostgresTests):
             if connection.execute("SELECT to_regclass('stock_counts')").fetchone()[0] is not None:
                 # The 0015 down refuses after a count was saved (tested below).
                 connection.execute("DELETE FROM inventory_movements WHERE source_count_line_id IS NOT NULL")
+                connection.execute("DELETE FROM stock_count_confirmations")
+                connection.execute("DELETE FROM stock_count_lines")
+                connection.execute("DELETE FROM stock_counts")
                 connection.execute((MIGRATIONS / "0015_stock_counts.down.sql").read_text())
         super().tearDown()
 
@@ -103,7 +106,8 @@ class StockCountPostgresTests(GoodsReceiptPostgresTests):
                 with self.assertRaises(psycopg.errors.InsufficientPrivilege):
                     connection.execute(statement)
         for privilege in ("UPDATE ON stock_counts", "DELETE ON stock_count_lines",
-                          "DELETE ON stock_count_confirmations"):
+                          "DELETE ON stock_count_confirmations", "UPDATE (counted_qty) ON stock_count_lines",
+                          "UPDATE (source_reference) ON stock_counts"):
             with self.subTest(privilege=privilege):
                 with self.admin() as connection:
                     connection.execute(sql.SQL("GRANT " + privilege + " TO {}").format(sql.Identifier(self.role)))
@@ -139,9 +143,25 @@ class StockCountPostgresTests(GoodsReceiptPostgresTests):
         self.assertEqual(self.query("SELECT to_regclass('stock_counts')"), [(None,)])
         self.assertIn("Lem Pelangi: 200 kg", self.app.handle(OWNER, 80, "stok"))
         self.apply_0015()
-        self.report(OWNER, "Sisa bahan:\nLem Pelangi: 150")
-        with self.admin() as connection, self.assertRaises(psycopg.errors.NotNullViolation):
+        # A count with no difference makes no movement; it is still history.
+        self.report(OWNER, "Sisa bahan:\nLem Pelangi: 200")
+        self.assertEqual(self.query("SELECT count(*) FROM inventory_movements WHERE source_count_line_id IS NOT NULL"),
+                         [(0,)])
+        with self.admin() as connection, self.assertRaises(psycopg.errors.RaiseException):
             connection.execute((MIGRATIONS / "0015_stock_counts.down.sql").read_text())
+        self.assertEqual(self.query("SELECT count(*) FROM stock_counts"), [(1,)])
+
+    def test_edit_and_old_cancel_button_against_the_database(self):
+        self.receive()
+        (old,) = self.counts.handle(OWNER, 50, "Sisa bahan:\nLem Pelangi: 100")
+        (new,) = self.counts.handle(OWNER, 51, "Sisa bahan:\nLem Pelangi: 120")
+        self.assertIn("tidak berlaku", self.counts.press(OWNER, old.buttons[1][1])[0].text)
+        self.assertIsNone(self.counts.invalidate_edit(OWNER, 49))
+        self.assertIn("Edit tidak disimpan", self.counts.invalidate_edit(OWNER, 51)[0].text)
+        self.assertIn("tidak berlaku", self.counts.press(OWNER, new.buttons[0][1])[0].text)
+        self.assertEqual(self.query("SELECT count(*) FROM stock_counts"), [(0,)])
+        self.assertEqual(self.query("SELECT state FROM stock_count_confirmations ORDER BY message_id"),
+                         [("superseded",), ("superseded",)])
 
 
 del GoodsReceiptPostgresTests  # run the inherited suite once, through this class

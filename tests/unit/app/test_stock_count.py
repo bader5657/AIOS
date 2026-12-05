@@ -6,7 +6,7 @@ import unittest
 from core.app.business_members import Reply
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
-from core.app.stock_count import CANCEL_DATA, CHANGED, INVALID, StockCount, input_kind, parse_counts
+from core.app.stock_count import CHANGED, EDITED, INVALID, StockCount, input_kind, parse_counts
 
 OWNER = Actor(42, 42, "private", False)
 KARYAWAN = Actor(7, 7, "private", False)
@@ -44,6 +44,14 @@ class FakeTx:
 
     def count_draft(self, token):
         return next((r for r in self.s["drafts"] if r["token"] == token), None)
+
+    def count_draft_by_message(self, owner_id, message_id):
+        return next((r for r in self.s["drafts"] if (r["owner_id"], r["message_id"]) == (owner_id, message_id)), None)
+
+    def cancel_count_draft(self, token):
+        row = self.count_draft(token)
+        if row["state"] == "pending":
+            row["state"] = "superseded"
 
     def lock_stock(self, ids):
         return {i: q for i, (n, u, q, active) in self.s["materials"].items() if i in ids and active}
@@ -118,7 +126,7 @@ class StockCountTests(unittest.TestCase):
                                        "- Lem: 10 kg → 12,5 kg (selisih lebih 2,5 kg, mohon dicek)\n"
                                        "- SH EF 1200x1020: 3.138 lembar → 2.500 lembar (terpakai 638 lembar)\n"
                                        "Berlaku 10 menit. Setelah Simpan, stok menjadi angka sisa ini.")
-        self.assertEqual(preview.buttons[1], ("❌ Batal", CANCEL_DATA))
+        self.assertEqual(preview.buttons[1], ("❌ Batal", "sbx:" + preview.buttons[0][1][3:]))
         self.assertEqual(self.store["posted"], [])
         (saved,) = self.app.press(OWNER, preview.buttons[0][1])
         self.assertTrue(saved.text.startswith("Sisa bahan tersimpan; stok sudah diperbarui.\n- Lem"))
@@ -151,9 +159,48 @@ class StockCountTests(unittest.TestCase):
         self.assertIn("tidak berlaku", self.app.press(OWNER, preview.buttons[0][1])[0].text)
         self.store["now"] = START
         preview = self.preview(message_id=6)
-        self.assertEqual(self.app.press(OWNER, CANCEL_DATA), [Reply(42, "Laporan sisa bahan dibatalkan.")])
+        self.assertEqual(self.app.press(OWNER, preview.buttons[1][1]), [Reply(42, "Laporan sisa bahan dibatalkan.")])
         self.assertIn("tidak berlaku", self.app.press(OWNER, preview.buttons[0][1])[0].text)
         self.assertEqual(self.store["posted"], [])
+        self.assertEqual(self.app.handle(OWNER, 7, "batal sisa"), [Reply(42, "Laporan sisa bahan dibatalkan.")])
+
+    def test_an_old_previews_cancel_does_not_cancel_the_newer_form(self):
+        old = self.preview(message_id=5)
+        new = self.preview(message_id=6)
+        self.assertEqual(self.app.press(OWNER, old.buttons[1][1])[0].text, "Pratinjau ini sudah tidak berlaku.")
+        self.assertEqual(self.app.press(KARYAWAN, new.buttons[1][1])[0].text, "Konfirmasi tidak valid.")
+        self.assertTrue(self.app.press(OWNER, new.buttons[0][1])[0].text.startswith("Sisa bahan tersimpan"))
+        self.assertIn("tidak bisa dibatalkan", self.app.press(OWNER, new.buttons[1][1])[0].text)
+
+    def test_editing_the_form_cancels_its_preview(self):
+        preview = self.preview(message_id=5)
+        self.assertIsNone(self.app.invalidate_edit(OWNER, 4))  # not a count form
+        self.assertIsNone(self.app.invalidate_edit(KARYAWAN, 5))  # someone else's message id
+        self.assertEqual(self.app.invalidate_edit(OWNER, 5), [Reply(42, EDITED)])
+        self.assertIn("tidak berlaku", self.app.press(OWNER, preview.buttons[0][1])[0].text)
+        self.assertEqual(self.store["posted"], [])
+        _, saved = self.save(message_id=8)
+        self.assertIn("sudah tersimpan", self.app.invalidate_edit(OWNER, 8)[0].text)
+        self.assertIsNone(self.app.invalidate_edit(Actor(42, -100, "group", False), 8))
+
+    def test_long_names_stay_within_one_telegram_message(self):
+        self.store["materials"] = {f"m{i}": (f"{i:02d} " + "Bahan panjang sekali " * 4, "kg", Decimal(1000 + i), True)
+                                   for i in range(60)}
+        replies = self.app.handle(OWNER, 1, "sisa bahan")
+        form = replies[1].text
+        self.assertLessEqual(len(form), 3300)
+        self.assertIn("bahan lain yang tidak muat", replies[2].text)
+        shown = form.count("\n")
+        self.assertEqual(replies[2].text.split()[1], str(60 - shown))
+        everything = "Sisa bahan:\n" + "\n".join(f"{n.strip()}: 1" for n, *_ in self.store["materials"].values())
+        self.assertRaises(ValueError, parse_counts, everything, FakeTx(self.store).active_materials())  # too long
+        part = "Sisa bahan:\n" + "\n".join(f"{n.strip()}: 1" for n, *_ in list(self.store["materials"].values())[:40])
+        (preview,) = self.app.handle(OWNER, 2, part)
+        self.assertLessEqual(len(preview.text), 4096)
+        self.assertIn("bahan lain (ikut disimpan)", preview.text)
+        saved = self.app.press(OWNER, preview.buttons[0][1])
+        self.assertEqual(len(self.store["posted"][0][0]), 40)
+        self.assertTrue(all(len(reply.text) <= 4096 for reply in saved))
 
     def test_invalid_form_and_access(self):
         self.assertEqual(self.app.handle(OWNER, 5, "Sisa bahan:\nTidak Ada: 1"), [Reply(42, INVALID)])
