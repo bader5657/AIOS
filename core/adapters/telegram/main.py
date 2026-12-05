@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import traceback
 
 from dotenv import load_dotenv
@@ -137,15 +138,26 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await handle_goods_callback(update, getattr(context, "bot_data", {}).get("goods_receipt"))
 
 
+# Times of recent polling connection problems, to show when they persist.
+NETWORK_WINDOW_SECONDS = 600
+_NETWORK_PROBLEMS = []
+
+
 async def handle_error(update, context: ContextTypes.DEFAULT_TYPE):
-    """One line for a dropped connection while polling; full detail otherwise.
+    """One line for a polling connection problem; full detail otherwise.
 
     The library retries polling by itself; without a handler every short
-    network drop printed a whole traceback to the journal.
+    network drop printed a whole traceback to the journal. The line keeps the
+    cause and how many happened in the last 10 minutes, so a lasting outage
+    stays visible.
     """
     error = getattr(context, "error", None)
     if update is None and isinstance(error, NetworkError) and not isinstance(error, BadRequest):
-        print("Telegram connection dropped briefly; reconnecting automatically.", flush=True)
+        now = time.monotonic()
+        _NETWORK_PROBLEMS[:] = [t for t in _NETWORK_PROBLEMS if now - t < NETWORK_WINDOW_SECONDS] + [now]
+        cause = type(error.__cause__ or error).__name__
+        print(f"Telegram connection problem ({cause}), {len(_NETWORK_PROBLEMS)} in the last 10 minutes; "
+              "retrying automatically.", flush=True)
         return
     # Type and stack only: messages can carry user text or addresses.
     print(f"Unhandled Telegram exception: {type(error).__name__}", file=sys.stderr, flush=True)

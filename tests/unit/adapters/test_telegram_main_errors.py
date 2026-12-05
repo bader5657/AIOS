@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from telegram.error import BadRequest, NetworkError, TimedOut
 
-from core.adapters.telegram.main import handle_error
+from core.adapters.telegram.main import _NETWORK_PROBLEMS, handle_error
 
 
 def raised(error):
@@ -23,12 +23,25 @@ class TelegramErrorHandlerTests(unittest.IsolatedAsyncioTestCase):
             await handle_error(update, SimpleNamespace(error=error))
         return out.getvalue(), err.getvalue()
 
-    async def test_polling_network_drop_is_one_quiet_line(self):
-        for error in (NetworkError("httpx.ReadError: "), TimedOut()):
-            out, err = await self.run_handler(None, raised(error))
-            self.assertEqual(out, "Telegram connection dropped briefly; reconnecting automatically.\n")
-            self.assertEqual(err, "")
-            self.assertNotIn("error", out.lower())  # restart checks grep for "error"
+    async def test_polling_network_problem_is_one_counted_line(self):
+        _NETWORK_PROBLEMS.clear()
+        cause = OSError("reset")
+        try:
+            raise NetworkError("httpx.ReadError: ") from cause
+        except NetworkError as error:
+            chained = error
+        expected = []
+        with patch("core.adapters.telegram.main.time.monotonic", side_effect=[0, 30, 700]):
+            for number, error in enumerate((chained, raised(TimedOut()), chained)):
+                out, err = await self.run_handler(None, error)
+                self.assertEqual(err, "")
+                expected.append(out)
+        self.assertEqual(expected, [
+            "Telegram connection problem (OSError), 1 in the last 10 minutes; retrying automatically.\n",
+            "Telegram connection problem (TimedOut), 2 in the last 10 minutes; retrying automatically.\n",
+            # Older problems fall out of the window.
+            "Telegram connection problem (OSError), 1 in the last 10 minutes; retrying automatically.\n",
+        ])
 
     async def test_other_failures_keep_their_detail_without_the_message(self):
         for update, error in ((None, BadRequest("chat not found host=db")),
