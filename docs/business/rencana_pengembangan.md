@@ -10,7 +10,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | No | Pekerjaan | Status |
 |---|---|---|
 | 1 | Perbarui dokumen (README, roadmap, catatan teknis); rapikan baca foto (pesan tunggu 10 menit, gambar yang dikirim sebagai file); tutup PR #1 dengan branch tetap disimpan | selesai (PR #339) |
-| 2 | Monitoring sederhana: pesan Telegram ke Owner bila bot mati, backup malam gagal, atau disk hampir penuh (`docs/operations/monitoring.md`) | sedang dikerjakan |
+| 2 | Monitoring sederhana: pesan Telegram ke Owner bila bot mati, backup malam gagal, atau disk hampir penuh (`docs/operations/monitoring.md`) | selesai (PR #340), aktif di server |
+| 2b | Perbaikan: file umum (mis. JPG yang dikirim sebagai File) tersimpan tanpa error arsip | sedang dikerjakan |
 | 3 | Sistem peran Owner / Admin / Karyawan (sementara hanya Owner) | menunggu |
 | 4 | Daftar supplier | menunggu |
 | 5 | Update stok (sisa bahan) | menunggu |
