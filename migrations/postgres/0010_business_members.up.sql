@@ -11,6 +11,9 @@ CREATE TABLE business_members (
     status TEXT NOT NULL CHECK (status IN ('pending', 'active', 'rejected', 'revoked')),
     requested_at TIMESTAMPTZ NOT NULL,
     decided_at TIMESTAMPTZ NULL,
+    -- Counts this person's requests; buttons carry it, so a button from an
+    -- earlier request never decides a later one.
+    request_no INTEGER NOT NULL DEFAULT 1 CHECK (request_no > 0),
     CHECK ((status = 'pending') = (decided_at IS NULL)),
     CHECK ((status IN ('active', 'revoked')) = (role IS NOT NULL))
 );

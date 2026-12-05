@@ -70,15 +70,18 @@ class _Transaction:
             "SELECT count(*) FROM business_members WHERE status = 'pending'").fetchone()[0]
 
     def save_request(self, user_id, name):
-        self.connection.execute(
+        """Store a new request and return its number for this person."""
+        return self.connection.execute(
             """INSERT INTO business_members
                    (telegram_user_id, display_name, role, status, requested_at, decided_at)
                VALUES (%s, %s, NULL, 'pending', clock_timestamp(), NULL)
                ON CONFLICT (telegram_user_id) DO UPDATE SET
                    display_name = EXCLUDED.display_name, role = NULL, status = 'pending',
-                   requested_at = EXCLUDED.requested_at, decided_at = NULL""",
+                   requested_at = EXCLUDED.requested_at, decided_at = NULL,
+                   request_no = business_members.request_no + 1
+               RETURNING request_no""",
             (user_id, name),
-        )
+        ).fetchone()[0]
 
     def decide(self, user_id, status, role):
         result = self.connection.execute(

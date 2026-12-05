@@ -69,30 +69,34 @@ class BusinessMembersPostgresTests(unittest.TestCase):
         self.assertEqual(self.query("SELECT display_name, status, role FROM business_members"),
                          [("Budi (@budi)", "pending", None)])
         self.assertIn("1 menunggu", self.app.handle(OWNER, "pengguna")[0].text)
-        self.app.decide(OWNER, "pg:karyawan:7")
+        self.app.decide(OWNER, "pg:karyawan:7:1")
         self.assertEqual(self.query("SELECT status, role, decided_at IS NOT NULL FROM business_members"),
                          [("active", "karyawan", True)])
         self.assertIn("1 aktif, 0 menunggu", self.app.handle(OWNER, "pengguna")[0].text)
-        self.app.decide(OWNER, "pg:cabut:7")
+        self.app.decide(OWNER, "pg:cabut:7:1")
         self.assertEqual(self.query("SELECT status, role FROM business_members"), [("revoked", "karyawan")])
         self.assertEqual(self.query("SELECT action, role, actor_id FROM business_member_events ORDER BY event_id"),
                          [("request", None, 7), ("approve", "karyawan", 42), ("revoke", "karyawan", 42)])
 
     def test_refused_person_may_ask_again_after_a_day(self):
         self.app.handle(WORKER, "daftar", "Budi")
-        self.app.decide(OWNER, "pg:tolak:7")
+        self.app.decide(OWNER, "pg:tolak:7:1")
         self.assertIn("besok", self.app.handle(WORKER, "daftar", "Budi")[0].text)
         with self.admin() as connection:
             connection.execute("UPDATE business_members SET decided_at = decided_at - INTERVAL '25 hours'")
-        self.assertEqual([r.chat_id for r in self.app.handle(WORKER, "daftar", "Budi B")], [7, 42])
-        self.assertEqual(self.query("SELECT display_name, status, role, decided_at FROM business_members"),
-                         [("Budi B", "pending", None, None)])
+        replies = self.app.handle(WORKER, "daftar", "Budi B")
+        self.assertEqual([r.chat_id for r in replies], [7, 42])
+        self.assertEqual(replies[1].buttons[0][1], "pg:karyawan:7:2")
+        self.assertEqual(self.query("SELECT display_name, status, role, decided_at, request_no FROM business_members"),
+                         [("Budi B", "pending", None, None, 2)])
+        self.assertIn("tidak berlaku", self.app.decide(OWNER, "pg:admin:7:1")[0].text)
+        self.assertEqual(self.query("SELECT status FROM business_members"), [("pending",)])
 
     def test_simultaneous_presses_decide_once(self):
         self.app.handle(WORKER, "daftar", "Budi")
         with ThreadPoolExecutor(4) as pool:
             results = list(pool.map(lambda data: self.app.decide(OWNER, data),
-                                    ["pg:karyawan:7", "pg:admin:7", "pg:tolak:7", "pg:karyawan:7"]))
+                                    ["pg:karyawan:7:1", "pg:admin:7:1", "pg:tolak:7:1", "pg:karyawan:7:1"]))
         self.assertEqual(sum(len(r) == 2 for r in results), 1)
         self.assertEqual(self.query("SELECT count(*) FROM business_member_events WHERE action <> 'request'"), [(1,)])
 

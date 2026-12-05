@@ -48,13 +48,19 @@ Aturan pengaman:
 - Nama yang ditampilkan adalah nama Telegram orang itu (karakter kontrol
   dibuang, maks. 80 karakter), ditambah @username bila ada.
 - Menekan tombol dua kali tidak mengubah apa pun; setiap tekan diperiksa ulang.
+- Setiap tombol terikat pada satu permintaan. Tombol dari permintaan lama
+  (misalnya yang dulu ditolak) tidak berlaku untuk permintaan baru dari orang
+  yang sama; bot membalas "Tombol ini sudah tidak berlaku".
+- Daftar `pengguna` dikirim satu pesan per detik, sesuai batas Telegram, jadi
+  daftar panjang butuh beberapa detik sampai lengkap.
 
 ## Data
 
 Migrasi `0010_business_members`:
 
 - `business_members`: satu baris per orang (ID Telegram, nama, peran, status
-  `pending`/`active`/`rejected`/`revoked`, waktu minta dan waktu diputuskan).
+  `pending`/`active`/`rejected`/`revoked`, waktu minta dan waktu diputuskan,
+  dan nomor permintaan ke-berapa).
 - `business_member_events`: catatan siapa meminta, siapa mengizinkan,
   menolak atau mencabut, dan kapan. Hanya bisa ditambah, tidak bisa diubah
   atau dihapus.

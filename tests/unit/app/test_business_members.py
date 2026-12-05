@@ -43,8 +43,11 @@ class FakeTransactions:
         return sum(1 for r in self.rows.values() if r["status"] == "pending")
 
     def save_request(self, user_id, name):
+        number = self.rows[user_id]["request_no"] + 1 if user_id in self.rows else 1
         self.rows[user_id] = dict(telegram_user_id=user_id, display_name=name, role=None,
-                                  status="pending", requested_at=self.now, decided_at=None)
+                                  status="pending", requested_at=self.now, decided_at=None,
+                                  request_no=number)
+        return number
 
     def decide(self, user_id, status, role):
         self.rows[user_id].update(status=status, role=role, decided_at=self.now)
@@ -76,7 +79,7 @@ class BusinessMembersTests(unittest.TestCase):
         self.assertEqual(replies[0], Reply(7, "Permintaan akses sudah dikirim ke Owner. Tunggu persetujuannya."))
         self.assertEqual(replies[1].chat_id, 42)
         self.assertIn("Budi (@budi)", replies[1].text)
-        self.assertEqual(replies[1].buttons, pending_buttons(7))
+        self.assertEqual(replies[1].buttons, pending_buttons(7, 1))
         self.assertEqual(self.tx.rows[7]["status"], "pending")
         self.assertEqual(self.tx.events, [(7, "request", None, 7)])
 
@@ -92,7 +95,7 @@ class BusinessMembersTests(unittest.TestCase):
             with self.subTest(role=role):
                 self.tx.rows.clear()
                 self.request()
-                replies = self.app.decide(OWNER, f"pg:{role}:7")
+                replies = self.app.decide(OWNER, f"pg:{role}:7:1")
                 self.assertEqual(replies[0], Reply(42, f"Budi (@budi) sekarang terdaftar sebagai {label}."))
                 self.assertEqual(replies[1], Reply(7, f"Akses Anda disetujui Owner. Anda terdaftar sebagai {label}."))
                 self.assertEqual((self.tx.rows[7]["status"], self.tx.rows[7]["role"]), ("active", role))
@@ -101,29 +104,44 @@ class BusinessMembersTests(unittest.TestCase):
 
     def test_a_second_press_changes_nothing(self):
         self.request()
-        self.app.decide(OWNER, "pg:karyawan:7")
-        replies = self.app.decide(OWNER, "pg:admin:7")
+        self.app.decide(OWNER, "pg:karyawan:7:1")
+        replies = self.app.decide(OWNER, "pg:admin:7:1")
         self.assertEqual(replies, [Reply(42, "Budi (@budi): sudah terdaftar sebagai Karyawan. Tidak ada yang diubah.")])
         self.assertEqual(self.tx.rows[7]["role"], "karyawan")
-        replies = self.app.decide(OWNER, "pg:tolak:7")
+        replies = self.app.decide(OWNER, "pg:tolak:7:1")
         self.assertIn("Tidak ada yang diubah", replies[0].text)
 
     def test_refuse_then_wait_a_day_to_ask_again(self):
         self.request()
-        replies = self.app.decide(OWNER, "pg:tolak:7")
+        replies = self.app.decide(OWNER, "pg:tolak:7:1")
         self.assertEqual(replies, [Reply(42, "Permintaan Budi (@budi) ditolak."),
                                    Reply(7, "Permintaan akses Anda ditolak oleh Owner.")])
         self.tx.now += timedelta(hours=23)
         self.assertEqual([r.chat_id for r in self.request()], [7])
         self.assertIn("besok", self.request()[0].text)
         self.tx.now += timedelta(hours=1)
-        self.assertEqual([r.chat_id for r in self.request()], [7, 42])
+        replies = self.request()
+        self.assertEqual([r.chat_id for r in replies], [7, 42])
+        self.assertEqual(replies[1].buttons, pending_buttons(7, 2))
+
+    def test_buttons_from_an_earlier_request_do_nothing(self):
+        self.request()
+        self.app.decide(OWNER, "pg:tolak:7:1")
+        self.tx.now += timedelta(days=2)
+        self.request()
+        for data in ("pg:admin:7:1", "pg:tolak:7:1", "pg:karyawan:7:1"):
+            self.assertEqual(self.app.decide(OWNER, data)[0].text,
+                             "Tombol ini sudah tidak berlaku. Ketik pengguna untuk melihat keadaan terbaru.")
+        self.assertEqual(self.tx.rows[7]["status"], "pending")
+        self.assertEqual(len(self.app.decide(OWNER, "pg:admin:7:2")), 2)
+        self.assertIn("tidak berlaku", self.app.decide(OWNER, "pg:cabut:7:1")[0].text)
+        self.assertEqual(self.tx.rows[7]["status"], "active")
 
     def test_revoke_only_active_members(self):
         self.request()
-        self.assertIn("Tidak ada yang diubah", self.app.decide(OWNER, "pg:cabut:7")[0].text)
-        self.app.decide(OWNER, "pg:admin:7")
-        replies = self.app.decide(OWNER, "pg:cabut:7")
+        self.assertIn("Tidak ada yang diubah", self.app.decide(OWNER, "pg:cabut:7:1")[0].text)
+        self.app.decide(OWNER, "pg:admin:7:1")
+        replies = self.app.decide(OWNER, "pg:cabut:7:1")
         self.assertEqual(replies, [Reply(42, "Akses Budi (@budi) sudah dicabut."),
                                    Reply(7, "Akses Anda ke AIOS sudah dicabut oleh Owner.")])
         self.assertEqual((self.tx.rows[7]["status"], self.tx.rows[7]["role"]), ("revoked", "admin"))
@@ -133,21 +151,21 @@ class BusinessMembersTests(unittest.TestCase):
     def test_only_the_active_owner_decides_and_lists(self):
         self.request()
         other = Actor(8, 8, "private", False)
-        self.assertEqual(self.app.decide(other, "pg:admin:7"), [Reply(8, "Akses ditolak.")])
-        self.assertEqual(self.app.decide(WORKER, "pg:admin:7"), [Reply(7, "Akses ditolak.")])
+        self.assertEqual(self.app.decide(other, "pg:admin:7:1"), [Reply(8, "Akses ditolak.")])
+        self.assertEqual(self.app.decide(WORKER, "pg:admin:7:1"), [Reply(7, "Akses ditolak.")])
         self.assertEqual(self.app.handle(WORKER, "pengguna"), [Reply(7, "Akses ditolak.")])
         self.tx.owner_row = (42, False)
-        self.assertEqual(self.app.decide(OWNER, "pg:admin:7"), [Reply(42, "Akses ditolak.")])
+        self.assertEqual(self.app.decide(OWNER, "pg:admin:7:1"), [Reply(42, "Akses ditolak.")])
         self.assertEqual(self.tx.rows[7]["status"], "pending")
         self.assertIn("Hubungi Owner", self.request(Actor(9, 9, "private", False))[0].text)
 
     def test_group_chats_bots_and_unknown_people_are_refused(self):
         group = Actor(7, -100, "group", False)
         self.assertEqual(self.app.handle(group, "daftar"), [Reply(-100, "Pendaftaran hanya lewat chat pribadi dengan bot.")])
-        self.assertEqual(self.app.decide(Actor(42, -100, "group", False), "pg:admin:7"), [Reply(-100, "Akses ditolak.")])
+        self.assertEqual(self.app.decide(Actor(42, -100, "group", False), "pg:admin:7:1"), [Reply(-100, "Akses ditolak.")])
         self.assertEqual(self.app.handle(Actor(7, 7, "private", True), "daftar")[0].chat_id, 7)
         self.assertEqual(self.tx.rows, {})
-        self.assertEqual(self.app.decide(OWNER, "pg:admin:999"), [Reply(42, "Pengguna tidak ditemukan.")])
+        self.assertEqual(self.app.decide(OWNER, "pg:admin:999:1"), [Reply(42, "Pengguna tidak ditemukan.")])
 
     def test_owner_does_not_register(self):
         replies = self.request(OWNER)
@@ -166,11 +184,11 @@ class BusinessMembersTests(unittest.TestCase):
         self.assertIn("Belum ada pengguna lain", self.app.handle(OWNER, "pengguna")[0].text)
         self.request()
         self.request(Actor(8, 8, "private", False), "Ani")
-        self.app.decide(OWNER, "pg:karyawan:8")
+        self.app.decide(OWNER, "pg:karyawan:8:1")
         replies = self.app.handle(OWNER, "pengguna")
         self.assertEqual(replies[0], Reply(42, "Pengguna AIOS: 1 aktif, 1 menunggu."))
-        self.assertEqual(replies[1], Reply(42, "Budi (@budi) — menunggu persetujuan", pending_buttons(7)))
-        self.assertEqual(replies[2], Reply(42, "Ani — Karyawan", (("🚫 Cabut akses", "pg:cabut:8"),)))
+        self.assertEqual(replies[1], Reply(42, "Budi (@budi) — menunggu persetujuan", pending_buttons(7, 1)))
+        self.assertEqual(replies[2], Reply(42, "Ani — Karyawan", (("🚫 Cabut akses", "pg:cabut:8:1"),)))
 
     def test_names_are_cleaned_and_bounded(self):
         self.assertEqual(clean_name("  Budi\n‮X\x00  "), "Budi X")
@@ -179,10 +197,11 @@ class BusinessMembersTests(unittest.TestCase):
         self.assertEqual(len(clean_name("x" * 200)), 80)
 
     def test_callback_data_fits_telegram(self):
-        for label, data in pending_buttons(2**63 - 1):
+        for label, data in pending_buttons(2**63 - 1, 2**31 - 1):
             self.assertLessEqual(len(data.encode()), 64)
-        for data in ("pg:admin:0", "pg:admin:-1", "pg:hapus:7", "pg:admin:7x", "pg:admin:" + "9" * 20,
-                     "pg:admin:" + str(2**63)):
+        for data in ("pg:admin:0:1", "pg:admin:-1", "pg:hapus:7", "pg:admin:7x", "pg:admin:" + "9" * 20,
+                     "pg:admin:" + str(2**63) + ":1", "pg:admin:7", "pg:admin:7:0",
+                     "pg:admin:7:" + str(2**31)):
             self.assertIsNone(self.app.decide(OWNER, data))
 
 

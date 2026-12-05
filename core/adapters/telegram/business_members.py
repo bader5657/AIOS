@@ -8,6 +8,8 @@ from core.app.business_members import CALLBACK, BusinessMembers, command_kind
 from core.app.customer_registration import Actor
 
 DISABLED = "Pendaftaran pengguna belum diaktifkan."
+# Telegram asks bots to send at most about one message per second to a chat.
+PACE_SECONDS = 1.1
 FAILURE = "Permintaan belum dapat diproses. Coba lagi sebentar lagi."
 
 
@@ -36,15 +38,28 @@ def _markup(buttons):
 
 
 async def _deliver(bot, replies):
-    """Send in order. The first reply answers the person who acted; the rest
-    are notices to someone else, and a failed notice never undoes the decision."""
+    """Send in order, paced per chat. The first reply answers the person who
+    acted; a failed later message never undoes the committed decision."""
     for number, reply in enumerate(replies):
+        if number and reply.chat_id == replies[number - 1].chat_id:
+            await asyncio.sleep(PACE_SECONDS)
         try:
-            await bot.send_message(reply.chat_id, reply.text, reply_markup=_markup(reply.buttons),
-                                   parse_mode=None)
+            await _send(bot, reply)
         except Exception:
             if number == 0:
                 raise
+
+
+async def _send(bot, reply):
+    try:
+        await bot.send_message(reply.chat_id, reply.text, reply_markup=_markup(reply.buttons), parse_mode=None)
+    except Exception as error:
+        # Telegram's "too many requests" says how long to wait; retry once.
+        wait = getattr(error, "retry_after", None)
+        if not isinstance(wait, (int, float)) or isinstance(wait, bool) or not 0 <= wait <= 60:
+            raise
+        await asyncio.sleep(wait)
+        await bot.send_message(reply.chat_id, reply.text, reply_markup=_markup(reply.buttons), parse_mode=None)
 
 
 async def handle_members(update, members):

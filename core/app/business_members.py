@@ -23,8 +23,10 @@ RETRY_AFTER = timedelta(hours=24)  # after a refusal or revocation
 MAX_PENDING = 10  # requests waiting for the Owner, from everyone together
 LIST_LIMIT = 20
 NAME_LIMIT = 80
-# Telegram callback_data is at most 64 bytes; the longest is 31.
-CALLBACK = re.compile(r"pg:(karyawan|admin|tolak|cabut):([1-9][0-9]{0,18})")
+# Telegram callback_data is at most 64 bytes; the longest is 42. The last
+# number is the request it belongs to, so an old button never acts on a new one.
+CALLBACK = re.compile(r"pg:(karyawan|admin|tolak|cabut):([1-9][0-9]{0,18}):([1-9][0-9]{0,9})")
+STALE = "Tombol ini sudah tidak berlaku. Ketik pengguna untuk melihat keadaan terbaru."
 DENIED = "Akses ditolak."
 PRIVATE_ONLY = "Pendaftaran hanya lewat chat pribadi dengan bot."
 
@@ -64,14 +66,14 @@ def _private(actor):
             and actor.is_bot is False)
 
 
-def pending_buttons(user_id):
-    return (("✅ Izinkan Karyawan", f"pg:karyawan:{user_id}"),
-            ("⭐ Izinkan Admin", f"pg:admin:{user_id}"),
-            ("❌ Tolak", f"pg:tolak:{user_id}"))
+def pending_buttons(user_id, request_no):
+    return (("✅ Izinkan Karyawan", f"pg:karyawan:{user_id}:{request_no}"),
+            ("⭐ Izinkan Admin", f"pg:admin:{user_id}:{request_no}"),
+            ("❌ Tolak", f"pg:tolak:{user_id}:{request_no}"))
 
 
-def active_buttons(user_id):
-    return (("🚫 Cabut akses", f"pg:cabut:{user_id}"),)
+def active_buttons(user_id, request_no):
+    return (("🚫 Cabut akses", f"pg:cabut:{user_id}:{request_no}"),)
 
 
 class BusinessMembers:
@@ -97,9 +99,9 @@ class BusinessMembers:
     def decide(self, actor, data):
         """Replies for an Owner button press; None if the data is not ours."""
         match = CALLBACK.fullmatch(data) if type(data) is str else None
-        if match is None or not _positive_id(int(match.group(2))):
+        if match is None or not _positive_id(int(match.group(2))) or int(match.group(3)) >= 2**31:
             return None
-        action, user_id = match.group(1), int(match.group(2))
+        action, user_id, request_no = match.group(1), int(match.group(2)), int(match.group(3))
         if not _private(actor):
             return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
         with self._transactions() as tx:
@@ -108,6 +110,8 @@ class BusinessMembers:
             member = tx.member(user_id)
             if member is None:
                 return [Reply(actor.chat_id, "Pengguna tidak ditemukan.")]
+            if member["request_no"] != request_no:
+                return [Reply(actor.chat_id, STALE)]
             name = member["display_name"]
             if action == "cabut":
                 if member["status"] != "active":
@@ -157,11 +161,11 @@ class BusinessMembers:
             return [Reply(actor.chat_id, "Permintaan Anda belum bisa dikirim lagi. Coba lagi besok.")]
         if tx.pending_count() >= MAX_PENDING:
             return [Reply(actor.chat_id, "Sedang banyak permintaan yang menunggu. Coba lagi nanti.")]
-        tx.save_request(actor.user_id, name)
+        request_no = tx.save_request(actor.user_id, name)
         tx.event(actor.user_id, "request", None, actor.user_id)
         return [Reply(actor.chat_id, "Permintaan akses sudah dikirim ke Owner. Tunggu persetujuannya."),
                 Reply(owner_id, f"Permintaan akses baru dari: {name}\nPilih perannya, atau tolak.",
-                      pending_buttons(actor.user_id))]
+                      pending_buttons(actor.user_id, request_no))]
 
     def _list(self, tx, owner_id):
         members = tx.members()
@@ -171,12 +175,13 @@ class BusinessMembers:
         active = sum(1 for m in members if m["status"] == "active")
         replies = [Reply(owner_id, f"Pengguna AIOS: {active} aktif, {len(members) - active} menunggu.")]
         for member in members[:LIST_LIMIT]:
-            name, user_id = member["display_name"], member["telegram_user_id"]
+            name, user_id, number = member["display_name"], member["telegram_user_id"], member["request_no"]
             if member["status"] == "active":
                 replies.append(Reply(owner_id, f"{name} — {ROLE_NAMES[member['role']]}",
-                                     active_buttons(user_id)))
+                                     active_buttons(user_id, number)))
             else:
-                replies.append(Reply(owner_id, f"{name} — menunggu persetujuan", pending_buttons(user_id)))
+                replies.append(Reply(owner_id, f"{name} — menunggu persetujuan",
+                                     pending_buttons(user_id, number)))
         if len(members) > LIST_LIMIT:
             replies.append(Reply(owner_id, f"... dan {len(members) - LIST_LIMIT} lainnya."))
         return replies
