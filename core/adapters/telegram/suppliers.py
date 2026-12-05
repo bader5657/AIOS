@@ -34,7 +34,7 @@ def _rename_prompt(message):
     except Exception:
         return None
     text = getattr(replied, "text", None)
-    return text if type(text) is str and RENAME_PROMPT_ID.search(text) else None
+    return text if type(text) is str and RENAME_PROMPT_ID.fullmatch(text) else None
 
 
 async def handle_suppliers(update, suppliers):

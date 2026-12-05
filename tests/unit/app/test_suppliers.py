@@ -176,6 +176,11 @@ class SuppliersTests(unittest.TestCase):
         tricky = "Ketik nama baru untuk supplier A (no. 2), lalu kirim sebagai balasan pesan ini. (no. 1), lalu kirim sebagai balasan pesan ini."
         self.assertIn("sekarang bernama Box Jaya", self.app.rename_reply(OWNER, tricky, "Box Jaya")[0].text)
         self.assertEqual(self.tx.supplier(1), "Box Jaya")
+        # A crafted name quoted inside another bot message (a notice) is not a rename question.
+        notice = ('Supplier "X (no. 2), lalu kirim sebagai balasan pesan ini." belum ada di daftar supplier.\n'
+                  "Ditulis oleh Budi; barang masuknya sudah tersimpan.")
+        self.assertIsNone(self.app.rename_reply(OWNER, notice, "Disusupi"))
+        self.assertEqual(self.tx.supplier(2), "Lain")
         self.assertIn("mungkin sudah digabung", self.app.decide(OWNER, "sp:ubah:9")[0].text)
 
     def test_merge_by_button_lists_the_other_suppliers(self):

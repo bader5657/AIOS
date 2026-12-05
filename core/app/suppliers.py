@@ -28,7 +28,11 @@ CALLBACK = re.compile(r"sp:(baru|sama|gabung|ubah|pilih):([1-9][0-9]{0,17})(?::(
 SINGLE = {"baru", "ubah", "pilih"}  # actions on one number; the others take two
 # The bot's own question; a reply to it carries the new name (stateless).
 RENAME_PROMPT = "Ketik nama baru untuk supplier {name} (no. {supplier_id}), lalu kirim sebagai balasan pesan ini."
-RENAME_PROMPT_ID = re.compile(r"\(no\. ([1-9][0-9]{0,17})\), lalu kirim sebagai balasan pesan ini\.")
+# The whole message must be the prompt: a supplier name quoted in another
+# bot message (a notice, the list) can never pass for one. Greedy, so the id
+# is the one the bot's own sentence ends with.
+RENAME_PROMPT_ID = re.compile(r"Ketik nama baru untuk supplier .+ \(no\. ([1-9][0-9]{0,17})\), "
+                              r"lalu kirim sebagai balasan pesan ini\.")
 BUTTON_ROWS = 30
 LIST_REPLY_LIMIT = 3900
 QUESTION_LIMIT = 10
@@ -138,10 +142,10 @@ class Suppliers:
 
     def rename_reply(self, actor, prompt, text):
         """The new name sent as a reply to the bot's rename question; None if not one."""
-        found = RENAME_PROMPT_ID.findall(prompt) if type(prompt) is str else []
-        if not found or type(text) is not str or not text.strip():
+        found = RENAME_PROMPT_ID.fullmatch(prompt) if type(prompt) is str else None
+        if found is None or type(text) is not str or not text.strip():
             return None
-        supplier_id = int(found[-1])  # the bot's own sentence ends the question
+        supplier_id = int(found.group(1))
         if not _private(actor):
             return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
         with self._transactions() as tx:

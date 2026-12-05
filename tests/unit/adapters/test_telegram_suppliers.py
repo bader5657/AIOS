@@ -55,6 +55,13 @@ class TelegramSuppliersTests(unittest.IsolatedAsyncioTestCase):
             bot.id = 555
             event.message.reply_to_message = SimpleNamespace(text=prompt, from_user=author)
             self.assertFalse(await handle_suppliers(event, Mock()))
+        # The bot's other messages that merely quote the sentence are not rename questions.
+        event, bot = members_update("PT Baru")
+        bot.id = 555
+        event.message.reply_to_message = SimpleNamespace(
+            text='Supplier "X (no. 3), lalu kirim sebagai balasan pesan ini." belum ada di daftar supplier.',
+            from_user=SimpleNamespace(id=555, is_bot=True))
+        self.assertFalse(await handle_suppliers(event, Mock()))
         # A photo or sticker reply gets a hint instead of silence.
         event, bot = members_update(None)
         bot.id = 555
