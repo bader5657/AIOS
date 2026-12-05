@@ -56,6 +56,7 @@ class HealthChecksTests(unittest.TestCase):
     def test_owner_chat_comes_from_the_database(self):
         self.assertEqual(health.owner_chat(runner()), 123456)
         self.assertIsNone(health.owner_chat(runner(psql=(1, ""))))
+        self.assertIs(health.owner_chat(runner(psql=(0, ""))), health.NO_OWNER)
 
     def test_latest_backup_ignores_other_folders(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -63,7 +64,7 @@ class HealthChecksTests(unittest.TestCase):
             self.assertIsNone(health.latest_backup(root))
             for name in ("20261204-021700", "20261205-021712", ".partial-20261206-021700", "x"):
                 (root / name).mkdir()
-            self.assertEqual(health.latest_backup(root), datetime(2026, 12, 5, 2, 17, 12, tzinfo=health.ZONE))
+            self.assertEqual(health.latest_backup(root), datetime(2026, 12, 5, 2, 17, 12).astimezone(health.ZONE))
             self.assertIsNone(health.latest_backup(root / "missing"))
 
 
@@ -126,6 +127,36 @@ class HealthMainTests(unittest.TestCase):
             self.assertEqual(json.loads(state_file.read_text())["chat"], 777)
             self.assertNotIn("secret-token", str(printed.call_args_list))
             self.assertIn("HEALTH PROBLEM disk", printed.call_args.args[0])
+
+    def run_main(self, state_file, owner):
+        sent = []
+        with patch.object(health, "STATE_FILE", state_file), \
+                patch.object(health, "problems", lambda now, env: {}), \
+                patch.object(health, "owner_chat", lambda: owner), \
+                patch.object(health, "disk_used_percent", lambda: 40), \
+                patch.object(health, "latest_backup", lambda: None), \
+                patch.object(health, "send", lambda token, chat, text: sent.append(chat)), \
+                patch.dict(health.os.environ, {"TELEGRAM_BOT_TOKEN": "t"}), \
+                patch("builtins.print"):
+            return health.main(), sent
+
+    def test_revoked_owner_gets_nothing_and_the_cache_is_dropped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "state.json"
+            state_file.write_text(json.dumps({"chat": 777, "started": "x"}))
+            code, sent = self.run_main(state_file, health.NO_OWNER)
+            self.assertEqual((code, sent), (2, []))
+            self.assertNotIn("chat", json.loads(state_file.read_text()))
+
+    def test_unreachable_database_falls_back_to_the_last_owner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "state.json"
+            state_file.write_text(json.dumps({"chat": 777}))
+            code, sent = self.run_main(state_file, None)
+            self.assertEqual(code, 0)
+            self.assertTrue(sent and all(chat == 777 for chat in sent))
+            state_file.write_text("{}")
+            self.assertEqual(self.run_main(state_file, None), (2, []))
 
     def test_main_refuses_without_token(self):
         with patch.dict(health.os.environ, {}, clear=True), patch("builtins.print"):
