@@ -1,7 +1,8 @@
 # Sistem peran: Owner, Admin, Karyawan
 
-Status: **3a aktif di server** (PR #343, 2026-12-05); **3b-1 dibuat**
-(barang masuk untuk Admin / Karyawan); 3b-2 (pelanggan) berikutnya. Rencana
+Status: **3a aktif di server** (PR #343, 2026-12-05); **3b-1 aktif di
+server** (PR #344, barang masuk untuk Admin / Karyawan); **3b-2 dibuat**
+(pelanggan untuk Admin / Karyawan). Rencana
 kerja no 3 di `rencana_pengembangan.md`. Keputusan Owner 2026-12-05.
 
 ## Peran
@@ -106,6 +107,29 @@ Prasyarat: PR sudah di-merge, barang masuk sudah aktif.
 Pemasangan: backup, ambil kode, jalankan migrasi 0011 dengan perintah yang
 sama seperti R3 (`ALTER TABLE`, `COMMENT`), restart `aios`.
 
+## Tahap 3b-2: pelanggan untuk Admin / Karyawan
+
+- `catat pelanggan`, isi form, Simpan: sama seperti Owner. Pemberitahuan ke
+  Owner, contoh: "ℹ️ Budi (Karyawan) mencatat pelanggan baru. Nama: …
+  Kota: … ID: …".
+- Setiap orang punya urutan draft sendiri (`customer_draft_cursors` untuk
+  Admin / Karyawan; Owner tetap memakai `business_owner.last_draft_message_id`).
+  Draft, batal dan edit dari satu orang tidak membatalkan draft orang lain.
+- Catatan audit (`customer_registration_audit`) menyimpan ID pembuatnya.
+- Semua permintaan pelanggan tetap diproses satu per satu dengan kunci baris
+  Owner, seperti sebelumnya.
+- Migrasi `0012_customer_registration_members` melepas kunci "draft harus
+  milik Owner" dan menambah `customer_draft_cursors`.
+  `scripts/admin/customer_members_runtime_role.sql` memberi
+  `aios_customer_runtime` hak **baca** `business_members` dan hak tulis
+  `customer_draft_cursors`; role itu tetap tidak bisa mengatur pengguna.
+- Kontrak `minimum_business_authorization_p1.md` (Owner tunggal) diperluas
+  oleh keputusan Owner 2026-12-05 ini; pendaftaran Owner sendiri tidak berubah.
+
+Pemasangan: backup, ambil kode, migrasi 0012 (perintah seperti R3:
+`ALTER TABLE`, `COMMENT`, `CREATE TABLE`, `REVOKE`), hak akses
+`customer_members_runtime_role.sql` (seperti R4: `GRANT` ×2), restart `aios`.
+
 ## Kembali ke kondisi semula
 
 - Matikan: hapus baris `AIOS_BUSINESS_MEMBERS_ENABLED=1` dari `runtime.env`,
@@ -115,3 +139,5 @@ sama seperti R3 (`ALTER TABLE`, `COMMENT`), restart `aios`.
 - Kembalikan barang masuk ke Owner saja: `0011_goods_receipt_members.down.sql`.
   Catatan lama dari Admin / Karyawan tetap tersimpan sebagai riwayat; draft
   baru hanya bisa dibuat Owner.
+- Kembalikan pelanggan ke Owner saja: `0012_customer_registration_members.down.sql`
+  (riwayat tetap tersimpan, sama seperti 0011).

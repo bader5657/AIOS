@@ -16,6 +16,8 @@ on:
       - 'migrations/postgres/0009*'
       - 'migrations/postgres/0010*'
       - 'migrations/postgres/0011*'
+      - 'migrations/postgres/0012*'
+      - 'scripts/admin/customer_members_runtime_role.sql'
       - 'core/app/goods*.py'
       - 'core/adapters/postgres_goods*.py'
       - 'scripts/admin/business_members_runtime_role.sql'

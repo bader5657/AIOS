@@ -2,6 +2,10 @@
 
 Only the Telegram adapter supplies Actor from a received Telegram update.
 This object is transport evidence, never enrollment or an approval receipt.
+
+Used by the Owner and by active Admin / Karyawan (docs/business/sistem_peran.md,
+tahap 3b-2). Each person has their own draft sequence; when an Admin or
+Karyawan saves, the reply carries a notice for the Owner.
 """
 from dataclasses import dataclass
 from datetime import timedelta
@@ -25,6 +29,28 @@ class Actor:
 
 def _positive_id(value):
     return type(value) is int and 0 < value < 2**63
+
+ROLE_NAMES = {"admin": "Admin", "karyawan": "Karyawan"}
+
+class Answer(str):
+    """A reply, plus an optional notice (chat_id, text) for someone else."""
+    notice = None
+
+def _access(tx, user_id):
+    """None, or (role, name, owner_id, last draft message ID of this person).
+
+    lock_owner() also serializes every customer request. An inactive Owner
+    closes the capability for everyone.
+    """
+    owner = tx.lock_owner()
+    if owner is None or owner[1] is not True:
+        return None
+    if owner[0] == user_id:
+        return ("owner", None, owner[0], owner[2])
+    member = tx.active_member(user_id)
+    if member is None or member[0] not in ROLE_NAMES:
+        return None
+    return (member[0], member[1], owner[0], tx.member_last_draft(user_id))
 
 def _object(pairs):
     result = {}
@@ -70,19 +96,21 @@ class CustomerRegistration:
         ):
             return "Akses ditolak."
         with self._transactions() as tx:
-            owner = tx.lock_owner()
-            if owner is None or owner[0] != actor.user_id or owner[1] is not True:
+            access = _access(tx, actor.user_id)
+            if access is None:
                 return "Akses ditolak."
+            last = access[3]
             if kind in ("start", "cancel"):
-                if message_id < owner[2]:
+                if message_id < last:
                     return "Pesan lama tidak berlaku; gunakan pesan baru."
-                if message_id > owner[2]:
-                    tx.advance_draft(message_id)
+                if message_id > last:
+                    tx.advance_draft(actor.user_id, message_id, access[0] == "owner")
                 reply = TEMPLATE if kind == "start" else "Draft pelanggan dibatalkan."
             elif command == "catat_pelanggan" or kind == "form":
-                reply = self._prepare(tx, actor, message_id, text if kind == "form" else payload, owner[2], form=kind == "form")
+                reply = self._prepare(tx, actor, message_id, text if kind == "form" else payload, last,
+                                      form=kind == "form", owner=access[0] == "owner")
             else:
-                reply = self._confirm(tx, actor, message_id, payload)
+                reply = self._confirm(tx, actor, message_id, payload, access)
         return reply
 
     def invalidate_edit(self, actor, message_id):
@@ -92,17 +120,17 @@ class CustomerRegistration:
                 or actor.is_bot is not False):
             return "Akses ditolak."
         with self._transactions() as tx:
-            owner = tx.lock_owner()
-            if owner is None or owner[0] != actor.user_id or owner[1] is not True:
+            access = _access(tx, actor.user_id)
+            if access is None:
                 return "Akses ditolak."
-            if message_id == owner[2]:
-                tx.advance_draft(message_id)
+            if message_id == access[3]:
+                tx.advance_draft(actor.user_id, message_id, access[0] == "owner")
         return "Edit tidak disimpan. Konfirmasi draft terkait dibatalkan; kirim draft baru."
 
-    def _prepare(self, tx, actor, message_id, payload, last_message_id, form=False):
+    def _prepare(self, tx, actor, message_id, payload, last_message_id, form=False, owner=True):
         # Telegram message IDs are monotonic within this private chat.
         # Stale deliveries must never invalidate a newer draft.
-        previous = tx.by_request(message_id)
+        previous = tx.by_request(actor.user_id, message_id)
         if message_id <= last_message_id:
             if previous and message_id == last_message_id:
                 try:
@@ -115,7 +143,7 @@ class CustomerRegistration:
                     return self._preview(previous)
             return "Draft lama tidak berlaku; kirim pesan catat_pelanggan baru."
         # A malformed replacement is still an edit and cancels the old prompt.
-        tx.advance_draft(message_id)
+        tx.advance_draft(actor.user_id, message_id, owner)
         try:
             if len(payload) > 3500:
                 raise ValueError("payload too large")
@@ -136,7 +164,7 @@ class CustomerRegistration:
         tx.add_confirmation(row)
         return self._preview(row)
 
-    def _confirm(self, tx, actor, message_id, token):
+    def _confirm(self, tx, actor, message_id, token, access):
         if not re.fullmatch(r"[0-9a-f]{64}", token):
             return "Konfirmasi tidak valid."
         row = tx.by_token(token)
@@ -158,7 +186,15 @@ class CustomerRegistration:
         tx.save_customer(customer)
         tx.audit(row, customer_id)
         tx.consume(token, customer_id)
-        return self._receipt(customer_id)
+        answer = Answer(self._receipt(customer_id))
+        role, name, owner_id, _ = access
+        if role != "owner":
+            # Only a new save is announced; a repeated press is not.
+            snapshot = row["snapshot"]
+            answer.notice = (owner_id, (
+                f"ℹ️ {name} ({ROLE_NAMES[role]}) mencatat pelanggan baru.\n"
+                f"Nama: {snapshot['name']}\nKota: {snapshot['city']}\nID: {customer_id}"))
+        return answer
 
     @staticmethod
     def _preview(row):

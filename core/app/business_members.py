@@ -29,7 +29,8 @@ CALLBACK = re.compile(r"pg:(karyawan|admin|tolak|cabut):([1-9][0-9]{0,18}):([1-9
 STALE = "Tombol ini sudah tidak berlaku. Ketik pengguna untuk melihat keadaan terbaru."
 DENIED = "Akses ditolak."
 WELCOME = ("Yang bisa dipakai: ketik catat barang masuk (atau kirim foto surat jalan dengan "
-           "keterangan catat barang masuk), dan ketik stok untuk melihat stok.")
+           "keterangan catat barang masuk), ketik stok untuk melihat stok, dan ketik "
+           "catat pelanggan untuk mencatat pelanggan.")
 PRIVATE_ONLY = "Pendaftaran hanya lewat chat pribadi dengan bot."
 
 
