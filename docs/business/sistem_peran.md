@@ -112,3 +112,6 @@ sama seperti R3 (`ALTER TABLE`, `COMMENT`), restart `aios`.
   restart. `daftar` dan `pengguna` dijawab "Pendaftaran pengguna belum
   diaktifkan."
 - Hapus tabel (hanya bila belum dipakai): `0010_business_members.down.sql`.
+- Kembalikan barang masuk ke Owner saja: `0011_goods_receipt_members.down.sql`.
+  Catatan lama dari Admin / Karyawan tetap tersimpan sebagai riwayat; draft
+  baru hanya bisa dibuat Owner.

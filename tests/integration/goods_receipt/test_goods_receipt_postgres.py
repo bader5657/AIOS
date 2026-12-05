@@ -269,11 +269,22 @@ class GoodsReceiptPostgresTests(unittest.TestCase):
             connection.execute("UPDATE business_owner SET active = FALSE")
         self.assertFalse(self.app.authorized(WORKER, 1))
 
-    def test_migration_0011_down_and_up_while_drafts_are_the_owners(self):
+    def test_migration_0011_rolls_back_after_members_saved_and_keeps_history(self):
+        self.add_member(7, "karyawan")
         self.app.handle(OWNER, 1, FORM)
+        token = self.token(self.app.handle(WORKER, 1, FORM))
+        self.app.handle(WORKER, 2, "konfirmasi_barang " + token)
         with self.admin() as connection:
             connection.execute((MIGRATIONS / "0011_goods_receipt_members.down.sql").read_text())
+        self.assertEqual(self.query("SELECT owner_id, state FROM goods_receipt_confirmations ORDER BY owner_id"),
+                         [(7, "consumed"), (42, "pending")])
+        # After the rollback only the Owner can start new drafts again.
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            self.app.handle(WORKER, 3, FORM)
+        self.assertIn("Periksa barang masuk", self.app.handle(OWNER, 2, FORM))
+        with self.admin() as connection:
             connection.execute((MIGRATIONS / "0011_goods_receipt_members.up.sql").read_text())
+        self.assertIn("Periksa barang masuk", self.app.handle(WORKER, 4, FORM))
 
 
 if __name__ == "__main__":
