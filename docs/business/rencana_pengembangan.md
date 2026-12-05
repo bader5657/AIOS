@@ -13,8 +13,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 2 | Monitoring sederhana: pesan Telegram ke Owner bila bot mati, backup malam gagal, atau disk hampir penuh (`docs/operations/monitoring.md`) | selesai (PR #340), aktif di server |
 | 2b | Perbaikan: file umum (mis. JPG yang dikirim sebagai File) tersimpan tanpa error arsip | selesai (PR #341), aktif di server |
 | 3 | Sistem peran Owner / Admin / Karyawan (sementara hanya Owner), `sistem_peran.md`. 3a: pendaftaran dan pengaturan pengguna; 3b: fitur terbuka untuk Admin/Karyawan | selesai: 3a (PR #343), 3b-1 barang masuk (PR #344), 3b-2 pelanggan (PR #345); semua aktif di server |
-| 4 | Daftar supplier, `daftar_supplier.md`. 4a: daftar, pencocokan nama saat Simpan, tombol pilih; 4b: ganti nama dan gabung | 4a selesai (PR #347), aktif di server; 4b dibuat (PR #349) |
-| 5 | Update stok (sisa bahan) | menunggu |
+| 4 | Daftar supplier, `daftar_supplier.md`. 4a: daftar, pencocokan nama saat Simpan, tombol pilih; 4b: ganti nama dan gabung | selesai: 4a (PR #347), 4b (PR #349); aktif di server |
+| 5 | Update stok (sisa bahan) | berikutnya |
 | 6 | Koreksi stok (catatan barang masuk yang salah) | menunggu |
 | 7 | Produk dan resep bahan | menunggu |
 | 8 | Laporan pembelian | menunggu |
@@ -79,6 +79,15 @@ kerjanya:
 
 Alasannya: belum ada karyawan gudang, dan pemakaian bahan cenderung tidak
 pasti. Pencatatan per pemakaian bisa ditambahkan nanti.
+
+Keputusan Owner (2026-12-05):
+
+- Sisa bahan boleh dilaporkan **Owner, Admin dan Karyawan**; langsung
+  tersimpan, dan Owner diberi tahu setiap laporan dari Admin / Karyawan.
+- Kalau sisa hasil hitung **lebih banyak** dari stok di sistem, laporan
+  diterima: stok mengikuti hasil hitung, dan kelebihannya dicatat sebagai
+  **selisih lebih** (bukan pemakaian). Owner diberi tahu supaya bisa dicek,
+  misalnya ada surat jalan yang belum dicatat.
 
 ### No 7 dan 9: produk, resep dan HPP
 

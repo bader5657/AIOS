@@ -299,6 +299,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 # Opt-in supplier list (rencana no 4), on the goods-receipt role.
                 ("core.adapters.telegram.main", "core.adapters.telegram.suppliers"),
                 ("core.adapters.telegram.suppliers", "core.app.suppliers"),
+                ("core.adapters.telegram.suppliers", "core.app.business_members"),
                 ("core.adapters.telegram.suppliers", "core.app.customer_registration"),
                 ("core.adapters.telegram.suppliers", "core.adapters.telegram.business_members"),
                 ("core.adapters.telegram.suppliers", "core.adapters.postgres_goods_receipt"),

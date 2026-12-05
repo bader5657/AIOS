@@ -2,7 +2,7 @@
 import asyncio
 import os
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import ForceReply, InlineKeyboardButton, InlineKeyboardMarkup
 
 from core.app.business_members import CALLBACK, BusinessMembers, command_kind
 from core.app.customer_registration import Actor
@@ -31,10 +31,14 @@ def display_name(user):
     return name
 
 
-def _markup(buttons):
+def _markup(buttons, force_reply=False):
+    if force_reply:
+        return ForceReply(selective=True)
     if not buttons:
         return None
-    return InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=data) for label, data in buttons]])
+    rows = buttons if isinstance(buttons[0][0], tuple) else (buttons,)
+    return InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=data) for label, data in row]
+                                 for row in rows])
 
 
 async def _deliver(bot, replies):
@@ -52,14 +56,14 @@ async def _deliver(bot, replies):
 
 async def _send(bot, reply):
     try:
-        await bot.send_message(reply.chat_id, reply.text, reply_markup=_markup(reply.buttons), parse_mode=None)
+        await bot.send_message(reply.chat_id, reply.text, reply_markup=_markup(reply.buttons, reply.force_reply), parse_mode=None)
     except Exception as error:
         # Telegram's "too many requests" says how long to wait; retry once.
         wait = getattr(error, "retry_after", None)
         if not isinstance(wait, (int, float)) or isinstance(wait, bool) or not 0 <= wait <= 60:
             raise
         await asyncio.sleep(wait)
-        await bot.send_message(reply.chat_id, reply.text, reply_markup=_markup(reply.buttons), parse_mode=None)
+        await bot.send_message(reply.chat_id, reply.text, reply_markup=_markup(reply.buttons, reply.force_reply), parse_mode=None)
 
 
 async def handle_members(update, members):
