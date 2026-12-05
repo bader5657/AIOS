@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased (production since 2026-12-05; `VERSION` unchanged)
+
+Added
+
+- Customer registration via Telegram form (Owner only)
+- Goods received (`barang masuk`) with stock, prices, colly and `stok`
+- Delivery-note photo reading on a local Ollama model; images sent as files
+  are read too
+- Nightly backup of database, documents and runtime config
+
 ## 0.1.0-alpha
 
 Initial Production Alpha

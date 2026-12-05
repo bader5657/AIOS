@@ -41,13 +41,21 @@ Docker Compose : v5.3.1
 - Docker Network Created
 - PostgreSQL Installed
 - PostgreSQL Healthy
+- Core Platform milestone completed, verified and accepted (Stage 10.6.1)
+- Nightly backup (`docs/operations/daily-backup.md`), 2026-12-05
+- Customer registration in production, 2026-12-05
+- Goods received (typed form and delivery-note photo) in production, 2026-12-05
+- Ollama container `aios-ollama` (127.0.0.1:11434, 10 GB RAM / 3 CPU limit,
+  model `qwen2.5vl:7b`) for delivery-note photo reading, 2026-12-05
 
 ## Next Sprint
 
-- Redis
-- Backup Strategy
-- Monitoring
-- AIOS Stack
+Ordered work list: `docs/business/rencana_pengembangan.md`.
+
+- Monitoring: Telegram alerts for bot down, failed backup, disk nearly full
+- Backup Strategy: done (see above)
+- Redis: not needed yet (few users; PostgreSQL is enough), Owner 2026-12-05
+- AIOS Stack / Intelligence: deferred; business features first
 
 ## Notes
 
@@ -55,6 +63,6 @@ First Production Server of AIOS.
 
 Architecture Phase : COMPLETED
 Infrastructure Phase : COMPLETED
-Current Phase : AIOS Platform
+Current Phase : Business Capability (Core Platform completed)
 
 All major infrastructure changes must be recorded in this journal.

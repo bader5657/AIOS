@@ -139,9 +139,16 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await handle_goods_callback(event, None))
         self.assertIn("belum diaktifkan", bot.send_message.call_args.args[1])
 
-    def photo_update(self, caption="barang masuk", size=1000, reply=False):
+    def photo_update(self, caption="barang masuk", size=1000, reply=False, document=None):
         photo = SimpleNamespace(file_size=size, get_file=AsyncMock(return_value=SimpleNamespace(
             download_as_bytearray=AsyncMock(return_value=bytearray(b"jpeg")))))
+        if document is not None:
+            photo.mime_type = document
+            event = update(None)
+            event.message.photo = []
+            event.message.document = photo
+            event.message.caption = caption
+            return event, photo
         if reply:
             source = SimpleNamespace(photo=[SimpleNamespace(file_size=1), photo])
             return self._reply_update(caption, source), photo
@@ -258,6 +265,23 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.handle_photo(event, service, reader))
         self.assertEqual(len(threads), 1)
         self.assertTrue(threads[0].startswith("goods-photo"))
+
+    async def test_image_sent_as_file_is_read_and_other_files_are_refused(self):
+        service = Mock()
+        service.authorized.return_value = True
+        service.handle.return_value = "ok"
+        event, document = self.photo_update(document="image/jpeg")
+        reader = self.reader()
+        self.assertTrue(await self.handle_photo(event, service, reader))
+        document.get_file.assert_awaited_once()
+        reader.read.assert_called_once_with(b"jpeg")
+        for mime in ("image/heic", "application/pdf"):
+            event, document = self.photo_update(document=mime)
+            self.assertTrue(await self.handle_photo(event, service, self.reader()))
+            document.get_file.assert_not_called()
+            self.assertIn("belum bisa dibaca", event.message.reply_text.call_args.args[0])
+        event, document = self.photo_update(caption=None, document="image/jpeg")
+        self.assertFalse(await handle_goods_receipt(event, service, self.reader()))
 
     async def test_uncaptioned_photo_is_left_for_the_archive(self):
         for caption in (None, "foto kemarin"):

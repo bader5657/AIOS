@@ -32,18 +32,24 @@
 
 ## Core Platform
 
-Status : ⏳ Not Started
+Status : ✅ Completed — Verified — Accepted (Stage 10.6.1 final closure,
+`docs/core-platform/stage-10.6.1-final-closure/`)
 
 ---
 
 ## Intelligence
 
-Status : ⏳ Not Started
+Status : ⏳ Not Started — next candidate, needs separate evaluation and
+Project Owner approval. The local model that reads delivery-note photos is a
+bounded business feature, not this phase.
 ---
 
 ## Business Capability
 
-Status : ⏳ Not Started
+Status : 🟡 In Progress — customer registration and goods received (typed
+form and photo) in production since 2026-12-05, by Project Owner decision
+ahead of Intelligence. Order of the remaining work:
+`docs/business/rencana_pengembangan.md`.
 ---
 
 ## Interfaces
@@ -69,3 +75,4 @@ Status : ⏳ Not Started
 | Version | Date | Description |
 |----------|------------|---------------------------|
 | v1.0 | 2026-07-21 | Initial frozen roadmap |
+| v1.1 | 2026-12-05 | Status update only (rule 3): Core Platform completed; Business Capability in progress. No scope added. |

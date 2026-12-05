@@ -54,6 +54,21 @@ autonomous workflow, or completed business-management capability.
   bounded image/Manifest inventory formatter. Its static `Running` text is not
   service-health, readiness, monitoring-platform, or command-center evidence.
 
+## Business Features in Production
+
+Activated by the Project Owner on `aios-prod-01`, Telegram private chat with
+the bot, Owner only:
+
+| Feature | Since | Documentation |
+|---|---|---|
+| Customer registration (`catat pelanggan`, form, Simpan/Batal) | 2026-12-05 | `docs/business/customer_registration_production_activation_runbook.md` |
+| Goods received (`barang masuk`): typed form with stock, prices and colly; `stok` to view stock | 2026-12-05 | `docs/business/goods_receipt_telegram_v1.md` |
+| Delivery-note photo reading for goods received, on a local Ollama model (`qwen2.5vl:7b`, no external service) | 2026-12-05 | `docs/business/goods_receipt_photo_activation_runbook.md` |
+| Nightly backup of database, documents and runtime config | 2026-12-05 | `docs/operations/daily-backup.md` |
+
+Every entry is previewed and saved only after the Owner presses Simpan. The
+work plan for the next features is `docs/business/rencana_pengembangan.md`.
+
 ## Project Structure
 
 ```text
@@ -70,15 +85,20 @@ core/
 Brain execution, Intelligence or LLM runtime, reasoning, model selection,
 Memory and knowledge retrieval, Specialist Router and Specialists, autonomous
 workflows, business-management automation, n8n orchestration,
-Hermes/OpenClaw, Ollama, brokers/queues, and generalized retry,
-deduplication, or compensation are not current verified capabilities.
+Hermes/OpenClaw, brokers/queues, and generalized retry, deduplication, or
+compensation are not current verified capabilities. Ollama runs in production
+only to copy text from delivery-note photos into the goods form; it is not the
+Brain or Intelligence stage.
 
-Customer, order, product, transaction, HPP, inventory, and reporting
-automation remain later-stage work unless separately implemented and accepted.
+Stock updates from counted leftovers, stock correction, suppliers, products,
+purchase reporting, HPP, orders and sales remain later work, in the order
+recorded in `docs/business/rencana_pengembangan.md`.
 
 ## Roadmap Status
 
-The Core Platform foundation is verified within its accepted Stage 5–9
-scopes. This does not mean the full AIOS product or all roadmap phases are
-complete. Next work follows the active frozen execution plan; later-stage
-capabilities remain unverified until separately implemented and accepted.
+The Core Platform milestone is `COMPLETED — VERIFIED — ACCEPTED` (Stage
+10.6.1 final closure, `docs/core-platform/stage-10.6.1-final-closure/`).
+This does not mean the full AIOS product or all roadmap phases are complete.
+Intelligence is the next roadmap candidate and is not active; it needs its
+own evaluation and Project Owner approval. Business features proceed under
+`docs/business/rencana_pengembangan.md`.

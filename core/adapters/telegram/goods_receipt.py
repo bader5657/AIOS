@@ -19,7 +19,11 @@ FAILURE = "Permintaan barang masuk belum dapat dipastikan. Ulangi pesan atau tom
 PHOTO_DISABLED = "Membaca foto belum diaktifkan. Ketik: catat barang masuk, lalu isi form."
 PHOTO_FAILURE = ("Foto surat jalan belum bisa dibaca. Coba foto ulang lebih terang dan lurus, "
                  "atau ketik: catat barang masuk, lalu isi form.")
-PHOTO_TOO_LARGE = "Foto terlalu besar. Kirim sebagai foto biasa (bukan file)."
+PHOTO_TOO_LARGE = "Foto terlalu besar (lebih dari 8 MB). Kirim sebagai foto biasa (Galeri, bukan File)."
+PHOTO_UNSUPPORTED = ("File ini belum bisa dibaca. Kirim gambar JPG atau PNG, atau kirim sebagai foto "
+                     "biasa (Galeri, bukan File).")
+# Images sent "as file" keep full resolution; the vision model reads JPEG and PNG.
+IMAGE_TYPES = ("image/jpeg", "image/png")
 PHOTO_TASKS = set()  # Strong references until each background reading ends.
 # One dedicated worker: a backlog of slow readings queues here and never takes
 # the shared executor threads that typed forms and Simpan presses need.
@@ -49,12 +53,26 @@ def configured_goods_receipt():
     return GoodsReceipt(PostgresGoodsReceiptTransactions(dsn))
 
 
+def _has_picture(message):
+    return bool(getattr(message, "photo", None) or getattr(message, "document", None))
+
+
+def _picture(message):
+    """The largest photo size, or an image sent as a file; None for other files."""
+    if getattr(message, "photo", None):
+        return message.photo[-1]  # Telegram lists sizes smallest first.
+    document = getattr(message, "document", None)
+    if document is not None and getattr(document, "mime_type", None) in IMAGE_TYPES:
+        return document
+    return None
+
+
 def _photo_source(message, kind):
     """The photo to read: captioned with a start command, or replied to with one."""
-    if getattr(message, "photo", None) and is_photo_request(getattr(message, "caption", None)):
+    if _has_picture(message) and is_photo_request(getattr(message, "caption", None)):
         return message
     replied = getattr(message, "reply_to_message", None)
-    if kind == "start" and replied is not None and getattr(replied, "photo", None):
+    if kind == "start" and replied is not None and _has_picture(replied):
         return replied
     return None
 
@@ -130,11 +148,14 @@ async def _read_photo_steps(message, source, actor, goods, reader):
     if not allowed:
         await message.reply_text("Akses ditolak.", parse_mode=None)
         return
-    photo = source.photo[-1]  # Telegram lists sizes smallest first.
+    photo = _picture(source)
+    if photo is None:
+        await message.reply_text(PHOTO_UNSUPPORTED, parse_mode=None)
+        return
     if (getattr(photo, "file_size", None) or 0) > MAX_PHOTO_BYTES:
         await message.reply_text(PHOTO_TOO_LARGE, parse_mode=None)
         return
-    await message.reply_text("Membaca foto surat jalan, bisa sampai 3 menit. Tunggu ya...", parse_mode=None)
+    await message.reply_text("Membaca foto surat jalan, bisa sampai 10 menit. Tunggu saja, tidak perlu kirim ulang.", parse_mode=None)
     try:
         file = await photo.get_file()
         image = bytes(await file.download_as_bytearray())
