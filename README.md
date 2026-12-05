@@ -57,7 +57,8 @@ autonomous workflow, or completed business-management capability.
 ## Business Features in Production
 
 Activated by the Project Owner on `aios-prod-01`, Telegram private chat with
-the bot, Owner only:
+the bot. Owner only unless noted; Admin / Karyawan are registered by the
+Owner (`docs/business/sistem_peran.md`):
 
 | Feature | Since | Documentation |
 |---|---|---|
@@ -65,8 +66,12 @@ the bot, Owner only:
 | Goods received (`barang masuk`): typed form with stock, prices and colly; `stok` to view stock | 2026-12-05 | `docs/business/goods_receipt_telegram_v1.md` |
 | Delivery-note photo reading for goods received, on a local Ollama model (`qwen2.5vl:7b`, no external service) | 2026-12-05 | `docs/business/goods_receipt_photo_activation_runbook.md` |
 | Nightly backup of database, documents and runtime config | 2026-12-05 | `docs/operations/daily-backup.md` |
+| Simple Telegram monitoring (bot, database, photo reader, backup, disk) | 2026-12-05 | `docs/operations/monitoring.md` |
+| Admin / Karyawan registration (`daftar`; Owner: `pengguna`, Izinkan / Tolak / Cabut) | 2026-12-05 | `docs/business/sistem_peran.md` |
 
-Every entry is previewed and saved only after the Owner presses Simpan. The
+Every entry is previewed and saved only after its author presses Simpan.
+Goods received is open to active Admin / Karyawan once migration 0011 is
+applied; the Owner is told of each of their saves. The
 work plan for the next features is `docs/business/rencana_pengembangan.md`.
 
 ## Project Structure

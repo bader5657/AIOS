@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import unittest
 
 from core.app.business_members import (
-    MAX_PENDING, BusinessMembers, Reply, clean_name, command_kind, pending_buttons,
+    MAX_PENDING, WELCOME, BusinessMembers, Reply, clean_name, command_kind, pending_buttons,
 )
 from core.app.customer_registration import Actor
 
@@ -97,7 +97,7 @@ class BusinessMembersTests(unittest.TestCase):
                 self.request()
                 replies = self.app.decide(OWNER, f"pg:{role}:7:1")
                 self.assertEqual(replies[0], Reply(42, f"Budi (@budi) sekarang terdaftar sebagai {label}."))
-                self.assertEqual(replies[1], Reply(7, f"Akses Anda disetujui Owner. Anda terdaftar sebagai {label}."))
+                self.assertEqual(replies[1], Reply(7, f"Akses Anda disetujui Owner. Anda terdaftar sebagai {label}.\n" + WELCOME))
                 self.assertEqual((self.tx.rows[7]["status"], self.tx.rows[7]["role"]), ("active", role))
                 self.assertEqual(self.tx.events[-1], (7, "approve", role, 42))
                 self.assertIn(label, self.request()[0].text)  # already registered

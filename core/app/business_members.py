@@ -28,6 +28,8 @@ NAME_LIMIT = 80
 CALLBACK = re.compile(r"pg:(karyawan|admin|tolak|cabut):([1-9][0-9]{0,18}):([1-9][0-9]{0,9})")
 STALE = "Tombol ini sudah tidak berlaku. Ketik pengguna untuk melihat keadaan terbaru."
 DENIED = "Akses ditolak."
+WELCOME = ("Yang bisa dipakai: ketik catat barang masuk (atau kirim foto surat jalan dengan "
+           "keterangan catat barang masuk), dan ketik stok untuk melihat stok.")
 PRIVATE_ONLY = "Pendaftaran hanya lewat chat pribadi dengan bot."
 
 
@@ -131,7 +133,7 @@ class BusinessMembers:
             tx.decide(user_id, "active", action)
             tx.event(user_id, "approve", action, actor.user_id)
             return [Reply(actor.chat_id, f"{name} sekarang terdaftar sebagai {role}."),
-                    Reply(user_id, f"Akses Anda disetujui Owner. Anda terdaftar sebagai {role}.")]
+                    Reply(user_id, f"Akses Anda disetujui Owner. Anda terdaftar sebagai {role}.\n" + WELCOME)]
 
     @staticmethod
     def _owner(tx):

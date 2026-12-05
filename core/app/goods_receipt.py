@@ -1,8 +1,12 @@
-"""Single-owner goods-receipt ("barang masuk") workflow; transactions injected.
+"""Goods-receipt ("barang masuk") workflow; transactions injected.
 
 One transaction per message; reply only after the transaction commits.
 Simpan records the supplier delivery note and posts stock in the same
 transaction (Owner decision 2026-12-05). Posted stock is never edited here.
+
+Used by the Owner and by active Admin / Karyawan (docs/business/sistem_peran.md,
+tahap 3b). Each person has their own drafts. When an Admin or Karyawan saves,
+the Owner gets a notice (Owner decision 2026-12-05).
 """
 from datetime import timedelta
 import hashlib
@@ -39,6 +43,31 @@ def _admitted(actor, message_id):
             and actor.is_bot is False)
 
 
+ROLE_NAMES = {"admin": "Admin", "karyawan": "Karyawan"}
+
+
+class Answer(str):
+    """A reply, plus an optional notice (chat_id, text) for someone else."""
+    notice = None
+
+
+def _access(tx, user_id):
+    """None if the person may not use goods receipt, else (role, name, owner_id).
+
+    The Owner must be enrolled and active; an inactive Owner closes the
+    capability for everyone.
+    """
+    owner = tx.owner()
+    if owner is None or owner[1] is not True:
+        return None
+    if owner[0] == user_id:
+        return ("owner", None, owner[0])
+    member = tx.active_member(user_id)
+    if member is None or member[0] not in ROLE_NAMES:
+        return None
+    return (member[0], member[1], owner[0])
+
+
 def operator_reference(telegram_user_id):
     """Stable `operator:<uuid4-shaped>` reference required by migration 0005."""
     digest = hashlib.sha256(b"aios-business-owner:" + str(telegram_user_id).encode()).digest()
@@ -56,8 +85,8 @@ class GoodsReceipt:
         if not _admitted(actor, message_id):
             return "Akses ditolak."
         with self._transactions() as tx:
-            owner = tx.owner()
-            if owner is None or owner[0] != actor.user_id or owner[1] is not True:
+            access = _access(tx, actor.user_id)
+            if access is None:
                 return "Akses ditolak."
             if kind == "stock":
                 return self._stock(tx.stock())
@@ -69,15 +98,14 @@ class GoodsReceipt:
                 return "Draft barang masuk dibatalkan."
             if kind == "form":
                 return self._prepare(tx, actor, message_id, text)
-            return self._confirm(tx, actor, message_id, text.partition(" ")[2])
+            return self._confirm(tx, actor, message_id, text.partition(" ")[2], access)
 
     def authorized(self, actor, message_id):
-        """Owner check before paid work such as reading a photo."""
+        """Access check before slow work such as reading a photo."""
         if not _admitted(actor, message_id):
             return False
         with self._transactions() as tx:
-            owner = tx.owner()
-            return owner is not None and owner[0] == actor.user_id and owner[1] is True
+            return _access(tx, actor.user_id) is not None
 
     def invalidate_edit(self, actor, message_id, quiet=False):
         """Cancel a draft whose form message was edited.
@@ -88,8 +116,7 @@ class GoodsReceipt:
         if not _admitted(actor, message_id):
             return None if quiet else "Akses ditolak."
         with self._transactions() as tx:
-            owner = tx.owner()
-            if owner is None or owner[0] != actor.user_id or owner[1] is not True:
+            if _access(tx, actor.user_id) is None:
                 return None if quiet else "Akses ditolak."
             if quiet and tx.by_message(actor.user_id, message_id) is None:
                 return None
@@ -129,7 +156,7 @@ class GoodsReceipt:
         tx.add_confirmation(row)
         return self._preview(tx, row)
 
-    def _confirm(self, tx, actor, message_id, token):
+    def _confirm(self, tx, actor, message_id, token, access):
         if not TOKEN.fullmatch(token):
             return "Konfirmasi tidak valid."
         row = tx.by_token(token)
@@ -147,7 +174,17 @@ class GoodsReceipt:
         receipt_id = tx.post_receipt(row, reference)
         tx.consume(token, receipt_id)
         row = dict(row, state="consumed", receipt_id=receipt_id)
-        return self._receipt(tx, row)
+        answer = Answer(self._receipt(tx, row))
+        role, name, owner_id = access
+        if role != "owner":
+            # Only a new posting is announced; a repeated press is not.
+            items = row["snapshot"]["items"]
+            answer.notice = (owner_id, (
+                f"ℹ️ {name} ({ROLE_NAMES[role]}) mencatat barang masuk.\n"
+                f"Supplier: {row['snapshot']['supplier']} — {len(items)} barang.\n"
+                f"No. catatan: {str(receipt_id)[:8]}\n"
+                "Ketik stok untuk melihat stok."))
+        return answer
 
     @staticmethod
     def _lines(tx, snapshot, mark_new):

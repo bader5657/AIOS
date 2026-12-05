@@ -111,6 +111,27 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         bot.send_message.assert_awaited_once_with(42, "Barang masuk tersimpan", parse_mode=None)
         query.edit_message_reply_markup.assert_awaited_once_with(reply_markup=None)
 
+    async def test_member_save_sends_the_owner_notice_after_the_reply(self):
+        from core.app.goods_receipt import Answer
+        answer = Answer("Barang masuk tersimpan")
+        answer.notice = (99, "ℹ️ Budi (Karyawan) mencatat barang masuk.")
+        event, query, bot = callback("bm:" + TOKEN)
+        service = Mock()
+        service.handle.return_value = answer
+        self.assertTrue(await handle_goods_callback(event, service))
+        self.assertEqual([c.args[:2] for c in bot.send_message.await_args_list],
+                         [(42, "Barang masuk tersimpan"), (99, "ℹ️ Budi (Karyawan) mencatat barang masuk.")])
+        # A failed notice never turns a committed save into an error.
+        event, query, bot = callback("bm:" + TOKEN)
+        bot.send_message.side_effect = [None, RuntimeError("blocked")]
+        self.assertTrue(await handle_goods_callback(event, service))
+        query.edit_message_reply_markup.assert_awaited_once_with(reply_markup=None)
+        event = update("konfirmasi_barang " + TOKEN)
+        typed_bot = SimpleNamespace(send_message=AsyncMock())
+        event.message.get_bot = lambda: typed_bot
+        self.assertTrue(await handle_goods_receipt(event, service))
+        typed_bot.send_message.assert_awaited_once_with(99, answer.notice[1], parse_mode=None)
+
     async def test_cancel_button_and_failed_delivery_keeps_keyboard(self):
         event, query, bot = callback(CANCEL_DATA)
         service = Mock()

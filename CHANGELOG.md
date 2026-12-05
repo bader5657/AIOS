@@ -10,11 +10,13 @@ Added
   are read too
 - Nightly backup of database, documents and runtime config
 - Simple Telegram monitoring of the bot, database, photo reader, backup and disk
+- Admin / Karyawan registration (`daftar`, `pengguna`), Owner-managed
+  (`docs/business/sistem_peran.md`, migration 0010)
 
 Not yet in production
 
-- Admin / Karyawan registration (`daftar`, `pengguna`), Owner-managed
-  (`docs/business/sistem_peran.md`, migration 0010)
+- Goods receipt for active Admin / Karyawan, with a notice to the Owner on
+  every save (migration 0011)
 
 ## 0.1.0-alpha
 
