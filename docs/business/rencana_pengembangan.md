@@ -51,6 +51,17 @@ Keputusan tambahan (2026-12-05):
 - Pemberitahuan dikirim untuk data dari **Admin dan Karyawan**.
 - **Karyawan boleh** memakai baca foto surat jalan.
 
+### No 4: daftar supplier
+
+Keputusan Owner (2026-12-05):
+
+- Supplier baru hanya boleh ditambahkan oleh **Owner dan Admin**. Karyawan
+  hanya memilih supplier yang sudah ada di daftar.
+- Mengganti nama dan menggabungkan dua supplier yang ternyata sama boleh
+  dilakukan **Owner dan Admin**.
+- Nama supplier lama dari catatan barang masuk tidak digabung otomatis;
+  nama yang mirip ditampilkan untuk diputuskan.
+
 ### No 5: stok diperbarui dari sisa bahan
 
 Owner **tidak** mencatat barang keluar atau pemakaian per kejadian. Cara
