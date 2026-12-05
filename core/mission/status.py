@@ -26,11 +26,19 @@ def goods_photo_configured() -> bool:
     return os.getenv("AIOS_GOODS_RECEIPT_PHOTO_ENABLED") == "1"
 
 
+def business_members_configured() -> bool:
+    """Whether runtime.env turns Admin / Karyawan registration on (config, not health)."""
+    return os.getenv("AIOS_BUSINESS_MEMBERS_ENABLED") == "1" and bool(
+        os.getenv("AIOS_GOODS_RECEIPT_DATABASE_URL")
+    )
+
+
 def mission_status() -> str:
     environment = os.getenv("AIOS_ENV", "unknown")
     customers = "aktif" if customer_registration_configured() else "nonaktif"
     goods = "aktif" if goods_receipt_configured() else "nonaktif"
     photo = "aktif" if goods_photo_configured() else "nonaktif"
+    members = "aktif" if business_members_configured() else "nonaktif"
 
     image_count = len(list(IMAGE_ROOT.glob("*")))
     manifest_count = len(list(MANIFEST_ROOT.glob("*.json")))
@@ -48,6 +56,7 @@ def mission_status() -> str:
         "Fitur\n"
         f"Pelanggan   : {customers}\n"
         f"Barang masuk: {goods}\n"
-        f"Baca foto   : {photo}\n\n"
+        f"Baca foto   : {photo}\n"
+        f"Pendaftaran : {members}\n\n"
         f"Time        : {now}"
     )

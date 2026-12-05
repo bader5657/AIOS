@@ -54,7 +54,8 @@ class MissionStatusTests(unittest.TestCase):
             "Fitur\n"
             "Pelanggan   : aktif\n"
             "Barang masuk: nonaktif\n"
-            "Baca foto   : nonaktif\n\n"
+            "Baca foto   : nonaktif\n"
+            "Pendaftaran : nonaktif\n\n"
             "Time        : 2026-08-03 14:05:06",
         )
         self.assertNotIn("host=db", result)

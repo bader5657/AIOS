@@ -48,8 +48,13 @@ diganti gagasan jangka panjang pembaca e-KTP.
 
 ## Keputusan yang masih terbuka
 
-1. Siapa saja Admin (hanya Owner atau beberapa orang).
-2. Jumlah karyawan dan cara mendaftarkan akun Telegram mereka.
+Diputuskan Owner 2026-12-05 (lihat `sistem_peran.md`): Admin dan Karyawan
+didaftarkan Owner lewat `daftar` + tombol Izinkan; data dari Karyawan
+**langsung tersimpan** dan Owner diberi tahu, jadi alur "Admin memeriksa
+lalu Simpan" di atas tidak dipakai. Poin 1 dan 2 di bawah sudah terjawab.
+
+1. ~~Siapa saja Admin (hanya Owner atau beberapa orang).~~
+2. ~~Jumlah karyawan dan cara mendaftarkan akun Telegram mereka.~~
 3. Data KTP yang disimpan: cukup Nama/Alamat/Kota, atau juga NIK dan/atau foto KTP.
 4. Pembaca KTP: layanan AI luar (OpenAI/Gemini) atau model di server sendiri (mis. Ollama).
 5. Jalur kirim: chat pribadi ke bot atau grup Telegram khusus.
