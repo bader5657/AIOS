@@ -1,7 +1,7 @@
 # Daftar supplier
 
-Status: **4a aktif di server** (PR #347, 2026-12-05); **4b dibuat**
-(ganti nama dan gabung). Rencana kerja no 4 di
+Status: **4a aktif di server** (PR #347, 2026-12-05); **4b aktif di server**
+(PR #349, ganti nama dan gabung). Rencana kerja no 4 di
 `rencana_pengembangan.md`. Keputusan Owner 2026-12-05.
 
 ## Tujuan
