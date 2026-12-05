@@ -1,8 +1,8 @@
 # Sistem peran: Owner, Admin, Karyawan
 
 Status: **3a aktif di server** (PR #343, 2026-12-05); **3b-1 aktif di
-server** (PR #344, barang masuk untuk Admin / Karyawan); **3b-2 dibuat**
-(pelanggan untuk Admin / Karyawan). Rencana
+server** (PR #344, barang masuk untuk Admin / Karyawan); **3b-2 aktif di
+server** (PR #345, pelanggan untuk Admin / Karyawan). Rencana
 kerja no 3 di `rencana_pengembangan.md`. Keputusan Owner 2026-12-05.
 
 ## Peran
