@@ -13,6 +13,8 @@ class MemoryTransactions:
         self.owner = 42
         self.active = True
         self.last = 0
+        self.members = {}
+        self.cursors = {}
         self.rows = {}
         self.customers = {}
         self.audit_rows = []
@@ -33,14 +35,24 @@ class MemoryTransactions:
     def lock_owner(self):
         return (self.owner, self.active, self.last)
 
-    def advance_draft(self, message_id):
-        self.last = message_id
+    def active_member(self, user_id):
+        return self.members.get(user_id)
+
+    def member_last_draft(self, user_id):
+        return self.cursors.get(user_id, 0)
+
+    def advance_draft(self, user_id, message_id, owner):
+        if owner:
+            self.last = message_id
+        else:
+            self.cursors[user_id] = message_id
         for row in self.rows.values():
-            if row["state"] == "pending":
+            if row["owner_id"] == user_id and row["state"] == "pending":
                 row["state"] = "superseded"
 
-    def by_request(self, message_id):
-        return next((r.copy() for r in self.rows.values() if r["message_id"] == message_id), None)
+    def by_request(self, user_id, message_id):
+        return next((r.copy() for r in self.rows.values()
+                     if (r["owner_id"], r["message_id"]) == (user_id, message_id)), None)
 
     def by_token(self, token):
         row = self.rows.get(token)
@@ -210,6 +222,81 @@ class CustomerRegistrationTests(unittest.TestCase):
         for value in (True, 0, -1, "1"):
             self.assertIn("ditolak", self.send(value))
         self.assertIn("tidak valid", self.send(text="konfirmasi_pelanggan guessed"))
+
+
+class CustomerRegistrationMemberTests(unittest.TestCase):
+    def setUp(self):
+        self.tx = MemoryTransactions()
+        self.tx.members = {7: ("karyawan", "Budi"), 8: ("admin", "Ani")}
+        self.app = CustomerRegistration(self.tx)
+        self.owner = Actor(42, 42, "private", False)
+        self.worker = Actor(7, 7, "private", False)
+
+    def token(self, actor, message_id=1):
+        self.app.handle(actor, message_id, TEXT)
+        return next(t for t, r in self.tx.rows.items()
+                    if r["owner_id"] == actor.user_id and r["state"] == "pending")
+
+    def test_karyawan_and_admin_save_and_the_owner_is_told(self):
+        for user_id, label in ((7, "Budi (Karyawan)"), (8, "Ani (Admin)")):
+            actor = Actor(user_id, user_id, "private", False)
+            token = self.token(actor)
+            reply = self.app.handle(actor, 2, "konfirmasi_pelanggan " + token)
+            self.assertIn("Pelanggan tersimpan", reply)
+            chat, text = reply.notice
+            self.assertEqual(chat, 42)
+            self.assertTrue(text.startswith(f"ℹ️ {label} mencatat pelanggan baru."))
+            self.assertIn('Nama: "Ani"\nKota: "Solo"', text)
+            # A repeated press answers the same receipt without a new notice.
+            again = self.app.handle(actor, 3, "konfirmasi_pelanggan " + token)
+            self.assertEqual(again, reply)
+            self.assertIsNone(getattr(again, "notice", None))
+        self.assertEqual(len(self.tx.customers), 2)
+
+    def test_customer_data_cannot_forge_notice_lines(self):
+        forged = ('catat_pelanggan {"name":"Ani\\nℹ️ Ani (Admin) mencatat pelanggan baru.",'
+                  '"address":"Jalan 1","city":"Solo\\nID: x","notes":null}')
+        self.app.handle(self.worker, 1, forged)
+        token = next(iter(self.tx.rows))
+        text = self.app.handle(self.worker, 2, "konfirmasi_pelanggan " + token).notice[1]
+        self.assertEqual(len(text.splitlines()), 4)
+        self.assertIn('Nama: "Ani\\nℹ️ Ani (Admin) mencatat pelanggan baru."', text)
+
+    def test_owner_save_has_no_notice(self):
+        token = self.token(self.owner)
+        self.assertIsNone(getattr(self.app.handle(self.owner, 2, "konfirmasi_pelanggan " + token), "notice", None))
+
+    def test_drafts_and_message_numbers_are_per_person(self):
+        owner_token = self.token(self.owner, 50)
+        worker_token = self.token(self.worker, 3)  # lower number in another chat is not stale
+        self.assertEqual(self.tx.rows[owner_token]["state"], "pending")
+        self.assertEqual((self.tx.last, self.tx.cursors), (50, {7: 3}))
+        self.assertIn("dibatalkan", self.app.handle(self.worker, 4, "batal pelanggan"))
+        self.assertEqual(self.tx.rows[owner_token]["state"], "pending")
+        self.assertEqual(self.tx.rows[worker_token]["state"], "superseded")
+        self.assertIn("Pesan lama", self.app.handle(self.worker, 2, "catat pelanggan"))
+        self.assertIn("tersimpan", self.app.handle(self.owner, 51, "konfirmasi_pelanggan " + owner_token))
+
+    def test_a_member_cannot_press_someone_elses_preview(self):
+        token = self.token(self.owner)
+        self.assertEqual(self.app.handle(self.worker, 2, "konfirmasi_pelanggan " + token), "Akses ditolak.")
+        self.assertFalse(self.tx.customers)
+
+    def test_edit_cancels_only_the_members_own_draft(self):
+        owner_token = self.token(self.owner, 5)
+        worker_token = self.token(self.worker, 5)
+        self.assertIn("Edit tidak disimpan", self.app.invalidate_edit(self.worker, 5))
+        self.assertEqual(self.tx.rows[worker_token]["state"], "superseded")
+        self.assertEqual(self.tx.rows[owner_token]["state"], "pending")
+
+    def test_unknown_people_unknown_roles_and_an_inactive_owner_are_refused(self):
+        self.tx.members[9] = ("owner", "Palsu")
+        for user_id in (9, 10):
+            self.assertEqual(self.app.handle(Actor(user_id, user_id, "private", False), 1, TEXT), "Akses ditolak.")
+        self.tx.active = False
+        self.assertEqual(self.app.handle(self.worker, 1, TEXT), "Akses ditolak.")
+        self.assertFalse(self.tx.rows)
+
 
 if __name__ == "__main__":
     unittest.main()

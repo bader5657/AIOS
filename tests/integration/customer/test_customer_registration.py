@@ -32,7 +32,8 @@ class CustomerRegistrationIntegrationTests(unittest.TestCase):
         password = uuid4().hex
         with self.admin() as connection:
             # No IF NOT EXISTS / destructive pre-clean: unknown state must fail.
-            for filename in ("0006_create_customers.up.sql", "0007_customer_registration.up.sql", "0008_customer_phone.up.sql"):
+            for filename in ("0006_create_customers.up.sql", "0007_customer_registration.up.sql", "0008_customer_phone.up.sql",
+                             "0010_business_members.up.sql", "0012_customer_registration_members.up.sql"):
                 connection.execute((ROOT / "migrations/postgres" / filename).read_text())
             connection.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEROLE NOINHERIT").format(sql.Identifier(self.role), sql.Literal(password)))
             for grant in (
@@ -41,6 +42,8 @@ class CustomerRegistrationIntegrationTests(unittest.TestCase):
                 "GRANT SELECT, UPDATE(last_draft_message_id) ON business_owner TO {}",
                 "GRANT SELECT, INSERT, UPDATE ON customer_confirmations TO {}",
                 "GRANT SELECT, INSERT ON customer_registration_audit TO {}",
+                "GRANT SELECT ON business_members TO {}",
+                "GRANT SELECT, INSERT, UPDATE ON customer_draft_cursors TO {}",
             ):
                 connection.execute(sql.SQL(grant).format(sql.Identifier(self.role)))
             enroll(connection, 42, "disposable:synthetic-verified-identity", "disposable:test-approval")
@@ -50,7 +53,7 @@ class CustomerRegistrationIntegrationTests(unittest.TestCase):
 
     def tearDown(self):
         with self.admin() as connection:
-            for filename in ("0007_customer_registration.down.sql", "0006_create_customers.down.sql"):
+            for filename in ("0012_customer_registration_members.down.sql", "0010_business_members.down.sql", "0007_customer_registration.down.sql", "0006_create_customers.down.sql"):
                 connection.execute((ROOT / "migrations/postgres" / filename).read_text())
             connection.execute(sql.SQL("REVOKE USAGE ON SCHEMA public FROM {}").format(sql.Identifier(self.role)))
             connection.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(self.role)))
@@ -311,3 +314,77 @@ class CustomerRegistrationIntegrationTests(unittest.TestCase):
         asyncio.run(handle_customer_callback(SimpleNamespace(callback_query=query), self.app))
         self.assertEqual(bot.send_message.await_args.args[1], "Akses ditolak.")
         self.assertEqual(self.counts(), (0, 0))
+
+
+class CustomerRegistrationMemberIntegrationTests(CustomerRegistrationIntegrationTests):
+    """Admin / Karyawan (0010, 0012) on the same disposable database."""
+    WORKER = Actor(7, 7, "private", False)
+
+    def setUp(self):
+        super().setUp()
+        with self.admin() as connection:
+            connection.execute(
+                "INSERT INTO business_members (telegram_user_id, display_name, role, status, requested_at, decided_at) "
+                "VALUES (7, 'Budi', 'karyawan', 'active', now(), now())")
+
+    def rows(self, statement):
+        with self.admin() as connection:
+            return connection.execute(statement).fetchall()
+
+    def test_member_saves_with_audit_cursor_and_notice(self):
+        self.send(1, TEXT, self.WORKER)
+        token = self.rows("SELECT token FROM customer_confirmations WHERE owner_id = 7")[0][0]
+        reply = self.send(2, "konfirmasi_pelanggan " + token, self.WORKER)
+        self.assertIn("Pelanggan tersimpan", reply)
+        self.assertEqual(reply.notice[0], 42)
+        self.assertEqual(self.rows("SELECT owner_id, chat_id FROM customer_registration_audit"), [(7, 7)])
+        self.assertEqual(self.rows("SELECT telegram_user_id, last_draft_message_id FROM customer_draft_cursors"), [(7, 1)])
+        self.assertEqual(self.rows("SELECT last_draft_message_id FROM business_owner"), [(0,)])
+
+    def test_owner_and_member_drafts_are_independent(self):
+        self.send(40, TEXT)
+        self.send(3, TEXT, self.WORKER)
+        self.send(4, "batal pelanggan", self.WORKER)
+        self.assertEqual(self.rows("SELECT owner_id, state FROM customer_confirmations ORDER BY owner_id"),
+                         [(7, "superseded"), (42, "pending")])
+
+    def test_revoked_member_has_no_access_and_role_cannot_manage_people(self):
+        with self.admin() as connection:
+            connection.execute("UPDATE business_members SET status = 'revoked'")
+        self.assertEqual(self.send(1, TEXT, self.WORKER), "Akses ditolak.")
+        with psycopg.connect(self.dsn, autocommit=True) as connection:
+            for statement in ("UPDATE business_members SET status = 'active'",
+                              "INSERT INTO business_members (telegram_user_id, display_name, status, requested_at) "
+                              "VALUES (9, 'x', 'pending', now())"):
+                with self.subTest(statement=statement), self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                    connection.execute(statement)
+
+    def test_column_grants_on_business_members_are_refused(self):
+        for grant in ("GRANT UPDATE (status, role, decided_at) ON business_members TO {}",
+                      "GRANT INSERT (telegram_user_id) ON business_members TO {}"):
+            with self.subTest(grant=grant):
+                with self.admin() as connection:
+                    connection.execute(sql.SQL(grant).format(sql.Identifier(self.role)))
+                with self.assertRaises(PermissionError):
+                    self.send(1, TEXT, self.WORKER)
+                with self.admin() as connection:
+                    connection.execute(sql.SQL("REVOKE INSERT, UPDATE ON business_members FROM {}").format(
+                        sql.Identifier(self.role)))
+                    for column in ("status", "role", "decided_at", "telegram_user_id"):
+                        connection.execute(sql.SQL("REVOKE INSERT ({c}), UPDATE ({c}) ON business_members FROM {r}").format(
+                            c=sql.Identifier(column), r=sql.Identifier(self.role)))
+        self.assertIn("Periksa data pelanggan", self.send(1, TEXT, self.WORKER))
+
+    def test_migration_0012_rolls_back_after_a_member_saved(self):
+        self.send(1, TEXT, self.WORKER)
+        token = self.rows("SELECT token FROM customer_confirmations")[0][0]
+        self.send(2, "konfirmasi_pelanggan " + token, self.WORKER)
+        with self.admin() as connection:
+            connection.execute((ROOT / "migrations/postgres/0012_customer_registration_members.down.sql").read_text())
+        self.assertEqual(self.rows("SELECT owner_id, state FROM customer_confirmations"), [(7, "consumed")])
+        self.assertIn("Periksa data pelanggan", self.send(5, TEXT))
+        with self.admin() as connection:
+            connection.execute((ROOT / "migrations/postgres/0012_customer_registration_members.up.sql").read_text())
+            connection.execute(sql.SQL("GRANT SELECT, INSERT, UPDATE ON customer_draft_cursors TO {}").format(
+                sql.Identifier(self.role)))
+

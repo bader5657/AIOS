@@ -60,8 +60,23 @@ async def handle_customer_registration(update, registration):
             preview + "\nTekan Simpan untuk menyimpan atau Batal untuk membatalkan.",
             reply_markup=confirmation_buttons(token), parse_mode=None)
     else:
-        await message.reply_text(reply, parse_mode=None)
+        try:
+            await message.reply_text(reply, parse_mode=None)
+        finally:
+            # The save is committed: tell the Owner even if this reply failed.
+            await _notify(message, reply)
     return True
+
+
+async def _notify(source, reply):
+    """Tell the Owner what an Admin / Karyawan saved; never undoes the save."""
+    notice = getattr(reply, "notice", None)
+    if notice is None:
+        return
+    try:
+        await source.get_bot().send_message(notice[0], notice[1], parse_mode=None)
+    except Exception:
+        pass
 
 
 async def handle_customer_callback(update, registration):
@@ -87,7 +102,11 @@ async def handle_customer_callback(update, registration):
     except Exception:
         reply, handled = FAILURE, False
     # Deliver the outcome first: if sending fails, the keyboard stays as the retry.
-    await query.get_bot().send_message(chat.id, reply, parse_mode=None)
+    try:
+        await query.get_bot().send_message(chat.id, reply, parse_mode=None)
+    finally:
+        # The save is committed: tell the Owner even if this reply failed.
+        await _notify(query, reply)
     if handled:
         try:
             await query.edit_message_reply_markup(reply_markup=None)

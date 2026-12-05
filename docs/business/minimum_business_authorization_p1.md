@@ -6,6 +6,11 @@ Base: `49bd23166556c13969814b65bb29092cb4f05b6d` (PR #324).
 This document records the authorized development scope, not production
 enrollment, activation, deployment approval, or a new Frozen P1 decision.
 
+Extended 2026-12-05 by Owner decision (`sistem_peran.md`, migrations
+0010–0012): active Admin / Karyawan registered by the Owner may also register
+customers, each with their own draft sequence, and the Owner is notified.
+Owner enrollment below is unchanged.
+
 ## Authority and identity
 
 - Owner decisions approve scope. A PR approval authorizes the specified code

@@ -113,9 +113,12 @@ async def handle_goods_receipt(update, goods, reader=None):
     except Exception:
         # Do not disclose database addresses, business data or bearer tokens.
         reply = FAILURE
-    await _send(message, reply)
-    if edited is None:
-        await _notify(message, reply)
+    try:
+        await _send(message, reply)
+    finally:
+        # A committed save is told to the Owner even if this reply failed.
+        if edited is None:
+            await _notify(message, reply)
     return True
 
 
@@ -236,8 +239,11 @@ async def handle_goods_callback(update, goods):
     except Exception:
         reply, handled = FAILURE, False
     # Deliver the outcome first: if sending fails, the keyboard stays as the retry.
-    await query.get_bot().send_message(chat.id, reply, parse_mode=None)
-    await _notify(query, reply)
+    try:
+        await query.get_bot().send_message(chat.id, reply, parse_mode=None)
+    finally:
+        # A committed save is told to the Owner even if this reply failed.
+        await _notify(query, reply)
     if handled:
         try:
             await query.edit_message_reply_markup(reply_markup=None)

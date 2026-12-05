@@ -13,10 +13,13 @@ Added
 - Admin / Karyawan registration (`daftar`, `pengguna`), Owner-managed
   (`docs/business/sistem_peran.md`, migration 0010)
 
-Not yet in production
-
 - Goods receipt for active Admin / Karyawan, with a notice to the Owner on
   every save (migration 0011)
+
+Not yet in production
+
+- Customer registration for active Admin / Karyawan, with a notice to the
+  Owner on every save (migration 0012)
 
 ## 0.1.0-alpha
 

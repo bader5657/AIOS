@@ -1,4 +1,4 @@
-"""PostgreSQL unit of work for the single-owner customer capability."""
+"""PostgreSQL unit of work for the customer capability (Owner, Admin, Karyawan)."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
@@ -33,6 +33,9 @@ class PostgresCustomerRegistrationTransactions:
                       OR has_column_privilege(current_user, 'business_owner', 'active', 'UPDATE')
                       OR has_column_privilege(current_user, 'business_owner', 'telegram_user_id', 'UPDATE')
                       OR has_table_privilege(current_user, 'customer_registration_audit', 'UPDATE,DELETE,TRUNCATE')
+                      OR has_table_privilege(current_user, 'business_members', 'DELETE,TRUNCATE')
+                      -- Also column grants: only the Owner manages people.
+                      OR has_any_column_privilege(current_user, 'business_members', 'INSERT,UPDATE')
                       OR pg_has_role(current_user, c.relowner, 'MEMBER')
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'business_owner'::regclass
@@ -51,13 +54,40 @@ class _Transaction:
             "FROM business_owner WHERE singleton = TRUE FOR UPDATE"
         ).fetchone()
 
-    def advance_draft(self, message_id):
+    def active_member(self, user_id):
+        """(role, display name) of an active Admin / Karyawan, else None."""
+        return self.connection.execute(
+            "SELECT role, display_name FROM business_members "
+            "WHERE telegram_user_id = %s AND status = 'active'",
+            (user_id,),
+        ).fetchone()
+
+    def member_last_draft(self, user_id):
+        row = self.connection.execute(
+            "SELECT last_draft_message_id FROM customer_draft_cursors WHERE telegram_user_id = %s",
+            (user_id,),
+        ).fetchone()
+        return 0 if row is None else row[0]
+
+    def advance_draft(self, user_id, message_id, owner):
+        """Record this person's newest draft message and cancel only their pending draft."""
+        if owner:
+            self.connection.execute(
+                "UPDATE business_owner SET last_draft_message_id = %s WHERE singleton = TRUE",
+                (message_id,),
+            )
+        else:
+            self.connection.execute(
+                """INSERT INTO customer_draft_cursors (telegram_user_id, last_draft_message_id)
+                   VALUES (%s, %s)
+                   ON CONFLICT (telegram_user_id)
+                   DO UPDATE SET last_draft_message_id = EXCLUDED.last_draft_message_id""",
+                (user_id, message_id),
+            )
         self.connection.execute(
-            "UPDATE business_owner SET last_draft_message_id = %s WHERE singleton = TRUE",
-            (message_id,),
-        )
-        self.connection.execute(
-            "UPDATE customer_confirmations SET state = 'superseded' WHERE state = 'pending'"
+            "UPDATE customer_confirmations SET state = 'superseded' "
+            "WHERE owner_id = %s AND state = 'pending'",
+            (user_id,),
         )
 
     def _one(self, sql, parameters):
@@ -65,8 +95,9 @@ class _Transaction:
             cursor.execute(sql, parameters)
             return cursor.fetchone()
 
-    def by_request(self, message_id):
-        return self._one("SELECT * FROM customer_confirmations WHERE message_id = %s", (message_id,))
+    def by_request(self, user_id, message_id):
+        return self._one("SELECT * FROM customer_confirmations WHERE owner_id = %s AND message_id = %s",
+                         (user_id, message_id))
 
     def by_token(self, token):
         return self._one("SELECT * FROM customer_confirmations WHERE token = %s FOR UPDATE", (token,))

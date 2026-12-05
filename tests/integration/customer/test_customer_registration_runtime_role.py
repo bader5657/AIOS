@@ -18,6 +18,7 @@ from scripts.bootstrap_business_owner import enroll
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts/admin/customer_registration_runtime_role.sql"
+MEMBERS_SCRIPT = ROOT / "scripts/admin/customer_members_runtime_role.sql"
 ROLE = "aios_customer_runtime"
 TEXT = 'catat_pelanggan {"name":"Ani","address":"Jalan 1","city":"Solo","notes":null}'
 ACTOR = Actor(42, 42, "private", False)
@@ -36,9 +37,10 @@ class CustomerRegistrationRuntimeRoleTests(unittest.TestCase):
         with self.admin() as connection:
             # No IF NOT EXISTS / destructive pre-clean: unknown state must fail.
             for filename in ("0006_create_customers.up.sql", "0007_customer_registration.up.sql",
-                             "0008_customer_phone.up.sql"):
+                             "0008_customer_phone.up.sql", "0010_business_members.up.sql", "0012_customer_registration_members.up.sql"):
                 connection.execute((ROOT / "migrations/postgres" / filename).read_text())
             connection.execute(SCRIPT.read_text())
+            connection.execute(MEMBERS_SCRIPT.read_text())
             # The administrator enables login only after setting a password.
             connection.execute(sql.SQL("ALTER ROLE {} LOGIN PASSWORD {}").format(
                 sql.Identifier(ROLE), sql.Literal(self.password)))
@@ -47,7 +49,7 @@ class CustomerRegistrationRuntimeRoleTests(unittest.TestCase):
 
     def tearDown(self):
         with self.admin() as connection:
-            for filename in ("0007_customer_registration.down.sql", "0006_create_customers.down.sql"):
+            for filename in ("0012_customer_registration_members.down.sql", "0010_business_members.down.sql", "0007_customer_registration.down.sql", "0006_create_customers.down.sql"):
                 connection.execute((ROOT / "migrations/postgres" / filename).read_text())
             connection.execute(sql.SQL("REVOKE USAGE ON SCHEMA public FROM {}").format(sql.Identifier(ROLE)))
             connection.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(ROLE)))
