@@ -1,6 +1,6 @@
 # Sisa bahan (update stok dari hitungan sisa)
 
-Status: **dibuat, belum aktif di server**. Rencana kerja no 5 di
+Status: **aktif di server** (PR #352, 2026-12-06). Rencana kerja no 5 di
 `rencana_pengembangan.md`. Keputusan Owner 2026-12-05.
 
 ## Tujuan

@@ -14,8 +14,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 2b | Perbaikan: file umum (mis. JPG yang dikirim sebagai File) tersimpan tanpa error arsip | selesai (PR #341), aktif di server |
 | 3 | Sistem peran Owner / Admin / Karyawan (sementara hanya Owner), `sistem_peran.md`. 3a: pendaftaran dan pengaturan pengguna; 3b: fitur terbuka untuk Admin/Karyawan | selesai: 3a (PR #343), 3b-1 barang masuk (PR #344), 3b-2 pelanggan (PR #345); semua aktif di server |
 | 4 | Daftar supplier, `daftar_supplier.md`. 4a: daftar, pencocokan nama saat Simpan, tombol pilih; 4b: ganti nama dan gabung (perintah teks dan tombol ✏️ / 🔗) | selesai: 4a (PR #347), 4b (PR #349), tombol (PR #351); aktif di server |
-| 5 | Update stok (sisa bahan), `sisa_bahan.md`: form sisa hasil hitung, selisih menjadi pemakaian atau selisih lebih | dibuat (PR #352), belum aktif di server |
-| 6 | Koreksi stok (catatan barang masuk yang salah) | menunggu |
+| 5 | Update stok (sisa bahan), `sisa_bahan.md`: form sisa hasil hitung, selisih menjadi pemakaian atau selisih lebih | selesai (PR #352), aktif di server |
+| 6 | Koreksi stok (catatan barang masuk yang salah) | berikutnya |
 | 7 | Produk dan resep bahan | menunggu |
 | 8 | Laporan pembelian | menunggu |
 | 9 | HPP | menunggu |
@@ -88,6 +88,27 @@ Keputusan Owner (2026-12-05):
   diterima: stok mengikuti hasil hitung, dan kelebihannya dicatat sebagai
   **selisih lebih** (bukan pemakaian). Owner diberi tahu supaya bisa dicek,
   misalnya ada surat jalan yang belum dicatat.
+
+### No 6: koreksi stok
+
+Keputusan Owner (2026-12-06):
+
+- Yang bisa dikoreksi: **jumlah, bahan dan harga** di surat jalan yang
+  sudah tersimpan. Harga ikut, karena dipakai laporan pembelian (8) dan
+  HPP (9).
+- Yang boleh mengoreksi: **Owner dan Admin**; Owner diberi tahu bila Admin
+  yang melakukan.
+- Caranya: surat jalan yang salah **dibatalkan lalu dicatat ulang**.
+  Riwayatnya tetap ada.
+- Peringatan di pratinjau (hanya peringatan, tetap bisa disimpan):
+  - **A. Surat jalan ganda**: supplier dan nomor surat jalan sama dengan
+    yang sudah tersimpan.
+  - **B. Harga berbeda lebih dari 20%** dari harga terakhir bahan itu.
+    Kenaikan harga biasa lolos tanpa catatan; harga baru menjadi patokan
+    berikutnya.
+  - **C. Jumlah tidak biasa**: jauh lebih besar dari biasanya untuk bahan
+    itu.
+- **D. Rekap harian ke Owner** dibuat sesudah No 6.
 
 ### No 7 dan 9: produk, resep dan HPP
 
