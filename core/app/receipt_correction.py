@@ -31,6 +31,8 @@ PICK = re.compile(r"kb:([0-9a-f]{32})")
 CONFIRM = re.compile(r"kbc:([0-9a-f]{32})")
 KEEP = "kbn"
 LIST_LIMIT = 10
+SHORT_NAMES = 3
+SHORT_BUDGET = 300
 DECIDERS = {"owner", "admin"}
 WIB = timezone(timedelta(hours=7))
 ONLY_DECIDERS = "Hanya Owner dan Admin yang bisa mengoreksi barang masuk."
@@ -94,11 +96,13 @@ class ReceiptCorrection:
             if access[0] not in DECIDERS:
                 return [Reply(actor.chat_id, ONLY_DECIDERS)]
             if prefix is not None:
-                found = tx.receipts_by_prefix(prefix)
-                if len(found) != 1:
-                    return [Reply(actor.chat_id, NOT_FOUND if not found else
-                                  "Ada lebih dari satu catatan dengan awalan itu; tulis No. catatan lebih panjang.")]
-                return self._preview(tx, actor, found[0])
+                found = tx.receipts_by_prefix(prefix, LIST_LIMIT)
+                if not found:
+                    return [Reply(actor.chat_id, NOT_FOUND)]
+                if len(found) == 1:
+                    return self._preview(tx, actor, found[0][0])
+                return [Reply(actor.chat_id, "Ada beberapa catatan dengan awalan itu; pilih surat jalannya:",
+                              self._buttons(found))]
             return self._list(tx, actor)
 
     def press(self, actor, data):
@@ -128,8 +132,11 @@ class ReceiptCorrection:
             return [Reply(actor.chat_id, "Belum ada barang masuk yang bisa dikoreksi.")]
         text = ("Pilih surat jalan yang salah (terbaru di atas). Setelah dibatalkan, catat yang benar "
                 "dengan barang masuk.\nSurat jalan lebih lama: koreksi barang masuk <No. catatan>")
-        buttons = tuple(((_label(row), "kb:" + row[0].hex),) for row in rows)
-        return [Reply(actor.chat_id, text, buttons)]
+        return [Reply(actor.chat_id, text, ReceiptCorrection._buttons(rows))]
+
+    @staticmethod
+    def _buttons(rows):
+        return tuple(((_label(row), "kb:" + row[0].hex),) for row in rows)
 
     @staticmethod
     def _describe(plan):
@@ -176,7 +183,10 @@ class ReceiptCorrection:
         text = "\n".join(["Batalkan surat jalan ini?"] + self._describe(plan)
                          + ["Akibat ke stok:"] + self._effects(plan, False))
         if short:
-            names = ", ".join(m["name"] for m in short)
+            names = ", ".join(m["name"] for m in short[:SHORT_NAMES])
+            if len(short) > SHORT_NAMES:
+                names += f" dan {len(short) - SHORT_NAMES} bahan lain"
+            names = names if len(names) <= SHORT_BUDGET else names[:SHORT_BUDGET - 1] + "…"
             return [Reply(actor.chat_id, text + f"\nTidak bisa dibatalkan: stok {names} sekarang lebih kecil "
                                                 "dari isi surat jalan. Laporkan sisa bahan dulu, lalu coba lagi.")]
         text += "\nSetelah dibatalkan, catatan ini tetap tersimpan sebagai riwayat. " + RECORD_AGAIN

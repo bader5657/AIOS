@@ -96,6 +96,9 @@ class ReceiptCorrectionPostgresTests(StockCountPostgresTests):
         short = self.query("SELECT left(receipt_id::text, 8) FROM material_receipts")[0][0]
         (preview,) = self.correction.handle(OWNER, "koreksi barang masuk " + short)
         self.assertIn("No. catatan: " + short, preview.text)
+        full = self.query("SELECT replace(receipt_id::text, '-', '') FROM material_receipts")[0][0]
+        (preview,) = self.correction.handle(OWNER, "koreksi barang masuk " + full[:12])
+        self.assertIn("No. catatan: " + short, preview.text)
 
     def test_runtime_role_cannot_rewrite_cancellations(self):
         self.receive()

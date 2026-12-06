@@ -53,7 +53,8 @@ Hanya **Owner dan Admin**. Bila Admin yang membatalkan, Owner diberi tahu.
    menampilkan 10 surat jalan terakhir, masing-masing dengan tombol
    (tanggal · nomor surat jalan · supplier). Surat jalan yang lebih lama:
    `koreksi barang masuk <No. catatan>`; No. catatan ada di pesan "Barang
-   masuk tersimpan".
+   masuk tersimpan". Kalau ada beberapa catatan dengan awalan yang sama,
+   bot menampilkan semuanya sebagai tombol.
 2. Tekan surat jalan yang salah. Bot menampilkan isinya dan **akibat ke
    stok** setiap bahan, misalnya `Lem Pelangi: 250 kg → 50 kg`.
 3. Tekan **🗑 Batalkan surat jalan**, atau **❌ Tidak**.

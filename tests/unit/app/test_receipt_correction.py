@@ -36,8 +36,10 @@ class FakeTx:
                 for rid, r in self.s["receipts"].items() if rid not in self.s["cancelled"]]
         return sorted(rows, key=lambda row: row[4], reverse=True)[:limit]
 
-    def receipts_by_prefix(self, prefix):
-        return [rid for rid in self.s["receipts"] if str(rid).startswith(prefix)][:2]
+    def receipts_by_prefix(self, prefix, limit):
+        rows = [(rid, r["supplier"], r["number"], r["date"], r["saved"], len(r["items"]))
+                for rid, r in self.s["receipts"].items() if rid.hex.startswith(prefix)]
+        return sorted(rows, key=lambda row: row[4], reverse=True)[:limit]
 
     def cancellation(self, receipt_id, lock=False):
         r = self.s["receipts"].get(receipt_id)
@@ -161,6 +163,25 @@ class ReceiptCorrectionTests(unittest.TestCase):
         (preview,) = self.app.press(OWNER, "kb:" + R1.hex)
         self.assertLessEqual(len(preview.text), 4096)
         self.assertIn("baris lain", preview.text)
+
+    def test_many_short_materials_fit_one_message(self):
+        self.store["receipts"][R1]["items"] = [(f"Bahan {n:02d} " + "panjang " * 8, f"m{n}", "10", "kg", "100")
+                                               for n in range(20)]
+        self.store["stock"].update({f"m{n}": Decimal(5) for n in range(20)})
+        (preview,) = self.app.press(OWNER, "kb:" + R1.hex)
+        self.assertLessEqual(len(preview.text), 4096)
+        self.assertIn("dan 17 bahan lain", preview.text)
+        self.assertEqual(preview.buttons, ())
+
+    def test_shared_prefix_lists_the_notes_and_longer_prefix_finds_one(self):
+        r3 = UUID("11111111-9999-4111-8111-111111111111")
+        self.store["receipts"][r3] = dict(supplier="Lain", number="SJ-09", date=None, saved=SAVED,
+                                          items=[("Lem", LEM, "1", "kg", None)])
+        (choose,) = self.app.handle(OWNER, "koreksi barang masuk 11111111")
+        self.assertIn("pilih surat jalannya", choose.text)
+        self.assertEqual({row[0][1] for row in choose.buttons}, {"kb:" + R1.hex, "kb:" + r3.hex})
+        (preview,) = self.app.handle(OWNER, "koreksi barang masuk 111111119999")
+        self.assertIn("SJ-09", preview.text)
 
 
 if __name__ == "__main__":

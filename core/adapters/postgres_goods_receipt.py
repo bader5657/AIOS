@@ -290,13 +290,16 @@ class _Transaction:
             (limit,),
         ).fetchall()
 
-    def receipts_by_prefix(self, prefix):
-        """Posted notes whose number (No. catatan) starts with these hex digits."""
-        return [row[0] for row in self.connection.execute(
-            "SELECT receipt_id FROM material_receipts WHERE status = 'POSTED' AND receipt_id::text LIKE %s "
-            "ORDER BY received_at DESC LIMIT 2",
-            (prefix + "%",),
-        ).fetchall()]
+    def receipts_by_prefix(self, prefix, limit):
+        """Rows as recent_receipts for posted notes whose No. catatan (hex digits, no hyphens) starts with prefix."""
+        return self.connection.execute(
+            """SELECT r.receipt_id, r.supplier_name, r.document_number, r.document_date, r.received_at,
+                      (SELECT count(*) FROM material_receipt_items i WHERE i.receipt_id = r.receipt_id)
+               FROM material_receipts r
+               WHERE r.status = 'POSTED' AND replace(r.receipt_id::text, '-', '') LIKE %s
+               ORDER BY r.received_at DESC, r.receipt_id LIMIT %s""",
+            (prefix + "%", limit),
+        ).fetchall()
 
     def cancellation(self, receipt_id, lock=False):
         """The note, its lines and what cancelling does to each material's stock; None if unknown."""
