@@ -22,7 +22,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 7 | Produk dan resep bahan (pertanyaan di "No 7 dan 9" di bawah) | ditunda atas keputusan Owner (2026-12-06) |
 | 9 | HPP | ditunda; butuh No 7 |
 | 10 | Pesanan, penjualan, laporan penjualan | ditunda; butuh No 7 |
-| E | Catatan pemasangan di `docs/operations`: barang masuk dan baca foto, dan daftar isi server | berikutnya (2026-12-06) |
+| E | Catatan pemasangan di `docs/operations`: barang masuk dan baca foto (`2026-12-05-goods-receipt-production-activation.md`), dan daftar isi server (`isi_server.md`) | selesai (PR #359) |
+| F | Usulan baru, belum diputuskan (lihat "Usulan berikutnya" di bawah) | menunggu keputusan Owner |
 
 Alasan urutannya:
 
@@ -111,6 +112,35 @@ Keputusan Owner (2026-12-06):
   - **C. Jumlah tidak biasa**: jauh lebih besar dari biasanya untuk bahan
     itu.
 - **D. Rekap harian ke Owner** dibuat sesudah No 6.
+
+### Usulan berikutnya (F), dicatat 2026-12-06
+
+Owner berhenti sementara (2026-12-06). Saat dilanjutkan, pilih dari daftar
+ini; urutan saran: **F5 dulu, lalu F1**. Semua bisa dikerjakan tanpa No 7–10.
+
+Untuk usaha:
+
+- **F1. Peringatan stok menipis.** Owner menentukan batas minimum per bahan
+  (mis. `SH EF 600x1000: 500 lembar`); bot memberi tahu bila stok di bawah
+  batas, supaya bisa pesan ke pabrik tepat waktu.
+- **F2. Laporan pemakaian bahan.** `pemakaian`: berapa lembar setiap bahan
+  terpakai minggu / bulan ini, dari laporan sisa bahan.
+- **F3. Riwayat harga bahan.** `harga <bahan>`: harga dari surat jalan ke
+  surat jalan. Ini juga potongan awal laporan pembelian (No 8).
+- **F4. Ekspor ke Excel.** `ekspor`: bot mengirim file Excel barang masuk dan
+  stok, mis. untuk pembukuan.
+
+Untuk keamanan data:
+
+- **F5. Uji pemulihan backup.** Backup malam belum pernah dicoba dipulihkan.
+  Pulihkan ke database percobaan terpisah (data asli tidak disentuh), dipandu
+  di server.
+- **F6. Simpan salinan `/opt/aios/docker/postgres/.env`** di tempat aman milik
+  Owner (bukan GitHub, bukan chat). File ini tidak ikut backup malam dan
+  dibutuhkan untuk memasang ulang database (`docs/operations/isi_server.md`).
+
+Yang juga masih terbuka: No 6c di bawah (ditunda), dan No 7–10 (ditunda,
+urutan 8 → 7 → 9 → 10).
 
 ### No 6c: perbaikan kecil (ditunda, 2026-12-06)
 
