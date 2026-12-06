@@ -309,6 +309,12 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.stock_count", "core.app.customer_registration"),
                 ("core.adapters.telegram.stock_count", "core.adapters.telegram.business_members"),
                 ("core.adapters.telegram.stock_count", "core.adapters.postgres_goods_receipt"),
+                # Opt-in koreksi barang masuk (rencana no 6b), on the goods-receipt role.
+                ("core.adapters.telegram.main", "core.adapters.telegram.receipt_correction"),
+                ("core.adapters.telegram.receipt_correction", "core.app.receipt_correction"),
+                ("core.adapters.telegram.receipt_correction", "core.app.customer_registration"),
+                ("core.adapters.telegram.receipt_correction", "core.adapters.telegram.business_members"),
+                ("core.adapters.telegram.receipt_correction", "core.adapters.postgres_goods_receipt"),
                 # Goods notices reuse the paced sender.
                 ("core.adapters.telegram.goods_receipt", "core.adapters.telegram.business_members"),
                 # Opt-in goods receipt route.

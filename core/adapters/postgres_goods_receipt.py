@@ -71,6 +71,11 @@ class PostgresGoodsReceiptTransactions:
                                                            'UPDATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('stock_count_confirmations'),
                                                       'DELETE,TRUNCATE'), FALSE)
+                      -- Koreksi (0016): a cancellation is add-only.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('receipt_cancellations'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('receipt_cancellations'),
+                                                           'UPDATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -89,6 +94,16 @@ def _key(name):
 class _Transaction:
     def __init__(self, connection):
         self.connection = connection
+        self._cancellations = None
+
+    def _live(self, alias="r"):
+        """SQL keeping only delivery notes that were not cancelled (migration 0016, once applied)."""
+        if self._cancellations is None:
+            self._cancellations = self.connection.execute(
+                "SELECT to_regclass('receipt_cancellations') IS NOT NULL").fetchone()[0]
+        if not self._cancellations:
+            return ""
+        return f" AND NOT EXISTS (SELECT 1 FROM receipt_cancellations x WHERE x.receipt_id = {alias}.receipt_id)"
 
     def _one(self, sql, parameters=()):
         with self.connection.cursor(row_factory=dict_row) as cursor:
@@ -239,28 +254,117 @@ class _Transaction:
                 WHERE r.status = 'POSTED'
                   AND lower(regexp_replace(btrim(r.document_number), '[[:space:]]+', ' ', 'g'))
                       = lower(regexp_replace(btrim(%(number)s), '[[:space:]]+', ' ', 'g'))
-                  AND {same_supplier}
+                  AND {same_supplier}{self._live()}
                 ORDER BY r.received_at DESC""",
             {"supplier": supplier, "number": document_number},
         ).fetchall()
 
     def material_history(self, name, unit):
         """(last unit price, largest quantity in one receipt) of a material, None when unknown."""
+        live = self._live()
         row = self.connection.execute(
-            """SELECT
+            f"""SELECT
                  (SELECT i.unit_price FROM material_receipt_items i JOIN material_receipts r USING (receipt_id)
-                  WHERE i.material_id = m.material_id AND i.unit_price IS NOT NULL AND r.status = 'POSTED'
+                  WHERE i.material_id = m.material_id AND i.unit_price IS NOT NULL AND r.status = 'POSTED'{live}
                   ORDER BY r.received_at DESC, i.line_number DESC LIMIT 1),
                  (SELECT max(per_receipt) FROM (
                     -- A delivery note may list one material on several lines.
                     SELECT sum(i.total_qty) AS per_receipt
                     FROM material_receipt_items i JOIN material_receipts r USING (receipt_id)
-                    WHERE i.material_id = m.material_id AND r.status = 'POSTED'
+                    WHERE i.material_id = m.material_id AND r.status = 'POSTED'{live}
                     GROUP BY r.receipt_id) totals)
                FROM material_stock m WHERE lower(btrim(m.name)) = %s AND m.unit = %s""",
             (_key(name), unit),
         ).fetchone()
         return (None, None) if row is None else (row[0], row[1])
+
+    # Koreksi barang masuk (rencana no 6b, migration 0016).
+
+    def recent_receipts(self, limit):
+        """(receipt_id, supplier, number, document date, saved at, lines) of the newest live notes."""
+        return self.connection.execute(
+            f"""SELECT r.receipt_id, r.supplier_name, r.document_number, r.document_date, r.received_at,
+                      (SELECT count(*) FROM material_receipt_items i WHERE i.receipt_id = r.receipt_id)
+               FROM material_receipts r WHERE r.status = 'POSTED'{self._live()}
+               ORDER BY r.received_at DESC, r.receipt_id LIMIT %s""",
+            (limit,),
+        ).fetchall()
+
+    def receipts_by_prefix(self, prefix):
+        """Posted notes whose number (No. catatan) starts with these hex digits."""
+        return [row[0] for row in self.connection.execute(
+            "SELECT receipt_id FROM material_receipts WHERE status = 'POSTED' AND receipt_id::text LIKE %s "
+            "ORDER BY received_at DESC LIMIT 2",
+            (prefix + "%",),
+        ).fetchall()]
+
+    def cancellation(self, receipt_id, lock=False):
+        """The note, its lines and what cancelling does to each material's stock; None if unknown."""
+        receipt = self._one(
+            """SELECT r.receipt_id, r.supplier_name, r.document_number, r.document_date, r.received_at,
+                      c.cancelled_at
+               FROM material_receipts r LEFT JOIN receipt_cancellations c USING (receipt_id)
+               WHERE r.receipt_id = %s AND r.status = 'POSTED'""",
+            # The note is not row-locked (the role may not update it): the
+            # advisory lock serializes requests and its primary key stops a
+            # second cancellation.
+            (receipt_id,),
+        )
+        if receipt is None:
+            return None
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """SELECT receipt_item_id, line_number, canonical_display_name AS name, material_id,
+                          total_qty AS qty, unit, unit_price AS price
+                   FROM material_receipt_items WHERE receipt_id = %s ORDER BY line_number""",
+                (receipt_id,),
+            )
+            items = cursor.fetchall()
+            cursor.execute(
+                """SELECT m.material_id, m.name, m.unit, m.stock_qty AS stock,
+                          (SELECT max(c.counted_at) FROM stock_count_lines l JOIN stock_counts c USING (count_id)
+                           WHERE l.material_id = m.material_id AND c.counted_at > %s) AS counted_at
+                   FROM material_stock m WHERE m.material_id = ANY(%s)
+                   ORDER BY lower(m.name), m.unit""" + (" FOR UPDATE OF m" if lock else ""),
+                (receipt["received_at"], [item["material_id"] for item in items]),
+            )
+            materials = cursor.fetchall()
+        for material in materials:
+            material["qty"] = sum((item["qty"] for item in items if item["material_id"] == material["material_id"]),
+                                  Decimal(0))
+        return dict(receipt, items=items, materials=materials)
+
+    def cancel_receipt(self, plan, actor_reference):
+        """Record the cancellation; stock goes back for every material not counted since."""
+        now = self.clock()
+        self.connection.execute(
+            "INSERT INTO receipt_cancellations (receipt_id, cancelled_at, cancelled_by_actor_reference) "
+            "VALUES (%s, %s, %s)",
+            (plan["receipt_id"], now, actor_reference),
+        )
+        stock = {m["material_id"]: m["stock"] for m in plan["materials"] if m["counted_at"] is None}
+        for item in plan["items"]:
+            if item["material_id"] not in stock:
+                continue
+            before = stock[item["material_id"]]
+            after = before - item["qty"]
+            if after < 0:
+                raise ValueError("stock would go below zero")
+            self.connection.execute(
+                """INSERT INTO inventory_movements
+                   (movement_id, material_id, movement_type, quantity_delta, unit,
+                    source_cancelled_item_id, occurred_at, posting_actor_reference,
+                    balance_before, balance_after)
+                   VALUES (%s,%s,'RECEIPT_CANCEL',%s,%s,%s,%s,%s,%s,%s)""",
+                (uuid4(), item["material_id"], -item["qty"], item["unit"], item["receipt_item_id"], now,
+                 actor_reference, before, after),
+            )
+            stock[item["material_id"]] = after
+        for material_id, quantity in stock.items():
+            self.connection.execute(
+                "UPDATE material_stock SET stock_qty = %s, updated_at = %s WHERE material_id = %s",
+                (quantity, now, material_id),
+            )
 
     def active_admins(self):
         return [row[0] for row in self.connection.execute(
@@ -303,10 +407,10 @@ class _Transaction:
     def supplier_counts(self):
         """(supplier_id, name, number of delivery notes) of every supplier in use, by name."""
         return self.connection.execute(
-            """SELECT s.supplier_id, s.name, count(r.receipt_id)
+            f"""SELECT s.supplier_id, s.name, count(r.receipt_id)
                FROM suppliers s
                LEFT JOIN supplier_names n ON n.supplier_id = s.supplier_id
-               LEFT JOIN material_receipts r ON supplier_name_key(r.supplier_name) = n.name_key
+               LEFT JOIN material_receipts r ON supplier_name_key(r.supplier_name) = n.name_key{self._live()}
                WHERE s.merged_into_supplier_id IS NULL
                GROUP BY s.supplier_id, s.name
                ORDER BY supplier_name_key(s.name), s.supplier_id"""
@@ -315,9 +419,9 @@ class _Transaction:
     def pending_names(self):
         """(name_id, written name, number of delivery notes) not on the list yet, oldest first."""
         return self.connection.execute(
-            """SELECT n.name_id, n.sample_name, count(r.receipt_id)
+            f"""SELECT n.name_id, n.sample_name, count(r.receipt_id)
                FROM supplier_names n
-               LEFT JOIN material_receipts r ON supplier_name_key(r.supplier_name) = n.name_key
+               LEFT JOIN material_receipts r ON supplier_name_key(r.supplier_name) = n.name_key{self._live()}
                WHERE n.supplier_id IS NULL
                GROUP BY n.name_id, n.sample_name
                ORDER BY n.name_id"""
