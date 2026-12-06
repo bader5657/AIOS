@@ -22,7 +22,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 7 | Produk dan resep bahan (pertanyaan di "No 7 dan 9" di bawah) | ditunda atas keputusan Owner (2026-12-06) |
 | 9 | HPP | ditunda; butuh No 7 |
 | 10 | Pesanan, penjualan, laporan penjualan | ditunda; butuh No 7 |
-| E | Catatan pemasangan di `docs/operations`: barang masuk dan baca foto, dan daftar isi server | berikutnya (2026-12-06) |
+| E | Catatan pemasangan di `docs/operations`: barang masuk dan baca foto (`2026-12-05-goods-receipt-production-activation.md`), dan daftar isi server (`isi_server.md`) | selesai (PR #359) |
 
 Alasan urutannya:
 
