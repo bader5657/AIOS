@@ -203,6 +203,28 @@ class GoodsReceiptPostgresTests(unittest.TestCase):
                     connection.execute(sql.SQL("REVOKE " + privilege + " FROM {}").format(sql.Identifier(self.role)))
         self.assertIn("Stok", self.app.handle(OWNER, 1, "stok"))
 
+    def test_preview_warnings_read_posted_history(self):
+        self.app.handle(OWNER, 2, "konfirmasi_barang " + self.token(self.app.handle(OWNER, 1, FORM)))
+        preview = self.app.handle(OWNER, 3, "Supplier: suplier  box\nNo. Surat Jalan: sj-01\nBarang:\n"
+                                            "lem pelangi; 2.000 kg; 25.000\nKertas Duplex; 1.000 lembar; 2.600")
+        self.assertIn("⚠️ Surat jalan ganda? No. sj-01 dari supplier ini sudah tercatat (tanggal 01-09-2025).", preview)
+        self.assertNotIn('"lem pelangi": harga', preview)  # 19% is within 20%
+        self.assertIn('⚠️ "lem pelangi": 2.000 kg, paling banyak sebelumnya 200 kg.', preview)
+        self.assertNotIn('"Kertas Duplex"', preview.split("Perhatian")[1])
+        other = self.app.handle(OWNER, 4, "Supplier: Lain\nNo. Surat Jalan: SJ-01\nBarang:\nBenang; 1 roll; 90.000")
+        self.assertNotIn("Perhatian", other)
+        # An older receipt written with inner spaces is the same supplier.
+        with self.admin() as connection:
+            connection.execute("ALTER TABLE material_receipts DISABLE TRIGGER USER")
+            connection.execute("UPDATE material_receipts SET supplier_name = 'Suplier   Box'")
+            connection.execute("ALTER TABLE material_receipts ENABLE TRIGGER USER")
+        self.assertIn("Surat jalan ganda", self.app.handle(OWNER, 5, "Supplier: Suplier Box\nNo. Surat Jalan: SJ-01\n"
+                                                                    "Barang:\nBenang; 1 roll"))
+        # One delivery note listing a material twice counts as its total.
+        self.app.handle(OWNER, 7, "konfirmasi_barang " + self.token(self.app.handle(
+            OWNER, 6, "Supplier: B\nBarang:\nKertas Duplex; 6.072 lembar\nKertas Duplex; 10.500 lembar")))
+        self.assertNotIn("paling banyak", self.app.handle(OWNER, 8, "Supplier: B\nBarang:\nKertas Duplex; 40.000 lembar"))
+
     def test_half_priced_item_is_rejected_by_the_database(self):
         self.app.handle(OWNER, 2, "konfirmasi_barang " + self.token(self.app.handle(OWNER, 1, FORM)))
         for assignment in ("line_total = NULL", "unit_price = NULL"):
