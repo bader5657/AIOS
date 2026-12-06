@@ -49,7 +49,12 @@ keadaan server yang terlihat sesudahnya.
   ketikan tetap jalan. Bebaskan RAM: `docker rm -f aios-ollama`.
 - Barang masuk: hapus baris `AIOS_GOODS_RECEIPT_ENABLED=1`, restart. Data
   tetap tersimpan.
-- Database: pulihkan dari backup malam sebelum tanggal terkait (dipandu).
+- Database: pulihkan dari backup malam **hanya bila terpaksa** dan dipandu.
+  Memulihkan backup lama **menghapus semua catatan sesudah backup itu**
+  (barang masuk, sisa bahan, pelanggan, termasuk surat jalan asli dari uji
+  hari itu). Sebelumnya buat backup baru dan catat data yang lebih baru supaya
+  bisa dimasukkan lagi. Untuk satu surat jalan yang salah, pakai
+  `koreksi barang masuk` (`docs/business/koreksi_stok.md`), bukan pemulihan.
 
 ## Pembaruan setelah aktivasi
 

@@ -13,7 +13,8 @@ ada di satu tempat. Tidak ada password, token, ID Telegram, atau isi
 | Pengaturan dan rahasia | `/opt/aios/runtime/config/runtime.env` (hanya root; tulis dengan `sudo tee -a`, jangan ditampilkan) |
 | Dokumen dan foto | `/opt/aios/data/documents` |
 | Backup | `/opt/aios/backups/daily` |
-| Database | container Docker `aios-postgres` (PostgreSQL 17), database `aios` |
+| Database | container Docker `aios-postgres` (PostgreSQL 17), database `aios`; dipasang dari `docker/postgres/compose.yml` dengan `scripts/deploy-postgres.sh` |
+| Pengaturan database | `/opt/aios/docker/postgres/.env` (rahasia; **tidak** ikut backup malam, simpan salinannya sendiri di tempat aman) |
 | AI baca foto | container Docker `aios-ollama`, hanya `127.0.0.1:11434`, model `qwen2.5vl:7b` |
 | Bot | `aios.service` (systemd) |
 
@@ -36,8 +37,14 @@ Telegram `status` menampilkan `aktif`.
 Peringatan di pratinjau barang masuk (6a) tidak punya pengaturan sendiri;
 selalu aktif bersama barang masuk.
 
+Ketergantungan: **supplier, sisa bahan dan koreksi** hanya jalan bila barang
+masuk juga aktif. **Baca foto** tetap tertulis `aktif` di `status`, tetapi
+foto ditolak bila barang masuk mati. Admin / Karyawan memakai koneksi
+database barang masuk (`AIOS_GOODS_RECEIPT_DATABASE_URL`).
+
 Mematikan satu fitur: hapus barisnya dari `runtime.env`, restart `aios`.
-Data yang sudah tersimpan tidak berubah.
+Data yang sudah tersimpan tidak berubah. Mematikan barang masuk ikut
+mematikan fitur-fitur yang bergantung padanya.
 
 ## Migrasi database (urutan)
 
@@ -82,11 +89,16 @@ File unit ada di `deploy/systemd/`. Pasang: salin ke `/etc/systemd/system/`,
 
 ## Memasang ulang dari nol (urutan)
 
-1. Docker, container `aios-postgres`, kode di `/opt/aios-src`, `runtime.env`
-   (dari backup; isinya rahasia).
-2. Pulihkan database dari backup terakhir (cara di `daily-backup.md`), atau
-   untuk database kosong: migrasi 0001–0016 berurutan
-   beserta hak aksesnya, lalu daftarkan Owner
+1. Docker, kode di `/opt/aios-src`, `runtime.env` (dari backup; isinya
+   rahasia), dan `/opt/aios/docker/postgres/.env` (dari salinan sendiri; tidak
+   ada di backup malam). Lalu container `aios-postgres` dengan
+   `scripts/deploy-postgres.sh`.
+2. Pulihkan database dari backup terakhir (cara di `daily-backup.md`;
+   `aios-roles.sql` dulu, supaya role bot ikut kembali), atau untuk database
+   kosong: buat role `aios_customer_runtime` dan `aios_goods_receipt_runtime`
+   dengan password acak (cara di runbook aktivasi pelanggan dan barang
+   masuk), cocokkan dengan alamat database di `runtime.env`, lalu migrasi
+   0001–0016 berurutan beserta hak aksesnya, lalu daftarkan Owner
    (`scripts/bootstrap_business_owner.py`, dipandu).
 3. `aios.service`, lalu ketiga timer di atas.
 4. Bila baca foto dipakai: container `aios-ollama` dan model (lihat
