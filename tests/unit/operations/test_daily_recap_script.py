@@ -1,0 +1,118 @@
+from datetime import date
+from decimal import Decimal
+import importlib.util
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts/admin/aios_daily_recap.py"
+spec = importlib.util.spec_from_file_location("aios_daily_recap", SCRIPT)
+recap = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(recap)
+
+DAY = date(2026, 12, 5)  # a Saturday
+
+
+def data(**parts):
+    base = {"owner": 42, "members": [{"id": 8, "name": "Ani", "role": "admin"},
+                                     {"id": 7, "name": "Budi", "role": "karyawan"}],
+            "receipts": [], "cancellations": [], "counts": [], "customers": []}
+    base.update(parts)
+    return base
+
+
+def receipt(**overrides):
+    base = {"supplier": "PT. UNIVERSAL JASA KEMAS", "number": "SJ-26120861", "at": "14:11",
+            "by": recap.operator_reference(7), "cancelled": False,
+            "items": [{"name": "SH EF 600x1000", "qty": Decimal("6022.000000"), "unit": "sheet", "price": None},
+                      {"name": "Lem", "qty": Decimal("2.5"), "unit": "kg", "price": Decimal("31000.00")}],
+            "duplicates": [], "prices": [], "quantities": []}
+    base.update(overrides)
+    return base
+
+
+class DailyRecapTests(unittest.TestCase):
+    def test_quiet_day_is_one_line(self):
+        self.assertEqual(recap.build(DAY, data()), ["🗓️ Rekap AIOS Sabtu 05-12-2026\nTidak ada catatan kemarin."])
+
+    def test_full_day(self):
+        (text,) = recap.build(DAY, data(
+            receipts=[receipt(duplicates=[{"supplier": "PT. UNIVERSAL JASA", "at": "04-12-2026"}],
+                              prices=[{"name": "Lem", "price": Decimal("31000"), "last": Decimal("25000")}],
+                              quantities=[{"name": "Lem", "unit": "kg", "qty": Decimal("2.5"),
+                                           "largest": Decimal("0.5")}]),
+                      receipt(number=None, by=recap.operator_reference(42), cancelled=True,
+                              duplicates=[{"supplier": "X", "at": "01-12-2026"}])],
+            cancellations=[{"supplier": "Suplier Box", "number": "SJ-01", "recorded": "01-12-2026",
+                            "at": "09:10", "by": recap.operator_reference(8)}],
+            counts=[{"at": "16:00", "by": recap.operator_reference(7), "lines": [
+                {"name": "Kertas", "unit": "sheet", "system": Decimal("100"), "counted": Decimal("120")},
+                {"name": "Lem", "unit": "kg", "system": Decimal("250"), "counted": Decimal("200")},
+                {"name": "Tali", "unit": "roll", "system": Decimal("3"), "counted": Decimal("3")}]}],
+            customers=[{"name": "Toko Maju", "city": "Kediri", "by": 42}]))
+        self.assertEqual(text.split("\n")[:3], [
+            "🗓️ Rekap AIOS Sabtu 05-12-2026",
+            "2 barang masuk, 1 dibatalkan, 1 laporan sisa bahan, 1 pelanggan baru.",
+            "⚠️ 4 hal perlu dicek (tanda ⚠️ di bawah).",
+        ])
+        for line in (
+            "1. PT. UNIVERSAL JASA KEMAS · SJ-26120861 · 14:11 oleh Budi (Karyawan)",
+            "   - SH EF 600x1000: 6.022 lembar",
+            "   - Lem: 2,5 kg × Rp31.000",
+            "   ⚠️ No. SJ-26120861 juga tercatat dari PT. UNIVERSAL JASA (04-12-2026)",
+            "   ⚠️ Lem: harga Rp31.000, sebelumnya Rp25.000 (naik 24%)",
+            "   ⚠️ Lem: 2,5 kg, paling banyak sebelumnya 0,5 kg",
+            "2. PT. UNIVERSAL JASA KEMAS · tanpa no. · 14:11 oleh Owner (sudah dibatalkan)",
+            "- SJ-01 dari Suplier Box (dicatat 01-12-2026), dibatalkan 09:10 oleh Ani (Admin)",
+            "- 16:00 oleh Budi (Karyawan):",
+            "   Kertas: 100 lembar → 120 lembar (⚠️ selisih lebih 20 lembar, mohon dicek)",
+            "   Lem: 250 kg → 200 kg (terpakai 50 kg)",
+            "   Tali: 3 roll → 3 roll (tetap)",
+            "- Toko Maju, Kediri (oleh Owner)",
+        ):
+            self.assertIn(line + "\n", text + "\n")
+        self.assertEqual(text.count("⚠️"), 6)  # summary (2) + 4; nothing for the cancelled note
+
+    def test_unknown_people_and_no_checks(self):
+        (text,) = recap.build(DAY, data(owner=None, members=[], receipts=[receipt(by="operator:x")]))
+        self.assertIn("14:11 oleh tidak diketahui", text)
+        self.assertIn("Tidak ada yang perlu dicek.", text)
+
+    def test_long_day_is_split_within_telegram_limit(self):
+        items = [{"name": f"Bahan {n} " + "x" * 60, "qty": Decimal(n + 1), "unit": "pcs", "price": None}
+                 for n in range(20)]
+        texts = recap.build(DAY, data(receipts=[receipt(items=items) for _ in range(20)]))
+        self.assertGreater(len(texts), 1)
+        self.assertTrue(all(len(t) <= recap.MESSAGE_LIMIT for t in texts))
+        self.assertEqual(sum(t.count("Bahan ") for t in texts), 400)
+        self.assertEqual(recap._pack(["a" * 5000]), ["a" * (recap.MESSAGE_LIMIT - 1) + "…"])
+
+    def test_people_match_the_bot_references(self):
+        from core.app.goods_receipt import operator_reference
+        self.assertEqual(recap.operator_reference(123456), operator_reference(123456))
+
+    def test_fetch_runs_read_only_and_parses_numbers_as_decimal(self):
+        seen = []
+
+        def runner(*command):
+            seen.append(command)
+            return 0, '{"owner": 42, "receipts": [{"qty": 2.500000}]}'
+        result = recap.fetch(DAY, runner)
+        self.assertEqual(result["receipts"][0]["qty"], Decimal("2.500000"))
+        self.assertIn("PGOPTIONS=-c default_transaction_read_only=on", seen[0])
+        self.assertIn("DATE '2026-12-05'", seen[0][-1])
+        self.assertIn("DATE '2026-12-06'", seen[0][-1])
+        self.assertIsNone(recap.fetch(DAY, lambda *c: (1, "")))
+        with self.assertRaises(TypeError):
+            recap.recap_sql("2026-12-05")
+
+    def test_units_run_daily_at_eight_wib(self):
+        timer = (ROOT / "deploy/systemd/aios-recap.timer").read_text()
+        self.assertIn("OnCalendar=*-*-* 08:00:00 Asia/Jakarta", timer)
+        self.assertIn("Persistent=true", timer)
+        service = (ROOT / "deploy/systemd/aios-recap.service").read_text()
+        self.assertIn("ExecStart=/usr/bin/python3 -I /opt/aios-src/scripts/admin/aios_daily_recap.py", service)
+
+
+if __name__ == "__main__":
+    unittest.main()

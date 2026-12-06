@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""AIOS daily recap: what was recorded yesterday, sent to the Owner on Telegram.
+
+Rencana kerja D (docs/business/rekap_harian.md); Owner decision 2026-12-06:
+every morning at 08:00 WIB, for the previous day (WIB):
+- goods received (supplier, number, who, items) with what needs checking:
+  the same delivery-note number recorded before (from any supplier), a price
+  more than 20% from the material's last price, a quantity over 3x the
+  largest before;
+- delivery notes cancelled;
+- sisa bahan reports, with usage and "selisih lebih";
+- new customers.
+
+Run as root by aios-recap.timer with runtime.env as the environment. Reads
+the database read-only through `docker exec aios-postgres psql`, like the
+health check. Standard library only. Prints no secrets and no IDs.
+"""
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+ZONE = ZoneInfo("Asia/Jakarta")
+PRICE_CHANGE = Decimal("0.20")
+QUANTITY_FACTOR = 3
+MESSAGE_LIMIT = 3900  # Telegram allows 4096 characters
+UNIT_LABELS = {"kg": "kg", "sheet": "lembar", "pcs": "pcs", "roll": "roll", "pack": "pack"}
+ROLE_NAMES = {"admin": "Admin", "karyawan": "Karyawan"}
+DAYS = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
+
+# Same normalization as the 6a duplicate check: case and inner spaces ignored.
+NORM = "lower(regexp_replace(btrim({}), '[[:space:]]+', ' ', 'g'))"
+LIVE = "NOT EXISTS (SELECT 1 FROM receipt_cancellations x WHERE x.receipt_id = {}.receipt_id)"
+WHEN = "to_char({} AT TIME ZONE 'Asia/Jakarta', '{}')"
+
+
+def recap_sql(day):
+    """One read-only query returning the day's recap as a JSON object."""
+    if type(day) is not date:
+        raise TypeError("day must be a date")
+    lo = f"((DATE '{day.isoformat()}')::timestamp AT TIME ZONE 'Asia/Jakarta')"
+    hi = f"((DATE '{(day + timedelta(days=1)).isoformat()}')::timestamp AT TIME ZONE 'Asia/Jakarta')"
+    earlier = "(pr.received_at, pr.receipt_id) < (r.received_at, r.receipt_id)"
+    return f"""
+SELECT json_build_object(
+  'owner', (SELECT telegram_user_id FROM business_owner WHERE active),
+  'members', COALESCE((SELECT json_agg(json_build_object('id', telegram_user_id, 'name', display_name,
+                                                         'role', role))
+                       FROM business_members WHERE role IS NOT NULL), '[]'::json),
+  'receipts', COALESCE((SELECT json_agg(json_build_object(
+      'supplier', r.supplier_name, 'number', r.document_number,
+      'at', {WHEN.format('r.received_at', 'HH24:MI')}, 'by', r.created_by_actor_reference,
+      'cancelled', NOT {LIVE.format('r')},
+      'items', (SELECT json_agg(json_build_object('name', i.canonical_display_name, 'qty', i.total_qty,
+                                                  'unit', i.unit, 'price', i.unit_price)
+                                ORDER BY i.line_number)
+                FROM material_receipt_items i WHERE i.receipt_id = r.receipt_id),
+      'duplicates', COALESCE((SELECT json_agg(json_build_object(
+              'supplier', o.supplier_name, 'at', {WHEN.format('o.received_at', 'DD-MM-YYYY')})
+              ORDER BY o.received_at)
+          FROM material_receipts o
+          WHERE o.status = 'POSTED' AND o.receipt_id <> r.receipt_id AND {LIVE.format('o')}
+            AND {NORM.format('o.document_number')} = {NORM.format('r.document_number')}), '[]'::json),
+      'prices', COALESCE((SELECT json_agg(json_build_object('name', i.canonical_display_name,
+                                                            'price', i.unit_price, 'last', p.last)
+                                          ORDER BY i.line_number)
+          FROM material_receipt_items i
+          CROSS JOIN LATERAL (
+              SELECT pi.unit_price AS last
+              FROM material_receipt_items pi JOIN material_receipts pr ON pr.receipt_id = pi.receipt_id
+              WHERE pi.material_id = i.material_id AND pi.unit_price IS NOT NULL
+                AND pr.status = 'POSTED' AND {LIVE.format('pr')} AND {earlier}
+              ORDER BY pr.received_at DESC, pr.receipt_id DESC, pi.line_number DESC LIMIT 1) p
+          WHERE i.receipt_id = r.receipt_id AND i.unit_price IS NOT NULL AND p.last > 0
+            AND abs(i.unit_price - p.last) > {PRICE_CHANGE} * p.last), '[]'::json),
+      'quantities', COALESCE((SELECT json_agg(json_build_object('name', q.name, 'unit', q.unit,
+                                                                'qty', q.total, 'largest', h.largest)
+                                              ORDER BY q.name)
+          FROM (SELECT i.material_id, min(i.canonical_display_name) AS name, min(i.unit) AS unit,
+                       sum(i.total_qty) AS total
+                FROM material_receipt_items i WHERE i.receipt_id = r.receipt_id
+                GROUP BY i.material_id) q
+          CROSS JOIN LATERAL (
+              SELECT max(s.total) AS largest FROM (
+                  SELECT sum(pi.total_qty) AS total
+                  FROM material_receipt_items pi JOIN material_receipts pr ON pr.receipt_id = pi.receipt_id
+                  WHERE pi.material_id = q.material_id AND pr.status = 'POSTED'
+                    AND {LIVE.format('pr')} AND {earlier}
+                  GROUP BY pi.receipt_id) s) h
+          WHERE h.largest IS NOT NULL AND q.total > {QUANTITY_FACTOR} * h.largest), '[]'::json)
+    ) ORDER BY r.received_at, r.receipt_id)
+    FROM material_receipts r
+    WHERE r.status = 'POSTED' AND r.received_at >= {lo} AND r.received_at < {hi}), '[]'::json),
+  'cancellations', COALESCE((SELECT json_agg(json_build_object(
+      'supplier', r.supplier_name, 'number', r.document_number,
+      'recorded', {WHEN.format('r.received_at', 'DD-MM-YYYY')},
+      'at', {WHEN.format('c.cancelled_at', 'HH24:MI')}, 'by', c.cancelled_by_actor_reference)
+      ORDER BY c.cancelled_at)
+    FROM receipt_cancellations c JOIN material_receipts r ON r.receipt_id = c.receipt_id
+    WHERE c.cancelled_at >= {lo} AND c.cancelled_at < {hi}), '[]'::json),
+  'counts', COALESCE((SELECT json_agg(json_build_object(
+      'at', {WHEN.format('s.counted_at', 'HH24:MI')}, 'by', s.created_by_actor_reference,
+      'lines', (SELECT json_agg(json_build_object('name', m.name, 'unit', l.unit,
+                                                  'system', l.system_qty, 'counted', l.counted_qty)
+                                ORDER BY m.name)
+                FROM stock_count_lines l JOIN material_stock m ON m.material_id = l.material_id
+                WHERE l.count_id = s.count_id))
+      ORDER BY s.counted_at)
+    FROM stock_counts s WHERE s.counted_at >= {lo} AND s.counted_at < {hi}), '[]'::json),
+  'customers', COALESCE((SELECT json_agg(json_build_object('name', c.name, 'city', c.city,
+                                                           'by', a.owner_id)
+                                         ORDER BY c.created_at)
+    FROM customers c LEFT JOIN customer_registration_audit a ON a.customer_id = c.customer_id
+    WHERE c.created_at >= {lo} AND c.created_at < {hi}), '[]'::json)
+)"""
+
+
+def run(*command):
+    """(exit code, trimmed stdout); never raises for a missing tool."""
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return 127, ""
+    return done.returncode, done.stdout.strip()
+
+
+def fetch(day, runner=run):
+    """The day's recap data, or None when the database could not answer."""
+    code, out = runner(
+        "docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", "aios-postgres",
+        "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -v ON_ERROR_STOP=1 -c "$1"',
+        "sh", recap_sql(day))
+    if code != 0 or not out:
+        return None
+    return parse(out)
+
+
+def parse(text):
+    return json.loads(text, parse_float=Decimal)
+
+
+def operator_reference(telegram_user_id):
+    """Same reference the bot stores (core.app.goods_receipt.operator_reference)."""
+    digest = hashlib.sha256(b"aios-business-owner:" + str(telegram_user_id).encode()).digest()
+    return "operator:" + str(UUID(bytes=digest[:16], version=4))
+
+
+def people(data):
+    """{operator reference or Telegram user ID: shown name}."""
+    names = {}
+    for member in data.get("members") or ():
+        shown = f"{member['name']} ({ROLE_NAMES.get(member['role'], member['role'])})"
+        names[member["id"]] = names[operator_reference(member["id"])] = shown
+    owner = data.get("owner")
+    if owner is not None:
+        names[owner] = names[operator_reference(owner)] = "Owner"
+    return names
+
+
+def quantity_text(value, unit):
+    number = format(Decimal(value).normalize(), "f")
+    whole, _, fraction = number.partition(".")
+    whole = f"{int(whole):,}".replace(",", ".")
+    return whole + ("," + fraction if fraction else "") + " " + UNIT_LABELS.get(unit, unit)
+
+
+def rupiah(value):
+    return "Rp" + f"{int(Decimal(value)):,}".replace(",", ".")
+
+
+def _receipt(index, receipt, names):
+    """Lines for one goods receipt, and how many checks it raised."""
+    who = names.get(receipt["by"], "tidak diketahui")
+    head = f"{index}. {receipt['supplier']} · {receipt['number'] or 'tanpa no.'} · {receipt['at']} oleh {who}"
+    if receipt["cancelled"]:
+        head += " (sudah dibatalkan)"
+    lines = [head]
+    for item in receipt["items"] or ():
+        text = f"   - {item['name']}: {quantity_text(item['qty'], item['unit'])}"
+        if item["price"] is not None:
+            text += f" × {rupiah(item['price'])}"
+        lines.append(text)
+    if receipt["cancelled"]:
+        return lines, 0
+    checks = []
+    if receipt["number"] is not None and receipt["duplicates"]:
+        earlier = ", ".join(f"{d['supplier']} ({d['at']})" for d in receipt["duplicates"][:3])
+        checks.append(f"   ⚠️ No. {receipt['number']} juga tercatat dari {earlier}")
+    for price in receipt["prices"]:
+        change = (Decimal(price["price"]) - Decimal(price["last"])) / Decimal(price["last"]) * 100
+        word = "naik" if change > 0 else "turun"
+        checks.append(f"   ⚠️ {price['name']}: harga {rupiah(price['price'])}, sebelumnya "
+                      f"{rupiah(price['last'])} ({word} {abs(change):.0f}%)")
+    for quantity in receipt["quantities"]:
+        checks.append(f"   ⚠️ {quantity['name']}: {quantity_text(quantity['qty'], quantity['unit'])}, "
+                      f"paling banyak sebelumnya {quantity_text(quantity['largest'], quantity['unit'])}")
+    return lines + checks, len(checks)
+
+
+def _count(count, names):
+    """Lines for one sisa bahan report, and how many surpluses it has."""
+    who = names.get(count["by"], "tidak diketahui")
+    lines, surplus = [f"- {count['at']} oleh {who}:"], 0
+    for line in count["lines"] or ():
+        system, counted, unit = Decimal(line["system"]), Decimal(line["counted"]), line["unit"]
+        text = f"   {line['name']}: {quantity_text(system, unit)} → {quantity_text(counted, unit)}"
+        if counted < system:
+            text += f" (terpakai {quantity_text(system - counted, unit)})"
+        elif counted > system:
+            text += f" (⚠️ selisih lebih {quantity_text(counted - system, unit)}, mohon dicek)"
+            surplus += 1
+        else:
+            text += " (tetap)"
+        lines.append(text)
+    return lines, surplus
+
+
+def build(day, data):
+    """The recap as Telegram messages (each within MESSAGE_LIMIT). Pure; no I/O."""
+    names = people(data)
+    title = f"🗓️ Rekap AIOS {DAYS[day.weekday()]} {day.strftime('%d-%m-%Y')}"
+    receipts, cancellations = data["receipts"], data["cancellations"]
+    counts, customers = data["counts"], data["customers"]
+    body, checks = [], 0
+    if receipts:
+        body.append(f"\n📦 Barang masuk ({len(receipts)})")
+        for index, receipt in enumerate(receipts, 1):
+            lines, found = _receipt(index, receipt, names)
+            body += lines
+            checks += found
+    if cancellations:
+        body.append(f"\n🗑 Surat jalan dibatalkan ({len(cancellations)})")
+        for c in cancellations:
+            body.append(f"- {c['number'] or 'tanpa no.'} dari {c['supplier']} (dicatat {c['recorded']}), "
+                        f"dibatalkan {c['at']} oleh {names.get(c['by'], 'tidak diketahui')}")
+    if counts:
+        body.append(f"\n📋 Sisa bahan ({len(counts)} laporan)")
+        for count in counts:
+            lines, found = _count(count, names)
+            body += lines
+            checks += found
+    if customers:
+        body.append(f"\n👤 Pelanggan baru ({len(customers)})")
+        for c in customers:
+            body.append(f"- {c['name']}, {c['city']} (oleh {names.get(c['by'], 'tidak diketahui')})")
+    if not body:
+        return [title + "\nTidak ada catatan kemarin."]
+    summary = (f"{len(receipts)} barang masuk, {len(cancellations)} dibatalkan, "
+               f"{len(counts)} laporan sisa bahan, {len(customers)} pelanggan baru.")
+    summary += f"\n⚠️ {checks} hal perlu dicek (tanda ⚠️ di bawah)." if checks else "\nTidak ada yang perlu dicek."
+    return _pack([title, summary] + body)
+
+
+def _pack(lines):
+    """Join lines into messages no longer than MESSAGE_LIMIT; overlong lines are cut."""
+    messages, current = [], ""
+    for line in lines:
+        line = line if len(line) <= MESSAGE_LIMIT else line[:MESSAGE_LIMIT - 1] + "…"
+        if current and len(current) + 1 + len(line) > MESSAGE_LIMIT:
+            messages.append(current)
+            current = line.lstrip("\n")
+        else:
+            current = line if not current else current + "\n" + line
+    messages.append(current)
+    return messages
+
+
+def send(token, chat_id, text):
+    data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
+    request = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=data)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        if json.load(response).get("ok") is not True:
+            raise RuntimeError("Telegram refused the message")
+
+
+def main():
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    if not token:
+        print("RECAP CONFIG ERROR: TELEGRAM_BOT_TOKEN missing", file=sys.stderr)
+        return 2
+    day = datetime.now(ZONE).date() - timedelta(days=1)
+    data = fetch(day)
+    if data is None:
+        print("RECAP ERROR: database did not answer", file=sys.stderr)
+        return 1
+    if data.get("owner") is None:
+        print("RECAP CONFIG ERROR: no active Owner", file=sys.stderr)
+        return 2
+    texts = build(day, data)
+    for text in texts:
+        send(token, data["owner"], text)
+    print(f"RECAP OK day={day.isoformat()} sent={len(texts)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

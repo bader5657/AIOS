@@ -1,0 +1,10 @@
+[Unit]
+Description=Send the AIOS daily recap every morning at 08:00 WIB
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 Asia/Jakarta
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
