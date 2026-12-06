@@ -1,9 +1,9 @@
 # Rencana pengembangan: pencatatan pelanggan oleh karyawan dan foto KTP
 
-Status: **ditunda (backlog)** — dicatat 2026-12-05 atas permintaan Owner;
-diperbarui 2026-12-05 setelah keputusan Owner tentang KTP.
-Dikerjakan setelah pekerjaan yang sedang berjalan selesai. Dokumen ini adalah
-catatan arah, bukan persetujuan implementasi.
+Status: **ditutup, tidak dikerjakan** (keputusan Owner 2026-12-06). Pencatatan
+pelanggan oleh Admin / Karyawan lewat form sudah aktif (`sistem_peran.md`,
+3b-2); pelanggan dari foto KTP tidak dibuat. Dokumen ini disimpan sebagai
+arsip pemikiran.
 
 ## Keputusan saat ini
 
