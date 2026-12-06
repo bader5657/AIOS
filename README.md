@@ -98,8 +98,10 @@ compensation are not current verified capabilities. Ollama runs in production
 only to copy text from delivery-note photos into the goods form; it is not the
 Brain or Intelligence stage.
 
-Stock updates from counted leftovers, stock correction, suppliers, products,
-purchase reporting, HPP, orders and sales remain later work, in the order
+Stock updates from counted leftovers (`sisa bahan`, migration 0015,
+`docs/business/sisa_bahan.md`) are built but not yet active. Stock
+correction, products, purchase reporting, HPP, orders and sales remain later
+work, in the order
 recorded in `docs/business/rencana_pengembangan.md`.
 
 ## Roadmap Status

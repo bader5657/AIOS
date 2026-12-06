@@ -23,6 +23,12 @@ from core.adapters.telegram.business_members import (
     handle_members,
     handle_members_callback,
 )
+from core.adapters.telegram.stock_count import (
+    configured_stock_count,
+    handle_stock_count,
+    handle_stock_count_callback,
+    handle_stock_count_edit,
+)
 from core.adapters.telegram.suppliers import (
     configured_suppliers,
     handle_suppliers,
@@ -60,6 +66,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     goods = getattr(context, "bot_data", {}).get("goods_receipt")
     reader = getattr(context, "bot_data", {}).get("goods_photo_reader")
     if getattr(update, "edited_message", None) is not None:
+        if await handle_stock_count_edit(update, getattr(context, "bot_data", {}).get("stock_count")):
+            return
         if await handle_goods_receipt(update, goods):
             return
         registration = getattr(context, "bot_data", {}).get("customer_registration")
@@ -80,6 +88,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     # Before goods receipt: a bare "supplier" line would read as a form label.
     if await handle_suppliers(update, getattr(context, "bot_data", {}).get("suppliers")):
+        return
+    if await handle_stock_count(update, getattr(context, "bot_data", {}).get("stock_count")):
         return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_registration(update, registration):
@@ -132,6 +142,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await handle_suppliers_callback(update, getattr(context, "bot_data", {}).get("suppliers")):
         return
+    if await handle_stock_count_callback(update, getattr(context, "bot_data", {}).get("stock_count")):
+        return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_callback(update, registration):
         return
@@ -175,6 +187,7 @@ def main():
     app.bot_data["goods_photo_reader"] = configured_goods_photo_reader()
     app.bot_data["business_members"] = configured_members()
     app.bot_data["suppliers"] = configured_suppliers()
+    app.bot_data["stock_count"] = configured_stock_count()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -208,6 +221,10 @@ def main():
     )
     print(
         "Suppliers: " + ("enabled" if app.bot_data["suppliers"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
+        "Stock count: " + ("enabled" if app.bot_data["stock_count"] is not None else "DISABLED"),
         flush=True,
     )
 
