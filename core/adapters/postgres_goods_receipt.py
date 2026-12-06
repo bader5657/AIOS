@@ -221,6 +221,41 @@ class _Transaction:
             )
         return receipt_id
 
+    # Preview warnings (rencana no 6a).
+
+    def same_document(self, supplier, document_number, by_supplier_list):
+        """(document date, saved at) of posted receipts with this number from this supplier."""
+        same_supplier = "lower(btrim(r.supplier_name)) = lower(btrim(%(supplier)s))"
+        if by_supplier_list:
+            # Any spelling of the same supplier on the list (migration 0013).
+            same_supplier = f"""({same_supplier} OR EXISTS (
+                SELECT 1 FROM supplier_names a JOIN supplier_names b ON a.supplier_id = b.supplier_id
+                WHERE a.name_key = supplier_name_key(r.supplier_name)
+                  AND b.name_key = supplier_name_key(%(supplier)s)))"""
+        return self.connection.execute(
+            f"""SELECT r.document_date, r.received_at FROM material_receipts r
+                WHERE r.status = 'POSTED'
+                  AND lower(regexp_replace(btrim(r.document_number), '[[:space:]]+', ' ', 'g'))
+                      = lower(regexp_replace(btrim(%(number)s), '[[:space:]]+', ' ', 'g'))
+                  AND {same_supplier}
+                ORDER BY r.received_at DESC""",
+            {"supplier": supplier, "number": document_number},
+        ).fetchall()
+
+    def material_history(self, name, unit):
+        """(last unit price, largest single receipt quantity) of a material, None when unknown."""
+        row = self.connection.execute(
+            """SELECT
+                 (SELECT i.unit_price FROM material_receipt_items i JOIN material_receipts r USING (receipt_id)
+                  WHERE i.material_id = m.material_id AND i.unit_price IS NOT NULL AND r.status = 'POSTED'
+                  ORDER BY r.received_at DESC, i.line_number DESC LIMIT 1),
+                 (SELECT max(i.total_qty) FROM material_receipt_items i JOIN material_receipts r USING (receipt_id)
+                  WHERE i.material_id = m.material_id AND r.status = 'POSTED')
+               FROM material_stock m WHERE lower(btrim(m.name)) = %s AND m.unit = %s""",
+            (_key(name), unit),
+        ).fetchone()
+        return (None, None) if row is None else (row[0], row[1])
+
     def active_admins(self):
         return [row[0] for row in self.connection.execute(
             "SELECT telegram_user_id FROM business_members "

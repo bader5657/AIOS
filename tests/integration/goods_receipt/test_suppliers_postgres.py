@@ -79,6 +79,16 @@ class SupplierPostgresTests(GoodsReceiptPostgresTests):
         self.assertIn("Tidak ada yang diubah", self.suppliers.decide(ADMIN, f"sp:baru:{name_id}")[0].text)
         self.assertEqual(self.query("SELECT count(*) FROM suppliers"), [(1,)])
 
+    def test_duplicate_warning_knows_every_spelling_of_a_supplier(self):
+        self.message += 2
+        preview = self.app.handle(OWNER, self.message, FORM)
+        self.app.handle(OWNER, self.message + 1, "konfirmasi_barang " + self.token(preview))
+        self.save(OWNER, "Box Abadi")
+        self.suppliers.handle(OWNER, "gabung supplier Box Abadi ke Suplier Box")
+        self.message += 2
+        preview = self.app.handle(OWNER, self.message, "Supplier: Box Abadi\nNo. Surat Jalan: SJ-01\nBarang:\nBenang; 1 roll")
+        self.assertIn("Surat jalan ganda? No. SJ-01", preview)
+
     def test_karyawan_saves_and_owner_and_admins_choose(self):
         self.add_member(7, "karyawan")
         self.add_member(8, "admin")

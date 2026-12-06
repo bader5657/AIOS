@@ -55,11 +55,28 @@ class FakeTx:
         if self.s.get("fail"):
             raise RuntimeError("injected")
         self.s["posted"].append((row["token"], reference))
+        snapshot = row["snapshot"]
+        self.s.setdefault("receipts", []).append(
+            (snapshot["supplier"], snapshot["document_number"], snapshot["document_date"], self.s["now"]))
         for item in row["snapshot"]["items"]:
             key = (item["name"].lower(), item["unit"])
+            self.s.setdefault("history", {}).setdefault(key, []).append((item["qty"], item["price"]))
             self.s["names"].setdefault(key, item["name"])
             self.s["stock"][key] = self.s["stock"].get(key, Decimal(0)) + Decimal(item["qty"])
         return uuid4()
+
+    def same_document(self, supplier, number, by_list):
+        from datetime import date
+        return [(None if day is None else date.fromisoformat(day), saved)
+                for written, other, day, saved in reversed(self.s.get("receipts", []))
+                if other is not None and other.lower() == number.lower()
+                and written.lower() == supplier.lower()]
+
+    def material_history(self, name, unit):
+        history = self.s.get("history", {}).get((" ".join(name.split()).lower(), unit), [])
+        prices = [Decimal(price) for _, price in history if price is not None]
+        return (prices[-1] if prices else None,
+                max((Decimal(qty) for qty, _ in history), default=None))
 
     # Supplier list (migration 0013).
     @staticmethod
@@ -220,6 +237,36 @@ class GoodsReceiptTests(unittest.TestCase):
         self.assertIn("- Lem Pelangi: 200 kg", stock)
         # Known material is no longer marked new.
         self.assertNotIn("[bahan baru]", self.app.handle(OWNER, 5, "Supplier: X\nBarang:\nlem pelangi; 1 kg"))
+
+    def save(self, message_id, form):
+        preview = self.app.handle(OWNER, message_id, form)
+        self.app.handle(OWNER, message_id + 1, "konfirmasi_barang " + self.token(preview))
+        return preview
+
+    def test_preview_warns_about_duplicates_prices_and_quantities_but_still_saves(self):
+        first = self.save(1, "Supplier: Suplier Box\nNo. Surat Jalan: SJ-01\nTanggal: 01-09-2025\nBarang:\n"
+                             "Lem; 200 kg; 31.000\nKertas; 1.500 lembar; 2.500")
+        self.assertNotIn("Perhatian", first)
+        preview = self.app.handle(OWNER, 10, "Supplier: suplier box\nNo. Surat Jalan: sj-01\nBarang:\n"
+                                             "Lem; 210 kg; 33.000\nKertas; 15.000 lembar; 25.000")
+        self.assertIn("Perhatian, periksa lagi (kalau memang benar, tetap tekan Simpan):\n"
+                      "⚠️ Surat jalan ganda? No. sj-01 dari supplier ini sudah tercatat (tanggal 01-09-2025).\n"
+                      '⚠️ "Kertas": harga Rp25.000, terakhir Rp2.500 (naik 900%).\n'
+                      '⚠️ "Kertas": 15.000 lembar, paling banyak sebelumnya 1.500 lembar.\n'
+                      "Berlaku 10 menit", preview)
+        self.assertNotIn('"Lem": harga', preview)  # a 6% rise is ordinary
+        self.app.handle(OWNER, 11, "konfirmasi_barang " + self.token(preview))
+        self.assertEqual(len(self.store["posted"]), 2)  # a warning never blocks Simpan
+        # The new price is the reference now; a drop beyond 20% is told too.
+        preview = self.app.handle(OWNER, 20, "Supplier: Lain\nNo. Surat Jalan: SJ-01\nBarang:\nKertas; 10 lembar; 19.000")
+        self.assertNotIn("ganda", preview)  # same number, other supplier
+        self.assertIn("terakhir Rp25.000 (turun 24%)", preview)
+        self.assertNotIn("paling banyak", preview)
+
+    def test_no_warnings_for_new_materials_or_missing_numbers(self):
+        self.save(1, "Supplier: A\nBarang:\nLem; 1 kg")
+        preview = self.app.handle(OWNER, 10, "Supplier: A\nBarang:\nLem; 2 kg; 5.000\nBaru; 999 kg; 1")
+        self.assertNotIn("Perhatian", preview)
 
     def test_operator_reference_matches_migration_0005_pattern(self):
         reference = operator_reference(42)
