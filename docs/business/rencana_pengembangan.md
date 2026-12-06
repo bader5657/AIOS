@@ -15,7 +15,9 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 3 | Sistem peran Owner / Admin / Karyawan (sementara hanya Owner), `sistem_peran.md`. 3a: pendaftaran dan pengaturan pengguna; 3b: fitur terbuka untuk Admin/Karyawan | selesai: 3a (PR #343), 3b-1 barang masuk (PR #344), 3b-2 pelanggan (PR #345); semua aktif di server |
 | 4 | Daftar supplier, `daftar_supplier.md`. 4a: daftar, pencocokan nama saat Simpan, tombol pilih; 4b: ganti nama dan gabung (perintah teks dan tombol ✏️ / 🔗) | selesai: 4a (PR #347), 4b (PR #349), tombol (PR #351); aktif di server |
 | 5 | Update stok (sisa bahan), `sisa_bahan.md`: form sisa hasil hitung, selisih menjadi pemakaian atau selisih lebih | selesai (PR #352), aktif di server |
-| 6 | Koreksi stok (catatan barang masuk yang salah) | berikutnya |
+| 6 | Koreksi stok, `koreksi_stok.md`. 6a: peringatan di pratinjau (surat jalan ganda, harga beda >20%, jumlah tidak biasa); 6b: pembatalan surat jalan (`koreksi barang masuk`) lalu dicatat ulang | selesai: 6a (PR #354), 6b (PR #355); aktif di server 2026-12-06 |
+| D | Rekap harian ke Owner | berikutnya |
+| 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | ditunda atas keputusan Owner |
 | 7 | Produk dan resep bahan | menunggu |
 | 8 | Laporan pembelian | menunggu |
 | 9 | HPP | menunggu |
@@ -109,6 +111,27 @@ Keputusan Owner (2026-12-06):
   - **C. Jumlah tidak biasa**: jauh lebih besar dari biasanya untuk bahan
     itu.
 - **D. Rekap harian ke Owner** dibuat sesudah No 6.
+
+### No 6c: perbaikan kecil (ditunda, 2026-12-06)
+
+Ditemukan saat uji di server; Owner memutuskan dikerjakan nanti, karena
+fungsi dasarnya sudah jalan.
+
+- **Peringatan ganda menurut nomor saja.** Peringatan A hanya muncul bila
+  nomor **dan** supplier sama. Baca foto bisa membaca nama supplier berbeda
+  (mis. "PT. UNIVERSAL JASA" untuk "PT. UNIVERSAL JASA KEMAS"), sehingga
+  surat jalan yang sama tidak diberi peringatan. Usulan: beri peringatan bila
+  nomor surat jalan yang sama sudah tercatat dari supplier mana pun, dengan
+  nama suppliernya.
+- **Pesan salah yang menyebut barisnya.** Bila coli tidak cocok dengan
+  jumlah (mis. 62 coli @ 50 untuk 5.138 lembar), bot hanya menampilkan
+  aturan umum. Usulan: sebut baris dan hitungannya.
+- **Kecepatan baca foto** (6 sampai 8 menit per foto di server tanpa GPU).
+  Pilihan: model lokal lebih kecil (`qwen2.5vl:3b`, foto tetap di server)
+  atau layanan luar gratis seperti Google Gemini (cepat, tetapi foto keluar
+  dari server). Menunggu keputusan Owner.
+- Uji K7 (peringatan ganda dengan surat jalan yang sudah tercatat) belum
+  terbukti di server, karena butir pertama di atas.
 
 ### No 7 dan 9: produk, resep dan HPP
 

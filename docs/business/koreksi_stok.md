@@ -3,12 +3,12 @@
 Rencana kerja no 6 di `rencana_pengembangan.md`. Keputusan Owner
 2026-12-06.
 
-- **6a, peringatan di pratinjau barang masuk:** dibuat (PR #354), belum
-  aktif di server.
-- **6b, pembatalan surat jalan lalu dicatat ulang:** dibuat, belum aktif di
-  server.
+- **6a, peringatan di pratinjau barang masuk:** aktif di server (PR #354).
+- **6b, pembatalan surat jalan lalu dicatat ulang:** aktif di server
+  (PR #355).
 
-6a dan 6b dipasang bersama (lihat "Pemasangan di server").
+Dipasang bersama 2026-12-06 (K1–K6). Perbaikan kecil yang ditunda ada di
+`rencana_pengembangan.md`, bagian "No 6c".
 
 ## Tujuan
 
