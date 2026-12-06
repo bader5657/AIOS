@@ -68,6 +68,7 @@ Owner (`docs/business/sistem_peran.md`):
 | Nightly backup of database, documents and runtime config | 2026-12-05 | `docs/operations/daily-backup.md` |
 | Simple Telegram monitoring (bot, database, photo reader, backup, disk) | 2026-12-05 | `docs/operations/monitoring.md` |
 | Admin / Karyawan registration (`daftar`; Owner: `pengguna`, Izinkan / Tolak / Cabut) | 2026-12-05 | `docs/business/sistem_peran.md` |
+| Stock from counted leftovers (`sisa bahan`): usage and surplus recorded; Owner, Admin and Karyawan report | 2026-12-06 | `docs/business/sisa_bahan.md` |
 
 Every entry is previewed and saved only after its author presses Simpan.
 Goods received and customer registration are open to active Admin /
@@ -98,11 +99,8 @@ compensation are not current verified capabilities. Ollama runs in production
 only to copy text from delivery-note photos into the goods form; it is not the
 Brain or Intelligence stage.
 
-Stock updates from counted leftovers (`sisa bahan`, migration 0015,
-`docs/business/sisa_bahan.md`) are built but not yet active. Stock
-correction, products, purchase reporting, HPP, orders and sales remain later
-work, in the order
-recorded in `docs/business/rencana_pengembangan.md`.
+Stock correction, products, purchase reporting, HPP, orders and sales remain
+later work, in the order recorded in `docs/business/rencana_pengembangan.md`.
 
 ## Roadmap Status
 

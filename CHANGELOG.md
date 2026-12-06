@@ -23,9 +23,6 @@ Added
 - Supplier rename and merge for the Owner / Admin, with history
   (migration 0014); ✏️ / 🔗 buttons on the supplier list
 - Telegram polling connection problems logged as one counted line
-
-Not yet in production
-
 - Stock update from counted leftovers (`sisa bahan`): usage and surplus
   recorded, the Owner told of reports by Admin / Karyawan
   (`docs/business/sisa_bahan.md`, migration 0015)
