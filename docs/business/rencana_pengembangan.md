@@ -89,6 +89,27 @@ Keputusan Owner (2026-12-05):
   **selisih lebih** (bukan pemakaian). Owner diberi tahu supaya bisa dicek,
   misalnya ada surat jalan yang belum dicatat.
 
+### No 6: koreksi stok
+
+Keputusan Owner (2026-12-06):
+
+- Yang bisa dikoreksi: **jumlah, bahan dan harga** di surat jalan yang
+  sudah tersimpan. Harga ikut, karena dipakai laporan pembelian (8) dan
+  HPP (9).
+- Yang boleh mengoreksi: **Owner dan Admin**; Owner diberi tahu bila Admin
+  yang melakukan.
+- Caranya: surat jalan yang salah **dibatalkan lalu dicatat ulang**.
+  Riwayatnya tetap ada.
+- Peringatan di pratinjau (hanya peringatan, tetap bisa disimpan):
+  - **A. Surat jalan ganda**: supplier dan nomor surat jalan sama dengan
+    yang sudah tersimpan.
+  - **B. Harga berbeda lebih dari 20%** dari harga terakhir bahan itu.
+    Kenaikan harga biasa lolos tanpa catatan; harga baru menjadi patokan
+    berikutnya.
+  - **C. Jumlah tidak biasa**: jauh lebih besar dari biasanya untuk bahan
+    itu.
+- **D. Rekap harian ke Owner** dibuat sesudah No 6.
+
 ### No 7 dan 9: produk, resep dan HPP
 
 - Bahan saat ini adalah **lembaran (sheet) E-flute dan Single Face**. Nanti
