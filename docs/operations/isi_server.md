@@ -1,0 +1,97 @@
+# Isi server AIOS
+
+Daftar semua yang terpasang di `aios-prod-01`, per 2026-12-06 (rencana kerja
+E). Tujuannya: kalau server dipasang ulang atau dirawat orang lain, semua
+ada di satu tempat. Tidak ada password, token, ID Telegram, atau isi
+`runtime.env` di dokumen ini; hanya **nama** pengaturannya.
+
+## Tempat
+
+| Apa | Di mana |
+|---|---|
+| Kode | `/opt/aios-src` (Git, cabang `main`) |
+| Pengaturan dan rahasia | `/opt/aios/runtime/config/runtime.env` (hanya root; tulis dengan `sudo tee -a`, jangan ditampilkan) |
+| Dokumen dan foto | `/opt/aios/data/documents` |
+| Backup | `/opt/aios/backups/daily` |
+| Database | container Docker `aios-postgres` (PostgreSQL 17), database `aios` |
+| AI baca foto | container Docker `aios-ollama`, hanya `127.0.0.1:11434`, model `qwen2.5vl:7b` |
+| Bot | `aios.service` (systemd) |
+
+## Fitur dan pengaturannya
+
+Setiap fitur hidup kalau barisnya ada di `runtime.env`, lalu `aios`
+di-restart. Di journal (`journalctl -u aios`) muncul `...: enabled`, dan di
+Telegram `status` menampilkan `aktif`.
+
+| Fitur | Pengaturan di `runtime.env` | Baris di journal | Baris di `status` | Dokumen |
+|---|---|---|---|---|
+| Pelanggan | `AIOS_CUSTOMER_REGISTRATION_ENABLED=1`, `AIOS_CUSTOMER_REGISTRATION_DATABASE_URL` | `Customer registration: enabled` | `Pelanggan   : aktif` | `2026-12-05-customer-registration-production-activation.md` |
+| Barang masuk | `AIOS_GOODS_RECEIPT_ENABLED=1`, `AIOS_GOODS_RECEIPT_DATABASE_URL` | `Goods receipt: enabled` | `Barang masuk: aktif` | `2026-12-05-goods-receipt-production-activation.md` |
+| Baca foto | `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1` | `Goods photo reading: enabled` | `Baca foto   : aktif` | sama |
+| Admin / Karyawan | `AIOS_BUSINESS_MEMBERS_ENABLED=1` | `Business members: enabled` | `Pendaftaran : aktif` | `docs/business/sistem_peran.md` |
+| Daftar supplier | `AIOS_SUPPLIERS_ENABLED=1` | `Suppliers: enabled` | `Supplier    : aktif` | `docs/business/daftar_supplier.md` |
+| Sisa bahan | `AIOS_STOCK_COUNT_ENABLED=1` | `Stock count: enabled` | `Sisa bahan  : aktif` | `docs/business/sisa_bahan.md` |
+| Koreksi barang masuk | `AIOS_RECEIPT_CORRECTION_ENABLED=1` | `Receipt correction: enabled` | `Koreksi     : aktif` | `docs/business/koreksi_stok.md` |
+
+Peringatan di pratinjau barang masuk (6a) tidak punya pengaturan sendiri;
+selalu aktif bersama barang masuk.
+
+Mematikan satu fitur: hapus barisnya dari `runtime.env`, restart `aios`.
+Data yang sudah tersimpan tidak berubah.
+
+## Migrasi database (urutan)
+
+Dijalankan sekali, masing-masing dalam satu transaksi:
+`docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < /opt/aios-src/migrations/postgres/<file>.up.sql`.
+
+| Migrasi | Isi | Hak akses bot (`scripts/admin/`) |
+|---|---|---|
+| 0001 | Registry file/foto | — |
+| 0002–0005 | Stok bahan, surat jalan, gerakan stok | — (hak akses diberi di 0009) |
+| 0006–0008 | Pelanggan, Owner, konfirmasi, audit, nomor telepon | `customer_registration_runtime_role.sql` |
+| 0009 | Barang masuk lewat Telegram | `goods_receipt_runtime_role.sql` |
+| 0010 | Admin / Karyawan | `business_members_runtime_role.sql` |
+| 0011 | Barang masuk untuk Admin / Karyawan | — |
+| 0012 | Pelanggan untuk Admin / Karyawan | `customer_members_runtime_role.sql` |
+| 0013 | Daftar supplier | `suppliers_runtime_role.sql` |
+| 0014 | Ganti nama dan gabung supplier | `supplier_changes_runtime_role.sql` |
+| 0015 | Sisa bahan | `stock_counts_runtime_role.sql` |
+| 0016 | Pembatalan surat jalan | `receipt_cancellations_runtime_role.sql` |
+
+Setiap migrasi punya file `.down.sql`. Jangan dijalankan tanpa dipandu:
+sebagian ikut menghapus data. `0015` dan `0016` menolak berjalan bila sudah
+ada laporan sisa bahan atau pembatalan surat jalan.
+
+Bot memakai dua role database: `aios_customer_runtime` (pelanggan) dan
+`aios_goods_receipt_runtime` (barang masuk, Admin / Karyawan, supplier, sisa
+bahan, koreksi). Hak aksesnya dibatasi per tabel: catatan riwayat (surat
+jalan, gerakan stok, laporan sisa, pembatalan, audit) hanya bisa ditambah,
+tidak bisa diubah atau dihapus lewat bot.
+
+## Jadwal otomatis
+
+| Jadwal | Unit systemd | Kapan | Dokumen |
+|---|---|---|---|
+| Backup malam | `aios-backup.timer` | 02.17 WIB, disimpan 14 hari | `daily-backup.md` |
+| Pemantauan | `aios-health.timer` | setiap 10 menit; laporan pagi 07.00 WIB | `monitoring.md` |
+| Rekap harian ke Owner | `aios-recap.timer` | 08.00 WIB, kegiatan kemarin | `docs/business/rekap_harian.md` |
+
+File unit ada di `deploy/systemd/`. Pasang: salin ke `/etc/systemd/system/`,
+`systemctl daemon-reload`, `systemctl enable --now <nama>.timer`. Cek:
+`systemctl list-timers`. Matikan: `systemctl disable --now <nama>.timer`.
+
+## Memasang ulang dari nol (urutan)
+
+1. Docker, container `aios-postgres`, kode di `/opt/aios-src`, `runtime.env`
+   (dari backup; isinya rahasia).
+2. Pulihkan database dari backup terakhir (cara di `daily-backup.md`), atau
+   untuk database kosong: migrasi 0001–0016 berurutan
+   beserta hak aksesnya, lalu daftarkan Owner
+   (`scripts/bootstrap_business_owner.py`, dipandu).
+3. `aios.service`, lalu ketiga timer di atas.
+4. Bila baca foto dipakai: container `aios-ollama` dan model (lihat
+   `docs/business/goods_receipt_photo_activation_runbook.md` F0).
+5. Cek: `status` di Telegram menampilkan semua fitur `aktif`.
+
+Setiap langkah dijalankan dengan dipandu, satu per satu, dengan backup lebih
+dulu.
