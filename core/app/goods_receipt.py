@@ -37,6 +37,7 @@ from core.app.supplier_match import question_buttons, question_text, similar
 TOKEN = re.compile(r"[0-9a-f]{48}")
 PRICE_CHANGE = Decimal("0.20")
 QUANTITY_FACTOR = 3
+PREVIEW_LIMIT = 3900  # Telegram allows 4096 characters; the token line is included.
 WIB = timezone(timedelta(hours=7))
 CONFIRM_COMMAND = "konfirmasi_barang"
 STOCK_REPLY_LIMIT = 3900
@@ -273,11 +274,11 @@ class GoodsReceipt:
             "No. Surat Jalan: " + json.dumps(snapshot["document_number"], ensure_ascii=False),
             "Tanggal: " + ("-" if date is None else "-".join(reversed(date.split("-")))),
         ]
-        return "\n".join(
-            header + self._lines(tx, snapshot, True) + self._warnings(tx, snapshot)
-            + ["Berlaku 10 menit. Setelah Simpan, stok langsung bertambah dan tidak bisa diubah lewat bot.",
+        body = header + self._lines(tx, snapshot, True)
+        tail = ["Berlaku 10 menit. Setelah Simpan, stok langsung bertambah dan tidak bisa diubah lewat bot.",
                "Kirim: " + CONFIRM_COMMAND + " " + row["token"]]
-        )
+        room = PREVIEW_LIMIT - len("\n".join(body + tail)) - 1
+        return "\n".join(body + _fit(self._warnings(tx, snapshot), room) + tail)
 
     def _warnings(self, tx, snapshot):
         """Things worth a second look; Simpan still saves (Owner decision 2026-12-06)."""
@@ -288,8 +289,14 @@ class GoodsReceipt:
                 day = document_date or received_at.astimezone(WIB).date()
                 warnings.append(f"⚠️ Surat jalan ganda? No. {snapshot['document_number']} dari supplier ini "
                                 f"sudah tercatat (tanggal {day.strftime('%d-%m-%Y')}).")
+        totals = {}  # one material on several lines counts as one receipt quantity
+        for item in snapshot["items"]:
+            key = (" ".join(item["name"].split()).casefold(), item["unit"])
+            totals[key] = totals.get(key, Decimal(0)) + Decimal(item["qty"])
+        compared = set()
         for item in snapshot["items"]:
             name = json.dumps(item["name"], ensure_ascii=False)
+            key = (" ".join(item["name"].split()).casefold(), item["unit"])
             last_price, largest = tx.material_history(item["name"], item["unit"])
             if item["price"] is not None and last_price:
                 price = Decimal(item["price"])
@@ -298,12 +305,10 @@ class GoodsReceipt:
                     word = "naik" if change > 0 else "turun"
                     warnings.append(f"⚠️ {name}: harga {rupiah(price)}, terakhir {rupiah(last_price)} "
                                     f"({word} {abs(change) * 100:.0f}%).")
-            if largest and Decimal(item["qty"]) > QUANTITY_FACTOR * largest:
-                warnings.append(f"⚠️ {name}: {quantity_text(item['qty'], item['unit'])}, paling banyak "
+            if largest and key not in compared and totals[key] > QUANTITY_FACTOR * largest:
+                compared.add(key)
+                warnings.append(f"⚠️ {name}: {quantity_text(totals[key], item['unit'])}, paling banyak "
                                 f"sebelumnya {quantity_text(largest, item['unit'])}.")
-        if warnings:
-            warnings = (["Perhatian, periksa lagi (kalau memang benar, tetap tekan Simpan):"]
-                        + warnings[:12] + ([f"... dan {len(warnings) - 12} catatan lain"] if len(warnings) > 12 else []))
         return warnings
 
     @staticmethod
@@ -329,3 +334,20 @@ class GoodsReceipt:
             lines.append(line)
             size += 1 + len(line)
         return "\n".join(lines)
+
+
+def _fit(warnings, room):
+    """The warnings with their heading, cut to `room` characters."""
+    if not warnings:
+        return []
+    lines = ["Perhatian, periksa lagi (kalau memang benar, tetap tekan Simpan):"]
+    size = len(lines[0])
+    for shown, warning in enumerate(warnings):
+        more = f"... dan {len(warnings) - shown} catatan lain"
+        need = len(warning) + 1 + (len(more) + 1 if shown < len(warnings) - 1 else 0)
+        if size + need > room:
+            lines.append(more)
+            break
+        lines.append(warning)
+        size += len(warning) + 1
+    return lines if len("\n".join(lines)) <= room else []

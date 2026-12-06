@@ -60,7 +60,8 @@ class FakeTx:
             (snapshot["supplier"], snapshot["document_number"], snapshot["document_date"], self.s["now"]))
         for item in row["snapshot"]["items"]:
             key = (item["name"].lower(), item["unit"])
-            self.s.setdefault("history", {}).setdefault(key, []).append((item["qty"], item["price"]))
+            self.s.setdefault("history", {}).setdefault(key, []).append(
+                (len(self.s["posted"]), item["qty"], item["price"]))
             self.s["names"].setdefault(key, item["name"])
             self.s["stock"][key] = self.s["stock"].get(key, Decimal(0)) + Decimal(item["qty"])
         return uuid4()
@@ -74,9 +75,11 @@ class FakeTx:
 
     def material_history(self, name, unit):
         history = self.s.get("history", {}).get((" ".join(name.split()).lower(), unit), [])
-        prices = [Decimal(price) for _, price in history if price is not None]
-        return (prices[-1] if prices else None,
-                max((Decimal(qty) for qty, _ in history), default=None))
+        prices = [Decimal(price) for _, _, price in history if price is not None]
+        per_receipt = {}
+        for receipt, qty, _ in history:
+            per_receipt[receipt] = per_receipt.get(receipt, Decimal(0)) + Decimal(qty)
+        return prices[-1] if prices else None, max(per_receipt.values(), default=None)
 
     # Supplier list (migration 0013).
     @staticmethod
@@ -262,6 +265,22 @@ class GoodsReceiptTests(unittest.TestCase):
         self.assertNotIn("ganda", preview)  # same number, other supplier
         self.assertIn("terakhir Rp25.000 (turun 24%)", preview)
         self.assertNotIn("paling banyak", preview)
+
+    def test_quantity_compares_whole_receipts_and_warnings_fit_one_message(self):
+        self.save(1, "Supplier: A\nBarang:\nKertas; 6.072 lembar\nKertas; 10.500 lembar")
+        self.assertNotIn("paling banyak", self.app.handle(OWNER, 10, "Supplier: A\nBarang:\nKertas; 40.000 lembar"))
+        preview = self.app.handle(OWNER, 11, "Supplier: A\nBarang:\nKertas; 30.000 lembar\nKertas; 30.000 lembar")
+        self.assertEqual(preview.count("paling banyak"), 1)
+        self.assertIn('"Kertas": 60.000 lembar, paling banyak sebelumnya 16.572 lembar.', preview)
+        names = [f"Bahan {n:02d} " + "panjang " * 5 for n in range(20)]
+        self.save(20, "Supplier: A\nNo. Surat Jalan: X\nBarang:\n" + "\n".join(f"{n}; 1 kg; 100" for n in names))
+        for extra in range(5):  # more earlier notes with the same number
+            self.save(30 + 2 * extra, "Supplier: A\nNo. Surat Jalan: X\nBarang:\nLem; 1 kg")
+        preview = self.app.handle(OWNER, 50, "Supplier: A\nNo. Surat Jalan: X\nBarang:\n"
+                                  + "\n".join(f"{n}; 9 kg; 900" for n in names))
+        self.assertLessEqual(len(preview), 4096)
+        self.assertIn("catatan lain", preview)
+        self.assertRegex(preview, r"konfirmasi_barang [0-9a-f]{48}$")
 
     def test_no_warnings_for_new_materials_or_missing_numbers(self):
         self.save(1, "Supplier: A\nBarang:\nLem; 1 kg")
