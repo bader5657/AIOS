@@ -16,9 +16,9 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 4 | Daftar supplier, `daftar_supplier.md`. 4a: daftar, pencocokan nama saat Simpan, tombol pilih; 4b: ganti nama dan gabung (perintah teks dan tombol ✏️ / 🔗) | selesai: 4a (PR #347), 4b (PR #349), tombol (PR #351); aktif di server |
 | 5 | Update stok (sisa bahan), `sisa_bahan.md`: form sisa hasil hitung, selisih menjadi pemakaian atau selisih lebih | selesai (PR #352), aktif di server |
 | 6 | Koreksi stok, `koreksi_stok.md`. 6a: peringatan di pratinjau (surat jalan ganda, harga beda >20%, jumlah tidak biasa); 6b: pembatalan surat jalan (`koreksi barang masuk`) lalu dicatat ulang | selesai: 6a (PR #354), 6b (PR #355); aktif di server 2026-12-06 |
-| D | Rekap harian ke Owner | berikutnya |
+| D | Rekap harian ke Owner pukul 08.00 WIB, `rekap_harian.md` | selesai (PR #357), aktif di server 2026-12-06 |
 | 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | ditunda atas keputusan Owner |
-| 7 | Produk dan resep bahan | menunggu |
+| 7 | Produk dan resep bahan | berikutnya |
 | 8 | Laporan pembelian | menunggu |
 | 9 | HPP | menunggu |
 | 10 | Pesanan, penjualan, laporan penjualan | menunggu |
