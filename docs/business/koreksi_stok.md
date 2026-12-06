@@ -3,9 +3,12 @@
 Rencana kerja no 6 di `rencana_pengembangan.md`. Keputusan Owner
 2026-12-06.
 
-- **6a, peringatan di pratinjau barang masuk:** dibuat, belum aktif di
+- **6a, peringatan di pratinjau barang masuk:** dibuat (PR #354), belum
+  aktif di server.
+- **6b, pembatalan surat jalan lalu dicatat ulang:** dibuat, belum aktif di
   server.
-- **6b, pembatalan surat jalan lalu dicatat ulang:** belum dibuat.
+
+6a dan 6b dipasang bersama (lihat "Pemasangan di server").
 
 ## Tujuan
 
@@ -42,16 +45,69 @@ terlalu jarang.
 Tidak ada perubahan database: peringatan dibaca dari surat jalan yang sudah
 tersimpan.
 
-## Pemasangan 6a di server
+## 6b: membatalkan surat jalan yang salah
+
+Hanya **Owner dan Admin**. Bila Admin yang membatalkan, Owner diberi tahu.
+
+1. Kirim `koreksi barang masuk` (atau `batalkan barang masuk`). Bot
+   menampilkan 10 surat jalan terakhir, masing-masing dengan tombol
+   (tanggal · nomor surat jalan · supplier). Surat jalan yang lebih lama:
+   `koreksi barang masuk <No. catatan>`; No. catatan ada di pesan "Barang
+   masuk tersimpan". Kalau ada beberapa catatan dengan awalan yang sama,
+   bot menampilkan semuanya sebagai tombol.
+2. Tekan surat jalan yang salah. Bot menampilkan isinya dan **akibat ke
+   stok** setiap bahan, misalnya `Lem Pelangi: 250 kg → 50 kg`.
+3. Tekan **🗑 Batalkan surat jalan**, atau **❌ Tidak**.
+4. Catat surat jalan yang benar dengan `barang masuk` seperti biasa.
+   Peringatan "surat jalan ganda" tidak muncul untuk surat jalan yang sudah
+   dibatalkan.
+
+Aturan stok:
+
+- Stok setiap bahan dikurangi sebanyak isi surat jalan itu.
+- **Kecuali** bahan yang sudah dilaporkan di sisa bahan **sesudah** surat
+  jalan itu disimpan: stoknya sudah mengikuti hitungan nyata, jadi tidak
+  diubah. Di pratinjau tertulis `stok tetap ... (sudah ada laporan sisa
+  bahan ...)`.
+- Kalau stok sekarang lebih kecil dari isi surat jalan, pembatalan ditolak;
+  laporkan sisa bahan dulu.
+
+Yang tidak berubah:
+
+- Surat jalan dan barisnya tetap tersimpan sebagai riwayat, dengan catatan
+  kapan dan oleh siapa dibatalkan. Tidak ada data yang dihapus.
+- Surat jalan yang dibatalkan tidak dihitung lagi di daftar supplier, dan
+  tidak dipakai sebagai patokan peringatan harga dan jumlah.
+
+Migrasi `0016_receipt_cancellations`:
+
+- `receipt_cancellations`: satu baris per surat jalan yang dibatalkan
+  (kapan, oleh siapa). Hanya bisa ditambah.
+- `inventory_movements` mendapat jenis `RECEIPT_CANCEL` (jumlah negatif),
+  yang menunjuk ke baris surat jalan yang dibatalkan.
+- `receipt_cancellations_runtime_role.sql`: bot boleh membaca dan menambah
+  pembatalan; tidak ada hak mengubah atau menghapus.
+
+## Pemasangan di server (6a dan 6b sekaligus)
 
 | Kode | Langkah | Hasil yang benar |
 |---|---|---|
-| P1 | Backup | `BACKUP OK` |
-| P2 | Ambil kode terbaru | `KODE OK` |
-| P3 | Restart `aios` | `Goods receipt: enabled` |
-| P4 | Telegram: kirim form barang masuk dengan nomor surat jalan yang sudah pernah dicatat, **jangan tekan Simpan**, lalu `batal barang` | Pratinjau menampilkan "⚠️ Surat jalan ganda?" |
+| K1 | Backup | `BACKUP OK` |
+| K2 | Ambil kode terbaru | `KODE OK` |
+| K3 | Migrasi 0016 (`docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < /opt/aios-src/migrations/postgres/0016_receipt_cancellations.up.sql`) | `CREATE TABLE`, `ALTER TABLE`, `REVOKE` |
+| K4 | Hak akses: perintah yang sama dengan `scripts/admin/receipt_cancellations_runtime_role.sql` | `GRANT` |
+| K5 | Tambah `AIOS_RECEIPT_CORRECTION_ENABLED=1` ke `runtime.env` (`sudo tee -a`), restart `aios` | `Receipt correction: enabled` di journal |
+| K6 | Telegram: `status`, lalu `koreksi barang masuk` (**jangan tekan** 🗑) | `Koreksi     : aktif`; daftar surat jalan dengan tombol |
+| K7 | Telegram: kirim form barang masuk dengan nomor surat jalan yang sudah pernah dicatat, **jangan tekan Simpan**, lalu `batal barang` | Pratinjau menampilkan "⚠️ Surat jalan ganda?" |
 
-Kembali: kode sebelumnya, lalu restart. Tidak ada data yang berubah.
+## Kembali ke kondisi semula
+
+- 6a: kode sebelumnya, lalu restart. Tidak ada data yang berubah.
+- 6b: hapus baris `AIOS_RECEIPT_CORRECTION_ENABLED=1`, restart;
+  `koreksi barang masuk` dijawab "Koreksi barang masuk belum diaktifkan."
+- `0016_receipt_cancellations.down.sql` hanya bisa dijalankan **sebelum**
+  ada surat jalan yang dibatalkan; setelah itu berhenti dengan error dan
+  tidak ada yang berubah.
 
 ## Pengaman lain yang sudah ada
 

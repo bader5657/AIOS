@@ -26,6 +26,11 @@ Added
 - Stock update from counted leftovers (`sisa bahan`): usage and surplus
   recorded, the Owner told of reports by Admin / Karyawan
   (`docs/business/sisa_bahan.md`, migration 0015)
+- Warnings in the goods-receipt preview: duplicate delivery note, price more
+  than 20% from the last price, quantity over 3× the largest before
+- Delivery-note cancelling (`koreksi barang masuk`) for the Owner / Admin:
+  stock goes back, the note is kept as history, then recorded again
+  (`docs/business/koreksi_stok.md`, migration 0016)
 
 ## 0.1.0-alpha
 

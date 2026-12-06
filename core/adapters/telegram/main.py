@@ -23,6 +23,11 @@ from core.adapters.telegram.business_members import (
     handle_members,
     handle_members_callback,
 )
+from core.adapters.telegram.receipt_correction import (
+    configured_receipt_correction,
+    handle_receipt_correction,
+    handle_receipt_correction_callback,
+)
 from core.adapters.telegram.stock_count import (
     configured_stock_count,
     handle_stock_count,
@@ -91,6 +96,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await handle_stock_count(update, getattr(context, "bot_data", {}).get("stock_count")):
         return
+    # Before goods receipt: the command contains "barang masuk".
+    if await handle_receipt_correction(update, getattr(context, "bot_data", {}).get("receipt_correction")):
+        return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_registration(update, registration):
         return
@@ -144,6 +152,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await handle_stock_count_callback(update, getattr(context, "bot_data", {}).get("stock_count")):
         return
+    if await handle_receipt_correction_callback(update, getattr(context, "bot_data", {}).get("receipt_correction")):
+        return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_callback(update, registration):
         return
@@ -188,6 +198,7 @@ def main():
     app.bot_data["business_members"] = configured_members()
     app.bot_data["suppliers"] = configured_suppliers()
     app.bot_data["stock_count"] = configured_stock_count()
+    app.bot_data["receipt_correction"] = configured_receipt_correction()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -225,6 +236,10 @@ def main():
     )
     print(
         "Stock count: " + ("enabled" if app.bot_data["stock_count"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
+        "Receipt correction: " + ("enabled" if app.bot_data["receipt_correction"] is not None else "DISABLED"),
         flush=True,
     )
 
