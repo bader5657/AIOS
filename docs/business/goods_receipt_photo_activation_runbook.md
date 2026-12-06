@@ -15,7 +15,7 @@ baca foto AI lokal sudah di-merge.
 | F3 | `sudo tee -a` ke `runtime.env`: `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1` | `SAKLAR DISIMPAN` |
 | F4 | `systemctl restart aios`, journal | `Goods photo reading: enabled` |
 | F5 | Telegram: `status` | `Baca foto   : aktif` |
-| F6 | Kirim foto surat jalan asli dengan keterangan `barang masuk` → tunggu hingga 3 menit → periksa form dan pratinjau, terutama tanggal dan jumlah → Simpan hanya jika benar | Form terisi sesuai surat jalan |
+| F6 | Kirim foto surat jalan asli dengan keterangan `barang masuk` → tunggu hingga 10 menit (di server tanpa GPU 6 sampai 8 menit) → periksa form dan pratinjau, terutama tanggal dan jumlah → Simpan hanya jika benar | Form terisi sesuai surat jalan |
 
 Library Python tidak berubah: bot memakai `httpx` yang sudah terpasang.
 

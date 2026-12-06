@@ -31,6 +31,9 @@ Added
 - Delivery-note cancelling (`koreksi barang masuk`) for the Owner / Admin:
   stock goes back, the note is kept as history, then recorded again
   (`docs/business/koreksi_stok.md`, migration 0016)
+- Daily recap to the Owner at 08:00 WIB: yesterday's goods received with
+  what needs checking, cancellations, sisa bahan and new customers
+  (`docs/business/rekap_harian.md`, `aios-recap.timer`)
 
 ## 0.1.0-alpha
 
