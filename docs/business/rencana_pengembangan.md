@@ -16,13 +16,13 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 4 | Daftar supplier, `daftar_supplier.md`. 4a: daftar, pencocokan nama saat Simpan, tombol pilih; 4b: ganti nama dan gabung (perintah teks dan tombol ✏️ / 🔗) | selesai: 4a (PR #347), 4b (PR #349), tombol (PR #351); aktif di server |
 | 5 | Update stok (sisa bahan), `sisa_bahan.md`: form sisa hasil hitung, selisih menjadi pemakaian atau selisih lebih | selesai (PR #352), aktif di server |
 | 6 | Koreksi stok, `koreksi_stok.md`. 6a: peringatan di pratinjau (surat jalan ganda, harga beda >20%, jumlah tidak biasa); 6b: pembatalan surat jalan (`koreksi barang masuk`) lalu dicatat ulang | selesai: 6a (PR #354), 6b (PR #355); aktif di server 2026-12-06 |
-| D | Rekap harian ke Owner | berikutnya |
+| D | Rekap harian ke Owner pukul 08.00 WIB, `rekap_harian.md` | selesai (PR #357), aktif di server 2026-12-06 |
 | 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | ditunda atas keputusan Owner |
-| 7 | Produk dan resep bahan | menunggu |
-| 8 | Laporan pembelian | menunggu |
-| 9 | HPP | menunggu |
-| 10 | Pesanan, penjualan, laporan penjualan | menunggu |
-| nanti | Catatan aktivasi barang masuk dan baca foto di `docs/operations` | ditunda atas keputusan Owner |
+| 8 | Laporan pembelian | ditunda atas keputusan Owner (2026-12-06) |
+| 7 | Produk dan resep bahan (pertanyaan di "No 7 dan 9" di bawah) | ditunda atas keputusan Owner (2026-12-06) |
+| 9 | HPP | ditunda; butuh No 7 |
+| 10 | Pesanan, penjualan, laporan penjualan | ditunda; butuh No 7 |
+| E | Catatan pemasangan di `docs/operations`: barang masuk dan baca foto, dan daftar isi server | berikutnya (2026-12-06) |
 
 Alasan urutannya:
 
@@ -134,6 +134,19 @@ fungsi dasarnya sudah jalan.
   terbukti di server, karena butir pertama di atas.
 
 ### No 7 dan 9: produk, resep dan HPP
+
+Keputusan Owner (2026-12-06): No 7–10 ditunda; pekerjaan lain didahulukan.
+Bila dikerjakan, urutannya **8 → 7 → 9 → 10**: laporan pembelian (8) tidak
+butuh produk, sedangkan HPP (9) dan penjualan (10) butuh produk dan resep
+(7). Pertanyaan untuk Owner sebelum No 7 dimulai:
+
+1. Siapa yang boleh menambah / mengubah produk (usulan: Owner dan Admin)?
+2. Satu produk hanya satu jenis lembar, atau bisa lebih (mis. lem, tali)?
+3. Data lain per produk (ukuran, harga jual, pelanggan)? Kalau belum perlu:
+   nama, bahan dan out saja.
+
+Usulan bentuk: form `Produk baru:` (Nama, Bahan dari daftar stok, Out) dan
+perintah `produk` untuk daftar.
 
 - Bahan saat ini adalah **lembaran (sheet) E-flute dan Single Face**. Nanti
   bertambah **B-flute**.

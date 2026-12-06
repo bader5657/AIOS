@@ -1,6 +1,6 @@
 # Rekap harian ke Owner
 
-Status: dibuat, belum aktif di server. Rencana kerja D di
+Status: **aktif di server** (PR #357, 2026-12-06). Rencana kerja D di
 `rencana_pengembangan.md`. Keputusan Owner 2026-12-06: dikirim **pukul 08.00
 WIB**, berisi kegiatan **kemarin**.
 
