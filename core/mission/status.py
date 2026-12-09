@@ -53,6 +53,11 @@ def receipt_correction_configured() -> bool:
     return os.getenv("AIOS_RECEIPT_CORRECTION_ENABLED") == "1" and goods_receipt_configured()
 
 
+def stock_minimums_configured() -> bool:
+    """Whether runtime.env turns stok menipis on (config, not health)."""
+    return os.getenv("AIOS_STOCK_MINIMUMS_ENABLED") == "1" and goods_receipt_configured()
+
+
 def mission_status() -> str:
     environment = os.getenv("AIOS_ENV", "unknown")
     customers = "aktif" if customer_registration_configured() else "nonaktif"
@@ -64,6 +69,7 @@ def mission_status() -> str:
     suppliers = "aktif" if suppliers_configured() else "nonaktif"
     counts = "aktif" if stock_count_configured() else "nonaktif"
     correction = "aktif" if receipt_correction_configured() else "nonaktif"
+    minimums = "aktif" if stock_minimums_configured() else "nonaktif"
 
     image_count = len(list(IMAGE_ROOT.glob("*")))
     manifest_count = len(list(MANIFEST_ROOT.glob("*.json")))
@@ -85,6 +91,7 @@ def mission_status() -> str:
         f"Pendaftaran : {members}\n"
         f"Supplier    : {suppliers}\n"
         f"Sisa bahan  : {counts}\n"
-        f"Koreksi     : {correction}\n\n"
+        f"Koreksi     : {correction}\n"
+        f"Batas stok  : {minimums}\n\n"
         f"Time        : {now}"
     )

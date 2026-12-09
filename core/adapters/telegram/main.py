@@ -24,6 +24,8 @@ from core.adapters.telegram.business_members import (
     handle_members_callback,
 )
 from core.adapters.telegram.purchase_report import configured_purchase_report, handle_purchase_report
+from core.adapters.telegram.goods_export import configured_goods_export, handle_goods_export
+from core.adapters.telegram.price_history import configured_price_history, handle_price_history
 from core.adapters.telegram.receipt_correction import (
     configured_receipt_correction,
     handle_receipt_correction,
@@ -35,6 +37,7 @@ from core.adapters.telegram.stock_count import (
     handle_stock_count_callback,
     handle_stock_count_edit,
 )
+from core.adapters.telegram.stock_minimums import configured_stock_minimums, handle_stock_minimums
 from core.adapters.telegram.suppliers import (
     configured_suppliers,
     handle_suppliers,
@@ -98,6 +101,12 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_stock_count(update, getattr(context, "bot_data", {}).get("stock_count")):
         return
     if await handle_purchase_report(update, getattr(context, "bot_data", {}).get("purchase_report")):
+        return
+    if await handle_goods_export(update, getattr(context, "bot_data", {}).get("goods_export")):
+        return
+    if await handle_price_history(update, getattr(context, "bot_data", {}).get("price_history")):
+        return
+    if await handle_stock_minimums(update, getattr(context, "bot_data", {}).get("stock_minimums")):
         return
     # Before goods receipt: the command contains "barang masuk".
     if await handle_receipt_correction(update, getattr(context, "bot_data", {}).get("receipt_correction")):
@@ -203,6 +212,9 @@ def main():
     app.bot_data["stock_count"] = configured_stock_count()
     app.bot_data["receipt_correction"] = configured_receipt_correction()
     app.bot_data["purchase_report"] = configured_purchase_report()
+    app.bot_data["goods_export"] = configured_goods_export()
+    app.bot_data["price_history"] = configured_price_history()
+    app.bot_data["stock_minimums"] = configured_stock_minimums()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -251,6 +263,18 @@ def main():
     )
     print(
         "Purchase report: " + ("enabled" if app.bot_data["purchase_report"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
+        "Goods export: " + ("enabled" if app.bot_data["goods_export"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
+        "Price history: " + ("enabled" if app.bot_data["price_history"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
+        "Stock minimums: " + ("enabled" if app.bot_data["stock_minimums"] is not None else "DISABLED"),
         flush=True,
     )
 

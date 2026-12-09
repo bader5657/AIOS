@@ -2,7 +2,7 @@ import unittest
 from decimal import Decimal
 
 from core.app.goods_receipt_form import (
-    HELP, TEMPLATE, colly_layout, colly_text, input_kind, line_total, parse_form, quantity_text, rupiah,
+    FormError, HELP, TEMPLATE, colly_layout, colly_text, input_kind, line_total, parse_form, quantity_text, rupiah,
 )
 
 FORM = (
@@ -114,6 +114,41 @@ class GoodsReceiptFormTests(unittest.TestCase):
         self.assertEqual(quantity_text("2.5", "roll"), "2,5 roll")
         self.assertEqual(line_total({"qty": "2.5", "price": "1001"}), 2503)  # 2502.5 rounds up
         self.assertIsNone(line_total({"qty": "1", "price": None}))
+
+
+class FormErrorHintTests(unittest.TestCase):
+    def hint(self, text):
+        with self.assertRaises(FormError) as caught:
+            parse_form(text)
+        return caught.exception.hint
+
+    def test_hint_names_the_item_and_shows_the_colly_sum(self):
+        hint = self.hint("Supplier: A\nBarang:\nLem; 1 kg\nSH EF 630x560; 5.138 lembar; 62 coli @ 50")
+        self.assertEqual(hint, "barang ke-2: 62 coli @ 50 lembar = 3.100 lembar, padahal jumlahnya 5.138 lembar; "
+                               "sisa harus 0 sampai kurang dari isi satu coli")
+
+    def test_other_hints(self):
+        cases = {
+            "Barang:\nLem; 1 kg": "Supplier wajib diisi",
+            "Supplier: A\nBarang:": "belum ada barang di bawah 'Barang:'",
+            "Supplier: A\nBarang:\nLem; 1 liter": "barang ke-1: jumlah '1 liter' tidak terbaca; satuan kg, lembar, pcs, roll atau pack",
+            "Supplier: A\nBarang:\nLem": "barang ke-1: tulis nama dan jumlah dipisah titik koma, mis. 'Lem; 200 kg'",
+            "Supplier: A\nBarang:\nKertas; 10,5 lembar": "barang ke-1: jumlah lembar harus bulat",
+            "Supplier: A\nBarang:\nKertas; 10 lembar; abc": "barang ke-1: 'abc' tidak terbaca sebagai harga atau coli",
+            "Supplier: A\nTanggal: 31-02-2026\nBarang:\nLem; 1 kg": "tanggal '31-02-2026' tidak terbaca; tulis 01-09-2025",
+            "Supplier: A\nhalo\nBarang:\nLem; 1 kg": "baris 'halo' tidak dikenal",
+            "Supplier: A\nSupplier: B\nBarang:\nLem; 1 kg": "Supplier ditulis dua kali",
+        }
+        for text, hint in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(self.hint(text), hint)
+
+    def test_long_written_values_are_cut(self):
+        value = ("\tx" * 1500)[:3000]
+        hint = self.hint("Supplier: A\nBarang:\nLem; " + value + " kg")
+        self.assertEqual(hint, "barang ke-1: jumlah '" + "x " * 15 + "…' tidak terbaca; "
+                               "satuan kg, lembar, pcs, roll atau pack")
+        self.assertLessEqual(len(FormError("y" * 5000).hint), 300)
 
 
 if __name__ == "__main__":

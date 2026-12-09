@@ -76,6 +76,9 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('receipt_cancellations'),
                                                            'UPDATE'), FALSE)
+                      -- Stok menipis (0017): minimums are settings, but never truncated.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('material_minimums'),
+                                                      'TRUNCATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -239,7 +242,8 @@ class _Transaction:
     # Preview warnings (rencana no 6a).
 
     def same_document(self, supplier, document_number, by_supplier_list):
-        """(document date, saved at) of posted receipts with this number from this supplier."""
+        """(document date, saved at, supplier as written, same supplier?) of posted receipts
+        with this number from any supplier, this supplier first (rencana 6c)."""
         # Inner spaces too: older receipts may keep "Acme  Paper" as written.
         same_supplier = ("lower(regexp_replace(btrim(r.supplier_name), '[[:space:]]+', ' ', 'g')) "
                          "= lower(regexp_replace(btrim(%(supplier)s), '[[:space:]]+', ' ', 'g'))")
@@ -250,12 +254,12 @@ class _Transaction:
                 WHERE a.name_key = supplier_name_key(r.supplier_name)
                   AND b.name_key = supplier_name_key(%(supplier)s)))"""
         return self.connection.execute(
-            f"""SELECT r.document_date, r.received_at FROM material_receipts r
+            f"""SELECT r.document_date, r.received_at, r.supplier_name, ({same_supplier}) AS same
+                FROM material_receipts r
                 WHERE r.status = 'POSTED'
                   AND lower(regexp_replace(btrim(r.document_number), '[[:space:]]+', ' ', 'g'))
-                      = lower(regexp_replace(btrim(%(number)s), '[[:space:]]+', ' ', 'g'))
-                  AND {same_supplier}{self._live()}
-                ORDER BY r.received_at DESC""",
+                      = lower(regexp_replace(btrim(%(number)s), '[[:space:]]+', ' ', 'g')){self._live()}
+                ORDER BY same DESC, r.received_at DESC""",
             {"supplier": supplier, "number": document_number},
         ).fetchall()
 
@@ -316,6 +320,70 @@ class _Transaction:
                  AND r.received_at < (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'""",
             (start, end),
         ).fetchone()[0]
+
+    # Ekspor Excel (rencana F4, docs/business/ekspor_excel.md).
+
+    def export_lines(self, start, end, limit):
+        """One row per delivery-note line saved in [start, end) WIB days, oldest first.
+
+        (receipt id, document date, saved at, supplier, number, material, qty, unit,
+        full colly, per colly, unit price, line total, cancelled).
+        """
+        cancelled = ("EXISTS (SELECT 1 FROM receipt_cancellations x WHERE x.receipt_id = r.receipt_id)"
+                     if self._live() else "FALSE")
+        return self.connection.execute(
+            f"""SELECT r.receipt_id, r.document_date, r.received_at, r.supplier_name, r.document_number,
+                      COALESCE(i.canonical_display_name, m.name), i.total_qty, i.unit, i.full_colly_count,
+                      i.qty_per_full_colly, i.unit_price, i.line_total, {cancelled}
+               FROM material_receipts r
+               JOIN material_receipt_items i ON i.receipt_id = r.receipt_id
+               LEFT JOIN material_stock m ON m.material_id = i.material_id
+               WHERE r.status = 'POSTED'
+                 AND r.received_at >= (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
+                 AND r.received_at < (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
+               ORDER BY r.received_at, r.receipt_id, i.line_number LIMIT %s""",
+            (start, end, limit),
+        ).fetchall()
+
+    # Riwayat harga (rencana F3, docs/business/riwayat_harga.md).
+
+    def all_materials(self):
+        """(material_id, name, unit) of every material, also inactive ones, by name."""
+        return self.connection.execute(
+            "SELECT material_id, name, unit FROM material_stock ORDER BY lower(name), unit"
+        ).fetchall()
+
+    def price_history(self, material_id, limit):
+        """(day, supplier, number, unit price, quantity) of a material per delivery note, newest first.
+
+        A note listing the material on several priced lines counts once: its
+        quantity is summed and its price is the average weighted by quantity.
+        Notes that were cancelled and lines without a price are left out; day is
+        the note's date, else the day it was saved (WIB).
+        """
+        return self.connection.execute(
+            f"""SELECT COALESCE(r.document_date, (r.received_at AT TIME ZONE 'Asia/Jakarta')::date),
+                      r.supplier_name, r.document_number,
+                      round(sum(i.line_total) / sum(i.total_qty)), sum(i.total_qty)
+               FROM material_receipt_items i JOIN material_receipts r USING (receipt_id)
+               WHERE i.material_id = %s AND i.unit_price IS NOT NULL AND r.status = 'POSTED'{self._live()}
+               GROUP BY r.receipt_id
+               ORDER BY r.received_at DESC, r.receipt_id LIMIT %s""",
+            (material_id, limit),
+        ).fetchall()
+
+    def last_prices(self):
+        """(name, unit, last unit price, day, supplier) of every active material with a price."""
+        return self.connection.execute(
+            f"""SELECT DISTINCT ON (lower(m.name), m.unit) m.name, m.unit, i.unit_price,
+                      COALESCE(r.document_date, (r.received_at AT TIME ZONE 'Asia/Jakarta')::date),
+                      r.supplier_name
+               FROM material_stock m
+               JOIN material_receipt_items i ON i.material_id = m.material_id
+               JOIN material_receipts r ON r.receipt_id = i.receipt_id
+               WHERE m.is_active AND i.unit_price IS NOT NULL AND r.status = 'POSTED'{self._live()}
+               ORDER BY lower(m.name), m.unit, r.received_at DESC, i.line_number DESC"""
+        ).fetchall()
 
     # Koreksi barang masuk (rencana no 6b, migration 0016).
 
@@ -671,3 +739,27 @@ class _Transaction:
         )
         if result.rowcount != 1:
             raise RuntimeError("confirmation expired during persistence")
+
+    # Stok menipis (migration 0017, docs/business/stok_menipis.md).
+
+    def minimums(self):
+        """(material_id, name, unit, stock, minimum) of every active material with a minimum."""
+        return self.connection.execute(
+            "SELECT m.material_id, m.name, m.unit, m.stock_qty, n.min_qty "
+            "FROM material_minimums n JOIN material_stock m ON m.material_id = n.material_id "
+            "WHERE m.is_active ORDER BY lower(m.name), m.unit"
+        ).fetchall()
+
+    def set_minimum(self, material_id, quantity, actor_reference):
+        self.connection.execute(
+            "INSERT INTO material_minimums (material_id, min_qty, updated_at, updated_by_actor_reference) "
+            "VALUES (%s, %s, clock_timestamp(), %s) ON CONFLICT (material_id) DO UPDATE "
+            "SET min_qty = EXCLUDED.min_qty, updated_at = EXCLUDED.updated_at, "
+            "updated_by_actor_reference = EXCLUDED.updated_by_actor_reference",
+            (material_id, quantity, actor_reference),
+        )
+
+    def clear_minimum(self, material_id):
+        """True if a minimum was removed."""
+        return self.connection.execute(
+            "DELETE FROM material_minimums WHERE material_id = %s", (material_id,)).rowcount == 1

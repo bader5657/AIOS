@@ -12,6 +12,9 @@ Added
   (`claude-haiku-5.5`, one attempt, 30 photos a day), falling back
   automatically to the local Ollama model when credit runs out or the router
   fails; the Owner is told once a day
+- Form mistakes name the item and the colly arithmetic; the duplicate
+  warning checks the delivery-note number across all suppliers; a missing
+  number shows as "-"
 - Reminders for unclear text in delivery-note photos, and preview warnings
   for a new sheet whose size is written the other way round or whose
   grammage differs from a known sheet of the same size
@@ -45,6 +48,15 @@ Added
   Owner / Admin: a month's delivery notes per supplier and per material,
   reversed sheet sizes counted once, lines without a price named, change
   from last month (`docs/business/laporan_pembelian.md`; no migration)
+- Excel export (`ekspor`, `ekspor 11-2026`) for the Owner / Admin: a month's
+  goods received, one row per line, cancelled notes marked, and the stock;
+  written with the standard library (`docs/business/ekspor_excel.md`)
+- Price history (`harga`, `harga <bahan>`) for the Owner / Admin: last price
+  per material, and a material's prices from note to note with the change
+  (`docs/business/riwayat_harga.md`; no migration)
+- Low-stock warnings (`batas stok`): the Owner / Admin set a minimum per
+  material; `stok`, saved sisa bahan and the daily recap name materials at
+  or below it (`docs/business/stok_menipis.md`, migration 0017)
 
 ## 0.1.0-alpha
 

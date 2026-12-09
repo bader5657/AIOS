@@ -51,6 +51,10 @@ class FakeTx:
     def stock(self):
         return [(self.s["names"][key], qty, key[1]) for key, qty in sorted(self.s["stock"].items())]
 
+    def minimums(self):
+        return [(key, self.s["names"][key], key[1], self.s["stock"][key], minimum)
+                for key, minimum in sorted(self.s.get("minimums", {}).items())]
+
     def post_receipt(self, row, reference):
         if self.s.get("fail"):
             raise RuntimeError("injected")
@@ -68,10 +72,11 @@ class FakeTx:
 
     def same_document(self, supplier, number, by_list):
         from datetime import date
-        return [(None if day is None else date.fromisoformat(day), saved)
+        rows = [(None if day is None else date.fromisoformat(day), saved, written,
+                 written.lower() == supplier.lower())
                 for written, other, day, saved in reversed(self.s.get("receipts", []))
-                if other is not None and other.lower() == number.lower()
-                and written.lower() == supplier.lower()]
+                if other is not None and other.lower() == number.lower()]
+        return sorted(rows, key=lambda row: not row[3])
 
     def material_history(self, name, unit):
         history = self.s.get("history", {}).get((" ".join(name.split()).lower(), unit), [])
@@ -209,6 +214,29 @@ class GoodsReceiptTests(unittest.TestCase):
         self.assertLessEqual(len(reply), 4096)
         self.assertRegex(reply, r"\.\.\. dan [0-9]+ bahan lain$")
 
+    def test_stock_lists_low_materials_first_when_minimums_are_on(self):
+        for name, unit, qty in (("Kertas", "sheet", 400), ("Lem", "kg", 50), ("Tali", "roll", 3)):
+            self.store["stock"][(name.lower(), unit)] = Decimal(qty)
+            self.store["names"][(name.lower(), unit)] = name
+        self.store["minimums"] = {("kertas", "sheet"): Decimal(500), ("lem", "kg"): Decimal(10),
+                                  ("tali", "roll"): Decimal(3)}
+        self.assertEqual(self.app.handle(OWNER, 1, "stok"),
+                         "Stok bahan:\n- Kertas: 400 lembar\n- Lem: 50 kg\n- Tali: 3 roll")
+        self.app = GoodsReceipt(self.app._transactions, minimums=True)
+        self.assertEqual(self.app.handle(OWNER, 2, "stok"),
+                         "⚠️ Stok menipis (di bawah atau sama dengan batas):\n"
+                         "- Kertas: stok 400 lembar (batas 500 lembar)\n"
+                         "- Tali: stok 3 roll (batas 3 roll)\n\n"
+                         "Stok bahan:\n- Kertas: 400 lembar\n- Lem: 50 kg\n- Tali: 3 roll")
+        for number in range(200):
+            key = (f"bahan {number:03d} " + "x" * 70, "kg")
+            self.store["stock"][key] = Decimal(1)
+            self.store["names"][key] = key[0]
+            self.store["minimums"][key] = Decimal(5)
+        reply = self.app.handle(OWNER, 3, "stok")
+        self.assertLessEqual(len(reply), 4096)
+        self.assertRegex(reply, r"\.\.\. dan [0-9]+ bahan lain\n\nStok bahan:")
+
     def test_quiet_edit_only_answers_for_a_stored_draft(self):
         self.app.handle(OWNER, 5, "Supplier: A\nBarang:\nLem; 1 kg")
         self.assertIsNone(self.app.invalidate_edit(OWNER, 4, True))
@@ -262,7 +290,9 @@ class GoodsReceiptTests(unittest.TestCase):
         self.assertEqual(len(self.store["posted"]), 2)  # a warning never blocks Simpan
         # The new price is the reference now; a drop beyond 20% is told too.
         preview = self.app.handle(OWNER, 20, "Supplier: Lain\nNo. Surat Jalan: SJ-01\nBarang:\nKertas; 10 lembar; 19.000")
-        self.assertNotIn("ganda", preview)  # same number, other supplier
+        # Same number from another spelling or supplier: still worth a look (6c).
+        self.assertIn('⚠️ Surat jalan ganda? No. SJ-01 dari "Suplier Box" sudah tercatat (tanggal 01-09-2025).',
+                      preview)
         self.assertIn("terakhir Rp25.000 (turun 24%)", preview)
         self.assertNotIn("paling banyak", preview)
 
@@ -281,6 +311,11 @@ class GoodsReceiptTests(unittest.TestCase):
         self.assertLessEqual(len(preview), 4096)
         self.assertIn("catatan lain", preview)
         self.assertRegex(preview, r"konfirmasi_barang [0-9a-f]{48}$")
+
+    def test_missing_document_number_is_shown_as_a_dash(self):
+        preview = self.app.handle(OWNER, 1, "Supplier: A\nBarang:\nLem; 1 kg")
+        self.assertIn("No. Surat Jalan: -\n", preview)
+        self.assertNotIn("null", preview)
 
     def test_no_warnings_for_new_materials_or_missing_numbers(self):
         self.save(1, "Supplier: A\nBarang:\nLem; 1 kg")
@@ -325,6 +360,7 @@ class GoodsReceiptTests(unittest.TestCase):
         token = self.token(self.app.handle(OWNER, 1, FORM))
         reply = self.app.handle(OWNER, 2, "Supplier: A\nBarang:\nLem; 1 liter")
         self.assertIn("tidak valid", reply)
+        self.assertTrue(reply.startswith("Yang perlu dibetulkan: barang ke-1: jumlah '1 liter' tidak terbaca"))
         self.assertIn("Masukkan barang masuk:", reply)
         self.assertIn("tidak berlaku", self.app.handle(OWNER, 3, "konfirmasi_barang " + token))
 
