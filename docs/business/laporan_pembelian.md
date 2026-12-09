@@ -215,7 +215,14 @@ Pemasangan di server (setelah K1–K5):
 | Kode | Langkah | Hasil yang benar |
 |---|---|---|
 | I1 | Backup, lalu ambil kode terbaru | `BACKUP OK`, `KODE OK` |
-| I2 | Dari PC (PowerShell): salin Excel ke server sebagai `/tmp/po_lama.xlsx` dengan `scp` | tidak ada pesan error |
+| I2 | Pindahkan Excel ke server sebagai `/tmp/po_lama.xlsx`: dengan `scp` dari PC, atau (dipakai 2026-12-09) tempel versi ringkas sebagai teks base64 dalam beberapa bagian, masing-masing dicek `sha256sum -c` | `OK` untuk tiap bagian dan file akhir |
 | I3 | Uji coba: `python3 -I /opt/aios-src/scripts/admin/import_purchase_orders_excel.py --supplier "PT. UNIVERSAL JASA KEMAS" /tmp/po_lama.xlsx` | `UJI COBA (belum disimpan)`, 87 PO, 137 baris, FOTO-080 02-09-2026 dilewati |
 | I4 | Simpan: perintah yang sama dengan `--apply`, lalu hapus `/tmp/po_lama.xlsx` | `IMPORT OK` |
-| I5 | Telegram: `harga 630x550`, `koreksi po` | harga 2025 tampil; daftar PO berisi PO lama |
+| I5 | Telegram: `harga 630x550`, `koreksi po` | harga terakhir per gramatur tampil (riwayat maks. 20 PO terbaru per pemasok: `harga 630x550 k150/m125/m125`); daftar PO berisi PO lama |
+
+Hasil di server 2026-12-09: `IMPORT OK`, 87 PO, 137 baris, 31-07-2025 s/d
+30-10-2026; FOTO-080 (02-09-2026) dilewati. Sebelum impor, 4 angka di Excel
+dibetulkan setelah dicocokkan dengan foto aslinya dan hitungan DP 50%
+(disetujui Owner): FOTO-063 harga baris 2, FOTO-019 harga baris 2 yang tadinya
+kosong, DP FOTO-022 dan FOTO-010. DP FOTO-012 memang tertulis demikian di
+kertas, jadi dibiarkan dan tetap diberi tanda.
