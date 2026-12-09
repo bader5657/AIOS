@@ -14,7 +14,7 @@ ada di satu tempat. Tidak ada password, token, ID Telegram, atau isi
 | Dokumen dan foto | `/opt/aios/data/documents` |
 | Backup | `/opt/aios/backups/daily` |
 | Database | container Docker `aios-postgres` (PostgreSQL 17), database `aios`; dipasang dari `docker/postgres/compose.yml` dengan `scripts/deploy-postgres.sh` |
-| Pengaturan database | `/opt/aios/docker/postgres/.env` (rahasia; **tidak** ikut backup malam, simpan salinannya sendiri di tempat aman) |
+| Pengaturan database | `/opt/aios/docker/postgres/.env` (rahasia; ikut backup malam sebagai `postgres.env` sejak 2026-12-09; salinan juga di komputer Owner) |
 | AI baca foto | container Docker `aios-ollama`, hanya `127.0.0.1:11434`, model `qwen2.5vl:7b` (cadangan) |
 | AI baca foto cepat | Hostinger AI Router (`router.hostinger.com`), model `claude-haiku-5.5`, kunci `AIOS_AI_ROUTER_API_KEY` di `runtime.env`; kredit diisi di hPanel |
 | Bot | `aios.service` (systemd) |
@@ -91,8 +91,8 @@ File unit ada di `deploy/systemd/`. Pasang: salin ke `/etc/systemd/system/`,
 ## Memasang ulang dari nol (urutan)
 
 1. Docker, kode di `/opt/aios-src`, `runtime.env` (dari backup; isinya
-   rahasia), dan `/opt/aios/docker/postgres/.env` (dari salinan sendiri; tidak
-   ada di backup malam). Lalu container `aios-postgres` dengan
+   rahasia), dan `/opt/aios/docker/postgres/.env` (dari `postgres.env` di backup atau
+   salinan di komputer Owner). Lalu container `aios-postgres` dengan
    `scripts/deploy-postgres.sh`.
 2. Pulihkan database dari backup terakhir (cara di `daily-backup.md`;
    `aios-roles.sql` dulu, supaya role bot ikut kembali), atau untuk database

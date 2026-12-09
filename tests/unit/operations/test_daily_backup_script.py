@@ -29,6 +29,8 @@ class DailyBackupScriptTests(unittest.TestCase):
         (documents / "photo.jpg").write_bytes(b"jpeg")
         self.runtime_env = self.tmp / "runtime.env"
         self.runtime_env.write_text("TELEGRAM_BOT_TOKEN=secret\n")
+        self.postgres_env = self.tmp / "postgres.env"
+        self.postgres_env.write_text("POSTGRES_PASSWORD=secret\n")
         docker = self.tmp / "docker"
         docker.write_text(FAKE_DOCKER)
         docker.chmod(0o755)
@@ -38,6 +40,7 @@ class DailyBackupScriptTests(unittest.TestCase):
             AIOS_BACKUP_ROOT=str(self.root),
             AIOS_BACKUP_DOCUMENT_ROOT=str(self.tmp / "data/documents"),
             AIOS_BACKUP_RUNTIME_ENV=str(self.runtime_env),
+            AIOS_BACKUP_POSTGRES_ENV=str(self.postgres_env),
             AIOS_BACKUP_DOCKER=str(docker),
             AIOS_BACKUP_KEEP_DAYS="3",
             FAKE_DOCKER_LOG=str(self.log),
@@ -64,7 +67,8 @@ class DailyBackupScriptTests(unittest.TestCase):
         names = sorted(p.name for p in backup.iterdir())
         self.assertEqual(
             names,
-            ["SHA256SUMS", "aios-db.dump", "aios-roles.sql", "documents.tar.gz", "runtime.env"],
+            ["SHA256SUMS", "aios-db.dump", "aios-roles.sql", "documents.tar.gz", "postgres.env",
+             "runtime.env"],
         )
         self.assertEqual(stat.S_IMODE(self.root.stat().st_mode), 0o700)
         for path in backup.iterdir():
@@ -112,6 +116,7 @@ class DailyBackupScriptTests(unittest.TestCase):
         cases = (
             {"AIOS_BACKUP_RUNTIME_ENV": str(self.tmp / "absent.env")},
             {"AIOS_BACKUP_DOCUMENT_ROOT": str(self.tmp / "absent-documents")},
+            {"AIOS_BACKUP_POSTGRES_ENV": str(self.tmp / "absent-postgres.env")},
         )
         for extra in cases:
             with self.subTest(extra=extra):

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Daily AIOS backup: PostgreSQL dump, business originals/manifests and
-# runtime configuration, kept for AIOS_BACKUP_KEEP_DAYS days.
+# runtime and database configuration, kept for AIOS_BACKUP_KEEP_DAYS days.
 # Runs as root from aios-backup.service. Prints no secrets.
 set -euo pipefail
 umask 077
@@ -8,6 +8,7 @@ umask 077
 BACKUP_ROOT="${AIOS_BACKUP_ROOT:-/opt/aios/backups/daily}"
 DOCUMENT_ROOT="${AIOS_BACKUP_DOCUMENT_ROOT:-/opt/aios/data/documents}"
 RUNTIME_ENV="${AIOS_BACKUP_RUNTIME_ENV:-/opt/aios/runtime/config/runtime.env}"
+POSTGRES_ENV="${AIOS_BACKUP_POSTGRES_ENV:-/opt/aios/docker/postgres/.env}"
 CONTAINER="${AIOS_BACKUP_CONTAINER:-aios-postgres}"
 KEEP_DAYS="${AIOS_BACKUP_KEEP_DAYS:-14}"
 DOCKER="${AIOS_BACKUP_DOCKER:-docker}"
@@ -40,6 +41,9 @@ tar -tzf "$PARTIAL/documents.tar.gz" > /dev/null
 # 3. Runtime configuration (contains secrets; root-only file mode).
 [[ -f "$RUNTIME_ENV" ]] || { echo "runtime.env not found" >&2; exit 3; }
 cp "$RUNTIME_ENV" "$PARTIAL/runtime.env"
+# Database container settings (secrets), needed to reinstall the database.
+[[ -f "$POSTGRES_ENV" ]] || { echo "postgres .env not found" >&2; exit 3; }
+cp "$POSTGRES_ENV" "$PARTIAL/postgres.env"
 
 (cd "$PARTIAL" && sha256sum -- * > SHA256SUMS)
 chmod 600 "$PARTIAL"/*

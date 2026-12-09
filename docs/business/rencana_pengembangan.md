@@ -26,6 +26,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | F | Usulan baru, belum diputuskan (lihat "Usulan berikutnya" di bawah) | menunggu keputusan Owner |
 | G | Baca foto cepat lewat Hostinger AI Router (Claude Haiku 5.5), cadangan otomatis AI lokal bila kredit habis atau gagal, maks 30 foto/hari (`goods_receipt_telegram_v1.md`) | selesai (PR #361), aktif di server 2026-12-09; uji SJ-26070256 terbaca kurang dari 1 menit |
 | G1 | Peringatan tulisan kurang jelas di foto, ukuran terbalik dan gramatur lain di pratinjau (`koreksi_stok.md` D/E, `goods_receipt_telegram_v1.md`) | selesai (PR #364), aktif di server 2026-12-09 |
+| F5 | Uji pemulihan backup ke container sementara (`daily-backup.md`) | selesai 2026-12-09: 24/24 tabel, 521 file dokumen, pengaturan sama |
+| F6 | `postgres.env` ikut backup malam, dan satu salinan backup lengkap di komputer Owner | salinan backup lengkap tersimpan di komputer Owner 2026-12-09; `postgres.env` di backup malam: PR ini |
 
 Alasan urutannya:
 
