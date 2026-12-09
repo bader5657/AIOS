@@ -18,7 +18,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 6 | Koreksi stok, `koreksi_stok.md`. 6a: peringatan di pratinjau (surat jalan ganda, harga beda >20%, jumlah tidak biasa); 6b: pembatalan surat jalan (`koreksi barang masuk`) lalu dicatat ulang | selesai: 6a (PR #354), 6b (PR #355); aktif di server 2026-12-06 |
 | D | Rekap harian ke Owner pukul 08.00 WIB, `rekap_harian.md` | selesai (PR #357), aktif di server 2026-12-06 |
 | 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | ditunda atas keputusan Owner |
-| 8 | Laporan pembelian | ditunda atas keputusan Owner (2026-12-06) |
+| 8 | Laporan pembelian (`laporan_pembelian.md`). Tahap 1: dari surat jalan, per supplier dan per bahan; tahap 2: PO, sisa pesanan, DP 50% | tahap 1 dikerjakan 2026-12-09 (PR ini), setelah merge: P1–P2; tahap 2 menunggu 5 keputusan Owner di `laporan_pembelian.md` |
 | 7 | Produk dan resep bahan (pertanyaan di "No 7 dan 9" di bawah) | ditunda atas keputusan Owner (2026-12-06) |
 | 9 | HPP | ditunda; butuh No 7 |
 | 10 | Pesanan, penjualan, laporan penjualan | ditunda; butuh No 7 |
@@ -27,7 +27,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | G | Baca foto cepat lewat Hostinger AI Router (Claude Haiku 5.5), cadangan otomatis AI lokal bila kredit habis atau gagal, maks 30 foto/hari (`goods_receipt_telegram_v1.md`) | selesai (PR #361), aktif di server 2026-12-09; uji SJ-26070256 terbaca kurang dari 1 menit |
 | G1 | Peringatan tulisan kurang jelas di foto, ukuran terbalik dan gramatur lain di pratinjau (`koreksi_stok.md` D/E, `goods_receipt_telegram_v1.md`) | selesai (PR #364), aktif di server 2026-12-09 |
 | F5 | Uji pemulihan backup ke container sementara (`daily-backup.md`) | selesai 2026-12-09: 24/24 tabel, 521 file dokumen, pengaturan sama |
-| F6 | `postgres.env` ikut backup malam, dan satu salinan backup lengkap di komputer Owner | salinan backup lengkap tersimpan di komputer Owner 2026-12-09; `postgres.env` di backup malam: PR ini |
+| F6 | `postgres.env` ikut backup malam, dan satu salinan backup lengkap di komputer Owner | selesai (PR #366), aktif di server 2026-12-09; salinan backup lengkap tersimpan di komputer Owner |
 
 Alasan urutannya:
 

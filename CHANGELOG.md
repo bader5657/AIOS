@@ -41,6 +41,10 @@ Added
 - Daily recap to the Owner at 08:00 WIB: yesterday's goods received with
   what needs checking, cancellations, sisa bahan and new customers
   (`docs/business/rekap_harian.md`, `aios-recap.timer`)
+- Purchase report (`laporan pembelian`, `laporan pembelian 11-2026`) for the
+  Owner / Admin: a month's delivery notes per supplier and per material,
+  reversed sheet sizes counted once, lines without a price named, change
+  from last month (`docs/business/laporan_pembelian.md`; no migration)
 
 ## 0.1.0-alpha
 

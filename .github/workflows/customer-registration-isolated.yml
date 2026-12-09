@@ -34,6 +34,7 @@ on:
       - 'core/app/receipt_correction.py'
       - 'migrations/postgres/0016*'
       - 'scripts/admin/receipt_cancellations_runtime_role.sql'
+      - 'core/app/purchase_report.py'
       - 'scripts/admin/aios_daily_recap.py'
       - 'deploy/systemd/aios-recap.*'
       - 'tests/**'
