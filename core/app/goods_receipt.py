@@ -168,8 +168,9 @@ class GoodsReceipt:
             snapshot = parse_form(text)
             if len(json.dumps(snapshot, ensure_ascii=False)) > 3000:
                 raise ValueError("preview too large")
-        except ValueError:
-            return INVALID + TEMPLATE
+        except ValueError as error:
+            hint = getattr(error, "hint", None)
+            return ("" if hint is None else "Yang perlu dibetulkan: " + hint + ".\n\n") + INVALID + TEMPLATE
         for item in snapshot["items"]:
             if tx.material_state(item["name"], item["unit"]) is False:
                 return (f"Bahan {json.dumps(item['name'], ensure_ascii=False)} sudah dinonaktifkan "
@@ -277,7 +278,8 @@ class GoodsReceipt:
             "Periksa barang masuk:",
             "Supplier: " + json.dumps(snapshot["supplier"], ensure_ascii=False)
             + self._supplier_note(tx, snapshot["supplier"], access[0]),
-            "No. Surat Jalan: " + json.dumps(snapshot["document_number"], ensure_ascii=False),
+            "No. Surat Jalan: " + ("-" if snapshot["document_number"] is None
+                                   else json.dumps(snapshot["document_number"], ensure_ascii=False)),
             "Tanggal: " + ("-" if date is None else "-".join(reversed(date.split("-")))),
         ]
         body = header + self._lines(tx, snapshot, True)
@@ -290,11 +292,13 @@ class GoodsReceipt:
         """Things worth a second look; Simpan still saves (Owner decision 2026-12-06)."""
         warnings = []
         if snapshot["document_number"] is not None:
-            for document_date, received_at in tx.same_document(
+            # Any supplier: a photo may read the same supplier's name differently.
+            for document_date, received_at, written, same in tx.same_document(
                     snapshot["supplier"], snapshot["document_number"], self._suppliers)[:3]:
-                day = document_date or received_at.astimezone(WIB).date()
-                warnings.append(f"⚠️ Surat jalan ganda? No. {snapshot['document_number']} dari supplier ini "
-                                f"sudah tercatat (tanggal {day.strftime('%d-%m-%Y')}).")
+                day = (document_date or received_at.astimezone(WIB).date()).strftime('%d-%m-%Y')
+                source = "dari supplier ini" if same else "dari " + json.dumps(written, ensure_ascii=False)
+                warnings.append(f"⚠️ Surat jalan ganda? No. {snapshot['document_number']} {source} "
+                                f"sudah tercatat (tanggal {day}).")
         totals = {}  # one material on several lines counts as one receipt quantity
         for item in snapshot["items"]:
             key = (" ".join(item["name"].split()).casefold(), item["unit"])

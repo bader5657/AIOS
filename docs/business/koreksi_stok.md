@@ -26,7 +26,7 @@ Karyawan.
 
 | | Peringatan | Kapan muncul |
 |---|---|---|
-| A | Surat jalan ganda | Nomor surat jalan dan supplier sama dengan surat jalan yang sudah tersimpan. Huruf besar/kecil dan spasi tidak dihitung. Kalau daftar supplier aktif, semua tulisan nama supplier yang sama ikut dihitung. Tanpa nomor surat jalan, tidak ada pemeriksaan. |
+| A | Surat jalan ganda | Nomor surat jalan sama dengan surat jalan yang sudah tersimpan, **dari supplier mana pun** (sejak 6c, 2026-12-09; foto bisa membaca nama supplier sedikit berbeda). Bila suppliernya sama tertulis "dari supplier ini", bila beda nama suppliernya disebut. Huruf besar/kecil dan spasi tidak dihitung. Kalau daftar supplier aktif, semua tulisan nama supplier yang sama ikut dihitung. Tanpa nomor surat jalan, tidak ada pemeriksaan. |
 | B | Harga berbeda | Harga per satuan berbeda **lebih dari 20%** dari harga terakhir bahan itu, naik maupun turun. Kenaikan biasa (sampai 20%) lolos tanpa catatan. Setelah Simpan, harga baru menjadi patokan berikutnya. |
 | C | Jumlah tidak biasa | Jumlah **lebih dari 3 kali** jumlah terbanyak bahan itu di satu surat jalan sebelumnya. Bahan baru tidak diperiksa. |
 | D | Ukuran terbalik (G1, 2026-12-09) | Bahan **baru** yang sama dengan bahan di stok kalau ukurannya dibalik, mis. `560x630` padahal stok `630x560`. Disarankan menulis seperti yang sudah ada supaya stoknya satu. |
