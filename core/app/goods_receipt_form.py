@@ -80,6 +80,14 @@ def is_photo_request(caption):
     return type(caption) is str and caption.strip().casefold() in START_COMMANDS
 
 
+class FormError(ValueError):
+    """A form mistake with a short Indonesian explanation for the sender."""
+
+    def __init__(self, hint):
+        super().__init__(hint)
+        self.hint = hint
+
+
 def _clean(value, limit):
     value = _SPACE.sub(" ", value).strip()
     if not value or len(value) > limit or "\u0000" in value:
@@ -134,15 +142,18 @@ def _item(line):
     while parts and not parts[-1]:
         parts.pop()
     if not 2 <= len(parts) <= 4:
-        raise ValueError("item needs name and quantity")
+        raise FormError("tulis nama dan jumlah dipisah titik koma, mis. 'Lem; 200 kg'")
     name = _clean(_SLASH.sub("/", _SIZE.sub("x", parts[0])), 80)
     match = _QUANTITY.fullmatch(parts[1].casefold())
     if not match or match["unit"] not in UNITS:
-        raise ValueError("invalid quantity or unit")
+        raise FormError(f"jumlah {parts[1]!r} tidak terbaca; satuan kg, lembar, pcs, roll atau pack")
     unit = UNITS[match["unit"]]
-    qty = _quantity(match["qty"], unit)
+    try:
+        qty = _quantity(match["qty"], unit)
+    except ValueError:
+        raise FormError(f"jumlah {parts[1]!r} tidak terbaca") from None
     if unit == "sheet" and qty != qty.to_integral_value():
-        raise ValueError("sheet quantities must be whole numbers")
+        raise FormError("jumlah lembar harus bulat")
     price = None
     colly = per_colly = None
     for extra in parts[2:]:
@@ -151,29 +162,38 @@ def _item(line):
         colly_match = _COLLY.fullmatch(extra.casefold().replace(" ", ""))
         if colly_match:
             if colly is not None:
-                raise ValueError("duplicate colly")
+                raise FormError("coli ditulis dua kali")
             colly = int(colly_match["count"])
             if colly <= 0:
-                raise ValueError("invalid colly")
+                raise FormError("jumlah coli harus lebih dari 0")
             if colly_match["per"]:
                 if colly_match["unit"] and UNITS.get(colly_match["unit"]) != unit:
-                    raise ValueError("colly unit differs from item unit")
-                per_colly = _quantity(colly_match["per"], unit)
+                    raise FormError("satuan isi coli berbeda dengan satuan barang")
+                try:
+                    per_colly = _quantity(colly_match["per"], unit)
+                except ValueError:
+                    raise FormError(f"isi coli {extra!r} tidak terbaca") from None
         elif price is None:
-            price = _price(extra)
+            try:
+                price = _price(extra)
+            except ValueError:
+                raise FormError(f"{extra!r} tidak terbaca sebagai harga atau coli") from None
         else:
-            raise ValueError("unexpected item part")
+            raise FormError(f"bagian {extra!r} tidak dikenal")
     if colly is not None and per_colly is None:
         per_colly = qty / colly
         if per_colly != per_colly.quantize(Decimal("0.000001")):
-            raise ValueError("quantity does not divide evenly per colly")
+            raise FormError(f"{quantity_text(qty, unit)} tidak terbagi rata ke {colly} coli; "
+                            f"tulis isinya, mis. '{colly} coli @ 50'")
     if per_colly is not None:
         # Full colly plus at most one smaller loose colly, as delivery notes list.
         loose = qty - colly * per_colly
         if loose < 0 or loose >= per_colly:
-            raise ValueError("colly do not match the quantity")
+            full = quantity_text(colly * per_colly, unit)
+            raise FormError(f"{colly} coli @ {quantity_text(per_colly, unit)} = {full}, padahal jumlahnya "
+                            f"{quantity_text(qty, unit)}; sisa harus 0 sampai kurang dari isi satu coli")
         if unit == "sheet" and per_colly != per_colly.to_integral_value():
-            raise ValueError("sheet quantities must be whole numbers")
+            raise FormError("isi coli dalam lembar harus bulat")
     return {
         "name": name,
         "qty": format(qty, "f"),
@@ -182,6 +202,22 @@ def _item(line):
         "colly": colly,
         "per_colly": None if per_colly is None else format(per_colly.normalize(), "f"),
     }
+
+
+def _numbered_item(line, number):
+    try:
+        return _item(line)
+    except FormError as error:
+        raise FormError(f"barang ke-{number}: {error.hint}") from None
+    except ValueError:
+        raise FormError(f"barang ke-{number} tidak terbaca") from None
+
+
+def _form_date(raw):
+    try:
+        return _date(raw).isoformat()
+    except ValueError:
+        raise FormError(f"tanggal {raw.strip()[:20]!r} tidak terbaca; tulis 01-09-2025") from None
 
 
 def parse_form(text):
@@ -202,24 +238,28 @@ def parse_form(text):
         if not in_items and separator and key in HEADER_LABELS:
             field = HEADER_LABELS[key]
             if field in header:
-                raise ValueError("duplicate field")
+                raise FormError(f"{label.strip()} ditulis dua kali")
             header[field] = value.strip() or None
         elif not in_items and separator and key == ITEMS_LABEL:
             in_items = True
             if value.strip():
-                items.append(_item(value))
+                items.append(_numbered_item(value, len(items) + 1))
         elif in_items:
-            items.append(_item(line))
+            items.append(_numbered_item(line, len(items) + 1))
         else:
-            raise ValueError("unknown or malformed line")
-    if not header.get("supplier") or not items or len(items) > MAX_ITEMS:
-        raise ValueError("supplier and 1-20 items are required")
+            raise FormError(f"baris {line.strip()[:40]!r} tidak dikenal")
+    if not header.get("supplier"):
+        raise FormError("Supplier wajib diisi")
+    if not items:
+        raise FormError("belum ada barang di bawah 'Barang:'")
+    if len(items) > MAX_ITEMS:
+        raise FormError(f"{len(items)} barang; paling banyak {MAX_ITEMS} per catatan")
     document_date = header.get("document_date")
     return {
         "supplier": _clean(header["supplier"], 128),
         "document_number": (None if not header.get("document_number")
                             else _clean(header["document_number"], 64)),
-        "document_date": None if not document_date else _date(document_date).isoformat(),
+        "document_date": None if not document_date else _form_date(document_date),
         "items": items,
     }
 

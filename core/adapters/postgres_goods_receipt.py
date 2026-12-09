@@ -239,7 +239,8 @@ class _Transaction:
     # Preview warnings (rencana no 6a).
 
     def same_document(self, supplier, document_number, by_supplier_list):
-        """(document date, saved at) of posted receipts with this number from this supplier."""
+        """(document date, saved at, supplier as written, same supplier?) of posted receipts
+        with this number from any supplier, this supplier first (rencana 6c)."""
         # Inner spaces too: older receipts may keep "Acme  Paper" as written.
         same_supplier = ("lower(regexp_replace(btrim(r.supplier_name), '[[:space:]]+', ' ', 'g')) "
                          "= lower(regexp_replace(btrim(%(supplier)s), '[[:space:]]+', ' ', 'g'))")
@@ -250,12 +251,12 @@ class _Transaction:
                 WHERE a.name_key = supplier_name_key(r.supplier_name)
                   AND b.name_key = supplier_name_key(%(supplier)s)))"""
         return self.connection.execute(
-            f"""SELECT r.document_date, r.received_at FROM material_receipts r
+            f"""SELECT r.document_date, r.received_at, r.supplier_name, ({same_supplier}) AS same
+                FROM material_receipts r
                 WHERE r.status = 'POSTED'
                   AND lower(regexp_replace(btrim(r.document_number), '[[:space:]]+', ' ', 'g'))
-                      = lower(regexp_replace(btrim(%(number)s), '[[:space:]]+', ' ', 'g'))
-                  AND {same_supplier}{self._live()}
-                ORDER BY r.received_at DESC""",
+                      = lower(regexp_replace(btrim(%(number)s), '[[:space:]]+', ' ', 'g')){self._live()}
+                ORDER BY same DESC, r.received_at DESC""",
             {"supplier": supplier, "number": document_number},
         ).fetchall()
 
