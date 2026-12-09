@@ -12,6 +12,7 @@ pembaruan.
 | `aios-roles.sql` | Akun/role PostgreSQL (`pg_dumpall --globals-only`) |
 | `documents.tar.gz` | Foto, dokumen, suara, dan manifest di `/opt/aios/data/documents` |
 | `runtime.env` | Konfigurasi bot (berisi rahasia) |
+| `postgres.env` | Pengaturan container database `/opt/aios/docker/postgres/.env` (berisi rahasia; sejak 2026-12-09, F6) |
 | `SHA256SUMS` | Sidik jari untuk memastikan file tidak rusak |
 
 Lokasi: `/opt/aios/backups/daily/<tanggal-jam>/`. Folder hanya bisa dibaca
@@ -44,6 +45,28 @@ baru/kosong, lalu bot diarahkan ke sana setelah diperiksa. File dokumen
 diekstrak dari `documents.tar.gz`. Pemulihan tidak dijalankan otomatis dan
 dilakukan langkah demi langkah agar data yang ada tidak tertimpa.
 
+## Uji pemulihan (F5, 2026-12-09)
+
+Backup 2026-12-09 20:57 WIB dipulihkan ke container sementara
+`postgres:17-alpine` tanpa jaringan (`--network none`), ke database kosong
+`aios_restore` dengan `pg_restore --no-owner --no-privileges --exit-on-error`.
+Database asli hanya dibaca. Hasil:
+
+- sidik `SHA256SUMS`: semua file `OK`;
+- jumlah baris **24 dari 24 tabel sama** dengan database asli;
+- `documents.tar.gz`: 521 file, sama dengan folder asli;
+- `runtime.env`: 24 baris, sama (isi tidak ditampilkan);
+- container sementara dihapus sesudahnya.
+
+Ulangi uji ini sesekali (mis. tiap 3 bulan) dengan langkah yang sama.
+
+## Salinan di luar server (F6, 2026-12-09)
+
+Owner menyimpan satu salinan backup lengkap (termasuk `postgres.env`) di
+komputer sendiri, diambil dengan `scp`. File itu berisi rahasia: simpan di
+tempat aman milik Owner, bukan GitHub dan bukan chat. Ulangi sesekali,
+terutama setelah perubahan besar.
+
 ## Lapisan perlindungan (dicek 2026-12-05)
 
 | Lapisan | Frekuensi | Lokasi | Disimpan |
@@ -62,6 +85,6 @@ Pemasangan backup AIOS pertama berhasil 2026-12-05 02:41 WIB
   tersisa adalah backup mingguan Hostinger; data paling banyak hilang
   sekitar satu minggu.
 - Backup dianggap gagal (tanpa folder baru) bila database, folder dokumen,
-  atau `runtime.env` tidak ada.
+  `runtime.env` atau `postgres.env` tidak ada.
 - Belum ada notifikasi otomatis bila backup gagal; cek dengan
   `systemctl status` di atas.
