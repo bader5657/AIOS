@@ -71,9 +71,11 @@ diharapkan".
 Keputusan Owner 2026-12-09:
 
 1. **Cara mencatat PO**: foto PO dibaca AI, pratinjau, lalu Simpan (sama
-   seperti foto surat jalan). Keterangan foto: `catat po`. DO dan nota
-   diabaikan untuk sementara (Owner: "anggap tidak ada DO"); tulisan tangan
-   lain di PO, mis. angka dalam kurung, juga diabaikan.
+   seperti foto surat jalan). Keterangan foto: `catat po`. **DO adalah surat
+   jalan** yang sudah dicatat lewat `catat barang masuk` (Owner 2026-12-09),
+   jadi tidak ada jalan terpisah untuk DO; surat jalan dicocokkan ke PO di
+   8d. Nota menyusul nanti. Tulisan tangan lain di PO, mis. angka dalam
+   kurung, diabaikan.
 2. **Siapa**: Owner dan Admin.
 3. **Harga dibedakan per supplier**, dan harga **sudah termasuk PPN**.
 4. **DP**: cukup dicatat dan diberi peringatan bila tidak sama dengan 50%.
