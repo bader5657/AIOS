@@ -17,7 +17,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 5 | Update stok (sisa bahan), `sisa_bahan.md`: form sisa hasil hitung, selisih menjadi pemakaian atau selisih lebih | selesai (PR #352), aktif di server |
 | 6 | Koreksi stok, `koreksi_stok.md`. 6a: peringatan di pratinjau (surat jalan ganda, harga beda >20%, jumlah tidak biasa); 6b: pembatalan surat jalan (`koreksi barang masuk`) lalu dicatat ulang | selesai: 6a (PR #354), 6b (PR #355); aktif di server 2026-12-06 |
 | D | Rekap harian ke Owner pukul 08.00 WIB, `rekap_harian.md` | selesai (PR #357), aktif di server 2026-12-06 |
-| 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | selesai 2026-12-09 (PR perbaikan-6c), menunggu pasang di server |
+| 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | selesai (PR #367), menunggu pasang di server (ambil kode dan restart) |
 | 8 | Laporan pembelian | ditunda atas keputusan Owner (2026-12-06) |
 | 7 | Produk dan resep bahan (pertanyaan di "No 7 dan 9" di bawah) | ditunda atas keputusan Owner (2026-12-06) |
 | 9 | HPP | ditunda; butuh No 7 |
