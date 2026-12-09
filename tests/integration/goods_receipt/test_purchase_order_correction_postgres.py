@@ -68,6 +68,18 @@ class PurchaseOrderCorrectionPostgresTests(PurchaseOrderPostgresTests):
         self.assertTrue(found.text.startswith("🗑 Batalkan PO ini?"))
         self.assertEqual(self.orders.handle(WORKER, 55, "koreksi po")[0].text, ONLY_DECIDERS)
 
+    def test_a_po_without_every_price_says_its_value_is_partial(self):
+        self.save(OWNER, 50, PO.replace("; 1898", ""))
+        self.save(OWNER, 51, PO.replace("; 2.882", "").replace("; 1898", "").replace("; 3.496", ""))
+        listing = self.orders.handle(OWNER, 52, "koreksi po")[0]
+        self.assertTrue(listing.buttons[0][0][0].endswith("tanpa harga"))
+        self.assertTrue(listing.buttons[1][0][0].endswith("Rp27.780.000+"))
+        empty = self.orders.press(OWNER, listing.buttons[0][0][1])[0].text
+        self.assertIn("💰 Nilai PO: belum ada harga", empty)
+        self.assertIn(" × (tanpa harga)", empty)
+        part = self.orders.press(OWNER, listing.buttons[1][0][1])[0].text
+        self.assertIn("💰 Nilai PO: Rp27.780.000 (sebagian tanpa harga)", part)
+
     def test_cancellations_are_add_only_and_need_the_migration(self):
         self.save(OWNER, 50)
         with self.admin() as connection:

@@ -895,7 +895,7 @@ class _Transaction:
         return bool(self._live_order())
 
     def recent_orders(self, limit, prefix=None):
-        """(order_id, supplier, number, order date, saved at, lines, value) of the newest live POs.
+        """(order_id, supplier, number, order date, saved at, lines, value, all priced) of the newest live POs.
 
         prefix: only POs whose No. catatan (hex digits, no hyphens) starts with it.
         """
@@ -904,7 +904,8 @@ class _Transaction:
             where, parameters = "replace(o.order_id::text, '-', '') LIKE %s", [prefix + "%"]
         return self.connection.execute(
             f"""SELECT o.order_id, o.supplier_name, o.document_number, o.order_date, o.recorded_at,
-                      count(l.line_number), COALESCE(sum(l.quantity * l.unit_price), 0)
+                      count(l.line_number), COALESCE(sum(l.quantity * l.unit_price), 0),
+                      bool_and(l.unit_price IS NOT NULL)
                FROM purchase_orders o JOIN purchase_order_lines l USING (order_id)
                WHERE {where}{self._live_order()}
                GROUP BY o.order_id ORDER BY o.recorded_at DESC, o.order_id LIMIT %s""",

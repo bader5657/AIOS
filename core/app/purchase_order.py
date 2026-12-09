@@ -22,7 +22,7 @@ counts. A wrong PO is corrected by cancelling it and recording it again.
 Uses the goods-receipt transactions (same role); one transaction per
 request, replies sent after it commits.
 """
-from datetime import timedelta
+from datetime import timedelta, timezone
 from decimal import Decimal
 import json
 import re
@@ -492,16 +492,30 @@ class PurchaseOrder:
         return replies
 
 
+WIB = timezone(timedelta(hours=7))  # the PO price queries also date by Asia/Jakarta
+
+
+def _order_day(order_date, recorded_at):
+    """The written order date, else the day it was saved, in WIB."""
+    return order_date if order_date is not None else recorded_at.astimezone(WIB).date()
+
+
 def _day(order):
-    day = order["order_date"] if order["order_date"] is not None else order["recorded_at"].date()
-    return day.strftime("%d-%m-%Y")
+    return _order_day(order["order_date"], order["recorded_at"]).strftime("%d-%m-%Y")
+
+
+def _value_text(value, complete):
+    if complete:
+        return rupiah(value)
+    return rupiah(value) + " (sebagian tanpa harga)" if value else "belum ada harga"
 
 
 def _order_label(row):
-    order_id, supplier, number, order_date, recorded_at, lines, value = row
-    day = (order_date or recorded_at.date()).strftime("%d-%m")
+    order_id, supplier, number, order_date, recorded_at, lines, value, complete = row
+    day = _order_day(order_date, recorded_at).strftime("%d-%m")
     supplier = supplier if len(supplier) <= 18 else supplier[:17] + "…"
-    return f"{day} · {supplier} · {lines} brg · {rupiah(value)}"[:60]
+    value = rupiah(value) if complete else (rupiah(value) + "+" if value else "tanpa harga")
+    return f"{day} · {supplier} · {lines} brg · {value}"[:60]
 
 
 def _order_lines(order):
@@ -510,14 +524,17 @@ def _order_lines(order):
         "Tanggal: " + _day(order) + " · No. PO: " + (order["document_number"] or "-"),
         f"No. catatan: {str(order['order_id'])[:8]}",
     ]
-    value = Decimal(0)
+    value, complete = Decimal(0), True
     for number, name, qty, price in order["lines"][:MAX_ITEMS]:
         text = f"{number}. {name} — {quantity_text(qty, 'sheet')}"
         if price is not None:
             text += f" × {rupiah(price)}"
             value += qty * price
+        else:
+            text += " × (tanpa harga)"
+            complete = False
         lines.append(text)
-    lines.append("💰 Nilai PO: " + rupiah(value))
+    lines.append("💰 Nilai PO: " + _value_text(value, complete))
     return lines
 
 
