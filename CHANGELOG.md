@@ -44,6 +44,9 @@ Added
 - Daily recap to the Owner at 08:00 WIB: yesterday's goods received with
   what needs checking, cancellations, sisa bahan and new customers
   (`docs/business/rekap_harian.md`, `aios-recap.timer`)
+- Excel export (`ekspor`, `ekspor 11-2026`) for the Owner / Admin: a month's
+  goods received, one row per line, cancelled notes marked, and the stock;
+  written with the standard library (`docs/business/ekspor_excel.md`)
 - Price history (`harga`, `harga <bahan>`) for the Owner / Admin: last price
   per material, and a material's prices from note to note with the change
   (`docs/business/riwayat_harga.md`; no migration)

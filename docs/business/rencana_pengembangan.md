@@ -29,7 +29,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | F5 | Uji pemulihan backup ke container sementara (`daily-backup.md`) | selesai 2026-12-09: 24/24 tabel, 521 file dokumen, pengaturan sama |
 | F6 | `postgres.env` ikut backup malam, dan satu salinan backup lengkap di komputer Owner | selesai (PR #366), aktif di server 2026-12-09; salinan backup lengkap tersimpan di komputer Owner |
 | F1 | Stok menipis: batas minimum per bahan (`batas stok`), peringatan di `stok`, setelah sisa bahan dan di rekap pagi (`stok_menipis.md`, migrasi 0017) | selesai (PR #368), menunggu pemasangan M1–M7 |
-| F3 | Riwayat harga bahan: `harga`, `harga <bahan>`; Owner dan Admin (`riwayat_harga.md`, tanpa migrasi) | dikerjakan 2026-12-09 (PR ini); setelah merge: ambil kode dan restart (H1–H2) |
+| F3 | Riwayat harga bahan: `harga`, `harga <bahan>`; Owner dan Admin (`riwayat_harga.md`, tanpa migrasi) | selesai (PR #369), menunggu pasang di server (H1–H2) |
+| F4 | Ekspor Excel: `ekspor`, `ekspor 11-2026`; Owner dan Admin (`ekspor_excel.md`, tanpa migrasi) | dikerjakan 2026-12-09 (PR ini); setelah merge: ambil kode dan restart (X1–X2) |
 
 Alasan urutannya:
 
@@ -137,7 +138,8 @@ Untuk usaha:
   surat jalan. Ini juga potongan awal laporan pembelian (No 8). *Disetujui
   2026-12-09; rincian di `riwayat_harga.md`.*
 - **F4. Ekspor ke Excel.** `ekspor`: bot mengirim file Excel barang masuk dan
-  stok, mis. untuk pembukuan.
+  stok, mis. untuk pembukuan. *Disetujui 2026-12-09; rincian di
+  `ekspor_excel.md`.*
 
 Untuk keamanan data:
 
