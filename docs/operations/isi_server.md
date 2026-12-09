@@ -37,9 +37,11 @@ Telegram `status` menampilkan `aktif`.
 | Batas stok (stok menipis) | `AIOS_STOCK_MINIMUMS_ENABLED=1` (juga dibaca rekap pagi, bila barang masuk aktif) | `Stock minimums: enabled` | `Batas stok  : aktif` | `docs/business/stok_menipis.md` |
 
 Peringatan di pratinjau barang masuk (6a), riwayat harga (`harga`,
-`docs/business/riwayat_harga.md`; journal `Price history: enabled`) dan
+`docs/business/riwayat_harga.md`; journal `Price history: enabled`),
 ekspor Excel (`ekspor`, `docs/business/ekspor_excel.md`; journal
-`Goods export: enabled`) tidak punya pengaturan sendiri; selalu aktif
+`Goods export: enabled`) dan laporan pembelian (`laporan pembelian`,
+`docs/business/laporan_pembelian.md`; journal `Purchase report: enabled`)
+tidak punya pengaturan sendiri; selalu aktif
 bersama barang masuk.
 
 Ketergantungan: **supplier, sisa bahan, koreksi dan batas stok** hanya jalan bila barang

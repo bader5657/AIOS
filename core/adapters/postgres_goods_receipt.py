@@ -282,6 +282,45 @@ class _Transaction:
         ).fetchone()
         return (None, None) if row is None else (row[0], row[1])
 
+    # Laporan pembelian (rencana No 8, docs/business/laporan_pembelian.md).
+
+    def _supplier_shown(self):
+        """SQL for the supplier as listed (No 4, once 0013 exists), else as written."""
+        found = self.connection.execute("SELECT to_regclass('supplier_names') IS NOT NULL").fetchone()[0]
+        if not found:
+            return "r.supplier_name", ""
+        return ("COALESCE(s.name, r.supplier_name)",
+                " LEFT JOIN supplier_names n ON n.name_key = supplier_name_key(r.supplier_name)"
+                " LEFT JOIN suppliers s ON s.supplier_id = n.supplier_id")
+
+    def purchase_lines(self, start, end):
+        """(receipt id, supplier, material, unit, qty, unit price, line total) of the
+        delivery notes saved in [start, end) WIB days that were not cancelled."""
+        supplier, joins = self._supplier_shown()
+        return self.connection.execute(
+            f"""SELECT r.receipt_id, {supplier}, COALESCE(m.name, i.canonical_display_name), i.unit,
+                      i.total_qty, i.unit_price, i.line_total
+               FROM material_receipts r
+               JOIN material_receipt_items i ON i.receipt_id = r.receipt_id
+               LEFT JOIN material_stock m ON m.material_id = i.material_id{joins}
+               WHERE r.status = 'POSTED'{self._live()}
+                 AND r.received_at >= (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
+                 AND r.received_at < (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
+               ORDER BY r.received_at, r.receipt_id, i.line_number""",
+            (start, end),
+        ).fetchall()
+
+    def purchase_total(self, start, end):
+        """Sum of the priced lines of live notes saved in [start, end) WIB days."""
+        return self.connection.execute(
+            f"""SELECT COALESCE(sum(i.line_total), 0)
+               FROM material_receipts r JOIN material_receipt_items i ON i.receipt_id = r.receipt_id
+               WHERE r.status = 'POSTED'{self._live()}
+                 AND r.received_at >= (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
+                 AND r.received_at < (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'""",
+            (start, end),
+        ).fetchone()[0]
+
     # Ekspor Excel (rencana F4, docs/business/ekspor_excel.md).
 
     def export_lines(self, start, end, limit):
