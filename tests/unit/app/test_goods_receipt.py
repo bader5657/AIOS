@@ -287,6 +287,24 @@ class GoodsReceiptTests(unittest.TestCase):
         preview = self.app.handle(OWNER, 10, "Supplier: A\nBarang:\nLem; 2 kg; 5.000\nBaru; 999 kg; 1")
         self.assertNotIn("Perhatian", preview)
 
+    def test_new_sheet_that_looks_like_a_known_one_is_flagged_but_still_saves(self):
+        self.save(1, "Supplier: A\nBarang:\nSH EF 630 X 560 K150/M125/M125; 100 lembar\n"
+                     "SH EF 920x510 K125/M125/M125; 100 lembar")
+        preview = self.app.handle(OWNER, 10, "Supplier: A\nBarang:\n"
+                                  "SH EF 560 X 630 K150/M125/M125; 50 lembar\n"
+                                  "SH EF 510x920 K150/M125/M125; 50 lembar\n"
+                                  "SH EF 630x560 K150/M125/M125; 5 lembar\n"
+                                  "SH EF 700x565 K125/M125/M125; 5 lembar")
+        self.assertIn('⚠️ "SH EF 560x630 K150/M125/M125" bahan baru, tetapi ukurannya terbalik dari '
+                      '"SH EF 630x560 K150/M125/M125". Kalau barangnya sama, tulis seperti yang sudah ada '
+                      "supaya stoknya jadi satu.", preview)
+        self.assertIn('⚠️ "SH EF 510x920 K150/M125/M125" bahan baru; ukuran ini sudah ada sebagai '
+                      '"SH EF 920x510 K125/M125/M125". Periksa gramaturnya.', preview)
+        self.assertNotIn('"SH EF 630x560 K150/M125/M125" bahan baru', preview)  # known material
+        self.assertNotIn('"SH EF 700x565', preview.partition("Perhatian")[2])  # size never seen
+        self.app.handle(OWNER, 11, "konfirmasi_barang " + self.token(preview))
+        self.assertEqual(len(self.store["posted"]), 2)
+
     def test_operator_reference_matches_migration_0005_pattern(self):
         reference = operator_reference(42)
         self.assertRegex(reference, r"^operator:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")

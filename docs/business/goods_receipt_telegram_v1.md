@@ -161,6 +161,21 @@ dikirim keluar server ke Hostinger dan Anthropic.
   Kunci, foto dan isi jawaban tidak pernah ditulis ke journal.
 - `status` menampilkan `Baca foto   : aktif (AI Router, cadangan AI lokal)`.
 
+### Tulisan kurang jelas (G1, 2026-12-09)
+
+Permintaan Owner: bila tulisan di foto kurang jelas, yang bertugas (Owner,
+Admin atau Karyawan yang mengirim foto) **diingatkan**, tidak ditolak. AI
+diminta menulis catatan singkat untuk angka atau tanggal yang tidak pasti
+(paling banyak 5). Catatan itu tampil di hasil baca, mis.:
+
+```
+Perhatian: Kurang jelas di foto: jumlah baris 2: 3,138 atau 3,188. Cocokkan dengan kertasnya.
+```
+
+Catatan tidak pernah masuk ke form; angka di form tetap hasil bacaan yang
+harus diperiksa. Bila Admin / Karyawan menyimpan, Owner tetap mendapat
+pemberitahuan seperti biasa. AI lokal boleh tidak mengisi catatan ini.
+
 ## Aturan
 
 - Owner aktif (`business_owner`) dan, sejak tahap 3b sistem peran, Admin /
