@@ -14,7 +14,8 @@ def configured_stock_count():
         return None
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
     # Same database connection and role as goods receipt (see the grant script).
-    return StockCount(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")))
+    return StockCount(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
+                      minimums=os.environ.get("AIOS_STOCK_MINIMUMS_ENABLED") == "1")
 
 
 async def handle_stock_count(update, counts):

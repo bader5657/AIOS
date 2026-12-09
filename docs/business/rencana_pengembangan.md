@@ -17,7 +17,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 5 | Update stok (sisa bahan), `sisa_bahan.md`: form sisa hasil hitung, selisih menjadi pemakaian atau selisih lebih | selesai (PR #352), aktif di server |
 | 6 | Koreksi stok, `koreksi_stok.md`. 6a: peringatan di pratinjau (surat jalan ganda, harga beda >20%, jumlah tidak biasa); 6b: pembatalan surat jalan (`koreksi barang masuk`) lalu dicatat ulang | selesai: 6a (PR #354), 6b (PR #355); aktif di server 2026-12-06 |
 | D | Rekap harian ke Owner pukul 08.00 WIB, `rekap_harian.md` | selesai (PR #357), aktif di server 2026-12-06 |
-| 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | ditunda atas keputusan Owner |
+| 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | selesai 2026-12-09 (PR perbaikan-6c), menunggu pasang di server |
 | 8 | Laporan pembelian | ditunda atas keputusan Owner (2026-12-06) |
 | 7 | Produk dan resep bahan (pertanyaan di "No 7 dan 9" di bawah) | ditunda atas keputusan Owner (2026-12-06) |
 | 9 | HPP | ditunda; butuh No 7 |
@@ -28,6 +28,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | G1 | Peringatan tulisan kurang jelas di foto, ukuran terbalik dan gramatur lain di pratinjau (`koreksi_stok.md` D/E, `goods_receipt_telegram_v1.md`) | selesai (PR #364), aktif di server 2026-12-09 |
 | F5 | Uji pemulihan backup ke container sementara (`daily-backup.md`) | selesai 2026-12-09: 24/24 tabel, 521 file dokumen, pengaturan sama |
 | F6 | `postgres.env` ikut backup malam, dan satu salinan backup lengkap di komputer Owner | selesai (PR #366), aktif di server 2026-12-09; salinan backup lengkap tersimpan di komputer Owner |
+| F1 | Stok menipis: batas minimum per bahan (`batas stok`), peringatan di `stok`, setelah sisa bahan dan di rekap pagi (`stok_menipis.md`, migrasi 0017) | selesai (PR #368), menunggu pemasangan M1–M7 |
 | F3 | Riwayat harga bahan: `harga`, `harga <bahan>`; Owner dan Admin (`riwayat_harga.md`, tanpa migrasi) | dikerjakan 2026-12-09 (PR ini); setelah merge: ambil kode dan restart (H1–H2) |
 
 Alasan urutannya:
@@ -127,7 +128,9 @@ Untuk usaha:
 
 - **F1. Peringatan stok menipis.** Owner menentukan batas minimum per bahan
   (mis. `SH EF 600x1000: 500 lembar`); bot memberi tahu bila stok di bawah
-  batas, supaya bisa pesan ke pabrik tepat waktu.
+  batas, supaya bisa pesan ke pabrik tepat waktu. *Disetujui 2026-12-09
+  bersama F3, F4 dan No 8 (urutan: 6c → F1 → F3 → F4 → No 8); rincian di
+  `stok_menipis.md`.*
 - **F2. Laporan pemakaian bahan.** `pemakaian`: berapa lembar setiap bahan
   terpakai minggu / bulan ini, dari laporan sisa bahan.
 - **F3. Riwayat harga bahan.** `harga <bahan>`: harga dari surat jalan ke
@@ -153,7 +156,7 @@ Untuk keamanan data:
 Yang juga masih terbuka: No 6c di bawah (ditunda), dan No 7–10 (ditunda,
 urutan 8 → 7 → 9 → 10). Acuan data untuk No 7–9: `sumber_data_pembelian.md`.
 
-### No 6c: perbaikan kecil (ditunda, 2026-12-06)
+### No 6c: perbaikan kecil (dikerjakan 2026-12-09)
 
 Ditemukan saat uji di server; Owner memutuskan dikerjakan nanti, karena
 fungsi dasarnya sudah jalan.
@@ -161,12 +164,13 @@ fungsi dasarnya sudah jalan.
 - **Peringatan ganda menurut nomor saja.** Peringatan A hanya muncul bila
   nomor **dan** supplier sama. Baca foto bisa membaca nama supplier berbeda
   (mis. "PT. UNIVERSAL JASA" untuk "PT. UNIVERSAL JASA KEMAS"), sehingga
-  surat jalan yang sama tidak diberi peringatan. Usulan: beri peringatan bila
-  nomor surat jalan yang sama sudah tercatat dari supplier mana pun, dengan
-  nama suppliernya.
+  surat jalan yang sama tidak diberi peringatan. **Selesai:** peringatan
+  muncul bila nomor sama dari supplier mana pun, dengan nama suppliernya.
 - **Pesan salah yang menyebut barisnya.** Bila coli tidak cocok dengan
   jumlah (mis. 62 coli @ 50 untuk 5.138 lembar), bot hanya menampilkan
-  aturan umum. Usulan: sebut baris dan hitungannya.
+  aturan umum. **Selesai:** pesan menyebut barang ke berapa dan hitungannya,
+  mis. "barang ke-2: 62 coli @ 50 lembar = 3.100 lembar, padahal jumlahnya
+  5.138 lembar".
 - **Kecepatan baca foto** (6 sampai 8 menit per foto di server tanpa GPU),
   sudah selesai lewat G.
   Diputuskan Owner 2026-12-09: Hostinger AI Router (Claude Haiku 5.5),
@@ -174,8 +178,7 @@ fungsi dasarnya sudah jalan.
   30 foto per hari. Lihat "Baca foto cepat lewat AI Router" di
   `goods_receipt_telegram_v1.md`.
 - **"No. Surat Jalan: null" di pratinjau** bila nomor tidak diisi;
-  seharusnya "-" seperti Tanggal (dilihat Owner 2026-12-09, tidak
-  mengganggu penyimpanan).
+  seharusnya "-" seperti Tanggal. **Selesai.**
 - Uji K7 (peringatan ganda dengan surat jalan yang sudah tercatat) belum
   terbukti di server, karena butir pertama di atas.
 
