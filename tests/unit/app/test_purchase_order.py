@@ -79,6 +79,11 @@ class PurchaseOrderFormTests(unittest.TestCase):
             ("SH EF 1175x525 K125/M125/M125", "2882"), ("SH EF 700x565 K125/M125/M125", None)])
         self.assertIn("⚠️ Gramatur barang 2 tidak terbaca; ditulis K125/M125/M125, ganti bila perlu.", notes)
         self.assertIn("⚠️ Kurang jelas di foto: DP 19.439.000 atau 19.434.000. Cocokkan dengan kertasnya.", notes)
+        for written in ("po . 09/09/26", "PO. 02/09/2026", "02/09/26"):
+            form, _ = form_from_po_reading(dict(reading, document_number=written))
+            self.assertIn("No. PO: \n", form)
+        form, _ = form_from_po_reading(dict(reading, document_number="PO-0912"))
+        self.assertIn("No. PO: PO-0912\n", form)
         with self.assertRaises(ValueError):
             form_from_po_reading({"items": [{"size_text": "", "grammage_text": "", "quantity_text": "1",
                                              "price_text": ""}]})

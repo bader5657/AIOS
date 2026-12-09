@@ -45,7 +45,8 @@ PO_READING_INSTRUCTIONS = (
     "character. Never calculate, convert or guess. "
     "supplier: the company the order is sent to and paid to, e.g. the name after 'AN :' in a "
     "transfer box like 'PT. UNIVERSAL JASA KEMAS'; never the person who orders. "
-    "document_number: a PO number if one is written, else empty string. "
+    "document_number: a printed PO number if one is written, else empty string; ignore a "
+    "handwritten 'po. 02/09/26' near the top, it is not a PO number. "
     "date_text: the order date exactly as written, e.g. '2 Sep 2026'. "
     "category: 'EF' for E flute / Eflut sheets, 'SF' for single face, else empty string. "
     "items: one per ordered size. size_text: e.g. '1175x525'. grammage_text: the grammage code only, "
@@ -59,6 +60,8 @@ PO_READING_INSTRUCTIONS = (
     "'harga baris 2: 1898 atau 1888', 'DP: 19.439.000 atau 19.434.000'; empty list when clear."
 )
 
+_HANDWRITTEN_PO_DATE = re.compile(
+    r"(?:po\s*[.:]?\s*)?[0-9]{1,2}\s*[-/.]\s*[0-9]{1,2}\s*[-/.]\s*(?:[0-9]{2}|[0-9]{4})", re.IGNORECASE)
 _SIZE = re.compile(r"([0-9]{2,5})\s*[xX×*]\s*([0-9]{2,5})")
 _AMOUNT = re.compile(r"([0-9][0-9.,]*)")
 _MONEY = re.compile(r"(?:rp\.?\s*)?([0-9][0-9.,]*)(?:,-)?", re.IGNORECASE)
@@ -104,6 +107,8 @@ def form_from_po_reading(reading):
         raise ValueError("no items")
     supplier = _text(reading.get("supplier"), 128)
     number = _text(reading.get("document_number"), 64)
+    if _HANDWRITTEN_PO_DATE.fullmatch(number):
+        number = ""  # the handwritten 'po. 02/09/26' is a date the Owner ignores, not a PO number
     when = _date(reading.get("date_text"))
     dp = _money(reading.get("dp_text"))
     text = ("PO pembelian:\n"

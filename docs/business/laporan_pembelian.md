@@ -75,7 +75,9 @@ Keputusan Owner 2026-12-09:
    jalan** yang sudah dicatat lewat `catat barang masuk` (Owner 2026-12-09),
    jadi tidak ada jalan terpisah untuk DO; surat jalan dicocokkan ke PO di
    8d. Nota menyusul nanti. Tulisan tangan lain di PO, mis. angka dalam
-   kurung, diabaikan.
+   kurung, diabaikan. Tulisan tangan "po. 02/09/26" di pojok kanan atas
+   adalah tanggal, dan juga diabaikan (Owner 2026-12-09): No. PO tidak diisi
+   dari tulisan itu, tanggal diambil dari tanggal tercetak.
 2. **Siapa**: Owner dan Admin.
 3. **Harga dibedakan per supplier**, dan harga **sudah termasuk PPN**.
 4. **DP**: cukup dicatat dan diberi peringatan bila tidak sama dengan 50%.
