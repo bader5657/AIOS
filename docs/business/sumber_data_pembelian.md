@@ -68,7 +68,7 @@ Yang sudah ada (6a, aktif): peringatan di pratinjau barang masuk untuk surat
 jalan ganda, harga beda lebih dari 20%, dan jumlah tidak biasa. Pencatatan
 oleh Admin / Karyawan sudah diberitahukan ke Owner.
 
-Usulan tambahan (belum dikerjakan, menunggu urutan dari Owner):
+Usulan tambahan (1 dan 2 dikerjakan sebagai G1 pada 2026-12-09, kecuali coli x isi yang sudah ditolak oleh form; 3 menunggu No 8/9):
 
 1. **Baca foto menandai tulisan yang tidak pasti.** AI diminta menandai angka
    atau tanggal yang sulit dibaca (mis. 1.829 atau 1.839). Pratinjau

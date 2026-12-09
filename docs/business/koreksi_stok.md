@@ -29,6 +29,8 @@ Karyawan.
 | A | Surat jalan ganda | Nomor surat jalan dan supplier sama dengan surat jalan yang sudah tersimpan. Huruf besar/kecil dan spasi tidak dihitung. Kalau daftar supplier aktif, semua tulisan nama supplier yang sama ikut dihitung. Tanpa nomor surat jalan, tidak ada pemeriksaan. |
 | B | Harga berbeda | Harga per satuan berbeda **lebih dari 20%** dari harga terakhir bahan itu, naik maupun turun. Kenaikan biasa (sampai 20%) lolos tanpa catatan. Setelah Simpan, harga baru menjadi patokan berikutnya. |
 | C | Jumlah tidak biasa | Jumlah **lebih dari 3 kali** jumlah terbanyak bahan itu di satu surat jalan sebelumnya. Bahan baru tidak diperiksa. |
+| D | Ukuran terbalik (G1, 2026-12-09) | Bahan **baru** yang sama dengan bahan di stok kalau ukurannya dibalik, mis. `560x630` padahal stok `630x560`. Disarankan menulis seperti yang sudah ada supaya stoknya satu. |
+| E | Gramatur lain (G1, 2026-12-09) | Bahan **baru** dengan ukuran yang sudah ada di stok (urutan ukuran tidak dihitung) tetapi tulisan lain, biasanya gramaturnya, mis. `920x510 K150/...` padahal stok `920x510 K125/...`. Paling banyak 2 bahan mirip disebut. |
 
 Contoh di pratinjau:
 
@@ -37,7 +39,13 @@ Perhatian, periksa lagi (kalau memang benar, tetap tekan Simpan):
 ⚠️ Surat jalan ganda? No. SJ-01 dari supplier ini sudah tercatat (tanggal 01-09-2025).
 ⚠️ "Kertas": harga Rp25.000, terakhir Rp2.500 (naik 900%).
 ⚠️ "Kertas": 15.000 lembar, paling banyak sebelumnya 1.500 lembar.
+⚠️ "SH EF 560x630 K150/M125/M125" bahan baru, tetapi ukurannya terbalik dari "SH EF 630x560 K150/M125/M125". Kalau barangnya sama, tulis seperti yang sudah ada supaya stoknya jadi satu.
+⚠️ "SH EF 510x920 K150/M125/M125" bahan baru; ukuran ini sudah ada sebagai "SH EF 920x510 K125/M125/M125". Periksa gramaturnya.
 ```
+
+Untuk foto surat jalan, hasil baca juga menulis **"Kurang jelas di foto: ...
+Cocokkan dengan kertasnya."** bila AI ragu membaca suatu angka atau tanggal
+(G1, lihat `goods_receipt_telegram_v1.md`).
 
 Batas 20% dan 3 kali bisa diubah kalau nanti terasa terlalu sering atau
 terlalu jarang.

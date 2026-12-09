@@ -315,6 +315,7 @@ class GoodsReceipt:
                 compared.add(key)
                 warnings.append(f"⚠️ {name}: {quantity_text(totals[key], item['unit'])}, paling banyak "
                                 f"sebelumnya {quantity_text(largest, item['unit'])}.")
+        warnings.extend(_lookalikes(tx, snapshot["items"]))
         return warnings
 
     @staticmethod
@@ -340,6 +341,46 @@ class GoodsReceipt:
             lines.append(line)
             size += 1 + len(line)
         return "\n".join(lines)
+
+
+_SHEET_SIZE = re.compile(r"(?<![0-9])([0-9]{2,5})x([0-9]{2,5})(?![0-9])")
+
+
+def _plain(name):
+    return " ".join(name.split()).casefold()
+
+
+def _lookalikes(tx, items):
+    """A new material that looks like a known one: size written the other way round,
+    or the same size with another grammage (Owner request 2026-12-09)."""
+    warnings, known = [], None
+    for item in items:
+        size = _SHEET_SIZE.search(_plain(item["name"]))
+        if size is None or tx.material_state(item["name"], item["unit"]) is not None:
+            continue
+        if known is None:
+            known = tx.stock()
+        pair = sorted(size.groups())
+        swapped = _plain(item["name"])
+        swapped = swapped[:size.start()] + f"{size[2]}x{size[1]}" + swapped[size.end():]
+        similar = []
+        for other, _, unit in known:
+            match = _SHEET_SIZE.search(_plain(other))
+            if unit == item["unit"] and match is not None and sorted(match.groups()) == pair:
+                similar.append(other)
+        if not similar:
+            continue
+        name = json.dumps(item["name"], ensure_ascii=False)
+        flipped = next((other for other in similar if _plain(other) == swapped), None)
+        if flipped is not None:
+            warnings.append(f"⚠️ {name} bahan baru, tetapi ukurannya terbalik dari "
+                            f"{json.dumps(flipped, ensure_ascii=False)}. Kalau barangnya sama, tulis "
+                            "seperti yang sudah ada supaya stoknya jadi satu.")
+        else:
+            shown = ", ".join(json.dumps(other, ensure_ascii=False) for other in similar[:2])
+            warnings.append(f"⚠️ {name} bahan baru; ukuran ini sudah ada sebagai {shown}. "
+                            "Periksa gramaturnya.")
+    return warnings
 
 
 def _fit(warnings, room):

@@ -23,6 +23,18 @@ def reading(**changes):
 
 
 class GoodsReceiptPhotoTests(unittest.TestCase):
+    def test_unclear_notes_become_a_reminder_to_check_the_paper(self):
+        form, problem = form_from_reading(reading(unclear=["harga baris 2: 1829 atau 1839", "tanggal; | x", 7, ""]))
+        self.assertEqual(problem, "Kurang jelas di foto: harga baris 2 1829 atau 1839; tanggal x. "
+                                  "Cocokkan dengan kertasnya.")
+        self.assertNotIn("1839", form)  # notes never reach the form
+        _, problem = form_from_reading(reading(document_number="", unclear=["a"] * 9))
+        self.assertTrue(problem.startswith("Tidak terbaca: nomor surat jalan. Isi sendiri bila perlu. "
+                                           "Kurang jelas di foto: a; a; a; a; a."))
+        for value in ([], None, "tanggal"):
+            self.assertIsNone(form_from_reading(reading(unclear=value))[1])
+        self.assertNotIn("unclear", READING_SCHEMA["required"])
+
     def test_copied_text_becomes_a_form_that_the_normal_parser_accepts(self):
         form, problem = form_from_reading(reading())
         self.assertIsNone(problem)

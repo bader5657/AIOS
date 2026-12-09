@@ -14,6 +14,7 @@ from core.app.goods_receipt_form import MAX_ITEMS, TEMPLATE_HEADING, UNIT_LABELS
 
 # Telegram compresses photos to well under this; the cap bounds memory.
 MAX_PHOTO_BYTES = 8_000_000
+MAX_UNCLEAR = 5  # notes about hard-to-read text shown in the preview
 
 _TEXT = {"type": "string"}
 READING_SCHEMA = {
@@ -31,6 +32,8 @@ READING_SCHEMA = {
                 "additionalProperties": False,
             },
         },
+        # Optional, so a reader that leaves it out still works.
+        "unclear": {"type": "array", "items": _TEXT},
     },
     "required": ["supplier", "document_number", "date_text", "items"],
     "additionalProperties": False,
@@ -44,7 +47,9 @@ READING_INSTRUCTIONS = (
     "items: one per goods row. name: goods description in one line, e.g. 'SH EF 630 X 560 K150/M125/M125'. "
     "quantity_text: the amount printed in the 'Banyaknya' column for that row, e.g. '6,072 Lbr'. "
     "packing_text: the packing text in brackets for that row exactly as printed, e.g. "
-    "'(121 coly @ 50 Lbr)(1 coly @ 22 Lbr)', or empty string. Ignore handwriting and stamps."
+    "'(121 coly @ 50 Lbr)(1 coly @ 22 Lbr)', or empty string. Ignore handwriting and stamps. "
+    "unclear: short notes in Indonesian for printed text you could not read with certainty, "
+    "e.g. 'jumlah baris 2: 3,138 atau 3,188', 'tanggal'; empty list when everything is clear."
 )
 
 
@@ -143,7 +148,12 @@ def form_from_reading(reading):
     )
     missing = [label for label, value in (("supplier", supplier), ("nomor surat jalan", number),
                                           ("tanggal", when)) if not value]
-    problem = None
+    notes = []
     if missing:
-        problem = "Tidak terbaca: " + ", ".join(missing) + ". Isi sendiri bila perlu."
-    return text, problem
+        notes.append("Tidak terbaca: " + ", ".join(missing) + ". Isi sendiri bila perlu.")
+    unclear = reading.get("unclear")
+    unclear = [_text(note, 60) for note in unclear[:MAX_UNCLEAR]] if type(unclear) is list else []
+    unclear = [note for note in unclear if note]
+    if unclear:
+        notes.append("Kurang jelas di foto: " + "; ".join(unclear) + ". Cocokkan dengan kertasnya.")
+    return text, " ".join(notes) or None

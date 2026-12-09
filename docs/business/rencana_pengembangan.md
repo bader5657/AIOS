@@ -25,7 +25,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | E | Catatan pemasangan di `docs/operations`: barang masuk dan baca foto (`2026-12-05-goods-receipt-production-activation.md`), dan daftar isi server (`isi_server.md`) | selesai (PR #359) |
 | F | Usulan baru, belum diputuskan (lihat "Usulan berikutnya" di bawah) | menunggu keputusan Owner |
 | G | Baca foto cepat lewat Hostinger AI Router (Claude Haiku 5.5), cadangan otomatis AI lokal bila kredit habis atau gagal, maks 30 foto/hari (`goods_receipt_telegram_v1.md`) | selesai (PR #361), aktif di server 2026-12-09; uji SJ-26070256 terbaca kurang dari 1 menit |
-| G1 | Peringatan tulisan kurang jelas / kemungkinan salah tulis ke yang bertugas (`sumber_data_pembelian.md`) | usulan, menunggu keputusan Owner |
+| G1 | Peringatan tulisan kurang jelas di foto, ukuran terbalik dan gramatur lain di pratinjau (`koreksi_stok.md` D/E, `goods_receipt_telegram_v1.md`) | selesai (PR ini), belum dipasang di server |
 
 Alasan urutannya:
 
