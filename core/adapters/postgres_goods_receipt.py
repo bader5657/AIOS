@@ -90,6 +90,11 @@ class PostgresGoodsReceiptTransactions:
                                                            'UPDATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_confirmations'),
                                                       'DELETE,TRUNCATE'), FALSE)
+                      -- Koreksi PO (0019): a cancellation is add-only.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_cancellations'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('purchase_order_cancellations'),
+                                                           'UPDATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -109,6 +114,7 @@ class _Transaction:
     def __init__(self, connection):
         self.connection = connection
         self._cancellations = None
+        self._order_cancellations = None
 
     def _live(self, alias="r"):
         """SQL keeping only delivery notes that were not cancelled (migration 0016, once applied)."""
@@ -811,12 +817,22 @@ class _Transaction:
             (token,),
         )
 
+    def _live_order(self, alias="o"):
+        """SQL keeping only POs that were not cancelled (migration 0019, once applied)."""
+        if self._order_cancellations is None:
+            self._order_cancellations = self.connection.execute(
+                "SELECT to_regclass('purchase_order_cancellations') IS NOT NULL").fetchone()[0]
+        if not self._order_cancellations:
+            return ""
+        return (f" AND NOT EXISTS (SELECT 1 FROM purchase_order_cancellations x "
+                f"WHERE x.order_id = {alias}.order_id)")
+
     def supplier_order_prices(self, supplier):
         """(material name, unit price) of this supplier's priced PO lines, newest first."""
         return self.connection.execute(
-            """SELECT l.material_name, l.unit_price
+            f"""SELECT l.material_name, l.unit_price
                FROM purchase_orders o JOIN purchase_order_lines l USING (order_id)
-               WHERE lower(btrim(o.supplier_name)) = lower(btrim(%s)) AND l.unit_price IS NOT NULL
+               WHERE lower(btrim(o.supplier_name)) = lower(btrim(%s)) AND l.unit_price IS NOT NULL{self._live_order()}
                ORDER BY COALESCE(o.order_date, (o.recorded_at AT TIME ZONE 'Asia/Jakarta')::date) DESC,
                         o.recorded_at DESC, l.line_number
                LIMIT 500""",
@@ -827,8 +843,8 @@ class _Transaction:
         if order_date is None:
             return 0
         return self.connection.execute(
-            "SELECT count(*) FROM purchase_orders WHERE lower(btrim(supplier_name)) = lower(btrim(%s)) "
-            "AND order_date = %s",
+            "SELECT count(*) FROM purchase_orders o WHERE lower(btrim(o.supplier_name)) = lower(btrim(%s)) "
+            "AND o.order_date = %s" + self._live_order(),
             (" ".join(supplier.split()), order_date),
         ).fetchone()[0]
 
@@ -865,10 +881,59 @@ class _Transaction:
     def order_prices(self):
         """(material name, supplier, unit price, day) of every priced PO line, newest first."""
         return self.connection.execute(
-            """SELECT l.material_name, o.supplier_name, l.unit_price,
+            f"""SELECT l.material_name, o.supplier_name, l.unit_price,
                       COALESCE(o.order_date, (o.recorded_at AT TIME ZONE 'Asia/Jakarta')::date)
                FROM purchase_orders o JOIN purchase_order_lines l USING (order_id)
-               WHERE l.unit_price IS NOT NULL
+               WHERE l.unit_price IS NOT NULL{self._live_order()}
                ORDER BY 4 DESC, o.recorded_at DESC, l.line_number
                LIMIT 5000"""
         ).fetchall()
+
+    # Koreksi PO (migration 0019).
+
+    def order_cancellations_ready(self):
+        return bool(self._live_order())
+
+    def recent_orders(self, limit, prefix=None):
+        """(order_id, supplier, number, order date, saved at, lines, value) of the newest live POs.
+
+        prefix: only POs whose No. catatan (hex digits, no hyphens) starts with it.
+        """
+        where, parameters = "TRUE", []
+        if prefix is not None:
+            where, parameters = "replace(o.order_id::text, '-', '') LIKE %s", [prefix + "%"]
+        return self.connection.execute(
+            f"""SELECT o.order_id, o.supplier_name, o.document_number, o.order_date, o.recorded_at,
+                      count(l.line_number), COALESCE(sum(l.quantity * l.unit_price), 0)
+               FROM purchase_orders o JOIN purchase_order_lines l USING (order_id)
+               WHERE {where}{self._live_order()}
+               GROUP BY o.order_id ORDER BY o.recorded_at DESC, o.order_id LIMIT %s""",
+            parameters + [limit],
+        ).fetchall()
+
+    def order(self, order_id):
+        """The PO with its lines and cancellation time, or None.
+
+        No row lock (it would need UPDATE): the capability lock serializes
+        writes, and the cancellation's primary key refuses a second one.
+        """
+        head = self._one(
+            "SELECT order_id, supplier_name, document_number, order_date, recorded_at, dp_requested "
+            "FROM purchase_orders WHERE order_id = %s", (order_id,))
+        if head is None:
+            return None
+        head["lines"] = self.connection.execute(
+            "SELECT line_number, material_name, quantity, unit_price FROM purchase_order_lines "
+            "WHERE order_id = %s ORDER BY line_number", (order_id,)).fetchall()
+        head["cancelled_at"] = None
+        if self._live_order():
+            row = self.connection.execute(
+                "SELECT cancelled_at FROM purchase_order_cancellations WHERE order_id = %s",
+                (order_id,)).fetchone()
+            head["cancelled_at"] = row[0] if row else None
+        return head
+
+    def cancel_order(self, order_id, actor_reference):
+        self.connection.execute(
+            "INSERT INTO purchase_order_cancellations (order_id, cancelled_at, cancelled_by_actor_reference) "
+            "VALUES (%s, %s, %s)", (order_id, self.clock(), actor_reference))

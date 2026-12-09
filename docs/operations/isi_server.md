@@ -74,6 +74,7 @@ Dijalankan sekali, masing-masing dalam satu transaksi:
 | 0016 | Pembatalan surat jalan | `receipt_cancellations_runtime_role.sql` |
 | 0017 | Batas stok minimum | `material_minimums_runtime_role.sql` |
 | 0018 | PO pembelian | `purchase_orders_runtime_role.sql` |
+| 0019 | Koreksi PO | `purchase_order_cancellations_runtime_role.sql` |
 
 Setiap migrasi punya file `.down.sql`. Jangan dijalankan tanpa dipandu:
 sebagian ikut menghapus data. `0015` dan `0016` menolak berjalan bila sudah
@@ -109,7 +110,7 @@ File unit ada di `deploy/systemd/`. Pasang: salin ke `/etc/systemd/system/`,
    kosong: buat role `aios_customer_runtime` dan `aios_goods_receipt_runtime`
    dengan password acak (cara di runbook aktivasi pelanggan dan barang
    masuk), cocokkan dengan alamat database di `runtime.env`, lalu migrasi
-   0001–0018 berurutan beserta hak aksesnya, lalu daftarkan Owner
+   0001–0019 berurutan beserta hak aksesnya, lalu daftarkan Owner
    (`scripts/bootstrap_business_owner.py`, dipandu).
 3. `aios.service`, lalu ketiga timer di atas.
 4. Bila baca foto dipakai: container `aios-ollama` dan model (lihat

@@ -62,7 +62,7 @@ class PurchaseOrderFormTests(unittest.TestCase):
             "⚠️ DP diminta Rp19.439.000, padahal 50% dari nilai PO Rp19.584.000 (selisih Rp145.000). "
             "Periksa kertasnya."])
         preview = preview_text(snapshot, warnings(snapshot))
-        self.assertIn("Nilai PO: Rp39.168.000\nDP diminta: Rp19.439.000\nPerhatian", preview)
+        self.assertIn("💰 Nilai PO: Rp39.168.000\n💵 DP diminta: Rp19.439.000\n\n⚠️ Perlu dicek", preview)
         self.assertLess(len(preview), 4096)
 
     def test_photo_reading_becomes_the_form(self):

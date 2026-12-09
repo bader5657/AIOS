@@ -43,6 +43,8 @@ on:
       - 'core/app/purchase_order*.py'
       - 'migrations/postgres/0018*'
       - 'scripts/admin/purchase_orders_runtime_role.sql'
+      - 'migrations/postgres/0019*'
+      - 'scripts/admin/purchase_order_cancellations_runtime_role.sql'
       - 'scripts/admin/aios_daily_recap.py'
       - 'deploy/systemd/aios-recap.*'
       - 'tests/**'

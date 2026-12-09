@@ -115,6 +115,7 @@ resep lengkap tetap No 7.
 | `batal po` | Draft PO dibatalkan |
 | `harga` | Daftar harga dari PO: per bahan dan supplier, harga terakhir (per lembar, termasuk PPN) |
 | `harga 1175x525` | Harga PO bahan itu; ukuran terbalik dianggap sama |
+| `koreksi po` | Daftar PO terbaru dengan tombol; pilih PO yang salah, lalu 🗑 Batalkan PO. PO lama: `koreksi po <No. catatan>` |
 
 Form (hasil baca foto bentuknya sama; boleh disalin, diperbaiki, lalu
 dikirim):
@@ -155,3 +156,27 @@ Pemasangan di server:
 | O6 | Telegram: `status`, lalu kirim foto PO dengan keterangan `catat po`, Simpan, lalu `harga` | `PO          : aktif`; pratinjau dengan peringatan DP; harga PO tampil |
 
 Mematikan: hapus baris pengaturan, restart. Tabel boleh tetap ada.
+
+### Koreksi PO (disetujui Owner 2026-12-09)
+
+Saat uji di server, PO pertama yang salah baca (harga baris 2 Rp1.848,
+seharusnya Rp1.898) ikut tersimpan di samping PO yang sudah dibetulkan. Agar
+pesanan tidak terhitung dua kali di 8d, PO yang salah bisa dibatalkan:
+
+- `koreksi po`: 10 PO terbaru, masing-masing satu tombol (tanggal, supplier,
+  jumlah barang, nilai). Pilih, periksa, lalu **🗑 Batalkan PO**.
+- Owner dan Admin; Owner diberi tahu bila Admin membatalkan.
+- PO yang dibatalkan **tetap tersimpan** sebagai riwayat, tetapi tidak
+  dihitung lagi di daftar harga, peringatan PO ganda, sisa pesanan dan
+  laporan. Stok tidak berubah (PO memang tidak mengubah stok).
+- Yang salah dicatat ulang dengan foto atau form `catat po`.
+
+Pemasangan di server (setelah O1–O6):
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| K1 | Backup, lalu ambil kode terbaru | `BACKUP OK`, `KODE OK` |
+| K2 | Migrasi 0019 (`docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < /opt/aios-src/migrations/postgres/0019_purchase_order_cancellations.up.sql`) | `CREATE TABLE`, `REVOKE` |
+| K3 | Hak akses: perintah yang sama dengan `scripts/admin/purchase_order_cancellations_runtime_role.sql` | `GRANT` |
+| K4 | Restart `aios` (tanpa pengaturan baru) | `Purchase orders: enabled` |
+| K5 | Telegram: `koreksi po`, pilih PO dengan nilai Rp38.868.000, 🗑 Batalkan PO; lalu `harga 700x565` | PO dibatalkan; harga Rp1.898 |

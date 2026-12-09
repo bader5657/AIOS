@@ -48,6 +48,9 @@ Added
   Owner / Admin: a month's delivery notes per supplier and per material,
   reversed sheet sizes counted once, lines without a price named, change
   from last month (`docs/business/laporan_pembelian.md`; no migration)
+- PO correction (`koreksi po`) for the Owner / Admin: a wrong PO is cancelled
+  and kept as history; it no longer counts for prices (migration 0019).
+  Clearer PO preview, saved reply and price list
 - Purchase orders from a photo (`catat po`) for the Owner / Admin: category,
   size, grammage, quantity, price per sheet and the DP asked for; warnings for
   a DP that is not 50%, missing prices, price changes and a second PO that day;
