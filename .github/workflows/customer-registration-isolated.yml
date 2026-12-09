@@ -34,6 +34,7 @@ on:
       - 'core/app/receipt_correction.py'
       - 'migrations/postgres/0016*'
       - 'scripts/admin/receipt_cancellations_runtime_role.sql'
+      - 'core/app/price_history.py'
       - 'core/app/stock_minimums.py'
       - 'migrations/postgres/0017*'
       - 'scripts/admin/material_minimums_runtime_role.sql'

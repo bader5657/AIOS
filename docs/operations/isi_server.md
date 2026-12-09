@@ -36,8 +36,9 @@ Telegram `status` menampilkan `aktif`.
 | Koreksi barang masuk | `AIOS_RECEIPT_CORRECTION_ENABLED=1` | `Receipt correction: enabled` | `Koreksi     : aktif` | `docs/business/koreksi_stok.md` |
 | Batas stok (stok menipis) | `AIOS_STOCK_MINIMUMS_ENABLED=1` (juga dibaca rekap pagi, bila barang masuk aktif) | `Stock minimums: enabled` | `Batas stok  : aktif` | `docs/business/stok_menipis.md` |
 
-Peringatan di pratinjau barang masuk (6a) tidak punya pengaturan sendiri;
-selalu aktif bersama barang masuk.
+Peringatan di pratinjau barang masuk (6a) dan riwayat harga (`harga`,
+`docs/business/riwayat_harga.md`; journal `Price history: enabled`) tidak
+punya pengaturan sendiri; selalu aktif bersama barang masuk.
 
 Ketergantungan: **supplier, sisa bahan, koreksi dan batas stok** hanya jalan bila barang
 masuk juga aktif. **Baca foto** tetap tertulis `aktif` di `status`, tetapi

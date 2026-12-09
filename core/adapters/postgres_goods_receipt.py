@@ -282,6 +282,46 @@ class _Transaction:
         ).fetchone()
         return (None, None) if row is None else (row[0], row[1])
 
+    # Riwayat harga (rencana F3, docs/business/riwayat_harga.md).
+
+    def all_materials(self):
+        """(material_id, name, unit) of every material, also inactive ones, by name."""
+        return self.connection.execute(
+            "SELECT material_id, name, unit FROM material_stock ORDER BY lower(name), unit"
+        ).fetchall()
+
+    def price_history(self, material_id, limit):
+        """(day, supplier, number, unit price, quantity) of a material per delivery note, newest first.
+
+        A note listing the material on several priced lines counts once: its
+        quantity is summed and its price is the average weighted by quantity.
+        Notes that were cancelled and lines without a price are left out; day is
+        the note's date, else the day it was saved (WIB).
+        """
+        return self.connection.execute(
+            f"""SELECT COALESCE(r.document_date, (r.received_at AT TIME ZONE 'Asia/Jakarta')::date),
+                      r.supplier_name, r.document_number,
+                      round(sum(i.line_total) / sum(i.total_qty)), sum(i.total_qty)
+               FROM material_receipt_items i JOIN material_receipts r USING (receipt_id)
+               WHERE i.material_id = %s AND i.unit_price IS NOT NULL AND r.status = 'POSTED'{self._live()}
+               GROUP BY r.receipt_id
+               ORDER BY r.received_at DESC, r.receipt_id LIMIT %s""",
+            (material_id, limit),
+        ).fetchall()
+
+    def last_prices(self):
+        """(name, unit, last unit price, day, supplier) of every active material with a price."""
+        return self.connection.execute(
+            f"""SELECT DISTINCT ON (lower(m.name), m.unit) m.name, m.unit, i.unit_price,
+                      COALESCE(r.document_date, (r.received_at AT TIME ZONE 'Asia/Jakarta')::date),
+                      r.supplier_name
+               FROM material_stock m
+               JOIN material_receipt_items i ON i.material_id = m.material_id
+               JOIN material_receipts r ON r.receipt_id = i.receipt_id
+               WHERE m.is_active AND i.unit_price IS NOT NULL AND r.status = 'POSTED'{self._live()}
+               ORDER BY lower(m.name), m.unit, r.received_at DESC, i.line_number DESC"""
+        ).fetchall()
+
     # Koreksi barang masuk (rencana no 6b, migration 0016).
 
     def recent_receipts(self, limit):
