@@ -70,11 +70,10 @@ diharapkan".
 
 Keputusan Owner 2026-12-09:
 
-1. **Cara mencatat PO**: foto PO atau DO dibaca AI, pratinjau, lalu Simpan
-   (sama seperti foto surat jalan). Keterangan foto: `catat po` atau
-   `catat do`; keduanya jalan yang sama, karena harga bisa ada di salah
-   satunya saja. Nota menyusul nanti (keputusan Owner: PO dan DO untuk
-   sementara).
+1. **Cara mencatat PO**: foto PO dibaca AI, pratinjau, lalu Simpan (sama
+   seperti foto surat jalan). Keterangan foto: `catat po`. DO dan nota
+   diabaikan untuk sementara (Owner: "anggap tidak ada DO"); tulisan tangan
+   lain di PO, mis. angka dalam kurung, juga diabaikan.
 2. **Siapa**: Owner dan Admin.
 3. **Harga dibedakan per supplier**, dan harga **sudah termasuk PPN**.
 4. **DP**: cukup dicatat dan diberi peringatan bila tidak sama dengan 50%.
@@ -96,7 +95,7 @@ Langkah (satu PR per langkah, urut):
 
 | Kode | Isi |
 |---|---|
-| 8b | Catat PO dari foto PO atau DO (`catat po`, `catat do`): baris PO (kategori, ukuran, gramatur, dipesan, harga/lbr), supplier, tanggal; peringatan tulisan kurang jelas dan harga beda jauh. Harga terakhir per supplier dan bahan menjadi **daftar harga** otomatis; `harga` memakainya. |
+| 8b | Catat PO dari foto PO (`catat po`): baris PO (kategori, ukuran, gramatur, dipesan, harga/lbr), supplier, tanggal; peringatan tulisan kurang jelas dan harga beda jauh. Harga terakhir per supplier dan bahan menjadi **daftar harga** otomatis; `harga` memakainya. |
 | 8c | Masukkan data lama dari Excel Owner (skrip di server; file tidak masuk repo). |
 | 8d | Surat jalan dicocokkan ke PO (kategori + ukuran + gramatur, supplier): diterima, sisa, status (Lengkap / Sebagian / Belum diterima). Bila ada beberapa PO yang masih terbuka untuk bahan yang sama, yang dipakai **PO terlama dulu**; pratinjau menyebut PO mana, dan Owner/Admin bisa memilih PO lain dengan tombol. Nilai surat jalan dari harga PO; `laporan pembelian` memakainya. |
 | 8e | DP: DP diminta (dari foto) dicatat, peringatan bila tidak 50%. |
@@ -104,3 +103,53 @@ Langkah (satu PR per langkah, urut):
 
 Out per lembar dan potensi pcs/kodi ikut tercatat bila ada di data lama;
 resep lengkap tetap No 7.
+
+### 8b: PO dari foto (dikerjakan 2026-12-09)
+
+| Ketik / kirim di Telegram | Hasil |
+|---|---|
+| Foto PO dengan keterangan `catat po` (atau balas foto dengan `catat po`) | AI membaca foto; bot mengirim form hasil baca dan pratinjau dengan tombol Simpan / Batal |
+| `catat po` | Cara mengisi dan form kosong untuk diketik |
+| `batal po` | Draft PO dibatalkan |
+| `harga` | Daftar harga dari PO: per bahan dan supplier, harga terakhir (per lembar, termasuk PPN) |
+| `harga 1175x525` | Harga PO bahan itu; ukuran terbalik dianggap sama |
+
+Form (hasil baca foto bentuknya sama; boleh disalin, diperbaiki, lalu
+dikirim):
+
+```
+PO pembelian:
+Supplier: PT. Universal Jasa Kemas
+Tanggal: 02-09-2026
+No. PO:
+DP diminta: 19.439.000
+Barang:
+EF 1175x525 K125/M125/M125; 6.000; 2.882
+EF 700x565 K125/M125/M125; 6.000; 1.898
+EF 1175x525 WK150/M125/M125; 3.000; 3.496
+```
+
+- Supplier dibaca dari kotak transfer ("AN : PT. ..."), supaya sama dengan
+  nama di surat jalan.
+- Nama bahan disimpan seperti di surat jalan: `SH EF 1175x525 K125/M125/M125`.
+- Nomor HP, alamat dan rekening di kertas **tidak** dibaca dan tidak disimpan.
+- PO **tidak** mengubah stok; stok tetap dari surat jalan.
+- Peringatan (Simpan tetap bisa): DP tidak sama dengan 50% nilai PO (dengan
+  selisihnya), harga kosong, harga beda lebih dari 20% dari PO terakhir
+  supplier itu, PO kedua dari supplier yang sama di tanggal yang sama,
+  tulisan kurang jelas di foto.
+- Owner dan Admin; Owner diberi tahu bila Admin menyimpan PO. Karyawan
+  ditolak.
+
+Pemasangan di server:
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| O1 | Backup | `BACKUP OK` |
+| O2 | Ambil kode terbaru | `KODE OK` |
+| O3 | Migrasi 0018 (`docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < /opt/aios-src/migrations/postgres/0018_purchase_orders.up.sql`) | `CREATE TABLE` dan `CREATE INDEX` (masing-masing 3x), `COMMENT`, `REVOKE` |
+| O4 | Hak akses: perintah yang sama dengan `scripts/admin/purchase_orders_runtime_role.sql` | `GRANT` (3x) |
+| O5 | Tambah `AIOS_PURCHASE_ORDERS_ENABLED=1` ke `runtime.env` (`sudo tee -a`), restart `aios` | `Purchase orders: enabled` di journal |
+| O6 | Telegram: `status`, lalu kirim foto PO dengan keterangan `catat po`, Simpan, lalu `harga` | `PO          : aktif`; pratinjau dengan peringatan DP; harga PO tampil |
+
+Mematikan: hapus baris pengaturan, restart. Tabel boleh tetap ada.
