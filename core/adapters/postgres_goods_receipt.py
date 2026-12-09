@@ -304,6 +304,8 @@ class _Transaction:
                  AND r.received_at < (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
                ORDER BY r.received_at, r.receipt_id, i.line_number LIMIT %s""",
             (start, end, limit),
+        ).fetchall()
+
     # Riwayat harga (rencana F3, docs/business/riwayat_harga.md).
 
     def all_materials(self):
