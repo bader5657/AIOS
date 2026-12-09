@@ -17,8 +17,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 5 | Update stok (sisa bahan), `sisa_bahan.md`: form sisa hasil hitung, selisih menjadi pemakaian atau selisih lebih | selesai (PR #352), aktif di server |
 | 6 | Koreksi stok, `koreksi_stok.md`. 6a: peringatan di pratinjau (surat jalan ganda, harga beda >20%, jumlah tidak biasa); 6b: pembatalan surat jalan (`koreksi barang masuk`) lalu dicatat ulang | selesai: 6a (PR #354), 6b (PR #355); aktif di server 2026-12-06 |
 | D | Rekap harian ke Owner pukul 08.00 WIB, `rekap_harian.md` | selesai (PR #357), aktif di server 2026-12-06 |
-| 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | selesai (PR #367), menunggu pasang di server (ambil kode dan restart) |
-| 8 | Laporan pembelian (`laporan_pembelian.md`). Tahap 1: dari surat jalan, per supplier dan per bahan; tahap 2: PO, sisa pesanan, DP 50% | tahap 1 dikerjakan 2026-12-09 (PR ini), setelah merge: P1–P2; tahap 2 menunggu 5 keputusan Owner di `laporan_pembelian.md` |
+| 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | selesai (PR #367), aktif di server 2026-12-09 |
+| 8 | Laporan pembelian (`laporan_pembelian.md`). Tahap 1: dari surat jalan, per supplier dan per bahan; tahap 2: PO, sisa pesanan, DP 50% | tahap 1 selesai (PR #371), terpasang di server 2026-12-09 (uji P2 di Telegram belum dilaporkan); tahap 2 (8b–8f) disetujui 2026-12-09, dikerjakan satu PR per langkah (lihat `laporan_pembelian.md`) |
 | 7 | Produk dan resep bahan (pertanyaan di "No 7 dan 9" di bawah) | ditunda atas keputusan Owner (2026-12-06) |
 | 9 | HPP | ditunda; butuh No 7 |
 | 10 | Pesanan, penjualan, laporan penjualan | ditunda; butuh No 7 |
@@ -28,9 +28,9 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | G1 | Peringatan tulisan kurang jelas di foto, ukuran terbalik dan gramatur lain di pratinjau (`koreksi_stok.md` D/E, `goods_receipt_telegram_v1.md`) | selesai (PR #364), aktif di server 2026-12-09 |
 | F5 | Uji pemulihan backup ke container sementara (`daily-backup.md`) | selesai 2026-12-09: 24/24 tabel, 521 file dokumen, pengaturan sama |
 | F6 | `postgres.env` ikut backup malam, dan satu salinan backup lengkap di komputer Owner | selesai (PR #366), aktif di server 2026-12-09; salinan backup lengkap tersimpan di komputer Owner |
-| F1 | Stok menipis: batas minimum per bahan (`batas stok`), peringatan di `stok`, setelah sisa bahan dan di rekap pagi (`stok_menipis.md`, migrasi 0017) | selesai (PR #368), menunggu pemasangan M1–M7 |
-| F3 | Riwayat harga bahan: `harga`, `harga <bahan>`; Owner dan Admin (`riwayat_harga.md`, tanpa migrasi) | selesai (PR #369), menunggu pasang di server (H1–H2) |
-| F4 | Ekspor Excel: `ekspor`, `ekspor 11-2026`; Owner dan Admin (`ekspor_excel.md`, tanpa migrasi) | selesai (PR #370), menunggu pasang di server (X1–X2) |
+| F1 | Stok menipis: batas minimum per bahan (`batas stok`), peringatan di `stok`, setelah sisa bahan dan di rekap pagi (`stok_menipis.md`, migrasi 0017) | selesai (PR #368), aktif di server 2026-12-09 (M1–M7 lulus) |
+| F3 | Riwayat harga bahan: `harga`, `harga <bahan>`; Owner dan Admin (`riwayat_harga.md`, tanpa migrasi) | selesai (PR #369), aktif di server 2026-12-09 (belum ada harga tercatat: surat jalan tidak berisi harga) |
+| F4 | Ekspor Excel: `ekspor`, `ekspor 11-2026`; Owner dan Admin (`ekspor_excel.md`, tanpa migrasi) | selesai (PR #370), aktif di server 2026-12-09; susunan file diganti di 8f |
 
 Alasan urutannya:
 
@@ -155,8 +155,8 @@ Untuk keamanan data:
   tulis yang umum. Hanya peringatan, tidak menolak. Rincian di
   `sumber_data_pembelian.md`.
 
-Yang juga masih terbuka: No 7–10 (urutan 8 → 7 → 9 → 10; No 8 tahap 1
-dikerjakan 2026-12-09). Acuan data untuk No 7–9: `sumber_data_pembelian.md`.
+Yang juga masih terbuka: No 8 tahap 2 (8b–8f, sedang dikerjakan), lalu No 7,
+9, 10. Acuan data untuk No 7–9: `sumber_data_pembelian.md`.
 
 ### No 6c: perbaikan kecil (dikerjakan 2026-12-09)
 
