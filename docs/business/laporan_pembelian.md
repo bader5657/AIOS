@@ -258,3 +258,7 @@ Pemasangan di server (setelah I1–I5):
 | L4 | Simpan: perintah yang sama dengan `--apply` | `TUTUP OK` |
 | L5 | Ulangi L4 | `Ditandai diterima : 0 PO`, `Sudah ditandai` sama dengan jumlah di L4 |
 
+Hasil di server 2026-12-09: L3 dan L4 88 PO (87 dari Excel, 1 dari bot:
+02-09-2026), 31-07-2025 s/d 30-10-2026, tidak ada yang tetap terbuka; L5
+`Ditandai diterima : 0 PO`, `Sudah ditandai : 88`.
+
