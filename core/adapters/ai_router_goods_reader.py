@@ -25,10 +25,9 @@ MAX_TOKENS = 3000  # A 20-line note needs about 1,500 output tokens.
 TIMEOUT_SECONDS = 90.0
 WIB = timezone(timedelta(hours=7))
 
-_ANSWER_RULES = (
-    "Answer with one JSON object only, no other text, matching this JSON schema: "
-    + json.dumps(READING_SCHEMA, separators=(",", ":"))
-)
+def _answer_rules(schema):
+    return ("Answer with one JSON object only, no other text, matching this JSON schema: "
+            + json.dumps(schema, separators=(",", ":")))
 
 
 class RouterUnavailable(Exception):
@@ -80,8 +79,12 @@ class AiRouterDeliveryNoteReader:
             self._used += 1
             return True
 
-    def read(self, image):
-        """A reading dict; raises RouterUnavailable on any failure or when capped."""
+    def read(self, image, instructions=READING_INSTRUCTIONS, schema=READING_SCHEMA,
+             request="Read this delivery note."):
+        """A reading dict; raises RouterUnavailable on any failure or when capped.
+
+        instructions / schema / request: another paper (a PO, rencana 8b).
+        """
         if type(image) is not bytes or not image or len(image) > MAX_PHOTO_BYTES:
             raise ValueError("photo missing or too large")
         picture = _fit(image)
@@ -90,7 +93,7 @@ class AiRouterDeliveryNoteReader:
         body = {
             "model": self._model,
             "max_tokens": MAX_TOKENS,
-            "system": READING_INSTRUCTIONS + " " + _ANSWER_RULES,
+            "system": instructions + " " + _answer_rules(schema),
             "messages": [{
                 "role": "user",
                 "content": [
@@ -98,7 +101,7 @@ class AiRouterDeliveryNoteReader:
                         "type": "base64", "media_type": "image/jpeg",
                         "data": base64.standard_b64encode(picture).decode("ascii"),
                     }},
-                    {"type": "text", "text": "Read this delivery note."},
+                    {"type": "text", "text": request},
                 ],
             }],
         }

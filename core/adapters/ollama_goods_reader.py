@@ -74,17 +74,18 @@ class OllamaDeliveryNoteReader:
         # One reading at a time: parallel requests on CPU would all run slower.
         self._lock = threading.Lock()
 
-    def read(self, image):
+    def read(self, image, instructions=READING_INSTRUCTIONS, schema=READING_SCHEMA, request=None):
+        """A reading dict; instructions / schema for another paper (a PO, rencana 8b)."""
         if type(image) is not bytes or not image or len(image) > MAX_PHOTO_BYTES:
             raise ValueError("photo missing or too large")
         body = {
             "model": self._model,
             "stream": False,
-            "format": READING_SCHEMA,
+            "format": schema,
             "options": {"temperature": 0, "num_ctx": 8192},
             "messages": [{
                 "role": "user",
-                "content": READING_INSTRUCTIONS,
+                "content": instructions,
                 "images": [base64.standard_b64encode(_fit(image)).decode("ascii")],
             }],
         }

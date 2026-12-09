@@ -48,6 +48,11 @@ Added
   Owner / Admin: a month's delivery notes per supplier and per material,
   reversed sheet sizes counted once, lines without a price named, change
   from last month (`docs/business/laporan_pembelian.md`; no migration)
+- Purchase orders from a photo (`catat po`) for the Owner / Admin: category,
+  size, grammage, quantity, price per sheet and the DP asked for; warnings for
+  a DP that is not 50%, missing prices, price changes and a second PO that day;
+  `harga` lists the prices per supplier (`docs/business/laporan_pembelian.md`
+  8b, migration 0018)
 - Excel export (`ekspor`, `ekspor 11-2026`) for the Owner / Admin: a month's
   goods received, one row per line, cancelled notes marked, and the stock;
   written with the standard library (`docs/business/ekspor_excel.md`)

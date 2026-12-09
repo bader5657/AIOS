@@ -14,7 +14,9 @@ def configured_price_history():
     if os.environ.get("AIOS_GOODS_RECEIPT_ENABLED") != "1":
         return None
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
-    return PriceHistory(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")))
+    # PO prices (rencana 8b) need migration 0018 and its grants first.
+    return PriceHistory(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
+                        orders=os.environ.get("AIOS_PURCHASE_ORDERS_ENABLED") == "1")
 
 
 async def handle_price_history(update, history):
