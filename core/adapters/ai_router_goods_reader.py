@@ -90,7 +90,6 @@ class AiRouterDeliveryNoteReader:
         body = {
             "model": self._model,
             "max_tokens": MAX_TOKENS,
-            "temperature": 0,
             "system": READING_INSTRUCTIONS + " " + _ANSWER_RULES,
             "messages": [{
                 "role": "user",

@@ -51,6 +51,8 @@ class AiRouterGoodsReaderTests(unittest.TestCase):
         self.assertEqual((body["model"], body["max_tokens"]), (DEFAULT_MODEL, MAX_TOKENS))
         self.assertEqual(DEFAULT_MODEL, "claude-haiku-5.5")
         self.assertIn("JSON", body["system"])
+        # Newer Claude models reject sampling parameters such as temperature.
+        self.assertFalse({"temperature", "top_p", "top_k"} & set(body))
         image = body["messages"][0]["content"][0]["source"]
         self.assertEqual(image["media_type"], "image/jpeg")
         sent = Image.open(io.BytesIO(base64.standard_b64decode(image["data"])))
