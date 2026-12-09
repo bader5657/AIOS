@@ -287,17 +287,21 @@ class _Transaction:
         ).fetchall()
 
     def price_history(self, material_id, limit):
-        """(day, supplier, number, unit price, quantity) of a material, newest first.
+        """(day, supplier, number, unit price, quantity) of a material per delivery note, newest first.
 
-        Only lines with a price on delivery notes that were not cancelled; day is
+        A note listing the material on several priced lines counts once: its
+        quantity is summed and its price is the average weighted by quantity.
+        Notes that were cancelled and lines without a price are left out; day is
         the note's date, else the day it was saved (WIB).
         """
         return self.connection.execute(
             f"""SELECT COALESCE(r.document_date, (r.received_at AT TIME ZONE 'Asia/Jakarta')::date),
-                      r.supplier_name, r.document_number, i.unit_price, i.total_qty
+                      r.supplier_name, r.document_number,
+                      round(sum(i.line_total) / sum(i.total_qty)), sum(i.total_qty)
                FROM material_receipt_items i JOIN material_receipts r USING (receipt_id)
                WHERE i.material_id = %s AND i.unit_price IS NOT NULL AND r.status = 'POSTED'{self._live()}
-               ORDER BY r.received_at DESC, r.receipt_id, i.line_number DESC LIMIT %s""",
+               GROUP BY r.receipt_id
+               ORDER BY r.received_at DESC, r.receipt_id LIMIT %s""",
             (material_id, limit),
         ).fetchall()
 

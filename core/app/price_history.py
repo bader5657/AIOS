@@ -4,7 +4,8 @@ Owner approved F3 on 2026-12-09; the details below are the proposed defaults
 in docs/business/riwayat_harga.md, open to the Owner's changes:
 - `harga` lists the last price of every material; `harga <bahan>` shows that
   material's prices from delivery note to delivery note, newest first, with
-  the change from the note before.
+  the change from the note before. A note listing the material on several
+  lines counts once, at its quantity-weighted average price.
 - Purchase prices are for the Owner and Admins; a Karyawan is refused.
 - Cancelled delivery notes are left out; lines without a price too.
 
@@ -108,8 +109,9 @@ class PriceHistory:
                     names.append(f"... dan {len(found) - MATCH_LIMIT} bahan lain")
                 return [Reply(actor.chat_id, f"Ada {len(found)} bahan dengan nama \"{written}\":\n"
                                              + "\n".join(names) + "\nTulis nama lengkapnya: harga <nama bahan>.")]
+            # The same name in several units: one history per unit (at most five units exist).
             return [Reply(actor.chat_id, _history(m, tx.price_history(m[0], HISTORY_LIMIT + 1)))
-                    for m in found[:2]]
+                    for m in found]
 
 
 def _overview(rows):

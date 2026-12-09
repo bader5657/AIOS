@@ -95,6 +95,11 @@ class PriceHistoryTests(unittest.TestCase):
                                                          "Belum ada harga tercatat untuk Lem (pcs)."])
         self.assertIn("terlalu panjang", self.text(OWNER, "harga " + "x" * 200)[0])
 
+    def test_every_unit_of_one_name_is_shown(self):
+        MATERIALS.append(("m5", "Lem", "pack"))
+        self.addCleanup(MATERIALS.pop)
+        self.assertEqual(len(self.text(OWNER, "harga lem")), 3)
+
     def test_overview(self):
         self.assertIn("Belum ada harga", self.text(OWNER, "harga")[0])
         self.store["last"] = [("Lem", "kg", Decimal("31000"), date(2026, 12, 5), "Suplier Box")]

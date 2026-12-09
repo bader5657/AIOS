@@ -48,6 +48,10 @@ class PriceHistoryPostgresTests(ReceiptCorrectionPostgresTests):
             "- Kertas Duplex: Rp2.500/lembar (01-09-2025, Suplier Box)\n"
             "- Lem Pelangi: Rp34.100/kg (05-09-2025, Lain Supplier)\n\n"
             "Riwayat satu bahan: harga <nama bahan>, misalnya \"harga SH EF 600x1000\"."])
+        self.save(7, "Supplier: Dua Baris\nNo. Surat Jalan: DB-1\nBarang:\nLem Pelangi; 100 kg; 30.000\n"
+                     "Lem Pelangi; 300 kg; 34.000")
+        first = self.say(OWNER, "harga lem pelangi")[0].split("\n")[1]
+        self.assertTrue(first.endswith("Dua Baris · DB-1: Rp33.000 (turun 3%), 400 kg"), first)
         self.add_member(7, "karyawan")
         self.assertEqual(self.say(WORKER, "harga"), [ONLY_DECIDERS])
 

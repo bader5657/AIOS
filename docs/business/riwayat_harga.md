@@ -28,6 +28,9 @@ Terendah Rp1.829, tertinggi Rp2.000 dari 3 surat jalan.
 - "naik/turun" dibandingkan dengan surat jalan sebelumnya untuk bahan yang
   sama.
 - Tanggal: tanggal surat jalan; bila kosong, tanggal dicatat.
+- Satu surat jalan yang menulis bahan yang sama di beberapa baris dihitung
+  sekali: jumlahnya dijumlah, harganya rata-rata menurut jumlah.
+- Nama yang sama dalam beberapa satuan: riwayat setiap satuan dikirim.
 - Surat jalan yang sudah dibatalkan (`koreksi barang masuk`) dan baris tanpa
   harga tidak ikut.
 - **Hanya Owner dan Admin** (harga beli dianggap rahasia usaha). Karyawan
