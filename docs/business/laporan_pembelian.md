@@ -182,3 +182,40 @@ Pemasangan di server (setelah O1–O6):
 | K3 | Hak akses: perintah yang sama dengan `scripts/admin/purchase_order_cancellations_runtime_role.sql` | `GRANT` |
 | K4 | Restart `aios` (tanpa pengaturan baru) | `Purchase orders: enabled` |
 | K5 | Telegram: `koreksi po`, pilih PO dengan nilai Rp38.868.000, 🗑 Batalkan PO; lalu `harga 700x565` | PO dibatalkan; harga Rp1.898 |
+
+### 8c: data PO lama dari Excel (dikerjakan 2026-12-09)
+
+Excel Owner ("Rekap Pembelian Bahan") berisi 88 foto PO, Juli 2025 sampai
+Oktober 2026. Keputusan (Owner 2026-12-09, "jika anda bisa membuat yang lebih
+baik dan canggih buat saja"):
+
+- Satu foto = satu PO. Baris barang dari lembar **Riwayat Foto** (tanggal,
+  EF/SF, ukuran, gramatur, jumlah, harga per lembar termasuk PPN); DP diminta
+  dari lembar **Dokumen Foto**.
+- Supplier semua foto: **PT. UNIVERSAL JASA KEMAS** (email ke Marketing UJK,
+  transfer ke PT. Universal Jasa Kemas; dicek di contoh foto 2025 dan 2026).
+- Dimasukkan **sesuai Excel**: baris tanpa harga tetap tanpa harga. Catatan
+  Excel (DP tulisan beda, harga kurang jelas, dll.) ditampilkan sesudah impor
+  untuk dicek; yang salah dibetulkan dengan `koreksi po` lalu `catat po`.
+- PO yang **sudah ada di bot** (PO dari supplier yang sama di tanggal yang
+  sama, mis. 02-09-2026 yang diketik di Telegram) **dilewati**.
+- Dijalankan dua kali aman: tiap foto disimpan sekali
+  (`excel-import:FOTO-001`, dst.). PO hasil impor yang dibatalkan tidak
+  diimpor lagi.
+- Waktu simpan PO impor = pukul 12.00 WIB di tanggal PO, supaya urutan riwayat
+  tetap benar.
+- File Excel **tidak** masuk repo; tautan, nama file dan kolom lain tidak
+  dibaca. Out per lembar dan potensi pcs/kodi belum dimasukkan (No 7).
+
+Skrip: `scripts/admin/import_purchase_orders_excel.py` (library bawaan
+Python, menulis lewat `docker exec aios-postgres psql` seperti migrasi).
+
+Pemasangan di server (setelah K1–K5):
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| I1 | Backup, lalu ambil kode terbaru | `BACKUP OK`, `KODE OK` |
+| I2 | Dari PC (PowerShell): salin Excel ke server sebagai `/tmp/po_lama.xlsx` dengan `scp` | tidak ada pesan error |
+| I3 | Uji coba: `python3 -I /opt/aios-src/scripts/admin/import_purchase_orders_excel.py --supplier "PT. UNIVERSAL JASA KEMAS" /tmp/po_lama.xlsx` | `UJI COBA (belum disimpan)`, 87 PO, 137 baris, FOTO-080 02-09-2026 dilewati |
+| I4 | Simpan: perintah yang sama dengan `--apply`, lalu hapus `/tmp/po_lama.xlsx` | `IMPORT OK` |
+| I5 | Telegram: `harga 630x550`, `koreksi po` | harga 2025 tampil; daftar PO berisi PO lama |

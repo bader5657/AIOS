@@ -48,6 +48,9 @@ Added
   Owner / Admin: a month's delivery notes per supplier and per material,
   reversed sheet sizes counted once, lines without a price named, change
   from last month (`docs/business/laporan_pembelian.md`; no migration)
+- Import of the Owner's old PO workbook (`scripts/admin/import_purchase_orders_excel.py`):
+  one PO per photo with its DP, dry run first, never twice, a PO already
+  typed in Telegram skipped; the workbook stays off the repository
 - PO correction (`koreksi po`) for the Owner / Admin: a wrong PO is cancelled
   and kept as history; it no longer counts for prices (migration 0019).
   Clearer PO preview, saved reply and price list
