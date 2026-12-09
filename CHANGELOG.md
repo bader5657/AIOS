@@ -48,6 +48,9 @@ Added
   Owner / Admin: a month's delivery notes per supplier and per material,
   reversed sheet sizes counted once, lines without a price named, change
   from last month (`docs/business/laporan_pembelian.md`; no migration)
+- Old POs marked as received in full (`scripts/admin/close_old_purchase_orders.py`,
+  migration 0020): every live PO up to a date the Owner gives is closed, so
+  8d will not match new delivery notes to it; prices and history unchanged
 - Import of the Owner's old PO workbook (`scripts/admin/import_purchase_orders_excel.py`):
   one PO per photo with its DP, dry run first, never twice, a PO already
   typed in Telegram skipped; the workbook stays off the repository

@@ -226,3 +226,35 @@ dibetulkan setelah dicocokkan dengan foto aslinya dan hitungan DP 50%
 (disetujui Owner): FOTO-063 harga baris 2, FOTO-019 harga baris 2 yang tadinya
 kosong, DP FOTO-022 dan FOTO-010. DP FOTO-012 memang tertulis demikian di
 kertas, jadi dibiarkan dan tetap diberi tanda.
+
+### PO lama sudah diterima (disetujui Owner 2026-12-09)
+
+Owner: "itu data lama semua sudah datang". Barang dari semua PO lama (Excel
+8c, Juli 2025 sampai Oktober 2026, termasuk PO 02-09-2026 yang diketik di
+Telegram) sudah diterima lengkap. Tanpa koreksi, 8d akan menganggap PO itu
+masih menunggu barang dan, karena **PO terlama dulu**, surat jalan baru akan
+dicocokkan ke PO lama.
+
+- Tiap PO yang masih berlaku dengan tanggal sampai batas yang diberikan
+  (`--until`) dicatat di tabel `purchase_order_closures` (migrasi 0020) sebagai
+  **sudah diterima sebelum pencatatan** (`received_before_tracking`).
+- 8d menghitung PO itu **Lengkap**: tidak dicocokkan ke surat jalan baru dan
+  tidak muncul di sisa pesanan.
+- PO-nya **tidak diubah**: tetap ada di riwayat, daftar harga, `koreksi po`
+  dan laporan. PO yang sudah dibatalkan dan PO tanpa tanggal tidak disentuh.
+- PO sesudah batas itu tetap terbuka; uji coba menyebut tanggalnya untuk dicek.
+- Dijalankan dua kali aman. Belum ada hak akses bot: 8d yang menambahkannya.
+
+Skrip: `scripts/admin/close_old_purchase_orders.py` (library bawaan Python,
+menulis lewat `docker exec aios-postgres psql` seperti migrasi).
+
+Pemasangan di server (setelah I1–I5):
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| L1 | Backup, lalu ambil kode terbaru | `BACKUP OK`, `KODE OK` |
+| L2 | Migrasi 0020 (`docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < /opt/aios-src/migrations/postgres/0020_purchase_order_closures.up.sql`) | `CREATE TABLE`, `REVOKE` |
+| L3 | Uji coba: `python3 -I /opt/aios-src/scripts/admin/close_old_purchase_orders.py --until 2026-10-31` | `UJI COBA (belum disimpan)`, kira-kira 88 PO (87 dari Excel, 1 dari bot: 02-09-2026; kurang bila ada yang dibatalkan); cek daftar "Tetap terbuka" |
+| L4 | Simpan: perintah yang sama dengan `--apply` | `TUTUP OK` |
+| L5 | Ulangi L4 | `Ditandai diterima : 0 PO`, `Sudah ditandai` sama dengan jumlah di L4 |
+
