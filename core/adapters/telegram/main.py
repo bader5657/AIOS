@@ -100,6 +100,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_stock_count(update, getattr(context, "bot_data", {}).get("stock_count")):
         return
     if await handle_goods_export(update, getattr(context, "bot_data", {}).get("goods_export")):
+        return
     if await handle_price_history(update, getattr(context, "bot_data", {}).get("price_history")):
         return
     if await handle_stock_minimums(update, getattr(context, "bot_data", {}).get("stock_minimums")):
@@ -258,6 +259,9 @@ def main():
     )
     print(
         "Goods export: " + ("enabled" if app.bot_data["goods_export"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
         "Price history: " + ("enabled" if app.bot_data["price_history"] is not None else "DISABLED"),
         flush=True,
     )
