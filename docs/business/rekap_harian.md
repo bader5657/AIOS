@@ -24,6 +24,9 @@ Satu pesan Telegram ke Owner (dibagi beberapa pesan kalau terlalu panjang):
 - **📋 Sisa bahan**: setiap laporan, siapa, dan setiap bahan: terpakai,
   tetap, atau ⚠️ selisih lebih.
 - **👤 Pelanggan baru**: nama, kota, siapa yang mencatat.
+- **📉 Stok menipis** (bila batas stok aktif, `stok_menipis.md`): setiap
+  bahan yang stoknya di bawah atau sama dengan batasnya, saat rekap dibuat.
+  Juga dikirim pada hari tanpa kegiatan.
 - Hari tanpa kegiatan: "Tidak ada catatan kemarin."
 
 Contoh:

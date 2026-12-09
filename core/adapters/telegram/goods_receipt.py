@@ -90,8 +90,10 @@ def configured_goods_receipt():
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
     dsn = os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")
     # Supplier list (rencana no 4) needs migration 0013 and its grants first.
+    # Stok menipis (rencana F1) needs migration 0017 and its grants first.
     return GoodsReceipt(PostgresGoodsReceiptTransactions(dsn),
-                        suppliers=os.environ.get("AIOS_SUPPLIERS_ENABLED") == "1")
+                        suppliers=os.environ.get("AIOS_SUPPLIERS_ENABLED") == "1",
+                        minimums=os.environ.get("AIOS_STOCK_MINIMUMS_ENABLED") == "1")
 
 
 def _has_picture(message):
