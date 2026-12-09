@@ -143,6 +143,13 @@ class FormErrorHintTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(self.hint(text), hint)
 
+    def test_long_written_values_are_cut(self):
+        value = ("\tx" * 1500)[:3000]
+        hint = self.hint("Supplier: A\nBarang:\nLem; " + value + " kg")
+        self.assertEqual(hint, "barang ke-1: jumlah '" + "x " * 15 + "…' tidak terbaca; "
+                               "satuan kg, lembar, pcs, roll atau pack")
+        self.assertLessEqual(len(FormError("y" * 5000).hint), 300)
+
 
 if __name__ == "__main__":
     unittest.main()

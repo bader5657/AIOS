@@ -80,10 +80,21 @@ def is_photo_request(caption):
     return type(caption) is str and caption.strip().casefold() in START_COMMANDS
 
 
+HINT_LIMIT = 300
+SHOWN_LIMIT = 30
+
+
+def _q(value):
+    """A written value quoted for a hint, cut so a reply always fits Telegram."""
+    value = " ".join(str(value).split())
+    return repr(value if len(value) <= SHOWN_LIMIT else value[:SHOWN_LIMIT] + "…")
+
+
 class FormError(ValueError):
     """A form mistake with a short Indonesian explanation for the sender."""
 
     def __init__(self, hint):
+        hint = hint if len(hint) <= HINT_LIMIT else hint[:HINT_LIMIT - 1] + "…"
         super().__init__(hint)
         self.hint = hint
 
@@ -146,12 +157,12 @@ def _item(line):
     name = _clean(_SLASH.sub("/", _SIZE.sub("x", parts[0])), 80)
     match = _QUANTITY.fullmatch(parts[1].casefold())
     if not match or match["unit"] not in UNITS:
-        raise FormError(f"jumlah {parts[1]!r} tidak terbaca; satuan kg, lembar, pcs, roll atau pack")
+        raise FormError(f"jumlah {_q(parts[1])} tidak terbaca; satuan kg, lembar, pcs, roll atau pack")
     unit = UNITS[match["unit"]]
     try:
         qty = _quantity(match["qty"], unit)
     except ValueError:
-        raise FormError(f"jumlah {parts[1]!r} tidak terbaca") from None
+        raise FormError(f"jumlah {_q(parts[1])} tidak terbaca") from None
     if unit == "sheet" and qty != qty.to_integral_value():
         raise FormError("jumlah lembar harus bulat")
     price = None
@@ -172,14 +183,14 @@ def _item(line):
                 try:
                     per_colly = _quantity(colly_match["per"], unit)
                 except ValueError:
-                    raise FormError(f"isi coli {extra!r} tidak terbaca") from None
+                    raise FormError(f"isi coli {_q(extra)} tidak terbaca") from None
         elif price is None:
             try:
                 price = _price(extra)
             except ValueError:
-                raise FormError(f"{extra!r} tidak terbaca sebagai harga atau coli") from None
+                raise FormError(f"{_q(extra)} tidak terbaca sebagai harga atau coli") from None
         else:
-            raise FormError(f"bagian {extra!r} tidak dikenal")
+            raise FormError(f"bagian {_q(extra)} tidak dikenal")
     if colly is not None and per_colly is None:
         per_colly = qty / colly
         if per_colly != per_colly.quantize(Decimal("0.000001")):
@@ -217,7 +228,7 @@ def _form_date(raw):
     try:
         return _date(raw).isoformat()
     except ValueError:
-        raise FormError(f"tanggal {raw.strip()[:20]!r} tidak terbaca; tulis 01-09-2025") from None
+        raise FormError(f"tanggal {_q(raw)} tidak terbaca; tulis 01-09-2025") from None
 
 
 def parse_form(text):
@@ -247,7 +258,7 @@ def parse_form(text):
         elif in_items:
             items.append(_numbered_item(line, len(items) + 1))
         else:
-            raise FormError(f"baris {line.strip()[:40]!r} tidak dikenal")
+            raise FormError(f"baris {_q(line)} tidak dikenal")
     if not header.get("supplier"):
         raise FormError("Supplier wajib diisi")
     if not items:
