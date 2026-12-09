@@ -174,20 +174,30 @@ def _latest(rows):
     return latest
 
 
-def _order_overview(orders, receipts):
-    rows = sorted(_latest(orders), key=lambda row: (size_key(row[0]), _key(row[1])))
-    lines, size = ["Daftar harga dari PO (per lembar, sudah termasuk PPN):"], 0
+def _grouped(rows, budget):
+    """Prices grouped per material: the name, then one line per supplier."""
+    lines, size, last = [], 0, None
+    rows = sorted(rows, key=lambda row: (size_key(row[0]), _key(row[1])))
     for shown, (name, supplier, price, day) in enumerate(rows):
-        line = f"- {name} · {supplier}: {rupiah(price)} ({_day(day)})"
-        if size + 1 + len(line) > REPLY_BUDGET - 300:
-            lines.append(f"... dan {len(rows) - shown} harga lain; ketik harga <ukuran> untuk satu bahan")
+        block = ([""] if lines else []) + [name] if size_key(name) != last else []
+        block.append(f"• {supplier}: {rupiah(price)} ({_day(day)})")
+        need = sum(len(line) + 1 for line in block)
+        if size + need > budget:
+            lines += ["", f"... dan {len(rows) - shown} harga lain; ketik harga <ukuran> untuk satu bahan."]
             break
-        lines.append(line)
-        size += 1 + len(line)
+        lines += block
+        size += need
+        last = size_key(name)
+    return lines
+
+
+def _order_overview(orders, receipts):
+    lines = ["💰 Daftar harga dari PO", "(per lembar, sudah termasuk PPN)", ""]
+    lines += _grouped(_latest(orders), REPLY_BUDGET - 400)
     known = {size_key(row[0]) for row in orders}
     others = [row for row in receipts if (size_key(row[0]) not in known)]
     if others:
-        lines.append(f"Ada {len(others)} bahan lain dengan harga dari surat jalan; ketik harga <nama bahan>.")
+        lines += ["", f"Ada {len(others)} bahan lain dengan harga dari surat jalan; ketik harga <nama bahan>."]
     return "\n".join(lines) + "\n\nSatu bahan: harga <ukuran>, misalnya \"harga 1175x525\"."
 
 
@@ -195,29 +205,24 @@ def _order_history(written, rows):
     names = sorted({row[0] for row in rows}, key=size_key)
     keys = {size_key(name) for name in names}
     if len(keys) > 1:
-        shown = [f"- {name}" for name in names[:MATCH_LIMIT]]
-        if len(names) > MATCH_LIMIT:
-            shown.append(f"... dan {len(names) - MATCH_LIMIT} bahan lain")
-        latest = [f"- {name} · {supplier}: {rupiah(price)} ({_day(day)})"
-                  for name, supplier, price, day in sorted(_latest(rows), key=lambda r: size_key(r[0]))]
-        text = "\n".join([f"Harga PO terakhir untuk \"{written}\" (per lembar, termasuk PPN):"]
-                         + latest[:MATCH_LIMIT * 2])
-        if len(latest) > MATCH_LIMIT * 2:
-            text += f"\n... dan {len(latest) - MATCH_LIMIT * 2} harga lain"
-        return text[:REPLY_BUDGET] + "\nTulis lebih lengkap untuk riwayat satu bahan, mis. ukuran dan gramatur."
-    lines = [f"Riwayat harga PO {names[0]} (per lembar, termasuk PPN), terbaru di atas:"]
+        lines = [f"💰 Harga PO terakhir untuk \"{written}\"", "(per lembar, termasuk PPN)", ""]
+        lines += _grouped(_latest(rows), REPLY_BUDGET - 300)
+        return "\n".join(lines) + "\n\nRiwayat satu bahan: tulis ukuran dan gramaturnya."
+    lines = [f"📈 Riwayat harga PO", names[0], "(per lembar, termasuk PPN; terbaru di atas)"]
     by_supplier = {}
     for row in rows:
         by_supplier.setdefault(_key(row[1]), []).append(row)
-    size = len(lines[0])
+    size = sum(len(line) + 1 for line in lines)
     for supplier_rows in by_supplier.values():
         supplier_rows = supplier_rows[:HISTORY_LIMIT + 1]
-        for index, (_, supplier, price, day) in enumerate(supplier_rows[:HISTORY_LIMIT]):
+        block = ["", supplier_rows[0][1]]
+        for index, (_, _, price, day) in enumerate(supplier_rows[:HISTORY_LIMIT]):
             before = supplier_rows[index + 1][2] if index + 1 < len(supplier_rows) else None
-            line = f"- {_day(day)} · {supplier}: {rupiah(price)}{_change(price, before)}"
-            if size + 1 + len(line) > REPLY_BUDGET:
-                lines.append("... (dipotong)")
-                return "\n".join(lines)
-            lines.append(line)
-            size += 1 + len(line)
+            block.append(f"• {_day(day)}: {rupiah(price)}{_change(price, before)}")
+        need = sum(len(line) + 1 for line in block)
+        if size + need > REPLY_BUDGET:
+            lines.append("... (dipotong)")
+            break
+        lines += block
+        size += need
     return "\n".join(lines)

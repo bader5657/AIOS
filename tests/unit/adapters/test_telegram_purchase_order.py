@@ -119,6 +119,17 @@ class TelegramPurchaseOrderTests(unittest.IsolatedAsyncioTestCase):
             service.press.return_value = [Reply(42, "ok")]
             self.assertTrue(await handle_purchase_order_callback(event, service))
             query.edit_message_reply_markup.assert_awaited_once_with(reply_markup=None)
+        for data in ("pokc:" + "b" * 32, "pokn"):
+            event, query, _ = callback(data)
+            service = Mock()
+            service.press.return_value = [Reply(42, "ok")]
+            self.assertTrue(await handle_purchase_order_callback(event, service))
+            query.edit_message_reply_markup.assert_awaited_once_with(reply_markup=None)
+        event, query, _ = callback("pok:" + "b" * 32)  # picking from the list keeps the list
+        service = Mock()
+        service.press.return_value = [Reply(42, "Batalkan PO ini?")]
+        self.assertTrue(await handle_purchase_order_callback(event, service))
+        query.edit_message_reply_markup.assert_not_called()
         for data in ("sb:" + "a" * 48, "bm:" + "a" * 48, "po:abc", None):
             event, query, _ = callback(data)
             self.assertFalse(await handle_purchase_order_callback(event, Mock()))

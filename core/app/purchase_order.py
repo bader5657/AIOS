@@ -14,14 +14,20 @@ Owner decisions 2026-12-09 (docs/business/laporan_pembelian.md):
 A saved PO does not change stock: stock follows delivery notes. The prices
 become the supplier's price list (`harga`).
 
+Koreksi PO (Owner approved 2026-12-09, migration 0019): `koreksi po` lists
+the newest POs with a button each (`koreksi po <No. catatan>` for older
+ones); the second button cancels. The PO is kept as history and no longer
+counts. A wrong PO is corrected by cancelling it and recording it again.
+
 Uses the goods-receipt transactions (same role); one transaction per
 request, replies sent after it commits.
 """
-from datetime import timedelta
+from datetime import timedelta, timezone
 from decimal import Decimal
 import json
 import re
 import secrets
+from uuid import UUID
 
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, _access, _positive_id, operator_reference
@@ -63,6 +69,14 @@ INVALID = ("Form PO tidak bisa dibaca. Setiap barang satu baris: kategori ukuran
            "jumlah lembar; harga, misalnya \"EF 1175x525 K125/M125/M125; 6.000; 2.882\". "
            "Ketik catat po untuk form baru.")
 EDITED = "Edit tidak disimpan. Pratinjau PO dari pesan itu dibatalkan; kirim form baru."
+CORRECT = re.compile(r"(?:koreksi|batalkan) po(?: ([0-9a-f]{8,32}))?")
+PICK = re.compile(r"pok:([0-9a-f]{32})")
+CANCEL_ORDER = re.compile(r"pokc:([0-9a-f]{32})")
+KEEP = "pokn"
+LIST_LIMIT = 10
+NOT_FOUND = "PO tidak ditemukan. Ketik koreksi po untuk melihat daftar."
+NOT_INSTALLED = "Koreksi PO belum dipasang di server (migrasi 0019)."
+RECORD_AGAIN = "Catat PO yang benar dengan foto berketerangan catat po, atau ketik catat po."
 
 _MATERIAL = re.compile(
     r"(?P<category>[A-Za-z]{2})\s+(?P<width>[0-9]{2,5})\s*[xX×*]\s*(?P<length>[0-9]{2,5})\s+(?P<grammage>.+)")
@@ -81,6 +95,8 @@ def input_kind(text):
         return "start"
     if command == CANCEL:
         return "cancel"
+    if CORRECT.fullmatch(command):
+        return "correct"
     lines = [line for line in text.splitlines() if line.strip()]
     if any(line.strip().casefold() == HEADING for line in lines):
         return "form"
@@ -250,11 +266,12 @@ def warnings(snapshot, last_prices=(), same_day=0):
 def _fit(lines, room):
     if not lines:
         return []
-    shown = ["Perhatian, periksa lagi (kalau memang benar, tetap tekan Simpan):"]
-    size = len(shown[0])
+    shown = ["", "⚠️ Perlu dicek (kalau memang benar, tetap tekan Simpan):"]
+    size = len(shown[1]) + 1
     for number, line in enumerate(lines):
+        line = "• " + line.removeprefix("⚠️ ")
         if size + len(line) + 1 > room:
-            shown.append(f"... dan {len(lines) - number} catatan lain")
+            shown.append(f"• ... dan {len(lines) - number} catatan lain")
             break
         shown.append(line)
         size += len(line) + 1
@@ -264,24 +281,28 @@ def _fit(lines, room):
 def preview_text(snapshot, notes):
     day = snapshot["order_date"]
     lines = [
-        "Periksa PO:",
-        "Supplier: " + json.dumps(snapshot["supplier"], ensure_ascii=False),
+        "🧾 Periksa PO",
+        "Supplier: " + snapshot["supplier"],
         "Tanggal: " + ("-" if day is None else "-".join(reversed(day.split("-")))),
-        "No. PO: " + ("-" if snapshot["document_number"] is None
-                      else json.dumps(snapshot["document_number"], ensure_ascii=False)),
+        "No. PO: " + (snapshot["document_number"] or "-"),
+        "",
+        "📦 Barang",
     ]
     for number, item in enumerate(snapshot["items"], 1):
-        text = f"{number}. {item['name']} — {quantity_text(item['qty'], 'sheet')}"
-        if item["price"] is not None:
+        lines.append(f"{number}. {item['name']}")
+        text = "    " + quantity_text(item["qty"], "sheet")
+        if item["price"] is None:
+            text += " · harga belum ada"
+        else:
             text += f" × {rupiah(item['price'])} = {rupiah(line_value(item))}"
         lines.append(text)
     value, complete = order_value(snapshot["items"])
-    lines.append("Nilai PO: " + rupiah(value) + ("" if complete else " (sebagian tanpa harga)"))
+    lines += ["", "💰 Nilai PO: " + rupiah(value) + ("" if complete else " (sebagian tanpa harga)")]
     if snapshot["dp_requested"] is not None:
-        lines.append("DP diminta: " + rupiah(snapshot["dp_requested"]))
-    tail = "Berlaku 10 menit. PO tidak mengubah stok; stok bertambah dari surat jalan."
-    room = PREVIEW_LIMIT - len("\n".join(lines)) - len(tail) - 2
-    return "\n".join(lines + _fit(notes, room) + [tail])
+        lines.append("💵 DP diminta: " + rupiah(snapshot["dp_requested"]))
+    tail = ["", "Berlaku 10 menit. PO tidak mengubah stok; stok bertambah dari surat jalan."]
+    room = PREVIEW_LIMIT - len("\n".join(lines + tail)) - 1
+    return "\n".join(lines + _fit(notes, room) + tail)
 
 
 class PurchaseOrder:
@@ -315,13 +336,17 @@ class PurchaseOrder:
             if kind == "cancel":
                 tx.supersede_order_drafts(actor.user_id)
                 return [Reply(actor.chat_id, "Draft PO dibatalkan.")]
+            if kind == "correct":
+                return self._correct(tx, actor, CORRECT.fullmatch(" ".join(text.split()).casefold()).group(1))
             return self._prepare(tx, actor, message_id, text)
 
     def press(self, actor, data):
         """Replies for Simpan / Batal on a preview; None if the data is not ours."""
         match = CONFIRM.fullmatch(data) if type(data) is str else None
         cancel = CANCEL_BUTTON.fullmatch(data) if type(data) is str else None
-        if match is None and cancel is None:
+        pick = PICK.fullmatch(data) if type(data) is str else None
+        cancel_order = CANCEL_ORDER.fullmatch(data) if type(data) is str else None
+        if match is None and cancel is None and pick is None and cancel_order is None and data != KEEP:
             return None
         if not _private(actor):
             chat = getattr(actor, "chat_id", None)
@@ -330,6 +355,12 @@ class PurchaseOrder:
             access = _access(tx, actor.user_id)
             if access is None or access[0] not in DECIDERS:
                 return [Reply(actor.chat_id, DENIED)]
+            if data == KEEP:
+                return [Reply(actor.chat_id, "Tidak ada PO yang dibatalkan.")]
+            if pick is not None:
+                return self._order_preview(tx, actor, UUID(pick.group(1)))
+            if cancel_order is not None:
+                return self._cancel_order(tx, actor, access, UUID(cancel_order.group(1)))
             if cancel is not None:
                 return self._cancel(tx, actor, cancel.group(1))
             return self._confirm(tx, actor, match.group(1), access)
@@ -411,12 +442,108 @@ class PurchaseOrder:
         return replies
 
 
+    # Koreksi PO (migration 0019).
+
+    @staticmethod
+    def _correct(tx, actor, prefix):
+        if not tx.order_cancellations_ready():
+            return [Reply(actor.chat_id, NOT_INSTALLED)]
+        rows = tx.recent_orders(LIST_LIMIT, prefix)
+        if not rows:
+            return [Reply(actor.chat_id, NOT_FOUND if prefix else "Belum ada PO yang bisa dikoreksi.")]
+        if prefix is not None and len(rows) == 1:
+            return PurchaseOrder._order_preview(tx, actor, rows[0][0])
+        text = ("Pilih PO yang salah (terbaru di atas). Setelah dibatalkan, catat yang benar lagi.\n"
+                "PO lebih lama: koreksi po <No. catatan>")
+        return [Reply(actor.chat_id, text, tuple(((_order_label(row), "pok:" + row[0].hex),) for row in rows))]
+
+    @staticmethod
+    def _order_preview(tx, actor, order_id):
+        if not tx.order_cancellations_ready():
+            return [Reply(actor.chat_id, NOT_INSTALLED)]
+        order = tx.order(order_id)
+        if order is None:
+            return [Reply(actor.chat_id, NOT_FOUND)]
+        if order["cancelled_at"] is not None:
+            return [Reply(actor.chat_id, "PO ini sudah dibatalkan. " + RECORD_AGAIN)]
+        text = "\n".join(["🗑 Batalkan PO ini?", ""] + _order_lines(order)
+                         + ["", "Setelah dibatalkan, PO tetap tersimpan sebagai riwayat, tetapi tidak dihitung "
+                            "lagi di harga dan laporan. Stok tidak berubah."])
+        return [Reply(actor.chat_id, text, (("🗑 Batalkan PO", "pokc:" + order["order_id"].hex),
+                                            ("❌ Tidak", KEEP)))]
+
+    @staticmethod
+    def _cancel_order(tx, actor, access, order_id):
+        if not tx.order_cancellations_ready():
+            return [Reply(actor.chat_id, NOT_INSTALLED)]
+        order = tx.order(order_id)
+        if order is None:
+            return [Reply(actor.chat_id, NOT_FOUND)]
+        if order["cancelled_at"] is not None:
+            return [Reply(actor.chat_id, "PO ini sudah dibatalkan. " + RECORD_AGAIN)]
+        tx.cancel_order(order_id, operator_reference(actor.user_id))
+        short = str(order_id)[:8]
+        replies = [Reply(actor.chat_id, f"PO dari {order['supplier_name']} (No. catatan {short}) dibatalkan. "
+                                        + RECORD_AGAIN)]
+        role, name, owner_id = access
+        if role != "owner":
+            replies.append(Reply(owner_id, f"ℹ️ {name} ({ROLE_NAMES[role]}) membatalkan PO dari "
+                                           f"{order['supplier_name']} (No. catatan {short})."))
+        return replies
+
+
+WIB = timezone(timedelta(hours=7))  # the PO price queries also date by Asia/Jakarta
+
+
+def _order_day(order_date, recorded_at):
+    """The written order date, else the day it was saved, in WIB."""
+    return order_date if order_date is not None else recorded_at.astimezone(WIB).date()
+
+
+def _day(order):
+    return _order_day(order["order_date"], order["recorded_at"]).strftime("%d-%m-%Y")
+
+
+def _value_text(value, complete):
+    if complete:
+        return rupiah(value)
+    return rupiah(value) + " (sebagian tanpa harga)" if value else "belum ada harga"
+
+
+def _order_label(row):
+    order_id, supplier, number, order_date, recorded_at, lines, value, complete = row
+    day = _order_day(order_date, recorded_at).strftime("%d-%m")
+    supplier = supplier if len(supplier) <= 18 else supplier[:17] + "…"
+    value = rupiah(value) if complete else (rupiah(value) + "+" if value else "tanpa harga")
+    return f"{day} · {supplier} · {lines} brg · {value}"[:60]
+
+
+def _order_lines(order):
+    lines = [
+        "Supplier: " + json.dumps(order["supplier_name"], ensure_ascii=False),
+        "Tanggal: " + _day(order) + " · No. PO: " + (order["document_number"] or "-"),
+        f"No. catatan: {str(order['order_id'])[:8]}",
+    ]
+    value, complete = Decimal(0), True
+    for number, name, qty, price in order["lines"][:MAX_ITEMS]:
+        text = f"{number}. {name} — {quantity_text(qty, 'sheet')}"
+        if price is not None:
+            text += f" × {rupiah(price)}"
+            value += qty * price
+        else:
+            text += " × (tanpa harga)"
+            complete = False
+        lines.append(text)
+    lines.append("💰 Nilai PO: " + _value_text(value, complete))
+    return lines
+
+
 def _saved(snapshot, order_id, heading=True):
     value, complete = order_value(snapshot["items"])
-    lines = ["PO tersimpan. Harganya masuk daftar harga supplier ini."] if heading else []
-    lines.append(f"Supplier: {snapshot['supplier']} — {len(snapshot['items'])} barang, nilai {rupiah(value)}"
-                 + ("" if complete else " (sebagian tanpa harga)"))
-    lines.append(f"No. catatan: {str(order_id)[:8]}")
+    lines = ["✅ PO tersimpan", ""] if heading else []
+    lines += [f"Supplier: {snapshot['supplier']}",
+              f"{len(snapshot['items'])} barang · nilai {rupiah(value)}" + ("" if complete else " (sebagian tanpa harga)"),
+              f"No. catatan: {str(order_id)[:8]}"]
     if heading:
-        lines.append("Ketik harga untuk melihat daftar harga.")
+        lines += ["", "Harganya sudah masuk daftar harga. Ketik harga untuk melihat."]
     return "\n".join(lines)

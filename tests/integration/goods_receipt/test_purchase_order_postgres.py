@@ -56,9 +56,9 @@ class PurchaseOrderPostgresTests(StockMinimumsPostgresTests):
         self.add_member(7, "karyawan")
         preview, replies = self.save(OWNER, 50)
         self.assertIn("Nilai PO: Rp39.168.000", preview)
-        self.assertIn("⚠️ DP diminta Rp19.439.000, padahal 50% dari nilai PO Rp19.584.000 (selisih Rp145.000).",
+        self.assertIn("• DP diminta Rp19.439.000, padahal 50% dari nilai PO Rp19.584.000 (selisih Rp145.000).",
                       preview)
-        self.assertTrue(replies[0].text.startswith("PO tersimpan."))
+        self.assertTrue(replies[0].text.startswith("✅ PO tersimpan"))
         self.assertEqual(self.query("SELECT supplier_name, order_date::text, dp_requested, "
                                     "created_by_actor_reference FROM purchase_orders"),
                          [("PT. Universal Jasa Kemas", "2026-09-02", Decimal(19439000), operator_reference(42))])
@@ -70,22 +70,22 @@ class PurchaseOrderPostgresTests(StockMinimumsPostgresTests):
         self.assertEqual(self.query("SELECT count(*) FROM material_stock"), [(0,)])  # stock never changes
         # The same press again: told it is saved, nothing added.
         again = self.orders.press(OWNER, self.query("SELECT 'po:' || token FROM purchase_order_confirmations")[0][0])
-        self.assertTrue(again[0].text.startswith("PO tersimpan."))
+        self.assertTrue(again[0].text.startswith("✅ PO tersimpan"))
         self.assertEqual(self.query("SELECT count(*) FROM purchase_orders"), [(1,)])
         # An Admin's PO: the Owner is told; a second PO that day is flagged.
         preview, replies = self.save(ADMIN, 51, PO.replace("2.882", "3.600"))
-        self.assertIn("⚠️ PO ganda?", preview)
-        self.assertIn("⚠️ Barang 1: harga Rp3.600, PO terakhir Rp2.882 (naik 25%).", preview)
+        self.assertIn("• PO ganda?", preview)
+        self.assertIn("• Barang 1: harga Rp3.600, PO terakhir Rp2.882 (naik 25%).", preview)
         self.assertEqual([reply.chat_id for reply in replies], [8, 42])
         self.assertTrue(replies[1].text.startswith("ℹ️ Budi (Admin) mencatat PO."))
         self.assertEqual(self.orders.handle(WORKER, 52, PO)[0].text, ONLY_DECIDERS)
         overview = self.history.handle(OWNER, "harga")[0].text
-        self.assertIn("- SH EF 1175x525 K125/M125/M125 · PT. Universal Jasa Kemas: Rp3.600 (02-09-2026)", overview)
-        self.assertIn("- SH EF 1175x525 WK150/M125/M125 · PT. Universal Jasa Kemas: Rp3.496", overview)
+        self.assertIn("SH EF 1175x525 K125/M125/M125\n• PT. Universal Jasa Kemas: Rp3.600 (02-09-2026)", overview)
+        self.assertIn("SH EF 1175x525 WK150/M125/M125\n• PT. Universal Jasa Kemas: Rp3.496", overview)
         # A size written the other way round is the same sheet.
         one = self.history.handle(OWNER, "harga 525x1175 k125/m125/m125")[0].text
-        self.assertIn("Riwayat harga PO SH EF 1175x525 K125/M125/M125", one)
-        self.assertIn("Rp3.600 (naik 25%)", one)
+        self.assertIn("📈 Riwayat harga PO\nSH EF 1175x525 K125/M125/M125", one)
+        self.assertIn(": Rp3.600 (naik 25%)", one)
 
     def test_lines_are_add_only_and_role_may_not_change_them(self):
         self.save(OWNER, 50)

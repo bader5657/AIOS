@@ -16,7 +16,9 @@ from core.adapters.telegram.goods_receipt import (
 from core.app.customer_registration import Actor
 from core.app.goods_receipt_form import MAX_ITEMS
 from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, TooManyItems
-from core.app.purchase_order import CANCEL_BUTTON, CONFIRM, PurchaseOrder, input_kind
+from core.app.purchase_order import (
+    CANCEL_BUTTON, CANCEL_ORDER, CONFIRM, KEEP, PICK, PurchaseOrder, input_kind,
+)
 from core.app.purchase_order_photo import PO_READING_INSTRUCTIONS, PO_READING_SCHEMA, form_from_po_reading
 
 DISABLED = "Pencatatan PO belum diaktifkan."
@@ -148,8 +150,9 @@ async def _read_photo_steps(message, source, actor, orders, reader):
         await message.reply_text(PHOTO_FAILURE, parse_mode=None)
         return
     await message.reply_text(
-        "Hasil baca foto PO (dibaca AI, periksa dulu terutama harga dan DP):\n\n" + form
-        + "\n\nKalau ada yang salah: salin teks di atas, perbaiki, lalu kirim.", parse_mode=None)
+        "📷 Hasil baca foto PO\nDibaca AI: periksa dulu, terutama harga dan DP.\n\n" + form
+        + "\n\n✏️ Kalau ada yang salah: salin teks mulai dari \"PO pembelian:\", perbaiki, lalu kirim.",
+        parse_mode=None)
     try:
         replies = await asyncio.to_thread(orders.prepare_read, actor, message.message_id, form, notes)
     except Exception:
@@ -178,7 +181,8 @@ async def handle_purchase_order_edit(update, orders):
 async def handle_purchase_order_callback(update, orders):
     query = getattr(update, "callback_query", None)
     data = getattr(query, "data", None)
-    if type(data) is not str or (CANCEL_BUTTON.fullmatch(data) is None and CONFIRM.fullmatch(data) is None):
+    if type(data) is not str or (data != KEEP and not any(
+            pattern.fullmatch(data) for pattern in (CANCEL_BUTTON, CONFIRM, PICK, CANCEL_ORDER))):
         return False
     await query.answer()
     message, user = query.message, query.from_user
@@ -195,8 +199,9 @@ async def handle_purchase_order_callback(update, orders):
         await bot.send_message(chat.id, FAILURE, parse_mode=None)
         return True  # The keyboard stays, so Simpan can be pressed again.
     await _deliver(bot, replies)
-    try:
-        await query.edit_message_reply_markup(reply_markup=None)
-    except Exception:
-        pass  # A stale keyboard is harmless: every press is rechecked.
+    if PICK.fullmatch(data) is None:  # the list stays, so another PO can be picked
+        try:
+            await query.edit_message_reply_markup(reply_markup=None)
+        except Exception:
+            pass  # A stale keyboard is harmless: every press is rechecked.
     return True
