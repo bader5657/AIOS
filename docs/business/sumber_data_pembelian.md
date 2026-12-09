@@ -57,3 +57,25 @@ Contoh yang tercatat di file:
 - Baris PO bulan terakhir yang harganya kosong karena belum ada catatan harga
   atau invoice dari pemasok (bukan salah tulis).
 - Beberapa DP yang diminta berbeda dari hitungan 50%.
+
+## Permintaan Owner: peringatan tulisan kurang jelas (2026-12-09, dikerjakan nanti)
+
+Owner meminta: ke depan, bila ada **tulisan kurang jelas** atau **kemungkinan
+salah tulis (human error)**, bot **memberi peringatan saja** (tidak menolak)
+kepada yang bertugas, yaitu Owner atau Admin yang sedang mencatat.
+
+Yang sudah ada (6a, aktif): peringatan di pratinjau barang masuk untuk surat
+jalan ganda, harga beda lebih dari 20%, dan jumlah tidak biasa. Pencatatan
+oleh Admin / Karyawan sudah diberitahukan ke Owner.
+
+Usulan tambahan (belum dikerjakan, menunggu urutan dari Owner):
+
+1. **Baca foto menandai tulisan yang tidak pasti.** AI diminta menandai angka
+   atau tanggal yang sulit dibaca (mis. 1.829 atau 1.839). Pratinjau
+   menulis: "Perhatian: harga/jumlah/tanggal baris N kurang jelas di foto,
+   cocokkan dengan kertasnya."
+2. **Peringatan salah tulis yang umum**: ukuran yang biasanya ditulis
+   kebalikannya, gramatur yang belum pernah dipakai untuk ukuran itu, dan coli
+   x isi yang tidak sama dengan jumlah.
+3. **Nanti untuk PO/DP** (bersama No 8/9): DP yang diminta tidak sama dengan
+   50% dari nilai order; harga yang belum ada.
