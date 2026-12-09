@@ -212,7 +212,9 @@ class GoodsReceiptPostgresTests(unittest.TestCase):
         self.assertIn('⚠️ "lem pelangi": 2.000 kg, paling banyak sebelumnya 200 kg.', preview)
         self.assertNotIn('"Kertas Duplex"', preview.split("Perhatian")[1])
         other = self.app.handle(OWNER, 4, "Supplier: Lain\nNo. Surat Jalan: SJ-01\nBarang:\nBenang; 1 roll; 90.000")
-        self.assertNotIn("Perhatian", other)
+        # Same number from another supplier: named, not "this supplier" (6c).
+        self.assertIn('⚠️ Surat jalan ganda? No. SJ-01 dari "Suplier Box" sudah tercatat', other)
+        self.assertNotIn("dari supplier ini", other)
         # An older receipt written with inner spaces is the same supplier.
         with self.admin() as connection:
             connection.execute("ALTER TABLE material_receipts DISABLE TRIGGER USER")

@@ -12,6 +12,9 @@ Added
   (`claude-haiku-5.5`, one attempt, 30 photos a day), falling back
   automatically to the local Ollama model when credit runs out or the router
   fails; the Owner is told once a day
+- Form mistakes name the item and the colly arithmetic; the duplicate
+  warning checks the delivery-note number across all suppliers; a missing
+  number shows as "-"
 - Reminders for unclear text in delivery-note photos, and preview warnings
   for a new sheet whose size is written the other way round or whose
   grammage differs from a known sheet of the same size

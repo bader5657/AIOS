@@ -72,10 +72,11 @@ class FakeTx:
 
     def same_document(self, supplier, number, by_list):
         from datetime import date
-        return [(None if day is None else date.fromisoformat(day), saved)
+        rows = [(None if day is None else date.fromisoformat(day), saved, written,
+                 written.lower() == supplier.lower())
                 for written, other, day, saved in reversed(self.s.get("receipts", []))
-                if other is not None and other.lower() == number.lower()
-                and written.lower() == supplier.lower()]
+                if other is not None and other.lower() == number.lower()]
+        return sorted(rows, key=lambda row: not row[3])
 
     def material_history(self, name, unit):
         history = self.s.get("history", {}).get((" ".join(name.split()).lower(), unit), [])
@@ -289,7 +290,9 @@ class GoodsReceiptTests(unittest.TestCase):
         self.assertEqual(len(self.store["posted"]), 2)  # a warning never blocks Simpan
         # The new price is the reference now; a drop beyond 20% is told too.
         preview = self.app.handle(OWNER, 20, "Supplier: Lain\nNo. Surat Jalan: SJ-01\nBarang:\nKertas; 10 lembar; 19.000")
-        self.assertNotIn("ganda", preview)  # same number, other supplier
+        # Same number from another spelling or supplier: still worth a look (6c).
+        self.assertIn('⚠️ Surat jalan ganda? No. SJ-01 dari "Suplier Box" sudah tercatat (tanggal 01-09-2025).',
+                      preview)
         self.assertIn("terakhir Rp25.000 (turun 24%)", preview)
         self.assertNotIn("paling banyak", preview)
 
@@ -308,6 +311,11 @@ class GoodsReceiptTests(unittest.TestCase):
         self.assertLessEqual(len(preview), 4096)
         self.assertIn("catatan lain", preview)
         self.assertRegex(preview, r"konfirmasi_barang [0-9a-f]{48}$")
+
+    def test_missing_document_number_is_shown_as_a_dash(self):
+        preview = self.app.handle(OWNER, 1, "Supplier: A\nBarang:\nLem; 1 kg")
+        self.assertIn("No. Surat Jalan: -\n", preview)
+        self.assertNotIn("null", preview)
 
     def test_no_warnings_for_new_materials_or_missing_numbers(self):
         self.save(1, "Supplier: A\nBarang:\nLem; 1 kg")
@@ -352,6 +360,7 @@ class GoodsReceiptTests(unittest.TestCase):
         token = self.token(self.app.handle(OWNER, 1, FORM))
         reply = self.app.handle(OWNER, 2, "Supplier: A\nBarang:\nLem; 1 liter")
         self.assertIn("tidak valid", reply)
+        self.assertTrue(reply.startswith("Yang perlu dibetulkan: barang ke-1: jumlah '1 liter' tidak terbaca"))
         self.assertIn("Masukkan barang masuk:", reply)
         self.assertIn("tidak berlaku", self.app.handle(OWNER, 3, "konfirmasi_barang " + token))
 
