@@ -70,21 +70,22 @@ diharapkan".
 
 Keputusan Owner 2026-12-09:
 
-1. **Cara mencatat PO**: foto PO, nota atau DO dibaca AI, pratinjau, lalu
-   Simpan (sama seperti foto surat jalan). Ketiganya jalan yang sama, karena
-   harga bisa ada di salah satunya saja.
+1. **Cara mencatat PO**: foto PO atau DO dibaca AI, pratinjau, lalu Simpan
+   (sama seperti foto surat jalan). Keterangan foto: `catat po` atau
+   `catat do`; keduanya jalan yang sama, karena harga bisa ada di salah
+   satunya saja. Nota menyusul nanti (keputusan Owner: PO dan DO untuk
+   sementara).
 2. **Siapa**: Owner dan Admin.
 3. **Harga dibedakan per supplier**, dan harga **sudah termasuk PPN**.
-4. **DP**: dicatat, diberi peringatan bila tidak sama dengan 50%, dan
-   pembayaran (dibayar, bukti transfer) juga dicatat. *(Jawaban Owner "iya";
-   bila maksudnya hanya dicatat dan diberi peringatan, langkah 8e
-   diperkecil.)*
+4. **DP**: cukup dicatat dan diberi peringatan bila tidak sama dengan 50%.
+   Pembayaran dan bukti transfer tidak dicatat.
 5. **Data lama** dari Excel (88 foto PO, Juli 2025 sampai Oktober 2026) boleh
    dimasukkan ke bot sebagai data awal. Data yang janggal tetap hanya
    peringatan, bukan acuan (keputusan sebelumnya).
-6. **Ekspor**: satu file saja, susunan dan rumus seperti Excel Owner. Lembar
-   barang masuk tanpa kolom Harga, Total dan Status (surat jalan yang
-   dibatalkan tidak dimasukkan).
+6. **Ekspor**: `ekspor` mengirim satu file, susunan dan rumus seperti Excel
+   Owner. Bisa juga **hanya data yang diperlukan**, mis. `ekspor stok`
+   mengirim Excel berisi stok bahan saja. Lembar barang masuk tanpa kolom
+   Harga, Total dan Status (surat jalan yang dibatalkan tidak dimasukkan).
 7. Di Telegram cukup **data seperlunya** (mis. `harga 600x1000`); data
    lengkap ada di file Excel.
 
@@ -95,11 +96,11 @@ Langkah (satu PR per langkah, urut):
 
 | Kode | Isi |
 |---|---|
-| 8b | Catat PO dari foto PO, nota atau DO: baris PO (kategori, ukuran, gramatur, dipesan, harga/lbr), supplier, tanggal; peringatan tulisan kurang jelas dan harga beda jauh. Harga terakhir per supplier dan bahan menjadi **daftar harga** otomatis; `harga` memakainya. |
+| 8b | Catat PO dari foto PO atau DO (`catat po`, `catat do`): baris PO (kategori, ukuran, gramatur, dipesan, harga/lbr), supplier, tanggal; peringatan tulisan kurang jelas dan harga beda jauh. Harga terakhir per supplier dan bahan menjadi **daftar harga** otomatis; `harga` memakainya. |
 | 8c | Masukkan data lama dari Excel Owner (skrip di server; file tidak masuk repo). |
 | 8d | Surat jalan dicocokkan ke PO (kategori + ukuran + gramatur, supplier): diterima, sisa, status (Lengkap / Sebagian / Belum diterima). Bila ada beberapa PO yang masih terbuka untuk bahan yang sama, yang dipakai **PO terlama dulu**; pratinjau menyebut PO mana, dan Owner/Admin bisa memilih PO lain dengan tombol. Nilai surat jalan dari harga PO; `laporan pembelian` memakainya. |
-| 8e | DP: DP diminta (dari foto), peringatan bila tidak 50%, dibayar dan foto bukti transfer. |
-| 8f | `ekspor` menjadi satu file terpadu dengan rumus: Riwayat, EF, SF, Rekap, PO, Dokumen (DP), Rekap bulan, Stok. |
+| 8e | DP: DP diminta (dari foto) dicatat, peringatan bila tidak 50%. |
+| 8f | `ekspor` menjadi satu file terpadu dengan rumus: Riwayat, EF, SF, Rekap, PO, Dokumen (DP), Rekap bulan, Stok. Ekspor sebagian: `ekspor stok`, `ekspor barang masuk`, `ekspor po`, `ekspor harga` (masing-masing satu lembar). |
 
 Out per lembar dan potensi pcs/kodi ikut tercatat bila ada di data lama;
 resep lengkap tetap No 7.
