@@ -21,6 +21,10 @@ far above the material's largest earlier receipt.
 
 With minimums on (rencana F1, docs/business/stok_menipis.md), `stok` starts
 with the materials at or below their minimum.
+
+With orders on (rencana 8d, core/app/order_receipts.py) and migration 0021
+with its grants applied, the preview shows which PO each sheet goes to and
+warns about a sheet without a PO; Simpan stores the matches with the note.
 """
 from datetime import timedelta, timezone
 from decimal import Decimal
@@ -32,6 +36,7 @@ from uuid import UUID
 
 from core.app.business_members import Reply
 from core.app.customer_registration import Actor
+from core.app import order_receipts
 from core.app.goods_receipt_form import (
     HELP, TEMPLATE, colly_text, input_kind, line_total, parse_form, quantity_text, rupiah,
 )
@@ -117,8 +122,10 @@ def operator_reference(telegram_user_id):
 
 
 class GoodsReceipt:
-    def __init__(self, transactions, suppliers=False, minimums=False):
+    def __init__(self, transactions, suppliers=False, minimums=False, orders=False):
         self._transactions = transactions
+        # Surat jalan ke PO (8d) needs migrations 0019-0021 and their grants first.
+        self._orders = orders is True
         self._suppliers = suppliers is True
         # Stok menipis (F1) needs migration 0017 and its grants first.
         self._minimums = minimums is True
@@ -223,7 +230,10 @@ class GoodsReceipt:
         if tx.clock() >= row["expires_at"]:
             return "Konfirmasi kedaluwarsa; kirim form barang masuk baru."
         reference = operator_reference(actor.user_id)
-        receipt_id = tx.post_receipt(row, reference)
+        # Matched again now: another note may have been saved since the preview.
+        matches = self._matches(tx, row["snapshot"])
+        receipt_id = (tx.post_receipt(row, reference) if matches is None
+                      else tx.post_receipt(row, reference, matches))
         tx.consume(token, receipt_id)
         row = dict(row, state="consumed", receipt_id=receipt_id)
         answer = Answer(self._receipt(tx, row))
@@ -297,8 +307,18 @@ class GoodsReceipt:
             return " [belum ada di daftar supplier; setelah Simpan Anda diminta memilih]"
         return " [supplier baru, masuk daftar saat Simpan]"
 
+    def _matches(self, tx, snapshot):
+        """Per item, the PO line it goes to or None; None when matching is off."""
+        if not self._orders or not tx.order_matching_ready():
+            return None
+        if not any(order_receipts.is_sheet(item) for item in snapshot["items"]):
+            return [None] * len(snapshot["items"])
+        lines = tx.open_order_lines(snapshot["supplier"], self._suppliers)
+        return order_receipts.plan(snapshot["items"], lines)
+
     def _preview(self, tx, row, access):
         snapshot = row["snapshot"]
+        matches = self._matches(tx, snapshot)
         date = snapshot["document_date"]
         header = [
             "Periksa barang masuk:",
@@ -309,10 +329,18 @@ class GoodsReceipt:
             "Tanggal: " + ("-" if date is None else "-".join(reversed(date.split("-")))),
         ]
         body = header + self._lines(tx, snapshot, True)
+        notes = self._warnings(tx, snapshot)
+        if matches is not None:
+            notes += order_receipts.warnings(snapshot["items"], matches)
         tail = ["Berlaku 10 menit. Setelah Simpan, stok langsung bertambah dan tidak bisa diubah lewat bot.",
                "Kirim: " + CONFIRM_COMMAND + " " + row["token"]]
         room = PREVIEW_LIMIT - len("\n".join(body + tail)) - 1
-        return "\n".join(body + _fit(self._warnings(tx, snapshot), room) + tail)
+        if matches is not None:
+            # The PO block gets at most two thirds of the room; warnings the rest.
+            block = _cut(order_receipts.preview_lines(snapshot["items"], matches), room * 2 // 3)
+            body += block
+            room -= len("\n".join(block)) + (1 if block else 0)
+        return "\n".join(body + _fit(notes, room) + tail)
 
     def _warnings(self, tx, snapshot):
         """Things worth a second look; Simpan still saves (Owner decision 2026-12-06)."""
@@ -412,6 +440,18 @@ def _lookalikes(tx, items):
             warnings.append(f"⚠️ {name} bahan baru; ukuran ini sudah ada sebagai {shown}. "
                             "Periksa gramaturnya.")
     return warnings
+
+
+def _cut(lines, room):
+    """The first lines that fit in `room` characters, with a count of the rest."""
+    kept = []
+    for shown, line in enumerate(lines):
+        more = f"... dan {len(lines) - shown} lainnya"
+        rest = len(more) + 1 if shown < len(lines) - 1 else 0
+        if len("\n".join(kept + [line])) + rest > room:
+            return kept + [more] if len(kept) > 2 else []
+        kept.append(line)
+    return kept
 
 
 def _fit(warnings, room):

@@ -11,6 +11,9 @@ Owner decisions 2026-12-09 (docs/business/laporan_pembelian.md):
   only a warning (Owner: "cukup dicatat dan diberi peringatan saja").
 - Every unclear or unusual value is a warning, never a refusal.
 
+Sisa PO (rencana 8d, migration 0021): `sisa po` lists the POs not yet
+fully received, line by line (core/app/order_receipts.py).
+
 A saved PO does not change stock: stock follows delivery notes. The prices
 become the supplier's price list (`harga`).
 
@@ -29,6 +32,7 @@ import re
 import secrets
 from uuid import UUID
 
+from core.app import order_receipts
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, _access, _positive_id, operator_reference
 from core.app.goods_receipt_form import (
@@ -63,8 +67,10 @@ HELP = (
     "- Satu baris per barang: kategori ukuran gramatur; jumlah lembar; harga per lembar\n"
     "- Contoh: EF 1175x525 K125/M125/M125; 6.000; 2.882\n"
     "- Kategori EF atau SF. Harga sudah termasuk PPN; boleh dikosongkan bila belum ada.\n"
-    "- No. PO, Tanggal dan DP diminta boleh dikosongkan."
+    "- No. PO, Tanggal dan DP diminta boleh dikosongkan.\n"
+    "- Ketik sisa po untuk melihat PO yang barangnya belum lengkap datang."
 )
+STATUS = ("sisa po", "status po")
 INVALID = ("Form PO tidak bisa dibaca. Setiap barang satu baris: kategori ukuran gramatur; "
            "jumlah lembar; harga, misalnya \"EF 1175x525 K125/M125/M125; 6.000; 2.882\". "
            "Ketik catat po untuk form baru.")
@@ -97,6 +103,8 @@ def input_kind(text):
         return "cancel"
     if CORRECT.fullmatch(command):
         return "correct"
+    if command in STATUS:
+        return "status"
     lines = [line for line in text.splitlines() if line.strip()]
     if any(line.strip().casefold() == HEADING for line in lines):
         return "form"
@@ -336,6 +344,10 @@ class PurchaseOrder:
             if kind == "cancel":
                 tx.supersede_order_drafts(actor.user_id)
                 return [Reply(actor.chat_id, "Draft PO dibatalkan.")]
+            if kind == "status":
+                if not tx.order_matching_ready():
+                    return [Reply(actor.chat_id, order_receipts.NOT_INSTALLED)]
+                return [Reply(actor.chat_id, order_receipts.status_text(tx.open_order_lines()))]
             if kind == "correct":
                 return self._correct(tx, actor, CORRECT.fullmatch(" ".join(text.split()).casefold()).group(1))
             return self._prepare(tx, actor, message_id, text)

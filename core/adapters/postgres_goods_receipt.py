@@ -95,6 +95,14 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('purchase_order_cancellations'),
                                                            'UPDATE'), FALSE)
+                      -- PO lama (0020): closures are only read here.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_closures'),
+                                                      'INSERT,UPDATE,DELETE,TRUNCATE'), FALSE)
+                      -- Surat jalan ke PO (0021): a match is add-only.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_receipts'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('purchase_order_receipts'),
+                                                           'UPDATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -108,6 +116,13 @@ def _key(name):
     # Same normalization as the unique index lower(btrim(name)); inner spaces
     # are collapsed before a name is stored.
     return " ".join(name.split()).lower()
+
+
+def _loose(sql):
+    """SQL for a supplier name without PT / CV / UD, case, spaces and punctuation:
+    'PT. UNIVERSAL JASA KEMAS' and 'PT Universal Jasa Kemas' are one supplier."""
+    return (f"regexp_replace(regexp_replace(lower({sql}), '^[[:space:]]*(pt|cv|ud)[.[:space:]]+', ''), "
+            "'[^a-z0-9]+', '', 'g')")
 
 
 class _Transaction:
@@ -209,8 +224,10 @@ class _Transaction:
         )
         return material_id, Decimal(0)
 
-    def post_receipt(self, row, actor_reference):
+    def post_receipt(self, row, actor_reference, matches=()):
+        """matches: per item, the PO line (dict with order_id, line_number) it goes to, or None."""
         snapshot = row["snapshot"]
+        matches = list(matches) or [None] * len(snapshot["items"])
         now = self.clock()
         receipt_id = uuid4()
         self.connection.execute(
@@ -240,6 +257,11 @@ class _Transaction:
                 (item_id, receipt_id, number, item["name"], " ".join(item["name"].split()),
                  material_id, full, per_colly, loose, quantity, item["unit"], price, line_total(item)),
             )
+            if matches[number - 1] is not None:
+                self.connection.execute(
+                    "INSERT INTO purchase_order_receipts (receipt_item_id, order_id, line_number, matched_at) "
+                    "VALUES (%s, %s, %s, %s)",
+                    (item_id, matches[number - 1]["order_id"], matches[number - 1]["line_number"], now))
             after = before + quantity
             self.connection.execute(
                 """INSERT INTO inventory_movements
@@ -938,3 +960,53 @@ class _Transaction:
         self.connection.execute(
             "INSERT INTO purchase_order_cancellations (order_id, cancelled_at, cancelled_by_actor_reference) "
             "VALUES (%s, %s, %s)", (order_id, self.clock(), actor_reference))
+
+    # Surat jalan ke PO (rencana 8d, migration 0021).
+
+    def order_matching_ready(self):
+        """Migrations 0019-0021 applied and their grants given."""
+        return self.connection.execute(
+            # A list of privileges is true when any one is held: each is checked alone.
+            """SELECT COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_receipts'),
+                                                   'SELECT'), FALSE)
+                  AND COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_receipts'),
+                                                   'INSERT'), FALSE)
+                  AND COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_closures'),
+                                                   'SELECT'), FALSE)
+                  AND COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_cancellations'),
+                                                   'SELECT'), FALSE)""").fetchone()[0]
+
+    def open_order_lines(self, supplier=None, by_supplier_list=False):
+        """PO lines of live, not closed POs, oldest PO first, with the sheets received so far.
+
+        supplier: only this supplier's POs (any spelling on the supplier list
+        with by_supplier_list); None for every supplier.
+        """
+        where, parameters = "TRUE", {}
+        if supplier is not None:
+            where = f"{_loose('o.supplier_name')} = {_loose('%(supplier)s')}"
+            if by_supplier_list:
+                where = f"""({where} OR EXISTS (
+                    SELECT 1 FROM supplier_names a JOIN supplier_names b ON a.supplier_id = b.supplier_id
+                    WHERE a.name_key = supplier_name_key(o.supplier_name)
+                      AND b.name_key = supplier_name_key(%(supplier)s)))"""
+            parameters["supplier"] = supplier
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                f"""SELECT o.order_id, o.supplier_name, o.document_number, o.order_date, o.recorded_at,
+                          l.line_number, l.category, l.width_mm AS width, l.length_mm AS length, l.grammage,
+                          l.material_name, l.quantity,
+                          COALESCE((SELECT sum(i.total_qty)
+                                    FROM purchase_order_receipts p
+                                    JOIN material_receipt_items i USING (receipt_item_id)
+                                    JOIN material_receipts r ON r.receipt_id = i.receipt_id
+                                    WHERE p.order_id = l.order_id AND p.line_number = l.line_number
+                                      AND r.status = 'POSTED'{self._live()}), 0) AS received
+                   FROM purchase_orders o JOIN purchase_order_lines l USING (order_id)
+                   WHERE {where}{self._live_order()}
+                     AND NOT EXISTS (SELECT 1 FROM purchase_order_closures c WHERE c.order_id = o.order_id)
+                   ORDER BY COALESCE(o.order_date, (o.recorded_at AT TIME ZONE 'Asia/Jakarta')::date),
+                            o.recorded_at, o.order_id, l.line_number
+                   LIMIT 2000""",
+                parameters)
+            return cursor.fetchall()

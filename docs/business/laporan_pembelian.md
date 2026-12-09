@@ -262,3 +262,57 @@ Hasil di server 2026-12-09: L3 dan L4 88 PO (87 dari Excel, 1 dari bot:
 02-09-2026), 31-07-2025 s/d 30-10-2026, tidak ada yang tetap terbuka; L5
 `Ditandai diterima : 0 PO`, `Sudah ditandai : 88`.
 
+
+### 8d: surat jalan dicocokkan dengan PO (dikerjakan 2026-12-09)
+
+Keputusan Owner 2026-12-09: "produksi tidak selalu pas, terkadang ada kurang
+lebih, biasanya lebih 100-200"; surat jalan tanpa PO tetap disimpan dengan
+peringatan.
+
+- Saat surat jalan dicatat (form atau foto), tiap **lembaran** dicocokkan ke
+  baris PO dari **supplier yang sama** dengan kategori, ukuran (ditulis
+  terbalik = sama) dan gramatur yang sama. Nama supplier dibandingkan tanpa
+  PT/CV/UD, titik, spasi dan huruf besar ("PT. UNIVERSAL JASA KEMAS" = "PT
+  Universal Jasa Kemas"); dengan daftar supplier, ejaan lain dari supplier yang
+  sama juga cocok.
+- Bila beberapa PO masih terbuka untuk bahan yang sama, dipakai **PO terlama
+  dulu**. PO yang dibatalkan (`koreksi po`) dan PO lama yang sudah ditandai
+  diterima (migrasi 0020) tidak pernah dipakai.
+- Satu baris surat jalan masuk utuh ke satu baris PO: kelebihan produksi
+  dihitung untuk PO itu, bukan awal PO berikutnya.
+- Status baris PO:
+  - **Lengkap**: datang sama atau lebih dari pesanan (ditulis "lebih X
+    lembar"), atau kurang paling banyak **200 lembar** (ditulis "kurang X
+    lembar"). Baris yang Lengkap tidak dipakai lagi; surat jalan berikutnya
+    masuk ke PO berikutnya.
+  - **Sebagian**: kurang lebih dari 200 lembar (ditulis "sisa X lembar").
+  - **Belum diterima**: belum ada yang datang.
+  Batas 200 lembar ada di `core/app/order_receipts.py` (`TOLERANCE`) dan mudah
+  diubah.
+- Pratinjau barang masuk menampilkan bagian **📋 Cocok dengan PO** (PO mana,
+  pesan, sudah datang, status sesudah surat jalan ini). Lembaran tanpa PO
+  diberi peringatan "⚠️ ... tidak ada PO untuk barang ini." dan tetap bisa
+  disimpan. Bahan selain lembaran (lem, tinta, dll.) tidak dicocokkan.
+- Saat **Simpan**, pencocokan dihitung lagi (bisa saja ada surat jalan lain
+  yang tersimpan sesudah pratinjau) dan disimpan di tabel
+  `purchase_order_receipts` (migrasi 0021), satu baris per baris surat jalan,
+  hanya bisa ditambah.
+- Surat jalan yang dibatalkan (`koreksi barang masuk`) tidak dihitung lagi:
+  barangnya kembali menjadi sisa PO.
+- `sisa po` (Owner/Admin): semua PO yang barangnya belum lengkap, terlama di
+  atas, per baris: pesan, datang, status.
+
+Belum di langkah ini (8d lanjutan, menunggu persetujuan Owner): tombol untuk
+memilih PO lain di pratinjau, nilai surat jalan dari harga PO, dan
+`laporan pembelian` yang memakainya.
+
+Pemasangan di server (setelah L1–L5):
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| D1 | Backup, lalu ambil kode terbaru | `BACKUP OK`, `KODE OK` |
+| D2 | Migrasi 0021 (`docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < /opt/aios-src/migrations/postgres/0021_purchase_order_receipts.up.sql`) | `CREATE TABLE`, `CREATE INDEX`, `REVOKE` |
+| D3 | Hak akses: perintah yang sama dengan `scripts/admin/purchase_order_receipts_runtime_role.sql` | `GRANT`, `GRANT` |
+| D4 | Jalankan ulang bot (`sudo systemctl restart aios`, lalu `systemctl is-active aios`) | `active` |
+| D5 | Telegram: `sisa po` | `Semua PO sudah lengkap diterima. 👍` (semua PO lama sudah ditandai di L4) |
+| D6 | Telegram: kirim form barang masuk dari supplier itu dengan satu lembaran, lalu tekan **Batal** | Pratinjau memuat "tidak ada PO untuk barang ini"; tidak ada yang tersimpan |
