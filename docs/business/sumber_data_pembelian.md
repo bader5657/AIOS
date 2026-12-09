@@ -35,13 +35,25 @@ di Google Drive Owner. Bila dibutuhkan, minta Owner mengirim salinan terbaru.
   dibaca AI).
 - **Biaya bahan per pcs** = harga per lembar ÷ out. Contoh: out 2 berarti
   setengah harga lembar per pcs. 1 kodi = 20 pcs.
-- Ukuran bisa ditulis terbalik (mis. 920x510 dan 510x920 adalah lembar yang
-  sama); pencocokan harus memperhatikan ini.
+- Ukuran kadang ditulis terbalik oleh Owner (mis. 920x510 dan 510x920 adalah
+  lembar yang **sama**, hanya beda urutan tulis); pencocokan harus
+  menganggap keduanya satu ukuran.
 - Gramatur (mis. K150/M125/M125 dan K125/M125/M125) membedakan harga, jadi
   bahan = ukuran **dan** gramatur.
 
-## Catatan pemeriksaan (belum dikerjakan)
+## Catatan pemeriksaan (tidak wajib)
 
-File itu sendiri mencatat beberapa DP yang diminta berbeda dari hitungan 50%,
-dan satu baris yang harganya kosong. Pemeriksaan angka dapat dikerjakan bila
-Owner meminta.
+Keputusan Owner (2026-12-09): data yang salah, janggal atau belum pasti di
+file ini **tidak dijadikan acuan** untuk sekarang. Data itu hanya **pengingat**
+dan **data latih**: contoh nyata kesalahan yang perlu dikenali nanti (harga
+tidak terbaca, DP yang tidak sama dengan 50%, ukuran terbalik). Memeriksa atau
+membetulkannya tidak wajib.
+
+Contoh yang tercatat di file:
+
+- Satu baris order lama yang harganya kosong karena tulisan harga di foto
+  tidak jelas (dua kemungkinan angka). DP yang diminta untuk foto itu memberi
+  petunjuk angka ketiga, jadi harga baris itu belum pasti.
+- Baris PO bulan terakhir yang harganya kosong karena belum ada catatan harga
+  atau invoice dari pemasok (bukan salah tulis).
+- Beberapa DP yang diminta berbeda dari hitungan 50%.
