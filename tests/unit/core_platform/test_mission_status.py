@@ -90,6 +90,15 @@ class MissionStatusTests(unittest.TestCase):
             with patch.dict(os.environ, {**base, **extra}, clear=True):
                 self.assertIn("Baca foto   : nonaktif", status.mission_status())
 
+    def test_photo_reading_line_names_ai_router_when_its_key_is_set(self):
+        base = {k: v for k, v in os.environ.items()
+                if not k.startswith(("AIOS_GOODS_RECEIPT_", "AIOS_AI_ROUTER_"))}
+        on = {**base, "AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1", "AIOS_AI_ROUTER_API_KEY": "k"}
+        with patch.dict(os.environ, on, clear=True):
+            self.assertIn("Baca foto   : aktif (AI Router, cadangan AI lokal)\n", status.mission_status())
+        with patch.dict(os.environ, {**base, "AIOS_AI_ROUTER_API_KEY": "k"}, clear=True):
+            self.assertIn("Baca foto   : nonaktif\n", status.mission_status())
+
     def test_customer_feature_is_reported_inactive_unless_fully_configured(self):
         cases = (
             {},

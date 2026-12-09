@@ -328,6 +328,11 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                     "core.adapters.telegram.goods_receipt",
                     "core.adapters.ollama_goods_reader",
                 ),
+                # Opt-in fast photo reading through Hostinger AI Router.
+                (
+                    "core.adapters.telegram.goods_receipt",
+                    "core.adapters.ai_router_goods_reader",
+                ),
                 (
                     "core.adapters.telegram.goods_receipt",
                     "core.adapters.postgres_goods_receipt",
@@ -466,6 +471,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 *CUSTOMER_REGISTRATION_PSYCOPG_FILES,
             },
             "httpx": {
+                "core/adapters/ai_router_goods_reader.py",
                 "core/adapters/ollama_goods_reader.py",
                 "core/brain/providers/ollama.py",
                 "core/brain/staging_composition.py",

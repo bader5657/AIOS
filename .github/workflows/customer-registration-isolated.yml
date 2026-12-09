@@ -20,6 +20,8 @@ on:
       - 'scripts/admin/customer_members_runtime_role.sql'
       - 'core/app/goods*.py'
       - 'core/adapters/postgres_goods*.py'
+      - 'core/adapters/*goods_reader.py'
+      - 'core/mission/status.py'
       - 'scripts/admin/business_members_runtime_role.sql'
       - 'core/app/supplier*.py'
       - 'migrations/postgres/0013*'

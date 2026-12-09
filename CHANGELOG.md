@@ -8,6 +8,10 @@ Added
 - Goods received (`barang masuk`) with stock, prices, colly and `stok`
 - Delivery-note photo reading on a local Ollama model; images sent as files
   are read too
+- Faster delivery-note photo reading through Hostinger AI Router
+  (`claude-haiku-5.5`, one attempt, 30 photos a day), falling back
+  automatically to the local Ollama model when credit runs out or the router
+  fails; the Owner is told once a day
 - Nightly backup of database, documents and runtime config
 - Simple Telegram monitoring of the bot, database, photo reader, backup and disk
 - Admin / Karyawan registration (`daftar`, `pengguna`), Owner-managed

@@ -1,6 +1,7 @@
 """Thin opt-in Telegram transport for the goods-receipt application."""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import os
 import re
 
@@ -8,7 +9,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from core.adapters.telegram.business_members import PACE_SECONDS, _send as _send_reply
 from core.app.customer_registration import Actor
-from core.app.goods_receipt import CONFIRM_COMMAND, GoodsReceipt
+from core.app.goods_receipt import CONFIRM_COMMAND, WIB, GoodsReceipt
 from core.app.goods_receipt_form import MAX_ITEMS, input_kind, is_photo_request
 from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, TooManyItems, form_from_reading
 
@@ -29,6 +30,17 @@ PHOTO_TASKS = set()  # Strong references until each background reading ends.
 # One dedicated worker: a backlog of slow readings queues here and never takes
 # the shared executor threads that typed forms and Simpan presses need.
 PHOTO_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="goods-photo")
+# AI Router answers in seconds; it never waits behind a slow local reading.
+FAST_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="goods-photo-fast")
+READING_FAST = "Membaca foto surat jalan, biasanya kurang dari 1 menit. Tunggu saja, tidak perlu kirim ulang."
+READING_SLOW = "Membaca foto surat jalan, bisa sampai 10 menit. Tunggu saja, tidak perlu kirim ulang."
+FALLBACK_NOTICE = ("Pembaca foto cepat sedang tidak tersedia, foto dibaca AI lokal; bisa sampai 10 menit. "
+                   "Tunggu saja, tidak perlu kirim ulang.")
+ALERT_REFUSED = ("⚠️ AI Router menolak membaca foto (kode {status}); kemungkinan kredit habis atau "
+                 "kunci salah. Foto sementara dibaca AI lokal (lambat). Isi ulang kredit di hPanel; "
+                 "bot otomatis kembali memakai AI Router.")
+ALERT_LIMIT = ("ℹ️ Batas {limit} foto per hari lewat AI Router sudah tercapai. Foto berikutnya hari ini "
+               "dibaca AI lokal (lambat). Besok kembali normal.")
 
 
 def confirmation_buttons(token):
@@ -38,12 +50,38 @@ def confirmation_buttons(token):
     ]])
 
 
+class PhotoReaders:
+    """Fast paid reader (AI Router) first when configured, local Ollama always as fallback."""
+
+    def __init__(self, slow, fast=None):
+        self.slow, self.fast = slow, fast
+        self.alerted = {}  # Kind of Owner alert -> WIB date last sent (once a day each).
+
+    def read(self, image):
+        return self.slow.read(image)
+
+
+def _daily_limit(value):
+    try:
+        limit = int(value)
+    except (TypeError, ValueError):
+        return None  # Missing or malformed: the reader's default.
+    return limit if 0 <= limit <= 10_000 else None
+
+
 def configured_goods_photo_reader():
     if os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_ENABLED") != "1":
         return None
     from core.adapters.ollama_goods_reader import OllamaDeliveryNoteReader
-    return OllamaDeliveryNoteReader(
+    slow = OllamaDeliveryNoteReader(
         os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_OLLAMA_URL"), os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_MODEL"))
+    fast = None
+    key = os.environ.get("AIOS_AI_ROUTER_API_KEY")
+    if key:
+        from core.adapters.ai_router_goods_reader import AiRouterDeliveryNoteReader
+        fast = AiRouterDeliveryNoteReader(key, os.environ.get("AIOS_AI_ROUTER_MODEL"),
+                                          _daily_limit(os.environ.get("AIOS_AI_ROUTER_DAILY_LIMIT")))
+    return PhotoReaders(slow, fast)
 
 
 def configured_goods_receipt():
@@ -183,12 +221,30 @@ async def _read_photo_steps(message, source, actor, goods, reader):
     if (getattr(photo, "file_size", None) or 0) > MAX_PHOTO_BYTES:
         await message.reply_text(PHOTO_TOO_LARGE, parse_mode=None)
         return
-    await message.reply_text("Membaca foto surat jalan, bisa sampai 10 menit. Tunggu saja, tidak perlu kirim ulang.", parse_mode=None)
+    readers = reader if isinstance(reader, PhotoReaders) else PhotoReaders(reader)
+    fast, slow = readers.fast, readers.slow
+    await message.reply_text(READING_SLOW if fast is None else READING_FAST, parse_mode=None)
+    loop = asyncio.get_running_loop()
     try:
         file = await photo.get_file()
         image = bytes(await file.download_as_bytearray())
-        reading = await asyncio.get_running_loop().run_in_executor(PHOTO_EXECUTOR, reader.read, image)
-        form, problem = form_from_reading(reading)
+        form = None
+        if fast is not None:
+            try:
+                form, problem = form_from_reading(await loop.run_in_executor(FAST_EXECUTOR, fast.read, image))
+                print("Goods photo: read with AI Router", flush=True)
+            except TooManyItems:
+                raise
+            except Exception as error:
+                form = None
+                status = getattr(error, "status", None)
+                # Journal only: never the key, the photo or the answer text.
+                print(f"Goods photo: AI Router unavailable ({status or type(error).__name__}), "
+                      "reading with local AI", flush=True)
+                await message.reply_text(FALLBACK_NOTICE, parse_mode=None)
+                await _alert_owner(message, goods, readers, status, getattr(fast, "daily_limit", None))
+        if form is None:
+            form, problem = form_from_reading(await loop.run_in_executor(PHOTO_EXECUTOR, slow.read, image))
     except TooManyItems as error:
         await message.reply_text(
             f"Surat jalan ini berisi {error.count} barang; satu catatan maksimal {MAX_ITEMS} barang. "
@@ -208,6 +264,27 @@ async def _read_photo_steps(message, source, actor, goods, reader):
     except Exception:
         reply = FAILURE
     await _send(message, reply)
+
+
+async def _alert_owner(message, goods, reader, status, limit):
+    """Tell the Owner once a day that the paid reader refused or hit its cap."""
+    if status == "limit":
+        kind, text = "limit", ALERT_LIMIT.format(limit=limit)
+    elif type(status) is int:
+        kind, text = "refused", ALERT_REFUSED.format(status=status)
+    else:
+        return  # Timeouts and network blips: the sender notice is enough.
+    alerted = reader.alerted
+    today = datetime.now(WIB).date()
+    if alerted.get(kind) == today:
+        return
+    alerted[kind] = today
+    try:
+        owner = await asyncio.to_thread(goods.owner_chat)
+        if owner is not None:
+            await message.get_bot().send_message(owner, text, parse_mode=None)
+    except Exception:
+        pass  # The reading itself goes on with the local AI.
 
 
 async def _quiet_edit(update, edited, goods):

@@ -417,6 +417,13 @@ class GoodsReceiptMemberTests(unittest.TestCase):
         self.assertEqual(self.app.handle(Actor(7, 7, "private", False), 1, "stok"), "Akses ditolak.")
         self.assertFalse(self.app.authorized(Actor(7, 7, "private", False), 2))
 
+    def test_owner_chat_for_system_notices_only_when_owner_is_active(self):
+        self.assertEqual(self.app.owner_chat(), self.store["owner"][0])
+        self.store["owner"] = (42, False)
+        self.assertIsNone(self.app.owner_chat())
+        self.store["owner"] = None
+        self.assertIsNone(self.app.owner_chat())
+
 
 KARYAWAN = Actor(7, 7, "private", False)
 ADMIN = Actor(8, 8, "private", False)
