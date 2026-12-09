@@ -278,6 +278,30 @@ class _Transaction:
         ).fetchone()
         return (None, None) if row is None else (row[0], row[1])
 
+    # Ekspor Excel (rencana F4, docs/business/ekspor_excel.md).
+
+    def export_lines(self, start, end, limit):
+        """One row per delivery-note line saved in [start, end) WIB days, oldest first.
+
+        (receipt id, document date, saved at, supplier, number, material, qty, unit,
+        full colly, per colly, unit price, line total, cancelled).
+        """
+        cancelled = ("EXISTS (SELECT 1 FROM receipt_cancellations x WHERE x.receipt_id = r.receipt_id)"
+                     if self._live() else "FALSE")
+        return self.connection.execute(
+            f"""SELECT r.receipt_id, r.document_date, r.received_at, r.supplier_name, r.document_number,
+                      COALESCE(i.canonical_display_name, m.name), i.total_qty, i.unit, i.full_colly_count,
+                      i.qty_per_full_colly, i.unit_price, i.line_total, {cancelled}
+               FROM material_receipts r
+               JOIN material_receipt_items i ON i.receipt_id = r.receipt_id
+               LEFT JOIN material_stock m ON m.material_id = i.material_id
+               WHERE r.status = 'POSTED'
+                 AND r.received_at >= (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
+                 AND r.received_at < (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
+               ORDER BY r.received_at, r.receipt_id, i.line_number LIMIT %s""",
+            (start, end, limit),
+        ).fetchall()
+
     # Koreksi barang masuk (rencana no 6b, migration 0016).
 
     def recent_receipts(self, limit):

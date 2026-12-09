@@ -35,8 +35,9 @@ Telegram `status` menampilkan `aktif`.
 | Sisa bahan | `AIOS_STOCK_COUNT_ENABLED=1` | `Stock count: enabled` | `Sisa bahan  : aktif` | `docs/business/sisa_bahan.md` |
 | Koreksi barang masuk | `AIOS_RECEIPT_CORRECTION_ENABLED=1` | `Receipt correction: enabled` | `Koreksi     : aktif` | `docs/business/koreksi_stok.md` |
 
-Peringatan di pratinjau barang masuk (6a) tidak punya pengaturan sendiri;
-selalu aktif bersama barang masuk.
+Peringatan di pratinjau barang masuk (6a) dan ekspor Excel (`ekspor`,
+`docs/business/ekspor_excel.md`; journal `Goods export: enabled`) tidak
+punya pengaturan sendiri; selalu aktif bersama barang masuk.
 
 Ketergantungan: **supplier, sisa bahan dan koreksi** hanya jalan bila barang
 masuk juga aktif. **Baca foto** tetap tertulis `aktif` di `status`, tetapi
