@@ -27,6 +27,11 @@ class OrderReceiptsTests(unittest.TestCase):
         self.assertEqual(match.sheet_key("sh ef 565 X 700 k125 / m125/m125"), key)
         self.assertEqual(match.sheet_key("EF 565×700 K125/M125/M125"), key)
         self.assertEqual(match.line_key(line(A, 1, 700, 565, "K125/M125/M125", 6000)), key)
+        self.assertEqual(match.sheet_key("Sheet E Flute 700x565 K125/M125/M125"), key)
+        self.assertEqual(match.sheet_key("Sheet E-Flute 565 x 700 TL K125 / M125/M125"), key)
+        self.assertEqual(match.sheet_key("SH EF 1175x525 WK 150/M125/M125"), ("ef", 525, 1175, "wk150/m125/m125"))
+        self.assertEqual(match.sheet_key("Sheet Single Face 700x565 K125/M125")[0], "sf")
+        self.assertIsNone(match.sheet_key("SH EF 700x565 tebal"))
         self.assertIsNone(match.sheet_key("Lem Pelangi"))
         self.assertNotEqual(match.sheet_key("SH SF 700x565 K125/M125/M125"), key)
 

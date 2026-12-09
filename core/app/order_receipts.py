@@ -28,20 +28,31 @@ NOT_INSTALLED = "Sisa PO belum dipasang di server (migrasi 0021)."
 STATUS_LIMIT = 3900
 
 _SHEET = re.compile(
-    r"(?:^|\s)(?P<category>ef|sf)\s+(?P<width>[0-9]{2,5})\s*[x×*]\s*(?P<length>[0-9]{2,5})\s+(?P<grammage>\S+)")
+    r"(?:^|\s)(?P<category>ef|sf)\s+(?P<width>[0-9]{2,5})\s*[x×*]\s*(?P<length>[0-9]{2,5})\s+(?P<grammage>.+)")
+# Delivery notes write the category out: "Sheet E Flute 720x565 K150/M125/M125".
+_CATEGORY_WORDS = ((re.compile(r"(?<![a-z])e[\s-]?flute(?![a-z])"), "ef"),
+                   (re.compile(r"(?<![a-z])(?:s[\s-]?flute|single[\s-]?face)(?![a-z])"), "sf"))
 
 
 def sheet_key(name):
     """(category, short side, long side, grammage) of a sheet name, else None.
 
-    'SH EF 700x565 K125/M125/M125' and 'ef 565 x 700 k125 / m125/m125' are one sheet.
+    'SH EF 700x565 K125/M125/M125', 'ef 565 x 700 k125 / m125/m125' and
+    'Sheet E Flute 700x565 K125/M125/M125' are one sheet; 'WK 150/M125' is 'WK150/M125'.
     """
-    plain = re.sub(r"\s*/\s*", "/", " ".join(str(name).split()).casefold())
+    plain = " ".join(str(name).split()).casefold()
+    for pattern, category in _CATEGORY_WORDS:
+        plain = pattern.sub(category, plain)
     match = _SHEET.search(plain)
     if match is None:
         return None
+    from core.app.purchase_order import grammage_text  # here: purchase_order imports this module
+    try:
+        grammage = grammage_text(match["grammage"]).casefold()
+    except ValueError:
+        return None
     width, length = int(match["width"]), int(match["length"])
-    return match["category"], min(width, length), max(width, length), match["grammage"]
+    return match["category"], min(width, length), max(width, length), grammage
 
 
 def line_key(line):

@@ -52,7 +52,7 @@ class PurchaseOrderReceiptsPostgresTests(PurchaseOrderClosurePostgresTests):
         self.save(OWNER, 50)  # 02-09-2026: 1175x525 K125 6.000, 700x565 6.000, 1175x525 WK150 3.000
         self.save(OWNER, 51, PO.replace("02-09-2026", "01-12-2026"))
         first = self.note(60, "SJ-1",
-                          "SH EF 525x1175 K125 / M125/M125; 6.150 lembar",  # size the other way round
+                          "Sheet E Flute 525x1175 K125 / M125/M125; 6.150 lembar",  # as printed, size reversed
                           "SH EF 700x565 K125/M125/M125; 2.000 lembar",
                           "Lem Pelangi; 10 kg",
                           "SH SF 900x900 K150/M125; 500 lembar")
@@ -94,12 +94,31 @@ class PurchaseOrderReceiptsPostgresTests(PurchaseOrderClosurePostgresTests):
         with self.admin() as connection:
             connection.execute("INSERT INTO purchase_order_closures SELECT order_id, 'received_before_tracking', "
                                "now(), 'test' FROM purchase_orders WHERE order_date = '2026-09-02'")
-        third = self.note(80, "SJ-3", "SH EF 1175x525 WK150/M125/M125; 3.000 lembar")
+        third = self.note(80, "SJ-3", "SH EF 1175x525 WK 150/M125/M125; 3.000 lembar")
         self.assertIn("1. PO 01-12-2026 — pesan 3.000 lembar, sudah datang 0 lembar → Lengkap", third)
         self.assertTrue(self.status(82).startswith("📦 Sisa PO (1 PO belum lengkap"))
         # Matches are add-only for the runtime role.
         with self.assertRaises(psycopg.errors.InsufficientPrivilege), psycopg.connect(self.dsn) as connection:
             connection.execute("DELETE FROM purchase_order_receipts")
+
+    def test_complete_pos_are_left_out_of_the_query_not_cut_off(self):
+        with self.admin() as connection:  # three older POs, one sheet each
+            connection.execute("""
+                INSERT INTO purchase_orders SELECT md5(n::text)::uuid, 'PT. Universal Jasa Kemas',
+                    DATE '2026-11-01', NULL, NULL, now(), 'test:' || n, 'test' FROM generate_series(1, 3) n;
+                INSERT INTO purchase_order_lines SELECT md5(n::text)::uuid, 1, 'EF', 500 + n, 600,
+                    'K125/M125/M125', 'SH EF ' || (500 + n) || 'x600 K125/M125/M125', 1000, NULL
+                    FROM generate_series(1, 3) n;""")
+        self.save(OWNER, 50, PO.replace("02-09-2026", "01-12-2026"))
+        self.note(60, "SJ-0", *[f"SH EF {500 + n}x600 K125/M125/M125; 1.000 lembar" for n in (1, 2)],
+                  "SH EF 503x600 K125/M125/M125; 300 lembar")
+        with PostgresGoodsReceiptTransactions(self.dsn)() as tx:
+            lines = tx.open_order_lines(200)
+        self.assertEqual([(line["material_name"], line["received"]) for line in lines], [
+            ("SH EF 503x600 K125/M125/M125", 300),  # Sebagian: still waits
+            ("SH EF 1175x525 K125/M125/M125", 0), ("SH EF 700x565 K125/M125/M125", 0),
+            ("SH EF 1175x525 WK150/M125/M125", 0)])
+        self.assertTrue(self.status(70).startswith("📦 Sisa PO (2 PO belum lengkap"))
 
     def test_a_note_from_a_supplier_without_po_is_saved_with_a_warning(self):
         preview = self.note(60, "SJ-9", "SH EF 700x565 K125/M125/M125; 2.000 lembar")
