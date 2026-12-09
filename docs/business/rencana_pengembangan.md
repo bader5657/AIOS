@@ -24,6 +24,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 10 | Pesanan, penjualan, laporan penjualan | ditunda; butuh No 7 |
 | E | Catatan pemasangan di `docs/operations`: barang masuk dan baca foto (`2026-12-05-goods-receipt-production-activation.md`), dan daftar isi server (`isi_server.md`) | selesai (PR #359) |
 | F | Usulan baru, belum diputuskan (lihat "Usulan berikutnya" di bawah) | menunggu keputusan Owner |
+| G | Baca foto cepat lewat Hostinger AI Router (Claude Haiku 5.5), cadangan otomatis AI lokal bila kredit habis atau gagal, maks 30 foto/hari (`goods_receipt_telegram_v1.md`) | selesai (PR #361), aktif di server 2026-12-09; uji SJ-26070256 terbaca kurang dari 1 menit |
+| G1 | Peringatan tulisan kurang jelas / kemungkinan salah tulis ke yang bertugas (`sumber_data_pembelian.md`) | usulan, menunggu keputusan Owner |
 
 Alasan urutannya:
 
@@ -139,8 +141,13 @@ Untuk keamanan data:
   Owner (bukan GitHub, bukan chat). File ini tidak ikut backup malam dan
   dibutuhkan untuk memasang ulang database (`docs/operations/isi_server.md`).
 
+- **G1. Peringatan tulisan kurang jelas** (permintaan Owner 2026-12-09): baca
+  foto menandai angka atau tanggal yang tidak pasti, dan peringatan salah
+  tulis yang umum. Hanya peringatan, tidak menolak. Rincian di
+  `sumber_data_pembelian.md`.
+
 Yang juga masih terbuka: No 6c di bawah (ditunda), dan No 7–10 (ditunda,
-urutan 8 → 7 → 9 → 10).
+urutan 8 → 7 → 9 → 10). Acuan data untuk No 7–9: `sumber_data_pembelian.md`.
 
 ### No 6c: perbaikan kecil (ditunda, 2026-12-06)
 
@@ -156,7 +163,8 @@ fungsi dasarnya sudah jalan.
 - **Pesan salah yang menyebut barisnya.** Bila coli tidak cocok dengan
   jumlah (mis. 62 coli @ 50 untuk 5.138 lembar), bot hanya menampilkan
   aturan umum. Usulan: sebut baris dan hitungannya.
-- **Kecepatan baca foto** (6 sampai 8 menit per foto di server tanpa GPU).
+- **Kecepatan baca foto** (6 sampai 8 menit per foto di server tanpa GPU),
+  sudah selesai lewat G.
   Diputuskan Owner 2026-12-09: Hostinger AI Router (Claude Haiku 5.5),
   cadangan otomatis ke AI lokal bila kredit habis atau gagal, paling banyak
   30 foto per hari. Lihat "Baca foto cepat lewat AI Router" di
