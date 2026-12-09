@@ -51,6 +51,11 @@ Added
 - Old POs marked as received in full (`scripts/admin/close_old_purchase_orders.py`,
   migration 0020): every live PO up to a date the Owner gives is closed, so
   8d will not match new delivery notes to it; prices and history unchanged
+- Delivery notes matched to purchase orders: each sheet goes to the oldest open
+  PO of the same supplier, size (either way round) and grammage, shown in the
+  preview; up to 200 sheets short or any amount over counts as complete; a
+  sheet without a PO is saved with a warning; `sisa po` lists POs still
+  waiting for goods (`docs/business/laporan_pembelian.md` 8d, migration 0021)
 - Import of the Owner's old PO workbook (`scripts/admin/import_purchase_orders_excel.py`):
   one PO per photo with its DP, dry run first, never twice, a PO already
   typed in Telegram skipped; the workbook stays off the repository

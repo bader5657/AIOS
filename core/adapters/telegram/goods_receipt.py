@@ -93,7 +93,9 @@ def configured_goods_receipt():
     # Stok menipis (rencana F1) needs migration 0017 and its grants first.
     return GoodsReceipt(PostgresGoodsReceiptTransactions(dsn),
                         suppliers=os.environ.get("AIOS_SUPPLIERS_ENABLED") == "1",
-                        minimums=os.environ.get("AIOS_STOCK_MINIMUMS_ENABLED") == "1")
+                        minimums=os.environ.get("AIOS_STOCK_MINIMUMS_ENABLED") == "1",
+                        # Surat jalan ke PO (8d) also needs migration 0021 and its grants.
+                        orders=os.environ.get("AIOS_PURCHASE_ORDERS_ENABLED") == "1")
 
 
 def _has_picture(message):

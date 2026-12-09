@@ -1,0 +1,132 @@
+"""Surat jalan dicocokkan dengan PO (migration 0021, rencana 8d) against a real
+disposable PostgreSQL.
+
+Runs on the PO lama setup (migrations up to 0020), with 0021 and its grants
+on top, as on the server. Only the tests below: the inherited suites run in
+their own modules.
+"""
+from pathlib import Path
+import sys
+import unittest
+
+import psycopg
+from psycopg import sql
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_goods_receipt_postgres import MIGRATIONS, OWNER, ROOT  # noqa: E402
+from test_purchase_order_postgres import PO  # noqa: E402
+from test_purchase_order_closure_postgres import PurchaseOrderClosurePostgresTests  # noqa: E402
+
+from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions  # noqa: E402
+from core.app.goods_receipt import GoodsReceipt  # noqa: E402
+from core.app.order_receipts import NOT_INSTALLED  # noqa: E402
+
+MATCH_GRANTS = (ROOT / "scripts/admin/purchase_order_receipts_runtime_role.sql").read_text()
+NOTE = ("Supplier: PT Universal Jasa Kemas\nNo. Surat Jalan: {number}\nTanggal: 05-09-2026\nBarang:\n{items}")
+
+
+class PurchaseOrderReceiptsPostgresTests(PurchaseOrderClosurePostgresTests):
+    def setUp(self):
+        super().setUp()
+        with self.admin() as connection:
+            connection.execute((MIGRATIONS / "0021_purchase_order_receipts.up.sql").read_text())
+            connection.execute(MATCH_GRANTS.replace("aios_goods_receipt_runtime", '"' + self.role + '"'))
+        self.app = GoodsReceipt(PostgresGoodsReceiptTransactions(self.dsn), minimums=True, orders=True)
+
+    def tearDown(self):
+        with self.admin() as connection:
+            if connection.execute("SELECT to_regclass('purchase_order_receipts')").fetchone()[0] is not None:
+                connection.execute((MIGRATIONS / "0021_purchase_order_receipts.down.sql").read_text())
+        super().tearDown()
+
+    def note(self, message_id, number, *items):
+        preview = self.app.handle(OWNER, message_id, NOTE.format(number=number, items="\n".join(items)))
+        self.assertIn("konfirmasi_barang", preview, preview)
+        self.app.handle(OWNER, message_id + 1, "konfirmasi_barang " + self.token(preview))
+        return preview
+
+    def status(self, message_id):
+        return self.orders.handle(OWNER, message_id, "sisa po")[0].text
+
+    def test_sheets_go_to_the_oldest_open_po_and_cancelled_notes_stop_counting(self):
+        self.save(OWNER, 50)  # 02-09-2026: 1175x525 K125 6.000, 700x565 6.000, 1175x525 WK150 3.000
+        self.save(OWNER, 51, PO.replace("02-09-2026", "01-12-2026"))
+        first = self.note(60, "SJ-1",
+                          "SH EF 525x1175 K125 / M125/M125; 6.150 lembar",  # size the other way round
+                          "SH EF 700x565 K125/M125/M125; 2.000 lembar",
+                          "Lem Pelangi; 10 kg",
+                          "SH SF 900x900 K150/M125; 500 lembar")
+        self.assertIn("📋 Cocok dengan PO:\n"
+                      "1. PO 02-09-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Lengkap (lebih 150 lembar)\n"
+                      "2. PO 02-09-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Sebagian "
+                      "(sisa 4.000 lembar)", first)
+        self.assertIn('⚠️ "SH SF 900x900 K150/M125": tidak ada PO untuk barang ini.', first)
+        self.assertNotIn('"Lem Pelangi": tidak ada PO', first)
+        self.assertEqual(self.query(
+            "SELECT o.order_date::text, p.line_number, i.total_qty::int FROM purchase_order_receipts p "
+            "JOIN purchase_orders o USING (order_id) JOIN material_receipt_items i USING (receipt_item_id) "
+            "ORDER BY p.line_number"), [("2026-09-02", 1, 6150), ("2026-09-02", 2, 2000)])
+        # The 02-09 line 1 is Lengkap now, so the next one goes to 01-12; 3.900 more is
+        # 100 short of 6.000 on 02-09, which counts as Lengkap.
+        second = self.note(62, "SJ-2", "SH EF 1175x525 K125/M125/M125; 3.000 lembar",
+                           "SH EF 700x565 K125/M125/M125; 3.900 lembar")
+        self.assertIn("1. PO 01-12-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Sebagian "
+                      "(sisa 3.000 lembar)", second)
+        self.assertIn("2. PO 02-09-2026 — pesan 6.000 lembar, sudah datang 2.000 lembar → Lengkap "
+                      "(kurang 100 lembar)", second)
+        status = self.status(70)
+        self.assertTrue(status.startswith("📦 Sisa PO (2 PO belum lengkap, terlama di atas):"), status)
+        self.assertIn("- SH EF 1175x525 K125/M125/M125: pesan 6.000 lembar, datang 6.150 lembar → Lengkap "
+                      "(lebih 150 lembar)", status)
+        self.assertIn("- SH EF 700x565 K125/M125/M125: pesan 6.000 lembar, datang 5.900 lembar → Lengkap "
+                      "(kurang 100 lembar)", status)
+        self.assertIn("- SH EF 1175x525 K125/M125/M125: pesan 6.000 lembar, datang 3.000 lembar → Sebagian "
+                      "(sisa 3.000 lembar)", status)
+        self.assertIn("- SH EF 1175x525 WK150/M125/M125: pesan 3.000 lembar, datang 0 lembar → Belum diterima",
+                      status)
+        # Cancelling SJ-2 (newest first in koreksi) gives its sheets back to the POs.
+        (preview,) = self.correction.press(OWNER, self.first_note())
+        self.correction.press(OWNER, preview.buttons[0][1])
+        status = self.status(71)
+        self.assertIn("pesan 6.000 lembar, datang 2.000 lembar → Sebagian (sisa 4.000 lembar)", status)
+        self.assertNotIn("datang 3.000 lembar", status)
+        # A closed PO is never matched: WK150 then goes to 01-12.
+        with self.admin() as connection:
+            connection.execute("INSERT INTO purchase_order_closures SELECT order_id, 'received_before_tracking', "
+                               "now(), 'test' FROM purchase_orders WHERE order_date = '2026-09-02'")
+        third = self.note(80, "SJ-3", "SH EF 1175x525 WK150/M125/M125; 3.000 lembar")
+        self.assertIn("1. PO 01-12-2026 — pesan 3.000 lembar, sudah datang 0 lembar → Lengkap", third)
+        self.assertTrue(self.status(82).startswith("📦 Sisa PO (1 PO belum lengkap"))
+        # Matches are add-only for the runtime role.
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege), psycopg.connect(self.dsn) as connection:
+            connection.execute("DELETE FROM purchase_order_receipts")
+
+    def test_a_note_from_a_supplier_without_po_is_saved_with_a_warning(self):
+        preview = self.note(60, "SJ-9", "SH EF 700x565 K125/M125/M125; 2.000 lembar")
+        self.assertNotIn("Cocok dengan PO", preview)
+        self.assertIn("tidak ada PO untuk barang ini", preview)
+        self.assertEqual(self.query("SELECT count(*) FROM material_receipts"), [(1,)])
+        self.assertEqual(self.query("SELECT count(*) FROM purchase_order_receipts"), [(0,)])
+        self.assertEqual(self.status(61), "Semua PO sudah lengkap diterima. 👍")
+
+    def test_matches_need_the_migration_and_an_add_only_role(self):
+        self.save(OWNER, 50)
+        for grant in ("UPDATE ON purchase_order_receipts", "INSERT ON purchase_order_closures"):
+            with self.admin() as connection:
+                connection.execute(sql.SQL("GRANT " + grant + " TO {}").format(sql.Identifier(self.role)))
+            with self.assertRaises(PermissionError):
+                self.status(60)
+            with self.admin() as connection:
+                connection.execute(sql.SQL("REVOKE " + grant + " FROM {}").format(sql.Identifier(self.role)))
+        with self.admin() as connection:
+            connection.execute((MIGRATIONS / "0021_purchase_order_receipts.down.sql").read_text())
+        self.assertEqual(self.status(61), NOT_INSTALLED)
+        preview = self.note(62, "SJ-1", "SH EF 700x565 K125/M125/M125; 2.000 lembar")
+        self.assertNotIn("Cocok dengan PO", preview)
+        self.assertNotIn("tidak ada PO", preview)
+        self.assertEqual(self.query("SELECT count(*) FROM material_receipts"), [(1,)])
+
+
+def load_tests(loader, tests, pattern):
+    names = [name for name in vars(PurchaseOrderReceiptsPostgresTests) if name.startswith("test_")]
+    return unittest.TestSuite(PurchaseOrderReceiptsPostgresTests(name) for name in names)
