@@ -169,6 +169,9 @@ fungsi dasarnya sudah jalan.
   cadangan otomatis ke AI lokal bila kredit habis atau gagal, paling banyak
   30 foto per hari. Lihat "Baca foto cepat lewat AI Router" di
   `goods_receipt_telegram_v1.md`.
+- **"No. Surat Jalan: null" di pratinjau** bila nomor tidak diisi;
+  seharusnya "-" seperti Tanggal (dilihat Owner 2026-12-09, tidak
+  mengganggu penyimpanan).
 - Uji K7 (peringatan ganda dengan surat jalan yang sudah tercatat) belum
   terbukti di server, karena butir pertama di atas.
 
