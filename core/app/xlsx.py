@@ -1,7 +1,8 @@
 """A small Excel (.xlsx) writer on the standard library only.
 
-Enough for plain report sheets: text, numbers (thousands grouped) and dates, a bold header row,
-column widths and a frozen header. No formulas. Rows are lists of str, int,
+Enough for plain report sheets: text, numbers (thousands grouped, up to six
+decimals shown) and dates, a bold header row, column widths and a frozen
+header. No formulas. Rows are lists of str, int,
 Decimal, date or None.
 """
 from datetime import date, datetime
@@ -37,7 +38,8 @@ NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 STYLES = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
           f'<styleSheet xmlns="{NS_MAIN}">'
-          '<numFmts count="1"><numFmt numFmtId="164" formatCode="dd-mm-yyyy"/></numFmts>'
+          '<numFmts count="2"><numFmt numFmtId="164" formatCode="dd-mm-yyyy"/>'
+          '<numFmt numFmtId="165" formatCode="#,##0.######"/></numFmts>'
           '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
           '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
           '<fills count="2"><fill><patternFill patternType="none"/></fill>'
@@ -47,7 +49,7 @@ STYLES = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
           '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
           '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
           '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-          '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+          '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
           '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
           '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
           '</styleSheet>')

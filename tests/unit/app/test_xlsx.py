@@ -42,6 +42,7 @@ class XlsxTests(unittest.TestCase):
             for name in archive.namelist():
                 ET.fromstring(archive.read(name))  # every part is well-formed XML
             self.assertIn('name="Barang masuk"', archive.read("xl/workbook.xml").decode())
+            self.assertIn('formatCode="#,##0.######"', archive.read("xl/styles.xml").decode())
 
     def test_refusals(self):
         for bad in (True, datetime(2026, 1, 1), Decimal("NaN"), 1.5, object()):
