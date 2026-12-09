@@ -41,6 +41,9 @@ Added
 - Daily recap to the Owner at 08:00 WIB: yesterday's goods received with
   what needs checking, cancellations, sisa bahan and new customers
   (`docs/business/rekap_harian.md`, `aios-recap.timer`)
+- Price history (`harga`, `harga <bahan>`) for the Owner / Admin: last price
+  per material, and a material's prices from note to note with the change
+  (`docs/business/riwayat_harga.md`; no migration)
 
 ## 0.1.0-alpha
 
