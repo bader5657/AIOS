@@ -151,8 +151,8 @@ Untuk keamanan data:
   tulis yang umum. Hanya peringatan, tidak menolak. Rincian di
   `sumber_data_pembelian.md`.
 
-Yang juga masih terbuka: No 6c di bawah (ditunda), dan No 7–10 (ditunda,
-urutan 8 → 7 → 9 → 10). Acuan data untuk No 7–9: `sumber_data_pembelian.md`.
+Yang juga masih terbuka: No 7–10 (urutan 8 → 7 → 9 → 10; No 8 tahap 1
+dikerjakan 2026-12-09). Acuan data untuk No 7–9: `sumber_data_pembelian.md`.
 
 ### No 6c: perbaikan kecil (dikerjakan 2026-12-09)
 
