@@ -221,7 +221,10 @@ def main():
     )
     print(
         "Goods photo reading: "
-        + ("enabled" if app.bot_data["goods_photo_reader"] is not None else "DISABLED"),
+        + ("DISABLED" if app.bot_data["goods_photo_reader"] is None
+           else "enabled (AI Router first, local fallback)"
+           if getattr(app.bot_data["goods_photo_reader"], "fast", None) is not None
+           else "enabled (local AI only)"),
         flush=True,
     )
 

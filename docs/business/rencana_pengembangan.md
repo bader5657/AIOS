@@ -127,9 +127,10 @@ fungsi dasarnya sudah jalan.
   jumlah (mis. 62 coli @ 50 untuk 5.138 lembar), bot hanya menampilkan
   aturan umum. Usulan: sebut baris dan hitungannya.
 - **Kecepatan baca foto** (6 sampai 8 menit per foto di server tanpa GPU).
-  Pilihan: model lokal lebih kecil (`qwen2.5vl:3b`, foto tetap di server)
-  atau layanan luar gratis seperti Google Gemini (cepat, tetapi foto keluar
-  dari server). Menunggu keputusan Owner.
+  Diputuskan Owner 2026-12-09: Hostinger AI Router (Claude Haiku 5.5),
+  cadangan otomatis ke AI lokal bila kredit habis atau gagal, paling banyak
+  30 foto per hari. Lihat "Baca foto cepat lewat AI Router" di
+  `goods_receipt_telegram_v1.md`.
 - Uji K7 (peringatan ganda dengan surat jalan yang sudah tercatat) belum
   terbukti di server, karena butir pertama di atas.
 
@@ -168,7 +169,8 @@ perintah `produk` untuk daftar.
 - **Redis**: belum perlu. Penggunanya sedikit dan PostgreSQL sudah cukup.
 - **Monitoring**: perlu, dalam versi sederhana lewat Telegram (no 2).
 - **AIOS Stack / Intelligence**: belum. Fitur bisnis didahulukan. Satu-satunya
-  pemakaian AI saat ini adalah baca foto surat jalan dengan Ollama lokal.
+  pemakaian AI saat ini adalah baca foto surat jalan: lewat AI Router
+  (berbayar, kredit di hPanel) dengan cadangan Ollama lokal.
 
 ### PR #1
 

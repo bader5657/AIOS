@@ -15,7 +15,8 @@ ada di satu tempat. Tidak ada password, token, ID Telegram, atau isi
 | Backup | `/opt/aios/backups/daily` |
 | Database | container Docker `aios-postgres` (PostgreSQL 17), database `aios`; dipasang dari `docker/postgres/compose.yml` dengan `scripts/deploy-postgres.sh` |
 | Pengaturan database | `/opt/aios/docker/postgres/.env` (rahasia; **tidak** ikut backup malam, simpan salinannya sendiri di tempat aman) |
-| AI baca foto | container Docker `aios-ollama`, hanya `127.0.0.1:11434`, model `qwen2.5vl:7b` |
+| AI baca foto | container Docker `aios-ollama`, hanya `127.0.0.1:11434`, model `qwen2.5vl:7b` (cadangan) |
+| AI baca foto cepat | Hostinger AI Router (`router.hostinger.com`), model `claude-haiku-5.5`, kunci `AIOS_AI_ROUTER_API_KEY` di `runtime.env`; kredit diisi di hPanel |
 | Bot | `aios.service` (systemd) |
 
 ## Fitur dan pengaturannya
@@ -28,7 +29,7 @@ Telegram `status` menampilkan `aktif`.
 |---|---|---|---|---|
 | Pelanggan | `AIOS_CUSTOMER_REGISTRATION_ENABLED=1`, `AIOS_CUSTOMER_REGISTRATION_DATABASE_URL` | `Customer registration: enabled` | `Pelanggan   : aktif` | `2026-12-05-customer-registration-production-activation.md` |
 | Barang masuk | `AIOS_GOODS_RECEIPT_ENABLED=1`, `AIOS_GOODS_RECEIPT_DATABASE_URL` | `Goods receipt: enabled` | `Barang masuk: aktif` | `2026-12-05-goods-receipt-production-activation.md` |
-| Baca foto | `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1` | `Goods photo reading: enabled` | `Baca foto   : aktif` | sama |
+| Baca foto | `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1`; cepat lewat AI Router bila ada `AIOS_AI_ROUTER_API_KEY` (opsional `AIOS_AI_ROUTER_MODEL`, `AIOS_AI_ROUTER_DAILY_LIMIT`) | `Goods photo reading: enabled (AI Router first, local fallback)` atau `(local AI only)` | `Baca foto   : aktif (AI Router, cadangan AI lokal)` atau `aktif` | sama, dan `docs/business/goods_receipt_telegram_v1.md` |
 | Admin / Karyawan | `AIOS_BUSINESS_MEMBERS_ENABLED=1` | `Business members: enabled` | `Pendaftaran : aktif` | `docs/business/sistem_peran.md` |
 | Daftar supplier | `AIOS_SUPPLIERS_ENABLED=1` | `Suppliers: enabled` | `Supplier    : aktif` | `docs/business/daftar_supplier.md` |
 | Sisa bahan | `AIOS_STOCK_COUNT_ENABLED=1` | `Stock count: enabled` | `Sisa bahan  : aktif` | `docs/business/sisa_bahan.md` |

@@ -115,13 +115,51 @@ layanan berbayar, jadi AI dijalankan sendiri di server (Ollama, model gratis
 - Pemeriksaan Owner dilakukan **sebelum** foto diunduh atau dibaca; orang lain
   tidak bisa memakai AI.
 - Foto tanpa keterangan `barang masuk` tetap masuk arsip seperti biasa.
-- Data: foto tidak keluar dari server. Bot menolak alamat Ollama yang bukan
-  lokal/privat.
+- Data: dengan AI lokal saja, foto tidak keluar dari server (dengan AI Router,
+  lihat di bawah). Bot menolak alamat Ollama yang bukan lokal/privat.
 - Pengaturan di `runtime.env`: `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1` (wajib),
   `AIOS_GOODS_RECEIPT_PHOTO_OLLAMA_URL` (bawaan `http://127.0.0.1:11434`),
   `AIOS_GOODS_RECEIPT_PHOTO_MODEL` (bawaan `qwen2.5vl:7b`).
 
 Aktivasi: `goods_receipt_photo_activation_runbook.md`.
+
+### Baca foto cepat lewat AI Router (2026-12-09)
+
+Keputusan Owner (2026-12-09): baca foto memakai **Hostinger AI Router**
+(model Claude), karena AI lokal butuh 6 sampai 8 menit per foto. Keputusan ini
+mengganti keputusan 2026-12-04 (tanpa layanan berbayar). Foto surat jalan
+dikirim keluar server ke Hostinger dan Anthropic.
+
+- Urutan: foto dibaca dulu lewat AI Router (model `claude-haiku-5.5`,
+  biasanya kurang dari 1 menit). Kalau gagal, foto **otomatis** dibaca AI
+  lokal (Ollama) seperti sebelumnya, dan pengirim mendapat pesan
+  "Pembaca foto cepat sedang tidak tersedia, foto dibaca AI lokal; bisa sampai
+  10 menit." Gagal berarti: kredit habis, kunci salah, internet putus,
+  lebih dari 90 detik, jawaban tidak lengkap, atau batas harian tercapai.
+- Hemat kredit: model termurah yang bisa membaca gambar, **satu kali coba**
+  per foto (tanpa ulang), jawaban dibatasi 3.000 token, gambar diperkecil
+  1600 piksel, dan paling banyak **30 foto per hari** lewat AI Router.
+  Perkiraan biaya sekitar 0,07 kredit per foto. Hitungan harian mulai dari nol
+  lagi setiap hari (WIB) dan juga setelah bot di-restart.
+- Owner diberi tahu **paling banyak sekali sehari** bila AI Router menolak
+  (kemungkinan kredit habis atau kunci salah), dan sekali sehari bila batas
+  harian tercapai. Internet putus atau terlalu lama tidak dikirim ke Owner;
+  cukup pesan ke pengirim.
+- Setelah kredit diisi ulang, foto berikutnya otomatis kembali lewat AI
+  Router, tanpa restart.
+- AI lokal (`aios-ollama`) tetap dipasang dan tetap dipantau health check,
+  karena dia cadangannya.
+- Hasil bacaan tetap hanya form yang harus diperiksa dan ditekan Simpan oleh
+  pengguna; aturan baca angka, coli dan tanggal sama seperti di atas.
+- Pengaturan di `runtime.env`: `AIOS_AI_ROUTER_API_KEY` (kunci dari hPanel;
+  tanpa baris ini hanya AI lokal yang dipakai), `AIOS_AI_ROUTER_MODEL`
+  (bawaan `claude-haiku-5.5`), `AIOS_AI_ROUTER_DAILY_LIMIT` (bawaan 30; `0`
+  berarti tidak memakai AI Router).
+- Journal: `Goods photo reading: enabled (AI Router first, local fallback)`;
+  tiap foto menulis `Goods photo: read with AI Router` atau
+  `Goods photo: AI Router unavailable (<kode>), reading with local AI`.
+  Kunci, foto dan isi jawaban tidak pernah ditulis ke journal.
+- `status` menampilkan `Baca foto   : aktif (AI Router, cadangan AI lokal)`.
 
 ## Aturan
 

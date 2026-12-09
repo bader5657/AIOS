@@ -7,10 +7,12 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from test_telegram_customer_registration import callback, update
 from core.app.business_members import Reply
+from core.adapters.ai_router_goods_reader import RouterUnavailable
 from core.adapters.telegram.customer_registration import handle_customer_callback
 from core.adapters.telegram.goods_receipt import (
     CANCEL_DATA,
     PHOTO_TASKS,
+    PhotoReaders,
     configured_goods_photo_reader,
     configured_goods_receipt,
     handle_goods_callback,
@@ -348,6 +350,89 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
             event, photo = self.photo_update(caption=caption)
             self.assertFalse(await handle_goods_receipt(event, Mock(), self.reader()))
             photo.get_file.assert_not_called()
+
+    def router_case(self, error=None):
+        event, _ = self.photo_update()
+        event.message.get_bot = Mock(return_value=SimpleNamespace(send_message=AsyncMock()))
+        service = Mock()
+        service.authorized.return_value = True
+        service.handle.return_value = "ok"
+        service.owner_chat.return_value = 7
+        fast, slow = self.reader(), self.reader()
+        if error is not None:
+            fast.read.side_effect = error
+        return event, service, PhotoReaders(slow, fast), fast, slow
+
+    def replies(self, event):
+        return [c.args[0] for c in event.message.reply_text.call_args_list]
+
+    async def test_ai_router_reads_first_and_local_ai_is_not_used(self):
+        event, service, readers, fast, slow = self.router_case()
+        self.assertTrue(await self.handle_photo(event, service, readers))
+        fast.read.assert_called_once_with(b"jpeg")
+        slow.read.assert_not_called()
+        replies = self.replies(event)
+        self.assertIn("kurang dari 1 menit", replies[0])
+        self.assertFalse(any("AI lokal" in reply for reply in replies))
+        self.assertIn("Supplier: PT A", service.handle.call_args.args[2])
+
+    async def test_router_refusal_falls_back_to_local_ai_and_alerts_owner_once_a_day(self):
+        for attempt in range(2):
+            event, service, readers2, fast, slow = self.router_case(RouterUnavailable("HTTP error", status=402))
+            readers = readers if attempt else readers2
+            readers.fast = fast
+            readers.slow = slow
+            self.assertTrue(await self.handle_photo(event, service, readers))
+            slow.read.assert_called_once_with(b"jpeg")
+            replies = self.replies(event)
+            self.assertIn("dibaca AI lokal", replies[1])
+            self.assertIn("Supplier: PT A", service.handle.call_args.args[2])
+            send = event.message.get_bot.return_value.send_message
+            if attempt == 0:
+                owner, text = send.call_args.args
+                self.assertEqual(owner, 7)
+                self.assertIn("kredit habis", text)
+                self.assertIn("402", text)
+            else:
+                send.assert_not_called()  # already told today
+
+    async def test_router_timeout_or_bad_answer_falls_back_without_owner_alert(self):
+        for error in (RouterUnavailable("ConnectTimeout"), ValueError("bad"), None):
+            event, service, readers, fast, slow = self.router_case(error)
+            if error is None:
+                fast.read.return_value = {"items": "rusak"}
+            self.assertTrue(await self.handle_photo(event, service, readers))
+            slow.read.assert_called_once_with(b"jpeg")
+            self.assertIn("dibaca AI lokal", self.replies(event)[1])
+            event.message.get_bot.return_value.send_message.assert_not_called()
+
+    async def test_daily_limit_alert_names_the_limit(self):
+        event, service, readers, fast, slow = self.router_case(RouterUnavailable("capped", status="limit"))
+        fast.daily_limit = 0
+        self.assertTrue(await self.handle_photo(event, service, readers))
+        slow.read.assert_called_once()
+        text = event.message.get_bot.return_value.send_message.call_args.args[1]
+        self.assertIn("Batas 0 foto", text)
+
+    async def test_long_note_read_by_router_is_refused_without_local_reading(self):
+        event, service, readers, fast, slow = self.router_case()
+        fast.read.return_value = {"supplier": "A", "document_number": "", "date_text": "",
+                                  "items": [{"name": f"B{n}", "quantity_text": "1 Kg", "packing_text": ""}
+                                            for n in range(21)]}
+        self.assertTrue(await self.handle_photo(event, service, readers))
+        slow.read.assert_not_called()
+        self.assertIn("21 barang", self.replies(event)[-1])
+
+    def test_router_reader_needs_its_key_and_reads_the_daily_limit(self):
+        base = {"AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1", "AIOS_AI_ROUTER_API_KEY": "",
+                "AIOS_AI_ROUTER_DAILY_LIMIT": ""}
+        with patch.dict(os.environ, base):
+            self.assertIsNone(configured_goods_photo_reader().fast)
+        for value, limit in (("", 30), ("12", 12), ("0", 0), ("abc", 30), ("-1", 30)):
+            with patch.dict(os.environ, dict(base, AIOS_AI_ROUTER_API_KEY="k", AIOS_AI_ROUTER_DAILY_LIMIT=value)):
+                readers = configured_goods_photo_reader()
+                self.assertEqual(readers.fast.daily_limit, limit)
+                self.assertIsNotNone(readers.slow)
 
     def test_configuration_requires_explicit_enable(self):
         with patch.dict(os.environ, {"AIOS_GOODS_RECEIPT_ENABLED": "0"}):

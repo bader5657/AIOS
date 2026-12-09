@@ -126,6 +126,12 @@ class GoodsReceipt:
         with self._transactions() as tx:
             return _access(tx, actor.user_id) is not None
 
+    def owner_chat(self):
+        """The active Owner's Telegram ID for system notices, else None."""
+        with self._transactions() as tx:
+            owner = tx.owner()
+        return owner[0] if owner is not None and owner[1] is True else None
+
     def invalidate_edit(self, actor, message_id, quiet=False):
         """Cancel a draft whose form message was edited.
 

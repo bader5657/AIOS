@@ -26,6 +26,11 @@ def goods_photo_configured() -> bool:
     return os.getenv("AIOS_GOODS_RECEIPT_PHOTO_ENABLED") == "1"
 
 
+def goods_photo_router_configured() -> bool:
+    """Whether photos are read first through AI Router (fast, paid), local AI as fallback."""
+    return goods_photo_configured() and bool(os.getenv("AIOS_AI_ROUTER_API_KEY"))
+
+
 def business_members_configured() -> bool:
     """Whether runtime.env turns Admin / Karyawan registration on (config, not health)."""
     return os.getenv("AIOS_BUSINESS_MEMBERS_ENABLED") == "1" and bool(
@@ -53,6 +58,8 @@ def mission_status() -> str:
     customers = "aktif" if customer_registration_configured() else "nonaktif"
     goods = "aktif" if goods_receipt_configured() else "nonaktif"
     photo = "aktif" if goods_photo_configured() else "nonaktif"
+    if goods_photo_router_configured():
+        photo = "aktif (AI Router, cadangan AI lokal)"
     members = "aktif" if business_members_configured() else "nonaktif"
     suppliers = "aktif" if suppliers_configured() else "nonaktif"
     counts = "aktif" if stock_count_configured() else "nonaktif"
