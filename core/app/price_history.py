@@ -12,6 +12,10 @@ in docs/business/riwayat_harga.md, open to the Owner's changes:
 A name may be written in part ("harga 600x1000"): one match is shown, several
 are listed so the person can write the full name.
 
+With POs on (rencana 8b, docs/business/laporan_pembelian.md), prices come
+first from the POs: per supplier, including PPN. A size written the other
+way round is the same sheet.
+
 Read only. Uses the goods-receipt transactions (same role); one transaction
 per request.
 """
@@ -21,6 +25,7 @@ import re
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import _access
 from core.app.goods_receipt_form import UNIT_LABELS, UNITS, quantity_text, rupiah
+from core.app.purchase_order import size_key
 
 COMMAND = re.compile(r"harga(?: (.+))?", re.IGNORECASE | re.DOTALL)
 DECIDERS = {"owner", "admin"}
@@ -78,8 +83,10 @@ def find(materials, written):
 
 
 class PriceHistory:
-    def __init__(self, transactions):
+    def __init__(self, transactions, orders=False):
         self._transactions = transactions
+        # PO prices (8b) need migration 0018 and its grants first.
+        self._orders = orders is True
 
     def handle(self, actor, text):
         """Replies for `harga`; None for any other text."""
@@ -95,10 +102,16 @@ class PriceHistory:
                 return [Reply(actor.chat_id, DENIED)]
             if access[0] not in DECIDERS:
                 return [Reply(actor.chat_id, ONLY_DECIDERS)]
+            orders = tx.order_prices() if self._orders else ()
             if not written:
+                if orders:
+                    return [Reply(actor.chat_id, _order_overview(orders, tx.last_prices()))]
                 return [Reply(actor.chat_id, _overview(tx.last_prices()))]
             if len(written) > NAME_LIMIT:
                 return [Reply(actor.chat_id, "Nama bahan terlalu panjang. " + HOW)]
+            matched = [row for row in orders if size_key(written) in size_key(row[0])]
+            if matched:
+                return [Reply(actor.chat_id, _order_history(written, matched))]
             found = find(tx.all_materials(), written)
             if not found:
                 return [Reply(actor.chat_id, f"Bahan \"{written}\" tidak ditemukan. Ketik stok untuk melihat "
@@ -147,4 +160,64 @@ def _history(material, rows):
     prices = [row[3] for row in shown]
     lines.append(f"Terendah {rupiah(min(prices))}, tertinggi {rupiah(max(prices))}"
                  + (f" dari {len(shown)} surat jalan terakhir." if more else f" dari {len(shown)} surat jalan."))
+    return "\n".join(lines)
+
+
+def _latest(rows):
+    """The newest row per (sheet, supplier), in the order given (newest first)."""
+    seen, latest = set(), []
+    for row in rows:
+        key = (size_key(row[0]), _key(row[1]))
+        if key not in seen:
+            seen.add(key)
+            latest.append(row)
+    return latest
+
+
+def _order_overview(orders, receipts):
+    rows = sorted(_latest(orders), key=lambda row: (size_key(row[0]), _key(row[1])))
+    lines, size = ["Daftar harga dari PO (per lembar, sudah termasuk PPN):"], 0
+    for shown, (name, supplier, price, day) in enumerate(rows):
+        line = f"- {name} · {supplier}: {rupiah(price)} ({_day(day)})"
+        if size + 1 + len(line) > REPLY_BUDGET - 300:
+            lines.append(f"... dan {len(rows) - shown} harga lain; ketik harga <ukuran> untuk satu bahan")
+            break
+        lines.append(line)
+        size += 1 + len(line)
+    known = {size_key(row[0]) for row in orders}
+    others = [row for row in receipts if (size_key(row[0]) not in known)]
+    if others:
+        lines.append(f"Ada {len(others)} bahan lain dengan harga dari surat jalan; ketik harga <nama bahan>.")
+    return "\n".join(lines) + "\n\nSatu bahan: harga <ukuran>, misalnya \"harga 1175x525\"."
+
+
+def _order_history(written, rows):
+    names = sorted({row[0] for row in rows}, key=size_key)
+    keys = {size_key(name) for name in names}
+    if len(keys) > 1:
+        shown = [f"- {name}" for name in names[:MATCH_LIMIT]]
+        if len(names) > MATCH_LIMIT:
+            shown.append(f"... dan {len(names) - MATCH_LIMIT} bahan lain")
+        latest = [f"- {name} · {supplier}: {rupiah(price)} ({_day(day)})"
+                  for name, supplier, price, day in sorted(_latest(rows), key=lambda r: size_key(r[0]))]
+        text = "\n".join([f"Harga PO terakhir untuk \"{written}\" (per lembar, termasuk PPN):"]
+                         + latest[:MATCH_LIMIT * 2])
+        if len(latest) > MATCH_LIMIT * 2:
+            text += f"\n... dan {len(latest) - MATCH_LIMIT * 2} harga lain"
+        return text[:REPLY_BUDGET] + "\nTulis lebih lengkap untuk riwayat satu bahan, mis. ukuran dan gramatur."
+    lines = [f"Riwayat harga PO {names[0]} (per lembar, termasuk PPN), terbaru di atas:"]
+    by_supplier = {}
+    for row in rows:
+        by_supplier.setdefault(_key(row[1]), []).append(row)
+    size = len(lines[0])
+    for supplier_rows in by_supplier.values():
+        supplier_rows = supplier_rows[:HISTORY_LIMIT + 1]
+        for index, (_, supplier, price, day) in enumerate(supplier_rows[:HISTORY_LIMIT]):
+            before = supplier_rows[index + 1][2] if index + 1 < len(supplier_rows) else None
+            line = f"- {_day(day)} · {supplier}: {rupiah(price)}{_change(price, before)}"
+            if size + 1 + len(line) > REPLY_BUDGET:
+                lines.append("... (dipotong)")
+                return "\n".join(lines)
+            lines.append(line)
+            size += 1 + len(line)
     return "\n".join(lines)

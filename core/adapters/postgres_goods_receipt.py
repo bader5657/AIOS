@@ -79,6 +79,17 @@ class PostgresGoodsReceiptTransactions:
                       -- Stok menipis (0017): minimums are settings, but never truncated.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('material_minimums'),
                                                       'TRUNCATE'), FALSE)
+                      -- PO pembelian (0018): POs and their lines are add-only.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('purchase_orders'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_lines'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('purchase_orders'),
+                                                           'UPDATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('purchase_order_lines'),
+                                                           'UPDATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_confirmations'),
+                                                      'DELETE,TRUNCATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -763,3 +774,101 @@ class _Transaction:
         """True if a minimum was removed."""
         return self.connection.execute(
             "DELETE FROM material_minimums WHERE material_id = %s", (material_id,)).rowcount == 1
+
+    # PO pembelian (rencana 8b, migration 0018, docs/business/laporan_pembelian.md).
+
+    def last_order_message_id(self, owner_id):
+        return self.connection.execute(
+            "SELECT COALESCE(max(message_id), 0) FROM purchase_order_confirmations WHERE owner_id = %s",
+            (owner_id,),
+        ).fetchone()[0]
+
+    def supersede_order_drafts(self, owner_id):
+        self.connection.execute(
+            "UPDATE purchase_order_confirmations SET state = 'superseded' WHERE owner_id = %s AND state = 'pending'",
+            (owner_id,),
+        )
+
+    def add_order_draft(self, row):
+        self.connection.execute(
+            """INSERT INTO purchase_order_confirmations
+               (token, owner_id, chat_id, message_id, snapshot, created_at, expires_at, state)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,'pending')""",
+            (row["token"], row["owner_id"], row["chat_id"], row["message_id"],
+             Jsonb(row["snapshot"]), row["created_at"], row["expires_at"]),
+        )
+
+    def order_draft(self, token):
+        return self._one("SELECT * FROM purchase_order_confirmations WHERE token = %s FOR UPDATE", (token,))
+
+    def order_draft_by_message(self, owner_id, message_id):
+        return self._one("SELECT * FROM purchase_order_confirmations WHERE owner_id = %s AND chat_id = %s "
+                         "AND message_id = %s FOR UPDATE", (owner_id, owner_id, message_id))
+
+    def cancel_order_draft(self, token):
+        self.connection.execute(
+            "UPDATE purchase_order_confirmations SET state = 'superseded' WHERE token = %s AND state = 'pending'",
+            (token,),
+        )
+
+    def supplier_order_prices(self, supplier):
+        """(material name, unit price) of this supplier's priced PO lines, newest first."""
+        return self.connection.execute(
+            """SELECT l.material_name, l.unit_price
+               FROM purchase_orders o JOIN purchase_order_lines l USING (order_id)
+               WHERE lower(btrim(o.supplier_name)) = lower(btrim(%s)) AND l.unit_price IS NOT NULL
+               ORDER BY COALESCE(o.order_date, (o.recorded_at AT TIME ZONE 'Asia/Jakarta')::date) DESC,
+                        o.recorded_at DESC, l.line_number
+               LIMIT 500""",
+            (" ".join(supplier.split()),),
+        ).fetchall()
+
+    def same_day_orders(self, supplier, order_date):
+        if order_date is None:
+            return 0
+        return self.connection.execute(
+            "SELECT count(*) FROM purchase_orders WHERE lower(btrim(supplier_name)) = lower(btrim(%s)) "
+            "AND order_date = %s",
+            (" ".join(supplier.split()), order_date),
+        ).fetchone()[0]
+
+    def post_order(self, row, actor_reference):
+        snapshot = row["snapshot"]
+        order_id = uuid4()
+        self.connection.execute(
+            """INSERT INTO purchase_orders (order_id, supplier_name, order_date, document_number, dp_requested,
+                                            recorded_at, source_reference, created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+            (order_id, snapshot["supplier"], snapshot["order_date"], snapshot["document_number"],
+             snapshot["dp_requested"], self.clock(), f"telegram-form:{row['chat_id']}:{row['message_id']}",
+             actor_reference),
+        )
+        for number, item in enumerate(snapshot["items"], 1):
+            self.connection.execute(
+                """INSERT INTO purchase_order_lines (order_id, line_number, category, width_mm, length_mm,
+                                                     grammage, material_name, quantity, unit_price)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (order_id, number, item["category"], item["width"], item["length"], item["grammage"],
+                 item["name"], Decimal(item["qty"]), None if item["price"] is None else Decimal(item["price"])),
+            )
+        return order_id
+
+    def consume_order(self, token, order_id):
+        result = self.connection.execute(
+            """UPDATE purchase_order_confirmations SET state = 'consumed', order_id = %s
+               WHERE token = %s AND state = 'pending' AND expires_at > clock_timestamp()""",
+            (order_id, token),
+        )
+        if result.rowcount != 1:
+            raise RuntimeError("confirmation expired during persistence")
+
+    def order_prices(self):
+        """(material name, supplier, unit price, day) of every priced PO line, newest first."""
+        return self.connection.execute(
+            """SELECT l.material_name, o.supplier_name, l.unit_price,
+                      COALESCE(o.order_date, (o.recorded_at AT TIME ZONE 'Asia/Jakarta')::date)
+               FROM purchase_orders o JOIN purchase_order_lines l USING (order_id)
+               WHERE l.unit_price IS NOT NULL
+               ORDER BY 4 DESC, o.recorded_at DESC, l.line_number
+               LIMIT 5000"""
+        ).fetchall()
