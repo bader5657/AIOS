@@ -51,6 +51,10 @@ class FakeTx:
     def stock(self):
         return [(self.s["names"][key], qty, key[1]) for key, qty in sorted(self.s["stock"].items())]
 
+    def minimums(self):
+        return [(key, self.s["names"][key], key[1], self.s["stock"][key], minimum)
+                for key, minimum in sorted(self.s.get("minimums", {}).items())]
+
     def post_receipt(self, row, reference):
         if self.s.get("fail"):
             raise RuntimeError("injected")
@@ -209,6 +213,29 @@ class GoodsReceiptTests(unittest.TestCase):
         reply = self.app.handle(OWNER, 1, "stok")
         self.assertLessEqual(len(reply), 4096)
         self.assertRegex(reply, r"\.\.\. dan [0-9]+ bahan lain$")
+
+    def test_stock_lists_low_materials_first_when_minimums_are_on(self):
+        for name, unit, qty in (("Kertas", "sheet", 400), ("Lem", "kg", 50), ("Tali", "roll", 3)):
+            self.store["stock"][(name.lower(), unit)] = Decimal(qty)
+            self.store["names"][(name.lower(), unit)] = name
+        self.store["minimums"] = {("kertas", "sheet"): Decimal(500), ("lem", "kg"): Decimal(10),
+                                  ("tali", "roll"): Decimal(3)}
+        self.assertEqual(self.app.handle(OWNER, 1, "stok"),
+                         "Stok bahan:\n- Kertas: 400 lembar\n- Lem: 50 kg\n- Tali: 3 roll")
+        self.app = GoodsReceipt(self.app._transactions, minimums=True)
+        self.assertEqual(self.app.handle(OWNER, 2, "stok"),
+                         "⚠️ Stok menipis (di bawah atau sama dengan batas):\n"
+                         "- Kertas: stok 400 lembar (batas 500 lembar)\n"
+                         "- Tali: stok 3 roll (batas 3 roll)\n\n"
+                         "Stok bahan:\n- Kertas: 400 lembar\n- Lem: 50 kg\n- Tali: 3 roll")
+        for number in range(200):
+            key = (f"bahan {number:03d} " + "x" * 70, "kg")
+            self.store["stock"][key] = Decimal(1)
+            self.store["names"][key] = key[0]
+            self.store["minimums"][key] = Decimal(5)
+        reply = self.app.handle(OWNER, 3, "stok")
+        self.assertLessEqual(len(reply), 4096)
+        self.assertRegex(reply, r"\.\.\. dan [0-9]+ bahan lain\n\nStok bahan:")
 
     def test_quiet_edit_only_answers_for_a_stored_draft(self):
         self.app.handle(OWNER, 5, "Supplier: A\nBarang:\nLem; 1 kg")

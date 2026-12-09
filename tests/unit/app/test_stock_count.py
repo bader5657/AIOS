@@ -53,6 +53,10 @@ class FakeTx:
         if row["state"] == "pending":
             row["state"] = "superseded"
 
+    def minimums(self):
+        return [(i, n, u, q, self.s["minimums"][i]) for i, (n, u, q, active) in sorted(self.s["materials"].items())
+                if active and i in self.s.get("minimums", {})]
+
     def lock_stock(self, ids):
         return {i: q for i, (n, u, q, active) in self.s["materials"].items() if i in ids and active}
 
@@ -134,6 +138,19 @@ class StockCountTests(unittest.TestCase):
         self.assertEqual(self.store["posted"][0][1], operator_reference(42))
         self.assertIn("sudah tersimpan", self.app.press(OWNER, preview.buttons[0][1])[0].text)
         self.assertEqual(len(self.store["posted"]), 1)
+
+    def test_saved_count_names_counted_materials_now_low(self):
+        self.store["minimums"] = {"m1": Decimal(3000), "m2": Decimal(20), "m3": Decimal(5)}
+        _, (saved,) = self.save()
+        self.assertNotIn("menipis", saved.text)  # minimums off
+        self.app = StockCount(self.app._transactions, minimums=True)
+        _, replies = self.save(KARYAWAN, 6, "Sisa bahan:\nSH EF 1200x1020: 2.000\nLem: 25")
+        low = ("\n⚠️ Stok menipis (di bawah atau sama dengan batas):\n"
+               "- SH EF 1200x1020: stok 2.000 lembar (batas 3.000 lembar)\n")
+        # Benang (4 of 5) is low too, but was not counted.
+        self.assertIn(low + "Ketik stok", replies[0].text)
+        self.assertTrue(replies[1].text.endswith(low.rstrip("\n")))
+        self.assertEqual([r.chat_id for r in replies], [7, 42])
 
     def test_karyawan_saves_and_the_owner_is_told_with_surplus_warning(self):
         _, replies = self.save(KARYAWAN)

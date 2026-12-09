@@ -13,6 +13,10 @@ lines left empty are not changed. Simpan is refused if the stock changed
 after the preview (for example a delivery note saved meanwhile), so a count
 never erases a receipt.
 
+With minimums on (rencana F1, docs/business/stok_menipis.md), the saved
+reply, and the Owner's notice, list the counted materials now at or below
+their minimum.
+
 Uses the goods-receipt transactions (same role, same lock); one transaction
 per request, replies sent after it commits.
 """
@@ -22,7 +26,9 @@ import re
 import secrets
 
 from core.app.business_members import DENIED, Reply, _private
-from core.app.goods_receipt import ROLE_NAMES, _access, _positive_id, operator_reference
+from core.app.goods_receipt import (
+    LOW_STOCK_HEADING, ROLE_NAMES, _access, _positive_id, low_stock, low_stock_lines, operator_reference,
+)
 from core.app.goods_receipt_form import UNITS, _quantity, quantity_text
 
 START = "sisa bahan"
@@ -37,6 +43,8 @@ FORM_LIMIT = 3900
 # person's own numbers, which may be longer than the system's.
 FORM_BUDGET = 3300
 REPLY_BUDGET = 3700
+# Low-stock lines after the summary, which is shortened by as much.
+LOW_BUDGET = 300
 EDITED = "Edit tidak disimpan. Pratinjau sisa bahan dari pesan itu dibatalkan; kirim form baru."
 HELP = ("Cara melaporkan sisa bahan:\n"
         "1. Salin pesan berikut (mulai dari \"Sisa bahan:\").\n"
@@ -110,8 +118,9 @@ def parse_counts(text, materials):
 
 
 class StockCount:
-    def __init__(self, transactions):
+    def __init__(self, transactions, minimums=False):
         self._transactions = transactions
+        self._minimums = minimums is True
 
     def handle(self, actor, message_id, text):
         """Replies for the commands and form; None for any other text."""
@@ -233,15 +242,21 @@ class StockCount:
             return [Reply(actor.chat_id, CHANGED)]
         count_id = tx.post_count(row, operator_reference(actor.user_id))
         tx.consume_count(token, count_id)
-        summary = _summary(lines)
+        low = ""
+        if self._minimums:
+            rows = low_stock(tx.minimums(), {line["material_id"] for line in lines})
+            if rows:
+                low = "\n" + LOW_STOCK_HEADING + "\n" + "\n".join(low_stock_lines(rows, LOW_BUDGET))
+        summary = _summary(lines, REPLY_BUDGET - len(low))
         replies = [Reply(actor.chat_id, "Sisa bahan tersimpan; stok sudah diperbarui.\n" + summary
-                         + "\nKetik stok untuk melihat stok.")]
+                         + low + "\nKetik stok untuk melihat stok.")]
         role, name, owner_id = access
         surplus = any(Decimal(line["counted"]) > Decimal(line["system"]) for line in lines)
         if role != "owner":
             text = f"ℹ️ {name} ({ROLE_NAMES[role]}) melaporkan sisa bahan.\n" + summary
             if surplus:
                 text += "\nAda selisih lebih: mungkin ada surat jalan yang belum dicatat. Mohon dicek."
+            text += low
             replies.append(Reply(owner_id, text))
         return replies
 

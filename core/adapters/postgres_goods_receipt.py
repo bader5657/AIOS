@@ -76,6 +76,9 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('receipt_cancellations'),
                                                            'UPDATE'), FALSE)
+                      -- Stok menipis (0017): minimums are settings, but never truncated.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('material_minimums'),
+                                                      'TRUNCATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -633,3 +636,27 @@ class _Transaction:
         )
         if result.rowcount != 1:
             raise RuntimeError("confirmation expired during persistence")
+
+    # Stok menipis (migration 0017, docs/business/stok_menipis.md).
+
+    def minimums(self):
+        """(material_id, name, unit, stock, minimum) of every active material with a minimum."""
+        return self.connection.execute(
+            "SELECT m.material_id, m.name, m.unit, m.stock_qty, n.min_qty "
+            "FROM material_minimums n JOIN material_stock m ON m.material_id = n.material_id "
+            "WHERE m.is_active ORDER BY lower(m.name), m.unit"
+        ).fetchall()
+
+    def set_minimum(self, material_id, quantity, actor_reference):
+        self.connection.execute(
+            "INSERT INTO material_minimums (material_id, min_qty, updated_at, updated_by_actor_reference) "
+            "VALUES (%s, %s, clock_timestamp(), %s) ON CONFLICT (material_id) DO UPDATE "
+            "SET min_qty = EXCLUDED.min_qty, updated_at = EXCLUDED.updated_at, "
+            "updated_by_actor_reference = EXCLUDED.updated_by_actor_reference",
+            (material_id, quantity, actor_reference),
+        )
+
+    def clear_minimum(self, material_id):
+        """True if a minimum was removed."""
+        return self.connection.execute(
+            "DELETE FROM material_minimums WHERE material_id = %s", (material_id,)).rowcount == 1

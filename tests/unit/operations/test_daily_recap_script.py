@@ -87,6 +87,29 @@ class DailyRecapTests(unittest.TestCase):
         self.assertEqual(sum(t.count("Bahan ") for t in texts), 400)
         self.assertEqual(recap._pack(["a" * 5000]), ["a" * (recap.MESSAGE_LIMIT - 1) + "…"])
 
+    def test_low_stock_section_even_on_a_quiet_day(self):
+        low = [{"name": "SH EF 600x1000", "unit": "sheet", "stock": Decimal("400.000000"),
+                "minimum": Decimal("500.000000")},
+               {"name": "Lem", "unit": "kg", "stock": Decimal("2.5"), "minimum": Decimal("2.5")}]
+        (text,) = recap.build(DAY, data(low=low))
+        self.assertEqual(text, "🗓️ Rekap AIOS Sabtu 05-12-2026\nTidak ada catatan kemarin.\n\n"
+                               "📉 Stok menipis (2 bahan, di bawah atau sama dengan batas)\n"
+                               "- SH EF 600x1000: stok 400 lembar (batas 500 lembar)\n"
+                               "- Lem: stok 2,5 kg (batas 2,5 kg)")
+        (text,) = recap.build(DAY, data(low=low[:1], receipts=[receipt()]))
+        self.assertIn("Tidak ada yang perlu dicek.\n📉 1 bahan stoknya menipis.\n", text)
+        self.assertTrue(text.endswith("- SH EF 600x1000: stok 400 lembar (batas 500 lembar)"))
+
+    def test_minimums_are_read_only_when_turned_on(self):
+        self.assertNotIn("material_minimums", recap.recap_sql(DAY))
+        self.assertIn("material_minimums", recap.recap_sql(DAY, minimums=True))
+        seen = []
+        recap.fetch(DAY, lambda *c: (seen.append(c), (1, ""))[1], minimums=True)
+        self.assertIn("material_minimums", seen[0][-1])
+        self.assertTrue(recap.minimums_enabled({"AIOS_STOCK_MINIMUMS_ENABLED": "1", "AIOS_GOODS_RECEIPT_ENABLED": "1"}))
+        for environment in ({"AIOS_STOCK_MINIMUMS_ENABLED": "1"}, {"AIOS_GOODS_RECEIPT_ENABLED": "1"}, {}):
+            self.assertFalse(recap.minimums_enabled(environment))
+
     def test_people_match_the_bot_references(self):
         from core.app.goods_receipt import operator_reference
         self.assertEqual(recap.operator_reference(123456), operator_reference(123456))
