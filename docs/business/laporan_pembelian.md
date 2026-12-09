@@ -70,8 +70,9 @@ diharapkan".
 
 Keputusan Owner 2026-12-09:
 
-1. **Cara mencatat PO**: foto PO / nota dibaca AI, pratinjau, lalu Simpan
-   (sama seperti foto surat jalan).
+1. **Cara mencatat PO**: foto PO, nota atau DO dibaca AI, pratinjau, lalu
+   Simpan (sama seperti foto surat jalan). Ketiganya jalan yang sama, karena
+   harga bisa ada di salah satunya saja.
 2. **Siapa**: Owner dan Admin.
 3. **Harga dibedakan per supplier**, dan harga **sudah termasuk PPN**.
 4. **DP**: dicatat, diberi peringatan bila tidak sama dengan 50%, dan
@@ -94,9 +95,9 @@ Langkah (satu PR per langkah, urut):
 
 | Kode | Isi |
 |---|---|
-| 8b | Catat PO dari foto: baris PO (kategori, ukuran, gramatur, dipesan, harga/lbr), supplier, tanggal; peringatan tulisan kurang jelas dan harga beda jauh. Harga terakhir per supplier dan bahan menjadi **daftar harga** otomatis; `harga` memakainya. |
+| 8b | Catat PO dari foto PO, nota atau DO: baris PO (kategori, ukuran, gramatur, dipesan, harga/lbr), supplier, tanggal; peringatan tulisan kurang jelas dan harga beda jauh. Harga terakhir per supplier dan bahan menjadi **daftar harga** otomatis; `harga` memakainya. |
 | 8c | Masukkan data lama dari Excel Owner (skrip di server; file tidak masuk repo). |
-| 8d | Surat jalan dicocokkan ke PO (kategori + ukuran + gramatur, supplier): diterima, sisa, status (Lengkap / Sebagian / Belum diterima). Nilai surat jalan dari harga PO; `laporan pembelian` memakainya. |
+| 8d | Surat jalan dicocokkan ke PO (kategori + ukuran + gramatur, supplier): diterima, sisa, status (Lengkap / Sebagian / Belum diterima). Bila ada beberapa PO yang masih terbuka untuk bahan yang sama, yang dipakai **PO terlama dulu**; pratinjau menyebut PO mana, dan Owner/Admin bisa memilih PO lain dengan tombol. Nilai surat jalan dari harga PO; `laporan pembelian` memakainya. |
 | 8e | DP: DP diminta (dari foto), peringatan bila tidak 50%, dibayar dan foto bukti transfer. |
 | 8f | `ekspor` menjadi satu file terpadu dengan rumus: Riwayat, EF, SF, Rekap, PO, Dokumen (DP), Rekap bulan, Stok. |
 
