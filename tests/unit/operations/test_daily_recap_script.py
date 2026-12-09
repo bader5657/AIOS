@@ -106,6 +106,9 @@ class DailyRecapTests(unittest.TestCase):
         seen = []
         recap.fetch(DAY, lambda *c: (seen.append(c), (1, ""))[1], minimums=True)
         self.assertIn("material_minimums", seen[0][-1])
+        self.assertTrue(recap.minimums_enabled({"AIOS_STOCK_MINIMUMS_ENABLED": "1", "AIOS_GOODS_RECEIPT_ENABLED": "1"}))
+        for environment in ({"AIOS_STOCK_MINIMUMS_ENABLED": "1"}, {"AIOS_GOODS_RECEIPT_ENABLED": "1"}, {}):
+            self.assertFalse(recap.minimums_enabled(environment))
 
     def test_people_match_the_bot_references(self):
         from core.app.goods_receipt import operator_reference

@@ -10,7 +10,7 @@ every morning at 08:00 WIB, for the previous day (WIB):
 - delivery notes cancelled;
 - sisa bahan reports, with usage and "selisih lebih";
 - new customers;
-- with AIOS_STOCK_MINIMUMS_ENABLED=1 (rencana F1, docs/business/stok_menipis.md):
+- with AIOS_STOCK_MINIMUMS_ENABLED=1 and goods receipt on (rencana F1, docs/business/stok_menipis.md):
   materials whose stock is now at or below their minimum.
 
 Run as root by aios-recap.timer with runtime.env as the environment. Reads
@@ -302,13 +302,19 @@ def send(token, chat_id, text):
             raise RuntimeError("Telegram refused the message")
 
 
+def minimums_enabled(environment):
+    """Low stock is read only when the bot has stok menipis on (it needs goods receipt too)."""
+    return (environment.get("AIOS_STOCK_MINIMUMS_ENABLED") == "1"
+            and environment.get("AIOS_GOODS_RECEIPT_ENABLED") == "1")
+
+
 def main():
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token:
         print("RECAP CONFIG ERROR: TELEGRAM_BOT_TOKEN missing", file=sys.stderr)
         return 2
     day = datetime.now(ZONE).date() - timedelta(days=1)
-    data = fetch(day, minimums=os.environ.get("AIOS_STOCK_MINIMUMS_ENABLED") == "1")
+    data = fetch(day, minimums=minimums_enabled(os.environ))
     if data is None:
         print("RECAP ERROR: database did not answer", file=sys.stderr)
         return 1
