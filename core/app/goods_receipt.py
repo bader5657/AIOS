@@ -18,6 +18,9 @@ Rencana no 6a (Owner decisions 2026-12-06): the preview warns, without
 refusing, about a delivery note already recorded (same supplier and number),
 a price more than 20% away from the material's last price, and a quantity
 far above the material's largest earlier receipt.
+
+With minimums on (rencana F1, docs/business/stok_menipis.md), `stok` starts
+with the materials at or below their minimum.
 """
 from datetime import timedelta, timezone
 from decimal import Decimal
@@ -41,6 +44,8 @@ PREVIEW_LIMIT = 3900  # Telegram allows 4096 characters; the token line is inclu
 WIB = timezone(timedelta(hours=7))
 CONFIRM_COMMAND = "konfirmasi_barang"
 STOCK_REPLY_LIMIT = 3900
+LOW_STOCK_BUDGET = 1200
+LOW_STOCK_HEADING = "⚠️ Stok menipis (di bawah atau sama dengan batas):"
 INVALID = (
     "Data barang masuk tidak valid. Periksa: Supplier wajib diisi; setiap barang "
     "satu baris 'nama; jumlah satuan; harga; coli' dengan satuan kg, lembar, pcs, "
@@ -86,6 +91,25 @@ def _access(tx, user_id):
     return (member[0], member[1], owner[0])
 
 
+def low_stock(minimums, material_ids=None):
+    """Rows (id, name, unit, stock, minimum) at or below their minimum, optionally only `material_ids`."""
+    return [row for row in minimums
+            if row[3] <= row[4] and (material_ids is None or str(row[0]) in material_ids)]
+
+
+def low_stock_lines(rows, budget=LOW_STOCK_BUDGET):
+    """'- name: stok X (batas Y)' per row, cut to `budget` characters."""
+    lines, size = [], 0
+    for shown, (_, name, unit, stock, minimum) in enumerate(rows):
+        line = f"- {name}: stok {quantity_text(stock, unit)} (batas {quantity_text(minimum, unit)})"
+        if size + 1 + len(line) > budget:
+            lines.append(f"... dan {len(rows) - shown} bahan lain")
+            break
+        lines.append(line)
+        size += 1 + len(line)
+    return lines
+
+
 def operator_reference(telegram_user_id):
     """Stable `operator:<uuid4-shaped>` reference required by migration 0005."""
     digest = hashlib.sha256(b"aios-business-owner:" + str(telegram_user_id).encode()).digest()
@@ -93,9 +117,11 @@ def operator_reference(telegram_user_id):
 
 
 class GoodsReceipt:
-    def __init__(self, transactions, suppliers=False):
+    def __init__(self, transactions, suppliers=False, minimums=False):
         self._transactions = transactions
         self._suppliers = suppliers is True
+        # Stok menipis (F1) needs migration 0017 and its grants first.
+        self._minimums = minimums is True
 
     def handle(self, actor, message_id, text):
         kind = input_kind(text)
@@ -108,7 +134,7 @@ class GoodsReceipt:
             if access is None:
                 return "Akses ditolak."
             if kind == "stock":
-                return self._stock(tx.stock())
+                return self._stock(tx.stock(), low_stock(tx.minimums()) if self._minimums else ())
             if kind == "start":
                 return HELP + "\n\n" + TEMPLATE
             if kind == "cancel":
@@ -327,11 +353,12 @@ class GoodsReceipt:
                 "Ketik stok untuk melihat stok.")
 
     @staticmethod
-    def _stock(rows):
+    def _stock(rows, low=()):
         if not rows:
             return "Stok masih kosong. Catat barang masuk dulu dengan: catat barang masuk"
-        lines = ["Stok bahan:"]
-        size = len(lines[0])
+        lines = [LOW_STOCK_HEADING, *low_stock_lines(low), ""] if low else []
+        lines.append("Stok bahan:")
+        size = sum(len(line) + 1 for line in lines)
         for shown, (name, quantity, unit) in enumerate(rows):
             line = f"- {name}: {quantity_text(quantity, unit)}"
             # Telegram rejects texts over 4096 characters; keep room for the tail.

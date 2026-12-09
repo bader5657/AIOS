@@ -34,11 +34,12 @@ Telegram `status` menampilkan `aktif`.
 | Daftar supplier | `AIOS_SUPPLIERS_ENABLED=1` | `Suppliers: enabled` | `Supplier    : aktif` | `docs/business/daftar_supplier.md` |
 | Sisa bahan | `AIOS_STOCK_COUNT_ENABLED=1` | `Stock count: enabled` | `Sisa bahan  : aktif` | `docs/business/sisa_bahan.md` |
 | Koreksi barang masuk | `AIOS_RECEIPT_CORRECTION_ENABLED=1` | `Receipt correction: enabled` | `Koreksi     : aktif` | `docs/business/koreksi_stok.md` |
+| Batas stok (stok menipis) | `AIOS_STOCK_MINIMUMS_ENABLED=1` (juga dibaca rekap pagi) | `Stock minimums: enabled` | `Batas stok  : aktif` | `docs/business/stok_menipis.md` |
 
 Peringatan di pratinjau barang masuk (6a) tidak punya pengaturan sendiri;
 selalu aktif bersama barang masuk.
 
-Ketergantungan: **supplier, sisa bahan dan koreksi** hanya jalan bila barang
+Ketergantungan: **supplier, sisa bahan, koreksi dan batas stok** hanya jalan bila barang
 masuk juga aktif. **Baca foto** tetap tertulis `aktif` di `status`, tetapi
 foto ditolak bila barang masuk mati. Admin / Karyawan memakai koneksi
 database barang masuk (`AIOS_GOODS_RECEIPT_DATABASE_URL`).
@@ -65,6 +66,7 @@ Dijalankan sekali, masing-masing dalam satu transaksi:
 | 0014 | Ganti nama dan gabung supplier | `supplier_changes_runtime_role.sql` |
 | 0015 | Sisa bahan | `stock_counts_runtime_role.sql` |
 | 0016 | Pembatalan surat jalan | `receipt_cancellations_runtime_role.sql` |
+| 0017 | Batas stok minimum | `material_minimums_runtime_role.sql` |
 
 Setiap migrasi punya file `.down.sql`. Jangan dijalankan tanpa dipandu:
 sebagian ikut menghapus data. `0015` dan `0016` menolak berjalan bila sudah
@@ -72,9 +74,10 @@ ada laporan sisa bahan atau pembatalan surat jalan.
 
 Bot memakai dua role database: `aios_customer_runtime` (pelanggan) dan
 `aios_goods_receipt_runtime` (barang masuk, Admin / Karyawan, supplier, sisa
-bahan, koreksi). Hak aksesnya dibatasi per tabel: catatan riwayat (surat
+bahan, koreksi, batas stok). Hak aksesnya dibatasi per tabel: catatan riwayat (surat
 jalan, gerakan stok, laporan sisa, pembatalan, audit) hanya bisa ditambah,
-tidak bisa diubah atau dihapus lewat bot.
+tidak bisa diubah atau dihapus lewat bot. Batas stok hanya pengaturan, jadi
+boleh diubah dan dihapus.
 
 ## Jadwal otomatis
 
@@ -99,7 +102,7 @@ File unit ada di `deploy/systemd/`. Pasang: salin ke `/etc/systemd/system/`,
    kosong: buat role `aios_customer_runtime` dan `aios_goods_receipt_runtime`
    dengan password acak (cara di runbook aktivasi pelanggan dan barang
    masuk), cocokkan dengan alamat database di `runtime.env`, lalu migrasi
-   0001–0016 berurutan beserta hak aksesnya, lalu daftarkan Owner
+   0001–0017 berurutan beserta hak aksesnya, lalu daftarkan Owner
    (`scripts/bootstrap_business_owner.py`, dipandu).
 3. `aios.service`, lalu ketiga timer di atas.
 4. Bila baca foto dipakai: container `aios-ollama` dan model (lihat

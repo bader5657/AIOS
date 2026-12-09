@@ -9,7 +9,9 @@ every morning at 08:00 WIB, for the previous day (WIB):
   largest before;
 - delivery notes cancelled;
 - sisa bahan reports, with usage and "selisih lebih";
-- new customers.
+- new customers;
+- with AIOS_STOCK_MINIMUMS_ENABLED=1 (rencana F1, docs/business/stok_menipis.md):
+  materials whose stock is now at or below their minimum.
 
 Run as root by aios-recap.timer with runtime.env as the environment. Reads
 the database read-only through `docker exec aios-postgres psql`, like the
@@ -41,8 +43,19 @@ LIVE = "NOT EXISTS (SELECT 1 FROM receipt_cancellations x WHERE x.receipt_id = {
 WHEN = "to_char({} AT TIME ZONE 'Asia/Jakarta', '{}')"
 
 
-def recap_sql(day):
-    """One read-only query returning the day's recap as a JSON object."""
+LOW = """,
+  'low', COALESCE((SELECT json_agg(json_build_object('name', m.name, 'unit', m.unit,
+                                                     'stock', m.stock_qty, 'minimum', n.min_qty)
+                                   ORDER BY lower(m.name), m.unit)
+    FROM material_minimums n JOIN material_stock m ON m.material_id = n.material_id
+    WHERE m.is_active AND m.stock_qty <= n.min_qty), '[]'::json)"""
+
+
+def recap_sql(day, minimums=False):
+    """One read-only query returning the day's recap as a JSON object.
+
+    minimums: also read the stock at or below its minimum (needs migration 0017).
+    """
     if type(day) is not date:
         raise TypeError("day must be a date")
     lo = f"((DATE '{day.isoformat()}')::timestamp AT TIME ZONE 'Asia/Jakarta')"
@@ -118,7 +131,7 @@ SELECT json_build_object(
                                                            'by', a.owner_id)
                                          ORDER BY c.created_at)
     FROM customers c LEFT JOIN customer_registration_audit a ON a.customer_id = c.customer_id
-    WHERE c.created_at >= {lo} AND c.created_at < {hi}), '[]'::json)
+    WHERE c.created_at >= {lo} AND c.created_at < {hi}), '[]'::json){LOW if minimums is True else ""}
 )"""
 
 
@@ -131,12 +144,12 @@ def run(*command):
     return done.returncode, done.stdout.strip()
 
 
-def fetch(day, runner=run):
+def fetch(day, runner=run, minimums=False):
     """The day's recap data, or None when the database could not answer."""
     code, out = runner(
         "docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", "aios-postgres",
         "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -v ON_ERROR_STOP=1 -c "$1"',
-        "sh", recap_sql(day))
+        "sh", recap_sql(day, minimums))
     if code != 0 or not out:
         return None
     return parse(out)
@@ -228,6 +241,7 @@ def build(day, data):
     title = f"🗓️ Rekap AIOS {DAYS[day.weekday()]} {day.strftime('%d-%m-%Y')}"
     receipts, cancellations = data["receipts"], data["cancellations"]
     counts, customers = data["counts"], data["customers"]
+    low = data.get("low") or []
     body, checks = [], 0
     if receipts:
         body.append(f"\n📦 Barang masuk ({len(receipts)})")
@@ -250,12 +264,20 @@ def build(day, data):
         body.append(f"\n👤 Pelanggan baru ({len(customers)})")
         for c in customers:
             body.append(f"- {c['name']}, {c['city']} (oleh {names.get(c['by'], 'tidak diketahui')})")
+    stock = []
+    if low:
+        stock.append(f"\n📉 Stok menipis ({len(low)} bahan, di bawah atau sama dengan batas)")
+        for item in low:
+            stock.append(f"- {item['name']}: stok {quantity_text(item['stock'], item['unit'])} "
+                         f"(batas {quantity_text(item['minimum'], item['unit'])})")
     if not body:
-        return [title + "\nTidak ada catatan kemarin."]
+        return _pack([title + "\nTidak ada catatan kemarin."] + stock)
     summary = (f"{len(receipts)} barang masuk, {len(cancellations)} dibatalkan, "
                f"{len(counts)} laporan sisa bahan, {len(customers)} pelanggan baru.")
     summary += f"\n⚠️ {checks} hal perlu dicek (tanda ⚠️ di bawah)." if checks else "\nTidak ada yang perlu dicek."
-    return _pack([title, summary] + body)
+    if low:
+        summary += f"\n📉 {len(low)} bahan stoknya menipis."
+    return _pack([title, summary] + body + stock)
 
 
 def _pack(lines):
@@ -286,7 +308,7 @@ def main():
         print("RECAP CONFIG ERROR: TELEGRAM_BOT_TOKEN missing", file=sys.stderr)
         return 2
     day = datetime.now(ZONE).date() - timedelta(days=1)
-    data = fetch(day)
+    data = fetch(day, minimums=os.environ.get("AIOS_STOCK_MINIMUMS_ENABLED") == "1")
     if data is None:
         print("RECAP ERROR: database did not answer", file=sys.stderr)
         return 1

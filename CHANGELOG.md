@@ -41,6 +41,9 @@ Added
 - Daily recap to the Owner at 08:00 WIB: yesterday's goods received with
   what needs checking, cancellations, sisa bahan and new customers
   (`docs/business/rekap_harian.md`, `aios-recap.timer`)
+- Low-stock warnings (`batas stok`): the Owner / Admin set a minimum per
+  material; `stok`, saved sisa bahan and the daily recap name materials at
+  or below it (`docs/business/stok_menipis.md`, migration 0017)
 
 ## 0.1.0-alpha
 
