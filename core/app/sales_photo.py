@@ -9,6 +9,7 @@ so nothing read from a photo is saved without the person checking it.
 Only the fields of the form are kept. Phone numbers, addresses and bank
 accounts on the paper are never asked for and never stored.
 """
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 import re
 
@@ -144,7 +145,10 @@ def _when(value):
     return _date(text)
 
 
-def form_from_sales_reading(reading, direct=False):
+FAR_DAYS = 30
+
+
+def form_from_sales_reading(reading, direct=False, today=None):
     """(form text, notes, written) from a reading; raise ValueError if nothing usable.
 
     written: {'lines': [row amount or None], 'total': grand total or None}, to check the sums.
@@ -184,6 +188,11 @@ def form_from_sales_reading(reading, direct=False):
     if missing:
         notes.insert(0, "⚠️ Tidak terbaca: " + ", ".join(missing)
                      + (". Tanggal memakai hari ini." if missing == ["tanggal"] else ". Isi sendiri."))
+    if when and today is not None:
+        day = datetime.strptime(when, "%d-%m-%Y").date()
+        if abs((day - today).days) > FAR_DAYS:
+            notes.append(f"⚠️ Tanggal di nota terbaca {when}, lebih dari {FAR_DAYS} hari dari hari ini. "
+                         "Cocokkan dengan kertasnya; bila salah, ganti baris Tanggal.")
     if place:
         notes.append(f"Tempat di nota: {place}.")
     unclear = reading.get("unclear")

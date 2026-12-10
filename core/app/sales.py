@@ -202,6 +202,11 @@ def parse_day(raw):
         raise FormError(f"tanggal \"{raw}\" tidak terbaca; tulis seperti 15-06-2026") from None
 
 
+def bad_day(error, example):
+    """The reply to an unreadable day: the whole command to send, in one message (Owner test 2026-12-10)."""
+    return f"{error}.\nKirim perintahnya utuh dalam satu pesan, mis.:\n{example}"
+
+
 def day_warnings(day, today, order_date, what):
     """Warnings for a day after today or before the order (written, never refused)."""
     warnings = []
@@ -223,7 +228,10 @@ def parse_customer_form(lines, current):
             raise FormError(f"baris \"{line.strip()[:40]}\" tidak dikenal; pakai Nama, Alamat, Kota, No. Telp, Ket")
         if field in written:
             raise FormError(f"{label.strip()} ditulis dua kali")
-        written[field] = " ".join(value.split()) or None
+        value = " ".join(value.split())
+        while len(value) > 2 and value[0] == "(" and value[-1] == ")" and "(" not in value[1:-1]:
+            value = value[1:-1].strip()  # "(Jl. Mawar 5)": brackets copied from the sample text
+        written[field] = value or None
     if not written:
         raise FormError("tulis data yang diubah, mis. \"Alamat: Jl. Mawar 5\"")
     checks = {"name": (CustomerName, "Nama minimal 2 huruf"), "address": (CustomerAddress, "Alamat minimal 5 huruf"),
@@ -696,7 +704,7 @@ class Sales:
             try:
                 day = parse_day(match["date"])
             except FormError as error:
-                return [Reply(actor.chat_id, f"{error}.")]
+                return [Reply(actor.chat_id, bad_day(error, f"nota {code} {match['mode'].casefold()} 15-06-2026"))]
         lines = tx.sales_order_lines(order["order_id"])
         names = {line[0]: line[1] for line in lines}
         units = _units(tx)
@@ -778,7 +786,8 @@ class Sales:
             try:
                 day = parse_day(match["date"])
             except FormError as error:
-                return [Reply(actor.chat_id, f"{error}.")]
+                return [Reply(actor.chat_id, bad_day(error, f"bayar {code} {format(amount, ',').replace(',', '.')} "
+                                                            f"{method} 15-06-2026"))]
             warnings = day_warnings(day, today, order["order_date"], "bayar")
         summary = next(s for s in tx.sales_summaries(order["customer_id"]) if s["number"] == order["order_number"])
         tx.add_sales_payment(order["order_id"], amount, method, day, operator_reference(actor.user_id))
@@ -850,7 +859,7 @@ class Sales:
         try:
             day = parse_day(match["date"])
         except FormError as error:
-            return [Reply(actor.chat_id, f"{error}.")]
+            return [Reply(actor.chat_id, bad_day(error, f"ubah tanggal {code} 15-06-2026"))]
         old = order["order_date"]
         if day == old:
             return [Reply(actor.chat_id, f"Tanggal {code} sudah {day:%d-%m-%Y}. Tidak ada yang berubah.")]
@@ -880,7 +889,7 @@ class Sales:
         try:
             day = parse_day(match["date"])
         except FormError as error:
-            return [Reply(actor.chat_id, f"{error}.")]
+            return [Reply(actor.chat_id, bad_day(error, f"ubah tanggal {note_code(number)} 15-06-2026"))]
         note = tx.sales_note(number)
         if note is None:
             return [Reply(actor.chat_id, f"Nota {note_code(number)} tidak ada. Ketik pesanan P-7 untuk melihat "
@@ -902,7 +911,7 @@ class Sales:
         try:
             day = parse_day(match["date"])
         except FormError as error:
-            return [Reply(actor.chat_id, f"{error}.")]
+            return [Reply(actor.chat_id, bad_day(error, f"ubah tanggal bayar {code} 15-06-2026"))]
         rows = tx.sales_payment_rows(order["order_id"])
         if not rows:
             return [Reply(actor.chat_id, f"{code} belum punya pembayaran.")]

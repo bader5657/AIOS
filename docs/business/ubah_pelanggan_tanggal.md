@@ -48,6 +48,11 @@ harga dan stok tidak bisa diubah lewat perintah ini.
 
 - Tanggal sesudah hari ini.
 - Tanggal nota atau bayar sebelum tanggal pesanan.
+- Tanggal yang tidak terbaca dijawab dengan contoh perintah utuh, mis.
+  `ubah tanggal P-0001 15-06-2026` (tanggal harus satu pesan dengan
+  perintahnya).
+- Tanda kurung yang membungkus seluruh isi (mis. `Alamat: (Jl. Mawar 5)`,
+  tersalin dari teks contoh) dibuang; hasilnya terlihat di balasan.
 
 Pada jual langsung, mengubah tanggal pesanan ikut mengubah tanggal nota dan
 pembayarannya, karena terjadi di hari yang sama.

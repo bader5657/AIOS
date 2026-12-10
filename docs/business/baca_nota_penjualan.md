@@ -64,6 +64,8 @@ lembar untuk `800 lbr`, per box untuk `120 box`.
 - Pelanggan yang namanya sama dibedakan dengan tempat yang tertulis di nota
   (mis. `Daleman`).
 - Tulisan yang kurang jelas disebutkan, agar dicocokkan dengan kertasnya.
+- Tanggal di nota lebih dari 30 hari dari hari ini (uji P-0001: 09-06-2026
+  terbaca, padahal pesanan Desember).
 - Plafon Rp20 juta, tempo lebih dari 60 hari dan tagihan lewat jatuh tempo,
   seperti pada form pesanan.
 
