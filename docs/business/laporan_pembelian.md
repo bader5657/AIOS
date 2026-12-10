@@ -316,3 +316,7 @@ Pemasangan di server (setelah L1–L5):
 | D4 | Jalankan ulang bot (`sudo systemctl restart aios`, lalu `systemctl is-active aios`) | `active` |
 | D5 | Telegram: `sisa po` | `Semua PO sudah lengkap diterima. 👍` (semua PO lama sudah ditandai di L4) |
 | D6 | Telegram: kirim form barang masuk dari supplier itu dengan satu lembaran, lalu tekan **Batal** | Pratinjau memuat "tidak ada PO untuk barang ini"; tidak ada yang tersimpan |
+
+Hasil di server 2026-12-10: D1–D6 lulus. `sisa po` menjawab "Semua PO sudah
+lengkap diterima" (semua PO lama ditandai di L4); pratinjau surat jalan uji
+(dibatalkan, tidak disimpan) memberi peringatan "tidak ada PO untuk barang ini".
