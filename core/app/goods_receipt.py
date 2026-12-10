@@ -320,9 +320,7 @@ class GoodsReceipt:
             if "written" in item:
                 # Cut in the preview only (the whole text is kept): 20 long written
                 # names must still fit one Telegram message.
-                written = item["written"] if len(item["written"]) <= WRITTEN_SHOWN \
-                    else item["written"][:WRITTEN_SHOWN - 1] + "…"
-                text += " [tertulis: " + json.dumps(written, ensure_ascii=False) + "]"
+                text += " [tertulis: " + _shown(item["written"]) + "]"
             lines.append(text)
         if total:
             lines.append("Total: " + rupiah(total) + ("" if priced else " (sebagian tanpa harga)"))
@@ -510,6 +508,15 @@ class GoodsReceipt:
             lines.append(line)
             size += 1 + len(line)
         return "\n".join(lines)
+
+
+def _shown(written):
+    """The written name quoted, at most WRITTEN_SHOWN characters inside the quotes once escaped."""
+    shown = json.dumps(written, ensure_ascii=False)
+    while len(shown) > WRITTEN_SHOWN + 2:
+        written = written[:-2 if written.endswith("…") else -1].rstrip("…") + "…"
+        shown = json.dumps(written, ensure_ascii=False)
+    return shown
 
 
 _SHEET_SIZE = re.compile(r"(?<![0-9])([0-9]{2,5})x([0-9]{2,5})(?![0-9])")

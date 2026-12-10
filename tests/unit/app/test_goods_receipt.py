@@ -369,6 +369,11 @@ class GoodsReceiptTests(unittest.TestCase):
         preview = self.app.handle(OWNER, 2, "Supplier: A\nBarang:\n" + quoted)
         self.assertIn("konfirmasi_barang", preview)
         self.assertLessEqual(len(preview), 4096)
+        controls = "".join(f"{chr(1) * 40} Sheet E Flute {700 + n}x565 K125/M125/M125; 10 lembar\n"
+                           for n in range(20))
+        preview = self.app.handle(OWNER, 3, "Supplier: A\nBarang:\n" + controls)
+        self.assertIn("konfirmasi_barang", preview)
+        self.assertLessEqual(len(preview), 4096)
 
     def test_operator_reference_matches_migration_0005_pattern(self):
         reference = operator_reference(42)

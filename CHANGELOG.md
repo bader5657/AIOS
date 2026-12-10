@@ -63,8 +63,9 @@ Added
   new note gets one name; long written names no longer make a valid form too
   large; PO buttons use the whole PO number; more sheets than fit on the
   buttons get a "Lembaran berikutnya" button
-- The preview shows at most 40 characters of a written sheet name, so 20 long
-  names always fit one Telegram message (the whole text is kept)
+- The preview shows at most 40 characters of a written sheet name, counted
+  after escaping, so 20 long names always fit one Telegram message (the whole
+  text is kept)
 - Sheets are stored under one name: "Sheet E Flute 700x565 ..." and a size written
   the other way round go to the sheet already in stock, else to "SH EF 700x565 ...";
   the preview shows what was written

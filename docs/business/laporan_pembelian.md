@@ -381,7 +381,7 @@ sudah Lengkap masih bisa dipilih" tidak diubah: itu disengaja (Owner yang
 memilih).
 
 Temuan Codex atas PR #389 (PR #391): pratinjau menampilkan paling banyak 40
-huruf dari nama tertulis, supaya 20 barang dengan nama panjang tetap muat
+huruf dari nama tertulis (dihitung setelah tanda khusus ditulis, mis. `\"`), supaya 20 barang dengan nama panjang tetap muat
 satu pesan Telegram (teks lengkap tetap tersimpan). Tidak diubah: PO ke-39
 untuk satu lembaran yang sama (tidak realistis; pratinjau menyebut PO yang
 tidak muat), dan pilihan PO lama di draft saat pemasangan (belum pernah ada:
