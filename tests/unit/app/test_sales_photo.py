@@ -47,6 +47,19 @@ class SalesPhotoReadingTests(unittest.TestCase):
         with self.assertRaises(TooManyItems):
             form_from_sales_reading({"items": [{}] * 31})
 
+    def test_the_isi_coli_columns(self):
+        def item(quantity, coli, per_coli):
+            return {"name_text": "Inner EF Pelangi", "quantity_text": quantity, "coli_text": coli,
+                    "per_coli_text": per_coli, "price_text": "", "total_text": ""}
+        reading = {"customer": "Irfan", "place": "", "date_text": "09-06-2026", "total_text": "", "items": [
+            item("40 kd", "16", "50"), item("16 coli", "", "40"), item("", "10", "100"), item("40 kd", "16", "40")]}
+        form, notes, _ = form_from_sales_reading(reading)
+        self.assertTrue(form.endswith("Inner EF Pelangi; 40 kodi\nInner EF Pelangi; 16 coli isi 40\n"
+                                      "Inner EF Pelangi; 10 coli isi 100\nInner EF Pelangi; 40 kodi"))
+        self.assertIn("Tanggal: 09-06-2026", form)
+        self.assertEqual(notes, ["⚠️ Inner EF Pelangi: 40 kodi = 800 lembar, tetapi isi coli 16 × 40 = 640 lembar. "
+                                 "Cocokkan dengan barangnya."])
+
     def test_captions(self):
         self.assertFalse(photo_kind("Baca nota"))
         self.assertFalse(photo_kind("pesanan:"))

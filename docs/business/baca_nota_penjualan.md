@@ -32,7 +32,24 @@ Langkah bot:
 Ada yang salah: salin teks form, perbaiki, lalu kirim. Form yang diketik
 langsung tersimpan.
 
+## Kolom nota yang dibaca
+
+Nota Suplier Box mempunyai kolom: **Banyaknya**, **Nama Barang**, **Isi coli**
+(dua kolom: **coli** dan **Lembar**), **Harga satuan** dan **Jumlah**.
+
+| Banyaknya | Isi coli: coli / Lembar | Baris form |
+|---|---|---|
+| `40 kd` | kosong | `40 kodi` |
+| `40 kd` | 16 / 50 | `40 kodi` (dicek: 40 kodi = 800 = 16 × 50) |
+| `16 coli` | – / 40 | `16 coli isi 40` |
+| kosong | 10 / 100 | `10 coli isi 100` |
+
+Harga satuan mengikuti satuan di kolom Banyaknya (per kodi untuk `40 kd`).
+
 ## Pemeriksaan otomatis (peringatan, tidak menolak)
+
+- Banyaknya tidak sama dengan coli × lembar: `⚠️ Inner EF Pelangi: 40 kodi =
+  800 lembar, tetapi isi coli 16 × 40 = 640 lembar.`
 
 - Jumlah per baris di nota berbeda dari jumlah × harga: `⚠️ Inner EF
   Pelangi: di nota Rp1.100.000, dihitung Rp1.200.000.`
