@@ -34,7 +34,7 @@ class NotaPdfTests(unittest.TestCase):
         self.assertNotIn(b"(Sisa)", data)
 
     def test_unpaid_many_lines_and_odd_text(self):
-        lines = [(f"{n} pcs", f"Produk (ke-{n}) \\\\ dengan nama yang sangat panjang sekali", "Rp1.000", Decimal(1000))
+        lines = [(f"{n} pcs", f"Produk (ke-{n}) \\\\", "Rp1.000", Decimal(1000))
                  for n in range(ROWS_PER_PAGE + 5)]
         data = nota_pdf(dict(NOTA, business=[], lines=lines, paid=Decimal(0), customer="Ïrfan ☺"))
         self.check_structure(data)
@@ -45,6 +45,23 @@ class NotaPdfTests(unittest.TestCase):
         self.assertIn("(Ïrfan ? \\(Daleman\\))".encode("latin-1"), data)
         self.assertNotIn(b"(Dibayar)", data)
         self.assertNotIn(b"(Toko Contoh)", data)
+
+    def test_wide_prices_and_totals_are_printed_whole(self):
+        lines = [("40 kodi", "Inner EF Pelangi Super Tebal", "Rp10.000.000/kodi", Decimal(400000000)),
+                 ("5 pcs", "Box", "Rp1.000", Decimal(1234567890))]
+        data = nota_pdf(dict(NOTA, lines=lines, total=Decimal(1634567890)))
+        self.check_structure(data)
+        text = data.decode("latin-1")
+        for piece in ("Rp10.000.000", "/kodi", "Rp400.000.000", "Rp1.234.567.", "890)", "Super Tebal"):
+            self.assertIn(piece, text)
+        self.assertNotIn("~", text)
+
+    def test_rows_that_wrap_fill_pages_by_their_lines(self):
+        lines = [(f"{n} pcs", "Nama barang yang panjang sekali sampai tiga baris", "Rp1.000", Decimal(1000))
+                 for n in range(20)]
+        data = nota_pdf(dict(NOTA, lines=lines, paid=Decimal(0)))
+        self.check_structure(data)
+        self.assertEqual(data.count(b"/Type /Page "), 3)  # 3 lines a row, 9 rows (27 lines) a page
 
 
 if __name__ == "__main__":

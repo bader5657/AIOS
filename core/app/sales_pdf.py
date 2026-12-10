@@ -36,13 +36,46 @@ def _cut(value, width):
     return value if len(value) <= width else value[:width - 1] + "~"
 
 
-def _cell(value, width, align):
-    value = _cut(value, width)
-    return value.rjust(width) if align == "right" else value.ljust(width)
+def _wrap(value, width):
+    """The value in pieces of at most width characters, nothing left out: broken at spaces, before a
+    '/' (Rp10.000.000 | /kodi), and inside a word only when it is longer than the column (after a
+    thousands dot when there is one)."""
+    words = " ".join(str(value).replace("/", " /").split()).split(" ")
+    pieces, current = [], ""
+    for word in words:
+        while len(word) > width:
+            if current:
+                pieces.append(current)
+                current = ""
+            cut = word.rfind(".", 1, width) + 1 or width  # a number breaks after a thousands dot
+            pieces.append(word[:cut])
+            word = word[cut:]
+        joined = word if not current else current + ("" if word.startswith("/") else " ") + word
+        if len(joined) <= width:
+            current = joined
+        else:
+            pieces.append(current)
+            current = word
+    if current or not pieces:
+        pieces.append(current)
+    return pieces
+
+
+def _rows(values):
+    """The printed lines of one table row: a cell too wide for its column goes on to the next line."""
+    cells = [_wrap(value, width) for value, (_, width, _) in zip(values, COLUMNS)]
+    lines = []
+    for index in range(max(len(cell) for cell in cells)):
+        parts = []
+        for cell, (_, width, align) in zip(cells, COLUMNS):
+            part = cell[index] if index < len(cell) else ""
+            parts.append(part.rjust(width) if align == "right" else part.ljust(width))
+        lines.append(" ".join(parts).rstrip())
+    return lines
 
 
 def _row(values):
-    return " ".join(_cell(value, width, align) for value, (_, width, align) in zip(values, COLUMNS))
+    return _rows(values)[0]
 
 
 class _Page:
@@ -96,10 +129,15 @@ def nota_pdf(nota):
            'lines': [(amount text, product name, price text, line total)], 'total', 'paid',
            'printed': date}. No tempo and no due day: they are not for the customer.
     """
-    rows = list(nota["lines"])
-    chunks = [rows[i:i + ROWS_PER_PAGE] for i in range(0, len(rows), ROWS_PER_PAGE)] or [[]]
+    chunks, used = [[]], 0  # pages of rows, each row its printed lines; a row is not split over pages
+    for number, (amount, name, price, total) in enumerate(nota["lines"], 1):
+        printed = _rows([number, amount, name, price, rupiah(total)])
+        if used and used + len(printed) > ROWS_PER_PAGE:
+            chunks.append([])
+            used = 0
+        chunks[-1].append(printed)
+        used += len(printed)
     pages = []
-    number = 0
     for index, chunk in enumerate(chunks):
         page = _Page()
         y = HEIGHT - MARGIN - 8
@@ -125,10 +163,10 @@ def nota_pdf(nota):
         page.text(MARGIN, y, _row([name for name, _, _ in COLUMNS]))
         page.rule(y - 4)
         y -= LINE + 2
-        for amount, name, price, total in chunk:
-            number += 1
-            page.text(MARGIN, y, _row([number, amount, name, price, rupiah(total)]))
-            y -= LINE
+        for printed in chunk:
+            for line in printed:
+                page.text(MARGIN, y, line)
+                y -= LINE
         page.rule(y + LINE - 4)
         if index == len(chunks) - 1:
             total, paid = Decimal(nota["total"]), Decimal(nota["paid"])
