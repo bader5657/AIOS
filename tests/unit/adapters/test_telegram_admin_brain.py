@@ -112,6 +112,11 @@ class OllamaAdminBrainModelTests(unittest.TestCase):
         self.assertEqual(url, "http://127.0.0.1:11434/api/chat")
         self.assertEqual(body["model"], "qwen3.5:4b")
         self.assertIs(body["think"], False)
+        self.assertEqual(body["keep_alive"], "60m")
+        OllamaAdminBrainModel(client=client, keep_alive="2h").answer("a", "b", {})
+        self.assertEqual(client.post.call_args.kwargs["json"]["keep_alive"], "2h")
+        with self.assertRaises(ValueError):
+            OllamaAdminBrainModel(client=client, keep_alive="-1")
         self.assertEqual([m["role"] for m in body["messages"]], ["system", "user"])
 
     def test_only_a_local_server(self):

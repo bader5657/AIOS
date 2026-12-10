@@ -6,6 +6,7 @@ container as the photo reader). The answer is JSON with one command that the
 application checks before anything runs.
 """
 import json
+import re
 
 import httpx
 
@@ -14,12 +15,20 @@ from core.adapters.ollama_goods_reader import DEFAULT_URL, ReadingFailed, _local
 DEFAULT_MODEL = "qwen3.5:4b"
 # A cold start of a 4B model on CPU, then a short answer.
 TIMEOUT_SECONDS = 180.0
+# Measured on the server 2026-12-11: loading the model took 1.5 minutes, an
+# answer once loaded under 2 seconds. Keep it loaded an hour after each
+# sentence (about 4 GB of RAM); Ollama still frees it for the photo reader.
+DEFAULT_KEEP_ALIVE = "60m"
+_KEEP_ALIVE = re.compile(r"[0-9]{1,4}[smh]")
 
 
 class OllamaAdminBrainModel:
-    def __init__(self, base_url=None, model=None, client=None):
+    def __init__(self, base_url=None, model=None, client=None, keep_alive=None):
         self._url = _local_base_url(base_url or DEFAULT_URL) + "/api/chat"
         self._model = model or DEFAULT_MODEL
+        if keep_alive and not _KEEP_ALIVE.fullmatch(keep_alive):
+            raise ValueError("AIOS_BRAIN_KEEP_ALIVE must look like 60m")
+        self._keep_alive = keep_alive or DEFAULT_KEEP_ALIVE
         self._client = client or httpx.Client(timeout=TIMEOUT_SECONDS, trust_env=False)
 
     def answer(self, instructions, sentence, schema):
@@ -28,6 +37,7 @@ class OllamaAdminBrainModel:
             "model": self._model,
             "stream": False,
             "think": False,
+            "keep_alive": self._keep_alive,
             "format": schema,
             "options": {"temperature": 0, "num_ctx": 4096},
             "messages": [{"role": "system", "content": instructions},

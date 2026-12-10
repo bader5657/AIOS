@@ -37,9 +37,11 @@ Bila kalimat ingin mengubah pesanan tetapi tidak menyebut nomornya
 ("tanggal pesanan Irfan salah"), Otak menjalankan `pesanan Irfan` supaya
 nomornya terlihat. Setelah itu kirim kalimatnya lagi dengan nomor pesanan.
 
-Satu kalimat diproses satu per satu. AI berjalan di CPU server, jadi jawaban
-bisa butuh sekitar 10–30 detik (lebih lama pada kalimat pertama setelah lama
-tidak dipakai).
+Satu kalimat diproses satu per satu. Diukur di server 2026-12-11: memuat
+model pertama kali ± 1,5 menit, menjawab setelah model siap < 2 detik
+(ditambah membaca daftar perintah). Model dibiarkan siap di memori 60 menit
+setelah kalimat terakhir (± 4 GB RAM; AI baca foto tetap bisa mengambil
+tempatnya bila perlu).
 
 ## Perintah yang dikenal
 
@@ -64,7 +66,7 @@ Pengaturan di `runtime.env` (backup dulu, tulis dengan `sudo tee -a`):
 - `AIOS_BRAIN_ENABLED=1` (perlu barang masuk aktif, untuk peran)
 - opsional `AIOS_BRAIN_MODEL` (bawaan `qwen3.5:4b`) dan
   `AIOS_BRAIN_OLLAMA_URL` (bawaan sama dengan baca foto,
-  `http://127.0.0.1:11434`)
+  `http://127.0.0.1:11434`), dan `AIOS_BRAIN_KEEP_ALIVE` (bawaan `60m`)
 
 Model diunduh sekali ke container yang sudah ada:
 `docker exec aios-ollama ollama pull qwen3.5:4b` (± 3 GB disk).
