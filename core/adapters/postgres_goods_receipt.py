@@ -103,6 +103,14 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('purchase_order_receipts'),
                                                            'UPDATE'), FALSE)
+                      -- Produk (0022): a product is made inactive, never deleted; recipe lines are
+                      -- replaced, never rewritten in place.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('products'),
+                                                      'DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('product_materials'),
+                                                      'UPDATE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('product_materials'),
+                                                           'UPDATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -814,6 +822,64 @@ class _Transaction:
         """True if a minimum was removed."""
         return self.connection.execute(
             "DELETE FROM material_minimums WHERE material_id = %s", (material_id,)).rowcount == 1
+
+    # Produk dan resep (rencana No 7, migration 0022, docs/business/produk_resep.md).
+
+    def products(self):
+        """(product_id, name, size, sale_price) of every active product, by name."""
+        return self.connection.execute(
+            "SELECT product_id, name, size, sale_price FROM products WHERE is_active ORDER BY lower(name)"
+        ).fetchall()
+
+    def product_lines(self):
+        """(product_id, line_number, material name, unit, out_count, qty_per_piece) of the active products."""
+        return self.connection.execute(
+            "SELECT l.product_id, l.line_number, m.name, m.unit, l.out_count, l.qty_per_piece "
+            "FROM product_materials l JOIN products p USING (product_id) "
+            "JOIN material_stock m ON m.material_id = l.material_id "
+            "WHERE p.is_active ORDER BY l.product_id, l.line_number"
+        ).fetchall()
+
+    def product_by_name(self, name):
+        """(product_id, name) of the active product with this name (case and spacing ignored), locked."""
+        return self.connection.execute(
+            "SELECT product_id, name FROM products WHERE is_active "
+            "AND lower(regexp_replace(btrim(name), '[[:space:]]+', ' ', 'g')) = "
+            "lower(regexp_replace(btrim(%s), '[[:space:]]+', ' ', 'g')) FOR UPDATE",
+            (name,),
+        ).fetchone()
+
+    def save_product(self, product_id, name, size, sale_price, lines, actor_reference):
+        """Add a product (product_id None) or replace one; lines: (material_id, out_count, qty_per_piece)."""
+        if product_id is None:
+            product_id = uuid4()
+            self.connection.execute(
+                "INSERT INTO products (product_id, name, size, sale_price, is_active, updated_at, "
+                "updated_by_actor_reference) VALUES (%s, %s, %s, %s, TRUE, clock_timestamp(), %s)",
+                (product_id, name, size, sale_price, actor_reference),
+            )
+        else:
+            self.connection.execute(
+                "UPDATE products SET name = %s, size = %s, sale_price = %s, updated_at = clock_timestamp(), "
+                "updated_by_actor_reference = %s WHERE product_id = %s AND is_active",
+                (name, size, sale_price, actor_reference, product_id),
+            )
+            self.connection.execute("DELETE FROM product_materials WHERE product_id = %s", (product_id,))
+        for number, (material_id, out_count, qty) in enumerate(lines, 1):
+            self.connection.execute(
+                "INSERT INTO product_materials (product_id, line_number, material_id, out_count, qty_per_piece) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (product_id, number, material_id, out_count, qty),
+            )
+        return product_id
+
+    def remove_product(self, product_id, actor_reference):
+        """Make a product inactive; its recipe stays as history."""
+        self.connection.execute(
+            "UPDATE products SET is_active = FALSE, updated_at = clock_timestamp(), "
+            "updated_by_actor_reference = %s WHERE product_id = %s AND is_active",
+            (actor_reference, product_id),
+        )
 
     # PO pembelian (rencana 8b, migration 0018, docs/business/laporan_pembelian.md).
 

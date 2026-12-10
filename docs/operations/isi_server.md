@@ -36,6 +36,7 @@ Telegram `status` menampilkan `aktif`.
 | Koreksi barang masuk | `AIOS_RECEIPT_CORRECTION_ENABLED=1` | `Receipt correction: enabled` | `Koreksi     : aktif` | `docs/business/koreksi_stok.md` |
 | Batas stok (stok menipis) | `AIOS_STOCK_MINIMUMS_ENABLED=1` (juga dibaca rekap pagi, bila barang masuk aktif) | `Stock minimums: enabled` | `Batas stok  : aktif` | `docs/business/stok_menipis.md` |
 | PO pembelian (foto PO, daftar harga per supplier) | `AIOS_PURCHASE_ORDERS_ENABLED=1` (bila barang masuk aktif; baca foto memakai pengaturan Baca foto) | `Purchase orders: enabled` | `PO          : aktif` | `docs/business/laporan_pembelian.md` (8b) |
+| Produk dan resep bahan | `AIOS_PRODUCTS_ENABLED=1` (bila barang masuk aktif) | `Products: enabled` | `Produk      : aktif` | `docs/business/produk_resep.md` |
 
 Peringatan di pratinjau barang masuk (6a), riwayat harga (`harga`,
 `docs/business/riwayat_harga.md`; journal `Price history: enabled`),

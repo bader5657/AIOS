@@ -63,6 +63,11 @@ def purchase_orders_configured() -> bool:
     return os.getenv("AIOS_PURCHASE_ORDERS_ENABLED") == "1" and goods_receipt_configured()
 
 
+def products_configured() -> bool:
+    """Whether runtime.env turns produk dan resep (rencana No 7) on (config, not health)."""
+    return os.getenv("AIOS_PRODUCTS_ENABLED") == "1" and goods_receipt_configured()
+
+
 def mission_status() -> str:
     environment = os.getenv("AIOS_ENV", "unknown")
     customers = "aktif" if customer_registration_configured() else "nonaktif"
@@ -76,6 +81,7 @@ def mission_status() -> str:
     correction = "aktif" if receipt_correction_configured() else "nonaktif"
     minimums = "aktif" if stock_minimums_configured() else "nonaktif"
     orders = "aktif" if purchase_orders_configured() else "nonaktif"
+    products = "aktif" if products_configured() else "nonaktif"
 
     image_count = len(list(IMAGE_ROOT.glob("*")))
     manifest_count = len(list(MANIFEST_ROOT.glob("*.json")))
@@ -99,6 +105,7 @@ def mission_status() -> str:
         f"Sisa bahan  : {counts}\n"
         f"Koreksi     : {correction}\n"
         f"Batas stok  : {minimums}\n"
-        f"PO          : {orders}\n\n"
+        f"PO          : {orders}\n"
+        f"Produk      : {products}\n\n"
         f"Time        : {now}"
     )

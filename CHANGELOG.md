@@ -4,6 +4,11 @@
 
 Added
 
+- Products and recipes (`produk`, form `Produk:`, `hapus produk`) for the
+  Owner / Admin: size, sale price and the materials one piece uses, a sheet
+  with its out (1 or 2 pieces per sheet) and anything else per piece;
+  everyone with goods receipt sees them, the sale price only the Owner /
+  Admin (`docs/business/produk_resep.md`, migration 0022)
 - `ekspor` sends one workbook like the Owner's purchase file: Rekap, PO, EF,
   SF, Dokumen DP, Barang masuk, Stok, Riwayat PO and Rekap bulan, with live
   formulas (value, remaining, DP 50%, totals) that carry cached values; one
