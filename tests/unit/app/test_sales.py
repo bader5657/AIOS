@@ -123,7 +123,7 @@ class FakeTx:
     def sales_payments_of(self, order_id):
         return [(amount, method, day) for o, amount, method, day in self.s["payments"] if o == order_id]
 
-    def sales_summaries(self, customer_id=None):
+    def sales_summaries(self, customer_id=None, limit=2000):
         rows = []
         for order in reversed(self.s["orders"]):
             if order["cancelled_at"] or (customer_id and order["customer_id"] != customer_id):

@@ -110,6 +110,56 @@ class DailyRecapTests(unittest.TestCase):
         for environment in ({"AIOS_STOCK_MINIMUMS_ENABLED": "1"}, {"AIOS_GOODS_RECEIPT_ENABLED": "1"}, {}):
             self.assertFalse(recap.minimums_enabled(environment))
 
+    def test_sales_orders_payments_and_due_bills(self):
+        sales = dict(
+            orders=[{"number": 3, "customer": "Irfan", "city": "Daleman", "direct": False,
+                     "by": recap.operator_reference(8), "total": Decimal("3550000")},
+                    {"number": 4, "customer": "Toko Jaya", "city": "Malang", "direct": True,
+                     "by": recap.operator_reference(42), "total": Decimal("260000")}],
+            payments=[{"number": 1, "customer": "Irfan", "amount": Decimal("1000000"), "method": "transfer",
+                       "by": recap.operator_reference(42)}],
+            bills=[{"number": 1, "customer": "Irfan", "city": "Daleman", "due": "09-07-2026", "late": 150,
+                    "owed": Decimal("2550000")},
+                   {"number": 3, "customer": "Irfan", "city": "Daleman", "due": "06-12-2026", "late": 0,
+                    "owed": Decimal("3550000")},
+                   {"number": 5, "customer": "Toko Jaya", "city": "Malang", "due": "08-12-2026", "late": -2,
+                    "owed": Decimal("100000")}])
+        (text,) = recap.build(DAY, data(**sales))
+        self.assertEqual(text.split("\n")[:4], [
+            "🗓️ Rekap AIOS Sabtu 05-12-2026",
+            "0 barang masuk, 0 dibatalkan, 0 laporan sisa bahan, 0 pelanggan baru, 2 pesanan, 1 pembayaran.",
+            "Tidak ada yang perlu dicek.",
+            "💳 3 tagihan jatuh tempo, 1 sudah lewat."])
+        for line in ("🧾 Pesanan dicatat (2, Rp3.810.000)",
+                     "- P-0003 Irfan (Daleman) Rp3.550.000 (oleh Ani (Admin))",
+                     "- P-0004 Toko Jaya (Malang) Rp260.000 · jual langsung (oleh Owner)",
+                     "💰 Pembayaran dicatat (1, Rp1.000.000)",
+                     "- P-0001 Irfan Rp1.000.000 transfer (oleh Owner)",
+                     "💳 Tagihan jatuh tempo (3, belum dibayar Rp6.200.000)",
+                     "- P-0001 Irfan (Daleman) Rp2.550.000 · jatuh tempo 09-07-2026 (⚠️ lewat 150 hari)",
+                     "- P-0003 Irfan (Daleman) Rp3.550.000 · jatuh tempo 06-12-2026 (hari ini)",
+                     "- P-0005 Toko Jaya (Malang) Rp100.000 · jatuh tempo 08-12-2026 (2 hari lagi)"):
+            self.assertIn(line + "\n", text + "\n")
+        (quiet,) = recap.build(DAY, data(bills=sales["bills"][:1]))
+        self.assertEqual(quiet, "🗓️ Rekap AIOS Sabtu 05-12-2026\nTidak ada catatan kemarin.\n\n"
+                                "💳 Tagihan jatuh tempo (1, belum dibayar Rp2.550.000)\n"
+                                "- P-0001 Irfan (Daleman) Rp2.550.000 · jatuh tempo 09-07-2026 (⚠️ lewat 150 hari)")
+        many = [dict(sales["bills"][0], number=n) for n in range(20)]
+        (long,) = recap.build(DAY, data(bills=many))
+        self.assertIn("... dan 5 lainnya. Ketik piutang di bot.", long)
+
+    def test_a_sales_section_that_could_not_be_read_is_said(self):
+        self.assertIn("Bagian penjualan (pesanan, pembayaran, tagihan jatuh tempo) gagal dibaca",
+                      "\n".join(recap.build(DAY, data(sales_failed=True))))
+
+    def test_sales_are_read_only_when_turned_on(self):
+        self.assertNotIn("sales_orders", recap.recap_sql(DAY))
+        query = recap.recap_sql(DAY, sales=True)
+        self.assertIn("sales_orders", query)
+        self.assertIn("DATE '2026-12-06' + 3", query)
+        self.assertTrue(recap.sales_enabled({"AIOS_PRODUCTS_ENABLED": "1", "AIOS_GOODS_RECEIPT_ENABLED": "1"}))
+        self.assertFalse(recap.sales_enabled({"AIOS_PRODUCTS_ENABLED": "1"}))
+
     def test_people_match_the_bot_references(self):
         from core.app.goods_receipt import operator_reference
         self.assertEqual(recap.operator_reference(123456), operator_reference(123456))
