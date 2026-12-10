@@ -61,6 +61,12 @@ class PurchaseOrderReceiptsPostgresTests(PurchaseOrderClosurePostgresTests):
                       "2. PO 02-09-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Sebagian "
                       "(sisa 4.000 lembar)", first)
         self.assertIn('⚠️ "SH SF 900x900 K150/M125": tidak ada PO untuk barang ini.', first)
+        # Stored under one uniform name; the note's own words are kept with the line.
+        self.assertEqual(self.query(
+            "SELECT candidate_material_description, canonical_display_name, m.name FROM material_receipt_items i "
+            "JOIN material_stock m USING (material_id) WHERE line_number = 1"),
+            [("Sheet E Flute 525x1175 K125/M125/M125", "SH EF 525x1175 K125/M125/M125",
+              "SH EF 525x1175 K125/M125/M125")])
         self.assertNotIn('"Lem Pelangi": tidak ada PO', first)
         self.assertEqual(self.query(
             "SELECT o.order_date::text, p.line_number, i.total_qty::int FROM purchase_order_receipts p "

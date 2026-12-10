@@ -187,7 +187,7 @@ class GoodsReceipt:
         if message_id <= tx.last_message_id(actor.user_id):
             if previous is not None:
                 try:
-                    same = previous["snapshot"] == parse_form(text)
+                    same = previous["snapshot"] == self._uniform(tx, parse_form(text))
                 except ValueError:
                     same = False
                 if same and previous["state"] == "consumed":
@@ -198,7 +198,7 @@ class GoodsReceipt:
         # A newer message, even an invalid one, replaces the pending draft.
         tx.supersede_pending(actor.user_id)
         try:
-            snapshot = parse_form(text)
+            snapshot = self._uniform(tx, parse_form(text))
             if len(json.dumps(snapshot, ensure_ascii=False)) > 3000:
                 raise ValueError("preview too large")
         except ValueError as error:
@@ -214,6 +214,12 @@ class GoodsReceipt:
                    expires_at=now + timedelta(minutes=10), state="pending", receipt_id=None)
         tx.add_confirmation(row)
         return self._preview(tx, row, access)
+
+    @staticmethod
+    def _uniform(tx, snapshot):
+        """Sheets named one way (Owner 2026-12-10): "Sheet E Flute 700x565 ..." is
+        stored as the sheet already in stock, else as "SH EF 700x565 ..."."""
+        return dict(snapshot, items=order_receipts.uniform_names(snapshot["items"], tx.stock()))
 
     def _confirm(self, tx, actor, message_id, token, access):
         if not TOKEN.fullmatch(token):
@@ -288,6 +294,8 @@ class GoodsReceipt:
                 text += f" × {rupiah(item['price'])} = {rupiah(amount)}"
             if mark_new and tx.material_state(item["name"], item["unit"]) is None:
                 text += " [bahan baru]"
+            if "written" in item:
+                text += " [tertulis: " + json.dumps(item["written"], ensure_ascii=False) + "]"
             lines.append(text)
         if total:
             lines.append("Total: " + rupiah(total) + ("" if priced else " (sebagian tanpa harga)"))

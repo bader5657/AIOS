@@ -320,3 +320,24 @@ Pemasangan di server (setelah L1–L5):
 Hasil di server 2026-12-10: D1–D6 lulus. `sisa po` menjawab "Semua PO sudah
 lengkap diterima" (semua PO lama ditandai di L4); pratinjau surat jalan uji
 (dibatalkan, tidak disimpan) memberi peringatan "tidak ada PO untuk barang ini".
+
+### Nama lembaran seragam di stok (disetujui Owner 2026-12-10)
+
+Stok dicatat per nama bahan. "SH EF 700x565 K125/M125/M125" dan "Sheet E Flute
+700x565 K125/M125/M125" dulu menjadi dua baris stok walaupun barangnya sama.
+Sekarang setiap lembaran (kategori EF/SF, ukuran, gramatur) disimpan dengan satu
+nama:
+
+- Bila lembaran yang sama sudah ada di stok (ukuran boleh terbalik), dipakai nama
+  yang sudah ada itu; bila ada lebih dari satu, yang berawalan "SH" dulu, lalu yang
+  stoknya paling banyak.
+- Bila belum ada, namanya "SH EF 700x565 K125/M125/M125" (ukuran seperti
+  tertulis, gramatur tanpa spasi).
+- Pratinjau menulis `[tertulis: "..."]` bila nama diubah. Tulisan asli surat jalan
+  tetap disimpan di baris surat jalan (`candidate_material_description`).
+- Bahan selain lembaran (lem, tinta, dll.) tidak diubah.
+
+Stok lama yang sudah terpecah dua nama tidak digabung otomatis. Surat jalan baru
+masuk ke nama "SH ..." bila ada.
+
+Pemasangan: tanpa migrasi. Ambil kode terbaru, lalu jalankan ulang bot.

@@ -51,6 +51,9 @@ Added
 - Old POs marked as received in full (`scripts/admin/close_old_purchase_orders.py`,
   migration 0020): every live PO up to a date the Owner gives is closed, so
   8d will not match new delivery notes to it; prices and history unchanged
+- Sheets are stored under one name: "Sheet E Flute 700x565 ..." and a size written
+  the other way round go to the sheet already in stock, else to "SH EF 700x565 ...";
+  the preview shows what was written
 - Delivery notes matched to purchase orders: each sheet goes to the oldest open
   PO of the same supplier, size (either way round) and grammage, shown in the
   preview; up to 200 sheets short or any amount over counts as complete; a
