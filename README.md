@@ -2,7 +2,7 @@
 
 Artificial Intelligence Operating System
 
-Version: 0.1.0-alpha
+Version: 0.2.0 (AIOS v1 – Admin usaha)
 
 ## Current Verified Foundation
 

@@ -91,7 +91,7 @@ def mission_status() -> str:
     return (
         "🤖 AIOS Mission Control\n\n"
         "Status      : Running\n"
-        "Version     : 0.1.0-alpha\n"
+        "Version     : 0.2.0\n"
         f"Environment : {environment}\n\n"
         "Storage\n"
         f"Images      : {image_count}\n"

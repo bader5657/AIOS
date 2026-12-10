@@ -46,7 +46,7 @@ class MissionStatusTests(unittest.TestCase):
             result,
             "🤖 AIOS Mission Control\n\n"
             "Status      : Running\n"
-            "Version     : 0.1.0-alpha\n"
+            "Version     : 0.2.0\n"
             "Environment : verification\n\n"
             "Storage\n"
             "Images      : 2\n"

@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased (production since 2026-12-05; `VERSION` unchanged)
+## 0.2.0 — 2026-12-11 (AIOS v1 – Admin usaha)
+
+The business admin work in production since 2026-12-05, closed as AIOS v1 – Admin usaha
+(`docs/business/rencana_pengembangan.md`); version approved by the Owner. Other specialists, the Brain,
+Intelligence, Interfaces and External Integrations are not part of this release.
 
 Added
 
