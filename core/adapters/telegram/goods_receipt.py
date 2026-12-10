@@ -15,6 +15,9 @@ from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, TooManyItems, form_fro
 
 # Prefixed so goods and customer buttons never collide (64-byte limit).
 CONFIRM_DATA = re.compile(r"bm:([0-9a-f]{48})")
+# Ganti PO (rencana 8d lanjutan): open the choices, then pick one per sheet.
+CHOOSE_DATA = re.compile(r"bmpo:([0-9a-f]{48})")
+PICK_DATA = re.compile(r"bmp:([0-9]{1,2}):(none|[0-9a-f]{8}-[0-9]{1,2})")
 CANCEL_DATA = "batal_barang"
 DISABLED = "Fungsi barang masuk belum diaktifkan."
 FAILURE = "Permintaan barang masuk belum dapat dipastikan. Ulangi pesan atau tombol yang sama."
@@ -43,11 +46,34 @@ ALERT_LIMIT = ("ℹ️ Batas {limit} foto per hari lewat AI Router sudah tercapa
                "dibaca AI lokal (lambat). Besok kembali normal.")
 
 
-def confirmation_buttons(token):
-    return InlineKeyboardMarkup([[
+def confirmation_buttons(token, choose=False):
+    rows = [[
         InlineKeyboardButton("✅ Simpan", callback_data="bm:" + token),
         InlineKeyboardButton("❌ Batal", callback_data=CANCEL_DATA),
-    ]])
+    ]]
+    if choose:
+        rows.append([InlineKeyboardButton("🔁 Ganti PO", callback_data="bmpo:" + token)])
+    return InlineKeyboardMarkup(rows)
+
+
+def _pick_data(command):
+    """'pilih_po 0 1a2b3c4d-2' -> 'bmp:0:1a2b3c4d-2', the button's data."""
+    _, index, ref = command.split(" ")
+    return f"bmp:{index}:{ref}"
+
+
+def outgoing(reply):
+    """(text, keyboard or None) for a goods reply."""
+    buttons = getattr(reply, "buttons", ())
+    if buttons:
+        return str(reply), InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=_pick_data(command))
+                                                   for label, command in row] for row in buttons])
+    preview, marker, confirmation = str(reply).rpartition("\nKirim: ")
+    command, _, token = confirmation.partition(" ")
+    if marker and command == CONFIRM_COMMAND and CONFIRM_DATA.fullmatch("bm:" + token):
+        return (preview + "\nTekan Simpan untuk menyimpan atau Batal untuk membatalkan.",
+                confirmation_buttons(token, getattr(reply, "choose", False)))
+    return str(reply), None
 
 
 class PhotoReaders:
@@ -187,14 +213,11 @@ async def _notify(source, reply):
 
 
 async def _send(message, reply):
-    preview, marker, confirmation = reply.rpartition("\nKirim: ")
-    command, _, token = confirmation.partition(" ")
-    if marker and command == CONFIRM_COMMAND and CONFIRM_DATA.fullmatch("bm:" + token):
-        await message.reply_text(
-            preview + "\nTekan Simpan untuk menyimpan atau Batal untuk membatalkan.",
-            reply_markup=confirmation_buttons(token), parse_mode=None)
+    text, markup = outgoing(reply)
+    if markup is not None:
+        await message.reply_text(text, reply_markup=markup, parse_mode=None)
     else:
-        await message.reply_text(reply, parse_mode=None)
+        await message.reply_text(text, parse_mode=None)
 
 
 async def _read_photo(message, source, actor, goods, reader):
@@ -312,7 +335,9 @@ async def handle_goods_callback(update, goods):
     query = getattr(update, "callback_query", None)
     data = getattr(query, "data", None)
     match = CONFIRM_DATA.fullmatch(data) if type(data) is str else None
-    if data != CANCEL_DATA and match is None:
+    choose = CHOOSE_DATA.fullmatch(data) if type(data) is str else None
+    pick = PICK_DATA.fullmatch(data) if type(data) is str else None
+    if data != CANCEL_DATA and match is None and choose is None and pick is None:
         return False
     await query.answer()
     message, user = query.message, query.from_user
@@ -323,7 +348,12 @@ async def handle_goods_callback(update, goods):
             await query.get_bot().send_message(chat.id, reply, parse_mode=None)
         return True
     actor = Actor(user.id, chat.id, chat.type, user.is_bot)
-    text = "batal barang" if match is None else CONFIRM_COMMAND + " " + match.group(1)
+    if choose is not None:
+        text = "ganti_po " + choose.group(1)
+    elif pick is not None:
+        text = f"pilih_po {pick.group(1)} {pick.group(2)}"
+    else:
+        text = "batal barang" if match is None else CONFIRM_COMMAND + " " + match.group(1)
     try:
         # The pressed preview's own message ID orders the request after its draft.
         reply = await asyncio.to_thread(goods.handle, actor, message.message_id, text)
@@ -332,11 +362,16 @@ async def handle_goods_callback(update, goods):
         reply, handled = FAILURE, False
     # Deliver the outcome first: if sending fails, the keyboard stays as the retry.
     try:
-        await query.get_bot().send_message(chat.id, reply, parse_mode=None)
+        body, markup = outgoing(reply)
+        if markup is not None:
+            await query.get_bot().send_message(chat.id, body, reply_markup=markup, parse_mode=None)
+        else:
+            await query.get_bot().send_message(chat.id, body, parse_mode=None)
     finally:
         # A committed save is told to the Owner even if this reply failed.
         await _notify(query, reply)
-    if handled:
+    # Ganti PO keeps the preview's buttons: Simpan there still saves (with the picks).
+    if handled and choose is None:
         try:
             await query.edit_message_reply_markup(reply_markup=None)
         except Exception:

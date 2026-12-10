@@ -67,6 +67,11 @@ def input_kind(text):
         return "stock"
     if text.partition(" ")[0] == "konfirmasi_barang":
         return "confirm"
+    # Ganti PO (rencana 8d lanjutan): the buttons send these.
+    if text.partition(" ")[0] == "ganti_po":
+        return "choose"
+    if text.partition(" ")[0] == "pilih_po":
+        return "pick"
     # A known header anywhere also catches malformed replacement forms: they
     # must cancel a pending draft instead of entering generic ingestion.
     labels = {line.partition(":")[0].strip().casefold() for line in text.splitlines()}

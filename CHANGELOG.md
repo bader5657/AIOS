@@ -51,6 +51,9 @@ Added
 - Old POs marked as received in full (`scripts/admin/close_old_purchase_orders.py`,
   migration 0020): every live PO up to a date the Owner gives is closed, so
   8d will not match new delivery notes to it; prices and history unchanged
+- Goods receipt: a 🔁 Ganti PO button picks another PO, or none, per sheet; a sheet
+  without a price on the note takes its PO line's price (preview, price list and
+  purchase report follow it); a note price that differs from the PO is a warning
 - Sheets are stored under one name: "Sheet E Flute 700x565 ..." and a size written
   the other way round go to the sheet already in stock, else to "SH EF 700x565 ...";
   the preview shows what was written

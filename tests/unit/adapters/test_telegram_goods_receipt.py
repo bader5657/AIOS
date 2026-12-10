@@ -114,6 +114,35 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         bot.send_message.assert_awaited_once_with(42, "Barang masuk tersimpan", parse_mode=None)
         query.edit_message_reply_markup.assert_awaited_once_with(reply_markup=None)
 
+    async def test_ganti_po_opens_choices_and_a_pick_sends_a_new_preview(self):
+        from core.app.goods_receipt import Answer
+        preview = Answer("Periksa barang masuk:\n1. PO\nKirim: konfirmasi_barang " + TOKEN)
+        preview.choose = True
+        event = update(FORM)
+        service = Mock()
+        service.handle.return_value = preview
+        self.assertTrue(await handle_goods_receipt(event, service))
+        markup = event.message.reply_text.await_args.kwargs["reply_markup"]
+        self.assertEqual([[button.callback_data for button in row] for row in markup.inline_keyboard],
+                         [["bm:" + TOKEN, CANCEL_DATA], ["bmpo:" + TOKEN]])
+        choices = Answer("Pilih PO")
+        choices.buttons = ((("✅ 1. PO 02-09-2026 · sisa 6.000 lembar", "pilih_po 0 1a2b3c4d-2"),),
+                           (("1. Tanpa PO", "pilih_po 0 none"),))
+        service.handle.return_value = choices
+        event, query, bot = callback("bmpo:" + TOKEN)
+        self.assertTrue(await handle_goods_callback(event, service))
+        self.assertEqual(service.handle.call_args.args[2], "ganti_po " + TOKEN)
+        sent = bot.send_message.await_args.kwargs["reply_markup"]
+        self.assertEqual([row[0].callback_data for row in sent.inline_keyboard],
+                         ["bmp:0:1a2b3c4d-2", "bmp:0:none"])
+        query.edit_message_reply_markup.assert_not_awaited()  # the preview keeps Simpan
+        service.handle.return_value = preview
+        event, query, bot = callback("bmp:0:none")
+        self.assertTrue(await handle_goods_callback(event, service))
+        self.assertEqual(service.handle.call_args.args[2], "pilih_po 0 none")
+        self.assertIn("Tekan Simpan", bot.send_message.await_args.args[1])
+        self.assertFalse(await handle_goods_callback(callback("bmp:0:../x")[0], service))
+
     async def test_member_save_sends_the_owner_notice_after_the_reply(self):
         from core.app.goods_receipt import Answer
         answer = Answer("Barang masuk tersimpan")

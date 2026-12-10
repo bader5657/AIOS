@@ -25,6 +25,8 @@ with the materials at or below their minimum.
 With orders on (rencana 8d, core/app/order_receipts.py) and migration 0021
 with its grants applied, the preview shows which PO each sheet goes to and
 warns about a sheet without a PO; Simpan stores the matches with the note.
+The 🔁 Ganti PO button lets the person pick another PO, or none, per sheet;
+a sheet without a price takes its PO line's price (8d lanjutan).
 """
 from datetime import timedelta, timezone
 from decimal import Decimal
@@ -43,6 +45,8 @@ from core.app.goods_receipt_form import (
 from core.app.supplier_match import question_buttons, question_text, similar
 
 TOKEN = re.compile(r"[0-9a-f]{48}")
+PICKS = "po_choice"  # snapshot key of the Ganti PO picks: {item index: PO line ref or "none"}
+CHOICE_BUTTONS = 40
 PRICE_CHANGE = Decimal("0.20")
 QUANTITY_FACTOR = 3
 PREVIEW_LIMIT = 3900  # Telegram allows 4096 characters; the token line is included.
@@ -75,8 +79,14 @@ ROLE_NAMES = {"admin": "Admin", "karyawan": "Karyawan"}
 
 
 class Answer(str):
-    """A reply, plus messages (Reply) to send after it, in order."""
+    """A reply, plus messages (Reply) to send after it, in order.
+
+    choose: the preview may offer the Ganti PO button. buttons: rows of
+    (label, command) for a list of choices.
+    """
     notices = ()
+    choose = False
+    buttons = ()
 
 
 def _access(tx, user_id):
@@ -150,6 +160,10 @@ class GoodsReceipt:
                 return "Draft barang masuk dibatalkan."
             if kind == "form":
                 return self._prepare(tx, actor, message_id, text, access)
+            if kind == "choose":
+                return self._choose(tx, actor, message_id, text.partition(" ")[2])
+            if kind == "pick":
+                return self._pick(tx, actor, message_id, text.split(" ")[1:], access)
             return self._confirm(tx, actor, message_id, text.partition(" ")[2], access)
 
     def authorized(self, actor, message_id):
@@ -187,7 +201,8 @@ class GoodsReceipt:
         if message_id <= tx.last_message_id(actor.user_id):
             if previous is not None:
                 try:
-                    same = previous["snapshot"] == self._uniform(tx, parse_form(text))
+                    stored = {key: value for key, value in previous["snapshot"].items() if key != PICKS}
+                    same = stored == self._uniform(tx, parse_form(text))
                 except ValueError:
                     same = False
                 if same and previous["state"] == "consumed":
@@ -238,8 +253,12 @@ class GoodsReceipt:
         reference = operator_reference(actor.user_id)
         # Matched again now: another note may have been saved since the preview.
         matches = self._matches(tx, row["snapshot"])
-        receipt_id = (tx.post_receipt(row, reference) if matches is None
-                      else tx.post_receipt(row, reference, matches))
+        if matches is None:
+            receipt_id = tx.post_receipt(row, reference)
+        else:
+            # A sheet without a price on the note takes its PO's price (8d lanjutan).
+            items = order_receipts.priced(row["snapshot"]["items"], matches)
+            receipt_id = tx.post_receipt(dict(row, snapshot=dict(row["snapshot"], items=items)), reference, matches)
         tx.consume(token, receipt_id)
         row = dict(row, state="consumed", receipt_id=receipt_id)
         answer = Answer(self._receipt(tx, row))
@@ -322,7 +341,67 @@ class GoodsReceipt:
         if not any(order_receipts.is_sheet(item) for item in snapshot["items"]):
             return [None] * len(snapshot["items"])
         lines = tx.open_order_lines(order_receipts.TOLERANCE, snapshot["supplier"], self._suppliers)
-        return order_receipts.plan(snapshot["items"], lines)
+        return order_receipts.plan(snapshot["items"], lines, snapshot.get(PICKS))
+
+    def _draft(self, tx, actor, message_id, row):
+        """None if the pressed draft may be changed, else the reason."""
+        if row is None or row["state"] != "pending":
+            return "Pratinjau ini tidak berlaku lagi; kirim form barang masuk baru."
+        if (row["owner_id"], row["chat_id"]) != (actor.user_id, actor.chat_id) or message_id <= row["message_id"]:
+            return "Akses ditolak."
+        if tx.clock() >= row["expires_at"]:
+            return "Konfirmasi kedaluwarsa; kirim form barang masuk baru."
+        if not self._orders or not tx.order_matching_ready():
+            return "Pencocokan PO belum aktif."
+        return None
+
+    def _choose(self, tx, actor, message_id, token):
+        """The PO lines each sheet could go to, one button each, plus Tanpa PO."""
+        row = tx.by_token(token) if TOKEN.fullmatch(token) else None
+        problem = self._draft(tx, actor, message_id, row)
+        if problem is not None:
+            return problem
+        snapshot = row["snapshot"]
+        lines = tx.open_order_lines(order_receipts.TOLERANCE, snapshot["supplier"], self._suppliers)
+        now = order_receipts.plan(snapshot["items"], lines, snapshot.get(PICKS))
+        text, buttons = ["Pilih PO untuk tiap lembaran (✅ = yang dipakai sekarang):"], []
+        for index, item in enumerate(snapshot["items"]):
+            options = order_receipts.candidates(item, lines)
+            if not options or len(buttons) >= CHOICE_BUTTONS:
+                continue
+            text.append(f"{index + 1}. {json.dumps(item['name'], ensure_ascii=False)} — "
+                        f"{quantity_text(item['qty'], item['unit'])}")
+            current = None if now[index] is None else order_receipts.line_ref(now[index])
+            for line in options[:CHOICE_BUTTONS - len(buttons) - 1]:
+                ref = order_receipts.line_ref(line)
+                mark = "✅ " if ref == current else ""
+                buttons.append(((mark + order_receipts.choice_label(index + 1, line))[:60],
+                                f"pilih_po {index} {ref}"))
+            buttons.append((("✅ " if current is None else "") + f"{index + 1}. Tanpa PO",
+                            f"pilih_po {index} {order_receipts.NONE}"))
+        if not buttons:
+            return "Tidak ada PO lain untuk lembaran di surat jalan ini."
+        answer = Answer("\n".join(text + ["Setelah memilih, pratinjau baru dikirim."]))
+        answer.buttons = tuple(((label, command),) for label, command in buttons)
+        return answer
+
+    def _pick(self, tx, actor, message_id, words, access):
+        """Store a sheet's PO pick on the person's pending draft and preview it again."""
+        row = tx.pending_confirmation(actor.user_id)
+        problem = self._draft(tx, actor, message_id, row)
+        if problem is not None:
+            return problem
+        snapshot = row["snapshot"]
+        if len(words) != 2 or not words[0].isdigit() or not 0 <= int(words[0]) < len(snapshot["items"]):
+            return "Pilihan PO tidak valid."
+        index, ref = int(words[0]), words[1]
+        lines = tx.open_order_lines(order_receipts.TOLERANCE, snapshot["supplier"], self._suppliers)
+        refs = {order_receipts.line_ref(line) for line in order_receipts.candidates(snapshot["items"][index], lines)}
+        if ref != order_receipts.NONE and ref not in refs:
+            return "PO itu tidak bisa dipilih lagi; tekan Ganti PO di pratinjau untuk melihat pilihan terbaru."
+        snapshot = dict(snapshot, **{PICKS: dict(snapshot.get(PICKS) or {}, **{str(index): ref})})
+        tx.set_snapshot(row["token"], snapshot)
+        return self._preview(tx, dict(row, snapshot=snapshot), access)
 
     def _preview(self, tx, row, access):
         snapshot = row["snapshot"]
@@ -343,12 +422,16 @@ class GoodsReceipt:
         tail = ["Berlaku 10 menit. Setelah Simpan, stok langsung bertambah dan tidak bisa diubah lewat bot.",
                "Kirim: " + CONFIRM_COMMAND + " " + row["token"]]
         room = PREVIEW_LIMIT - len("\n".join(body + tail)) - 1
+        choose = False
         if matches is not None:
             # The PO block gets at most two thirds of the room; warnings the rest.
             block = _cut(order_receipts.preview_lines(snapshot["items"], matches), room * 2 // 3)
             body += block
             room -= len("\n".join(block)) + (1 if block else 0)
-        return "\n".join(body + _fit(notes, room) + tail)
+            choose = any(line is not None for line in matches) or bool(snapshot.get(PICKS))
+        answer = Answer("\n".join(body + _fit(notes, room) + tail))
+        answer.choose = choose
+        return answer
 
     def _warnings(self, tx, snapshot):
         """Things worth a second look; Simpan still saves (Owner decision 2026-12-06)."""

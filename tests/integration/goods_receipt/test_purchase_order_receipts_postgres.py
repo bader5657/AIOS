@@ -57,7 +57,7 @@ class PurchaseOrderReceiptsPostgresTests(PurchaseOrderClosurePostgresTests):
                           "Lem Pelangi; 10 kg",
                           "SH SF 900x900 K150/M125; 500 lembar")
         self.assertIn("📋 Cocok dengan PO:\n"
-                      "1. PO 02-09-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Lengkap (lebih 150 lembar)\n"
+                      "1. PO 02-09-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Lengkap (lebih 150 lembar) · harga PO Rp2.882\n"
                       "2. PO 02-09-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Sebagian "
                       "(sisa 4.000 lembar)", first)
         self.assertIn('⚠️ "SH SF 900x900 K150/M125": tidak ada PO untuk barang ini.', first)
@@ -125,6 +125,41 @@ class PurchaseOrderReceiptsPostgresTests(PurchaseOrderClosurePostgresTests):
             ("SH EF 1175x525 K125/M125/M125", 0), ("SH EF 700x565 K125/M125/M125", 0),
             ("SH EF 1175x525 WK150/M125/M125", 0)])
         self.assertTrue(self.status(70).startswith("📦 Sisa PO (2 PO belum lengkap"))
+
+    def test_another_po_or_none_can_be_picked_and_po_prices_value_the_note(self):
+        self.save(OWNER, 50)  # 02-09-2026, 700x565 at Rp1.898
+        self.save(OWNER, 51, PO.replace("02-09-2026", "01-12-2026").replace("1898", "1950"))
+        preview = self.app.handle(OWNER, 60, NOTE.format(
+            number="SJ-1", items="SH EF 700x565 K125/M125/M125; 2.000 lembar\n"
+                                 "SH EF 1175x525 K125/M125/M125; 1.000 lembar; 3.000"))
+        self.assertTrue(preview.choose)
+        self.assertIn("1. PO 02-09-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Sebagian "
+                      "(sisa 4.000 lembar) · harga PO Rp1.898", preview)
+        self.assertIn("💰 Nilai dari harga PO: Rp3.796.000", preview)
+        self.assertIn('⚠️ "SH EF 1175x525 K125/M125/M125": harga Rp3.000, di PO Rp2.882.', preview)
+        token = self.token(preview)
+        choices = self.app.handle(OWNER, 61, "ganti_po " + token)
+        labels = [row[0][0] for row in choices.buttons]
+        self.assertEqual(labels, ["✅ 1. PO 02-09-2026 · sisa 6.000 lembar", "1. PO 01-12-2026 · sisa 6.000 lembar",
+                                  "1. Tanpa PO", "✅ 2. PO 02-09-2026 · sisa 6.000 lembar",
+                                  "2. PO 01-12-2026 · sisa 6.000 lembar", "2. Tanpa PO"])
+        again = self.app.handle(OWNER, 62, choices.buttons[1][0][1])  # item 1 to 01-12
+        self.assertIn("1. PO 01-12-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Sebagian "
+                      "(sisa 4.000 lembar) · harga PO Rp1.950", again)
+        self.assertEqual(self.token(again), token)  # the same draft
+        none = self.app.handle(OWNER, 63, choices.buttons[5][0][1])  # item 2 without PO
+        self.assertIn('"SH EF 1175x525 K125/M125/M125": tidak ada PO untuk barang ini.', none)
+        self.assertNotIn("di PO", none)
+        self.app.handle(OWNER, 64, "konfirmasi_barang " + token)
+        self.assertEqual(self.query(
+            "SELECT o.order_date::text, p.line_number FROM purchase_order_receipts p JOIN purchase_orders o "
+            "USING (order_id)"), [("2026-12-01", 2)])
+        # The PO price is the note's price: price list and purchase report follow it.
+        self.assertEqual(self.query(
+            "SELECT line_number, unit_price::int, line_total::int FROM material_receipt_items ORDER BY line_number"),
+            [(1, 1950, 3900000), (2, 3000, 3000000)])
+        # A stale or foreign pick is refused; an unknown line is not stored.
+        self.assertIn("tidak berlaku", self.app.handle(OWNER, 65, choices.buttons[0][0][1]))
 
     def test_a_note_from_a_supplier_without_po_is_saved_with_a_warning(self):
         preview = self.note(60, "SJ-9", "SH EF 700x565 K125/M125/M125; 2.000 lembar")

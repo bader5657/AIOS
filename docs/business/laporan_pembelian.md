@@ -352,3 +352,22 @@ Pemasangan: tanpa migrasi. Ambil kode terbaru, lalu jalankan ulang bot.
 Hasil di server 2026-12-10: pratinjau "Sheet E Flute 700x565 K125/M125/M125"
 menulis "SH EF 700x565 K125/M125/M125" dengan `[tertulis: ...]` (uji dibatalkan,
 tidak disimpan).
+
+### 8d lanjutan: pilih PO lain dan nilai dari harga PO (disetujui Owner 2026-12-10)
+
+- Bila surat jalan cocok dengan PO, pratinjau punya tombol **🔁 Ganti PO**. Tombol
+  itu menampilkan, per lembaran, semua PO yang masih menunggu barang untuk bahan
+  itu (✅ = yang dipakai sekarang) dan pilihan **Tanpa PO**. Setelah memilih,
+  pratinjau baru dikirim dengan PO pilihan; tombol Simpan di pratinjau lama juga
+  tetap memakai pilihan itu.
+- Pilihan disimpan di draft (berlaku 10 menit seperti draft). Saat Simpan, PO
+  pilihan dipakai walaupun barisnya sudah Lengkap; PO yang sudah tidak menunggu
+  barang lagi (dibatalkan, ditutup, atau lengkap semua) kembali ke PO terlama.
+- **Nilai dari harga PO**: lembaran yang di surat jalan **tanpa harga** memakai
+  harga baris PO-nya. Pratinjau menulis "· harga PO Rp1.898" dan "💰 Nilai dari
+  harga PO". Harga itu disimpan di baris surat jalan, jadi `harga`, `laporan
+  pembelian` dan `ekspor` ikut memakainya.
+- Harga yang ditulis di surat jalan tetap dipakai; bila beda dari harga PO ada
+  peringatan "harga Rp…, di PO Rp…".
+
+Pemasangan: tanpa migrasi. Ambil kode terbaru, lalu jalankan ulang bot.
