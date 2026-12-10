@@ -90,6 +90,10 @@ Sebelum migrasi 0026, kode baru tetap jalan:
 - harga per kodi/ikat pada form produk ditolak dengan pesan "migrasi 0026";
 - harga beli jadi disimpan per pcs.
 
+Status: dipasang 2026-12-10, K1–K5 lulus. K6 (update stok dalam kodi) diuji
+lewat tes otomatis. Catatan: baris `Uji Satuan: 30 kodi` tanpa judul
+`Update stok:` di atasnya tidak dibaca sebagai form.
+
 ## Kembali ke kondisi semula
 
 `0026_product_units.down.sql` mengubah semua harga per kodi/ikat kembali
