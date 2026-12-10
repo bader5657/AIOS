@@ -60,9 +60,21 @@ class FakeTx:
     def lock_stock(self, ids):
         return {i: q for i, (n, u, q, active) in self.s["materials"].items() if i in ids and active}
 
+    def product_stock_ready(self):
+        return self.s.get("products_ready", False)
+
+    def product_stock(self):
+        return sorted(((i, n, None, q) for i, (n, q) in self.s.get("products", {}).items()), key=lambda p: p[1].lower())
+
+    def lock_product_stock(self, ids):
+        return {i: q for i, (n, q) in self.s["products"].items() if i in ids}
+
     def post_count(self, row, reference):
         self.s["posted"].append((row["snapshot"]["lines"], reference))
         for line in row["snapshot"]["lines"]:
+            if "product_id" in line:
+                self.s["products"][line["product_id"]] = (line["name"], int(line["counted"]))
+                continue
             name, unit, _, active = self.s["materials"][line["material_id"]]
             self.s["materials"][line["material_id"]] = (name, unit, Decimal(line["counted"]), active)
         return "count-%d" % len(self.s["posted"])
@@ -229,6 +241,65 @@ class StockCountTests(unittest.TestCase):
     def test_buttons_fit_telegram(self):
         for _, data in self.preview().buttons:
             self.assertLessEqual(len(data.encode()), 64)
+
+
+class UpdateStockTests(StockCountTests):
+    """Stok barang jadi (No 10a): one form for products and materials."""
+
+    def setUp(self):
+        super().setUp()
+        self.store.update(products_ready=True, products={"p1": ("Box Nasi", 1500), "p2": ("Lem", 3)})
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        self.app = StockCount(transactions, products=True)
+
+    def test_update_stok_form_lists_products_then_materials(self):
+        self.assertEqual(input_kind("update  stok"), "update")
+        self.assertTrue(self.app.handle(OWNER, 1, "sisa bahan")[1].text.startswith("Sisa bahan:\nBenang"))
+        self.assertEqual(input_kind("Update stok:\nBox Nasi: 1"), "form")
+        help_text, form = (reply.text for reply in self.app.handle(OWNER, 1, "update stok"))
+        self.assertTrue(help_text.startswith("Cara update stok barang jadi dan bahan"))
+        self.assertEqual(form, "Update stok:\nBarang jadi:\nBox Nasi: 1.500 pcs\nLem: 3 pcs\nBahan:\n"
+                               "Benang: 4 roll\nLem: 10 kg\nSH EF 1200x1020: 3.138 lembar")
+        self.store["products_ready"] = False
+        self.assertTrue(self.app.handle(OWNER, 2, "update stok")[1].text.startswith("Sisa bahan:\n"))
+
+    def test_products_and_materials_are_saved_together(self):
+        form = "Update stok:\nBarang jadi:\nBox Nasi: 1.200 pcs\nLem: 5\nBahan:\nLem: 8 kg\nBenang:"
+        preview, (saved,) = self.save(form=form)
+        self.assertEqual(preview.text, "Periksa update stok:\n- Box Nasi: 1.500 pcs → 1.200 pcs (berkurang 300 pcs)\n"
+                                       "- Lem: 3 pcs → 5 pcs (bertambah 2 pcs, mohon dicek)\n"
+                                       "- Lem: 10 kg → 8 kg (terpakai 2 kg)\n"
+                                       "Berlaku 10 menit. Setelah Simpan, stok menjadi angka sisa ini.")
+        self.assertTrue(saved.text.startswith("Update stok tersimpan; stok sudah diperbarui.\n"))
+        self.assertTrue(saved.text.endswith("Ketik stok barang atau stok untuk melihat stok."))
+        self.assertEqual(self.store["products"], {"p1": ("Box Nasi", 1200), "p2": ("Lem", 5)})
+        self.assertEqual(self.store["materials"]["m2"][2], Decimal(8))
+
+    def test_without_sections_a_name_is_a_material_first(self):
+        preview = self.preview(form="Sisa bahan:\nLem: 9\nBox Nasi: 1.000")
+        self.assertIn("- Lem: 10 kg → 9 kg", preview.text)
+        self.assertIn("- Box Nasi: 1.500 pcs → 1.000 pcs (berkurang 500 pcs)", preview.text)
+
+    def test_a_karyawan_update_tells_the_owner(self):
+        _, (saved, notice) = self.save(KARYAWAN, form="Update stok:\nBarang jadi:\nBox Nasi: 1.600")
+        self.assertEqual(notice.chat_id, 42)
+        self.assertTrue(notice.text.startswith("ℹ️ Budi (Karyawan) melaporkan update stok.\n- Box Nasi"))
+
+    def test_a_product_changed_after_the_preview_is_refused(self):
+        preview = self.preview(form="Update stok:\nBarang jadi:\nBox Nasi: 1.000")
+        self.store["products"]["p1"] = ("Box Nasi", 2000)  # production recorded meanwhile
+        self.assertEqual([r.text for r in self.app.press(OWNER, preview.buttons[0][1])], [CHANGED])
+        self.assertEqual(self.store["posted"], [])
+
+    def test_bad_product_lines(self):
+        for form in ("Update stok:\nBarang jadi:\nKardus: 1", "Update stok:\nBarang jadi:\nBox Nasi: 1,5",
+                     "Update stok:\nBarang jadi:\nBox Nasi: 1 kg", "Update stok:\nBox Nasi: 1\nBox Nasi: 2"):
+            with self.subTest(form=form):
+                self.assertEqual(self.preview(form=form).text, INVALID)
 
 
 if __name__ == "__main__":

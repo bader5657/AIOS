@@ -15,7 +15,9 @@ def configured_stock_count():
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
     # Same database connection and role as goods receipt (see the grant script).
     return StockCount(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
-                      minimums=os.environ.get("AIOS_STOCK_MINIMUMS_ENABLED") == "1")
+                      minimums=os.environ.get("AIOS_STOCK_MINIMUMS_ENABLED") == "1",
+                      # Stok barang jadi (No 10a) joins the form with produk on, once 0024 is applied.
+                      products=os.environ.get("AIOS_PRODUCTS_ENABLED") == "1")
 
 
 async def handle_stock_count(update, counts):

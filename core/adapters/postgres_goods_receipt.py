@@ -118,6 +118,11 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('product_work'),
                                                            'UPDATE'), FALSE)
+                      -- Stok barang jadi (0024): movements are add-only.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('product_stock_movements'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('product_stock_movements'),
+                                                           'UPDATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -764,6 +769,11 @@ class _Transaction:
         )
         for line in row["snapshot"]["lines"]:
             system, counted = Decimal(line["system"]), Decimal(line["counted"])
+            if "product_id" in line:  # stok barang jadi (0024)
+                if counted != system:
+                    self.add_product_stock(line["product_id"], "COUNT", int(counted - system), None,
+                                           actor_reference, count_id)
+                continue
             line_id = uuid4()
             self.connection.execute(
                 """INSERT INTO stock_count_lines
@@ -906,6 +916,46 @@ class _Transaction:
                     (product_id, number, rate_id, pieces),
                 )
         return product_id
+
+    # Stok barang jadi (rencana No 10a, migration 0024, docs/business/stok_barang.md).
+
+    def product_stock_ready(self):
+        """Whether migration 0024 (stok barang jadi) is applied."""
+        return self.connection.execute(
+            "SELECT to_regclass('product_stock_movements') IS NOT NULL").fetchone()[0]
+
+    def product_stock(self):
+        """(product_id, name, size, stock_qty) of every active product, by name."""
+        return self.connection.execute(
+            "SELECT product_id, name, size, stock_qty FROM products WHERE is_active ORDER BY lower(name)"
+        ).fetchall()
+
+    def lock_product_stock(self, product_ids):
+        """{product_id (str): stock} of the active products among these, locked."""
+        rows = self.connection.execute(
+            "SELECT product_id, stock_qty FROM products "
+            "WHERE product_id = ANY(%s::uuid[]) AND is_active ORDER BY product_id FOR UPDATE",
+            (list(product_ids),),
+        ).fetchall()
+        return {str(product_id): stock for product_id, stock in rows}
+
+    def add_product_stock(self, product_id, kind, delta, unit_price, actor_reference, count_id=None):
+        """One movement and the new stock of a product; returns (before, after)."""
+        before = self.connection.execute(
+            "SELECT stock_qty FROM products WHERE product_id = %s FOR UPDATE", (product_id,)).fetchone()[0]
+        after = before + delta
+        self.connection.execute(
+            """INSERT INTO product_stock_movements (movement_id, product_id, kind, quantity_delta, balance_after,
+                   unit_price, count_id, occurred_at, posting_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s)""",
+            (uuid4(), product_id, kind, delta, after, unit_price, count_id, actor_reference),
+        )
+        self.connection.execute("UPDATE products SET stock_qty = %s WHERE product_id = %s", (after, product_id))
+        return before, after
+
+    def set_buy_price(self, product_id, price):
+        """The ready-made buy price of a product (0023), from its newest purchase."""
+        self.connection.execute("UPDATE products SET buy_price = %s WHERE product_id = %s", (price, product_id))
 
     def cost_rates(self):
         """(rate_id, name, amount, per_month, days_per_month) of every cost, by name; [] before 0023."""

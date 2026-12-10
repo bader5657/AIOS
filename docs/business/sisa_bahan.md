@@ -98,3 +98,6 @@ memakai role dan koneksi barang masuk.
 - `0015_stock_counts.down.sql` hanya bisa dijalankan **sebelum** ada laporan
   yang tersimpan; setelah itu berhenti dengan error dan tidak ada yang
   berubah.
+
+Sejak No 10a, `update stok` mengirim satu form untuk barang jadi dan bahan
+sekaligus; lihat `stok_barang.md`. `sisa bahan` tidak berubah.
