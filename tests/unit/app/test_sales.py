@@ -275,6 +275,16 @@ class SalesTests(unittest.TestCase):
         self.assertIn("Total: Rp3.550.000", shown)
         self.assertIn("40 kodi (800 pcs) × Rp30.000/kodi = Rp1.200.000 · diserahkan 800 pcs", shown)
 
+    def test_lembar_and_box_are_one_piece_each(self):
+        self.store["products"]["p3"] = ("Inner EF Pelangi", Decimal(30000))
+        self.store["units"] = {"p3": ("kodi", None, None)}
+        (saved,) = self.text(OWNER, "Pesanan:\nPelanggan: Toko Makmur\nBarang:\nInner EF Pelangi; 800 lbr\n"
+                                    "Box Nasi; 120 box; 2.600")
+        self.assertIn("- Inner EF Pelangi: 800 lembar × Rp1.500/lembar = Rp1.200.000\n"
+                      "- Box Nasi: 120 box × Rp2.600/box = Rp312.000\nTotal: Rp1.512.000", saved)
+        self.assertEqual([line[3:] for line in self.store["orders"][0]["lines"]],
+                         [("lembar", 1, Decimal(800)), ("box", 1, Decimal(120))])
+
     def test_a_default_price_follows_the_unit_written(self):
         self.store["products"]["p3"] = ("Inner EF Pelangi", Decimal(30000))
         self.store["units"] = {"p3": ("kodi", None, 50)}

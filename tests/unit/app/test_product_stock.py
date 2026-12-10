@@ -143,6 +143,7 @@ class ProductStockTests(unittest.TestCase):
         self.assertEqual(self.store["moves"][-1][2:4], (40, Decimal(30000)))
         self.assertIn("Kardus Pizza 20: 2.000 pcs (100 kodi · 40 ikat) · isi ikat 50", self.text(OWNER, "stok barang")[0])
         self.assertIn("isi ikat Box Nasi belum dicatat", self.text(OWNER, "produksi Box Nasi 2 ikat")[0])
+        self.assertIn("- Box Nasi: +120 box → stok", self.text(OWNER, "produksi Box Nasi 120 box")[0])
         self.store["units_ready"] = False  # before migration 0026 a price is kept per piece
         self.text(OWNER, "beli jadi Box Nasi 2 kodi harga 40.000")
         self.assertEqual(self.store["moves"][-1][3:], (Decimal(2000), operator_reference(42)))

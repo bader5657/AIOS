@@ -19,6 +19,7 @@ from core.app.sales_photo import form_from_sales_reading  # noqa: E402
 PELANGI = "Produk:\nNama: Inner EF Pelangi\nHarga jual: 30.000 per kodi\nBeli jadi: 60.000 per ikat\nIsi ikat: 50"
 NOTA = ("Pesanan:\nPelanggan: Toko Makmur\nTempo: 30 hari\nBarang:\nInner EF Pelangi; 40 kodi\n"
         "Inner EF Lea; 50 kd; 47.000")
+BOXES = "Pesanan:\nPelanggan: Toko Jaya\nBarang:\nInner EF Lea; 120 box; 2.600\nInner EF Pelangi; 800 lbr"
 
 
 class ProductUnitsPostgresTests(SalesPostgresTests):
@@ -62,6 +63,11 @@ class ProductUnitsPostgresTests(SalesPostgresTests):
                       self.sell(OWNER, "Nota P-1 kirim:\nInner EF Pelangi; 16 coli")[0])
         self.assertIn("belum lunas Rp3.550.000", self.sell(OWNER, "pesanan Toko Makmur")[0])
         self.assertIn("lunas.", self.sell(ADMIN, "bayar P-1 3.550.000")[0])
+        (boxes,) = self.sell(OWNER, BOXES)
+        self.assertIn("120 box × Rp2.600/box = Rp312.000\n- Inner EF Pelangi: 800 lembar × Rp1.500/lembar", boxes)
+        self.assertEqual(self.query("SELECT unit, unit_size, unit_quantity FROM sales_order_lines l "
+                                    "JOIN sales_orders o USING (order_id) WHERE o.order_number = 2 ORDER BY line_number"),
+                         [("box", 1, Decimal(120)), ("lembar", 1, Decimal(800))])
         with self.assertRaises(psycopg.errors.CheckViolation), self.admin() as connection:
             connection.execute("UPDATE sales_order_lines SET unit_quantity = 41 WHERE line_number = 1")
 

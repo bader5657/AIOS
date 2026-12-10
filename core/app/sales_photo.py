@@ -52,7 +52,7 @@ SALES_READING_INSTRUCTIONS = (
     "Harga satuan (Rp), Jumlah (Rp). "
     "items: one per written goods row. name_text: the goods as written in 'Nama Barang', e.g. "
     "'Inner EF Pelangi'. quantity_text: the 'Banyaknya' column with its unit as written, e.g. '40 kd', "
-    "'50 kodi', '16 coli', '800 lbr'. coli_text: the number in the 'Isi coli' column 'coli', else empty "
+    "'50 kodi', '800 lbr', '120 box', '16 coli'. coli_text: the number in the 'Isi coli' column 'coli', else empty "
     "string. per_coli_text: the number in the 'Isi coli' column 'Lembar' (sheets in one coli), else empty "
     "string. price_text: the 'Harga satuan' on that row, e.g. '30.000', else empty string. total_text: the "
     "'Jumlah' on that row, e.g. '1.200.000', else empty string. total_text (top level): the grand total "
@@ -67,7 +67,8 @@ _NUMBER = re.compile(r"[0-9][0-9.,]*")
 _THOUSANDS = re.compile(r"(?P<n>[0-9]+(?:[.,][0-9]+)?)\s*(?:rb|ribu|k)\b", re.IGNORECASE)
 _QUANTITY = re.compile(r"(?P<n>[0-9][0-9.,]*)\s*(?P<unit>[a-z]+)?\.?(?:\s*(?:isi|@)\s*(?P<size>[0-9][0-9.]*)"
                        r"(?:\s*(?:pcs|lbr|lembar))?)?", re.IGNORECASE)
-_UNIT_WORDS = {"pcs": "pcs", "lbr": "lbr", "lembar": "lbr", "lb": "lbr", "kodi": "kodi", "kd": "kodi",
+_UNIT_WORDS = {"pcs": "pcs", "lbr": "lembar", "lembar": "lembar", "lb": "lembar", "box": "box", "bx": "box",
+               "dus": "box", "doos": "box", "kodi": "kodi", "kd": "kodi",
                "ikat": "ikat", "ikt": "ikat", "coli": "coli", "colly": "coli", "coly": "coli", "koli": "coli",
                "colli": "coli", "cl": "coli"}
 
@@ -123,28 +124,15 @@ def _whole(value):
     return None
 
 
-def _pieces(quantity):
-    """Pieces of `40 kodi` / `800 lbr`; None for coli without isi or anything else."""
-    number, _, unit = quantity.partition(" ")
-    try:
-        count = Decimal(number.replace(".", "").replace(",", "."))
-    except InvalidOperation:
-        return None
-    return {"kodi": count * 20, "lbr": count, "pcs": count}.get(unit)
-
-
-def _with_coli(quantity, coli, per_coli, name, notes):
-    """The 'Isi coli' columns: they give a coli its isi, fill an empty Banyaknya, or are checked."""
+def _with_coli(quantity, coli, per_coli):
+    """Banyaknya is what counts (Owner 2026-12-10). The 'Isi coli' columns only give a coli amount its
+    isi, or stand in for an empty Banyaknya; otherwise they are packing notes."""
     if not per_coli:
         return quantity
     if quantity.endswith((" coli", " ikat")):
         return f"{quantity} isi {per_coli}"
     if not quantity and coli:
         return f"{coli} coli isi {per_coli}"
-    pieces = _pieces(quantity) if quantity else None
-    if coli and pieces is not None and pieces != coli * per_coli:
-        notes.append(f"⚠️ {name}: {quantity} = {_rupiah_text(pieces)} lembar, tetapi isi coli "
-                     f"{coli} × {per_coli} = {_rupiah_text(coli * per_coli)} lembar. Cocokkan dengan barangnya.")
     return quantity
 
 
@@ -173,7 +161,7 @@ def form_from_sales_reading(reading, direct=False):
         if not name:
             continue  # an empty row on the paper
         quantity = _with_coli(_quantity(item.get("quantity_text")), _whole(item.get("coli_text")),
-                              _whole(item.get("per_coli_text")), name, notes)
+                              _whole(item.get("per_coli_text")))
         if not quantity:
             quantity = "?"
             notes.append(f"⚠️ Jumlah baris {number} ({name}) tidak terbaca; isi sendiri.")

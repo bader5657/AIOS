@@ -57,8 +57,10 @@ class SalesPhotoReadingTests(unittest.TestCase):
         self.assertTrue(form.endswith("Inner EF Pelangi; 40 kodi\nInner EF Pelangi; 16 coli isi 40\n"
                                       "Inner EF Pelangi; 10 coli isi 100\nInner EF Pelangi; 40 kodi"))
         self.assertIn("Tanggal: 09-06-2026", form)
-        self.assertEqual(notes, ["⚠️ Inner EF Pelangi: 40 kodi = 800 lembar, tetapi isi coli 16 × 40 = 640 lembar. "
-                                 "Cocokkan dengan barangnya."])
+        self.assertEqual(notes, [])  # Banyaknya counts; Isi coli is a packing note (Owner 2026-12-10)
+        reading["items"] = [item("800 lbr", "16", "50"), item("120 bx", "", "")]
+        form, _, _ = form_from_sales_reading(reading)
+        self.assertTrue(form.endswith("Barang:\nInner EF Pelangi; 800 lembar\nInner EF Pelangi; 120 box"))
 
     def test_captions(self):
         self.assertFalse(photo_kind("Baca nota"))

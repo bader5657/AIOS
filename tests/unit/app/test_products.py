@@ -309,6 +309,8 @@ class ProductsTests(unittest.TestCase):
         self.assertIn("tulis juga isinya", self.text(OWNER, "Produk:\nNama: X\nBeli jadi: 60.000 per ikat")[0])
         self.assertIn("per pcs, per kodi atau per ikat", self.text(OWNER, "Produk:\nNama: X\nBeli jadi: 6 per kg")[0])
         self.assertIn("isi ikat \"banyak\"", self.text(OWNER, form.replace("50 lbr", "banyak"))[0])
+        (box,) = self.text(OWNER, "Produk:\nNama: Box Sepatu\nHarga jual: 2.600 per box\nBeli jadi: 2.000")
+        self.assertIn("Harga jual: Rp2.600 per box", box)
         self.store["units_ready"] = False
         self.assertIn("migrasi 0026", self.text(OWNER, form)[0])
 

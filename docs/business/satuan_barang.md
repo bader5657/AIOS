@@ -7,7 +7,10 @@ Keputusan Owner 2026-12-10 (dari nota harian Suplier Box):
 3. **Ikat = coli.** Isinya tidak pasti: 20, 40, 50 atau 100 lembar.
    - Produk boleh mencatat isi ikat yang biasa, misalnya `Isi ikat: 50`.
    - Satu baris boleh menulis isinya sendiri: `16 coli isi 40`.
-4. **Harga mengikuti satuan yang ditulis.** `40 kodi; 30.000` artinya
+4. **Kolom Banyaknya menjadi acuan hitungan**, dengan pilihan **lembar, box
+   atau kodi**; lalu dikalikan harga satuan. Lembar dan box masing-masing
+   1 buah. Isi coli hanya keterangan.
+5. **Harga mengikuti satuan yang ditulis.** `40 kodi; 30.000` artinya
    Rp30.000 per kodi. Harga jual dan beli jadi produk boleh per kodi atau
    per ikat: `Harga jual: 30.000 per kodi`.
 
@@ -15,7 +18,9 @@ Keputusan Owner 2026-12-10 (dari nota harian Suplier Box):
 
 | Ditulis | Artinya |
 |---|---|
-| `800`, `800 pcs`, `800 lbr` | 800 pcs |
+| `800`, `800 pcs` | 800 pcs |
+| `800 lbr`, `800 lembar` | 800 lembar (harga per lembar) |
+| `120 box`, `120 bx`, `120 dus` | 120 box (harga per box) |
 | `40 kodi`, `40 kd` | 800 pcs (40 × 20) |
 | `16 ikat`, `16 coli` | 16 × isi ikat produk (mis. 50 → 800 pcs) |
 | `16 coli isi 40` | 640 pcs, khusus baris ini |
