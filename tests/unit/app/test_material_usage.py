@@ -11,7 +11,8 @@ ADMIN = Actor(8, 8, "private", False)
 KARYAWAN = Actor(7, 7, "private", False)
 TODAY = date(2026, 12, 10)
 ROWS = [("c1", "SH EF 700x545", "sheet", Decimal(-300)), ("c1", "Lem Pelangi", "kg", Decimal("-2.5")),
-        ("c2", "SH EF 700x545", "sheet", Decimal(-200)), ("c2", "Tali", "roll", Decimal(4))]
+        ("c2", "SH EF 700x545", "sheet", Decimal(-200)), ("c2", "Tali", "roll", Decimal(4)),
+        ("c3", None, None, None)]  # a count that changed nothing
 
 
 class FakeTx:
@@ -53,7 +54,7 @@ class MaterialUsageTests(unittest.TestCase):
 
     def test_month_usage_per_material(self):
         text = self.text(ADMIN)
-        self.assertEqual(text, "📉 Pemakaian bahan Desember 2026 (sampai 10-12-2026)\nDari 2 laporan sisa bahan.\n\n"
+        self.assertEqual(text, "📉 Pemakaian bahan Desember 2026 (sampai 10-12-2026)\nDari 3 laporan sisa bahan.\n\n"
                                "- SH EF 700x545: 500 lembar\n- Lem Pelangi: 2,5 kg\n\n"
                                "⚠️ Lebih dari stok sistem (mohon dicek, tidak dihitung pemakaian):\n- Tali: 4 roll")
         self.assertEqual(self.store["asked"], [(date(2026, 12, 1), date(2027, 1, 1))])
@@ -68,6 +69,7 @@ class MaterialUsageTests(unittest.TestCase):
         self.store["rows"] = []
         self.assertIn("Belum ada laporan sisa bahan", self.text(OWNER))
         self.assertIn("Tidak ada bahan yang berkurang", "\n".join(report(date(2026, 12, 1), ROWS[3:], TODAY)))
+        self.assertIn("Dari 1 laporan sisa bahan.\nTidak ada bahan yang berkurang", "\n".join(report(date(2026, 12, 1), ROWS[4:], TODAY)))
 
 
 if __name__ == "__main__":

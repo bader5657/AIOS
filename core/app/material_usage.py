@@ -83,6 +83,8 @@ def report(start, rows, today):
     used, more, counts = defaultdict(Decimal), defaultdict(Decimal), set()
     for count_id, name, unit, delta in rows:
         counts.add(count_id)
+        if delta is None:  # a count that changed nothing
+            continue
         (used if delta < 0 else more)[(name, unit)] += abs(Decimal(delta))
     body = [title, f"Dari {len(counts)} laporan sisa bahan."]
     if used:
