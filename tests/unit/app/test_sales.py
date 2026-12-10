@@ -461,6 +461,35 @@ class SalesTests(unittest.TestCase):
         self.assertEqual((self.store["notes"][0]["day"], self.store["payments"][0][3]),
                          (date(2026, 6, 8), date(2026, 6, 8)))
 
+    def test_a_nota_pdf_for_the_owner_and_admins_without_the_tempo(self):
+        self.store["customers"].append(("c4", "Irfan", "Daleman"))
+        self.store["customer_data"] = {"c4": {"address": "Jl. Mawar 5"}}
+        self.store["products"].update(p3=("Inner EF Pelangi", Decimal(30000)))
+        self.store["units"] = {"p3": ("kodi", None, None)}
+        self.text(OWNER, "Pesanan:\nPelanggan: Irfan\nTanggal: 09-06-2026\nTempo: 30 hari\nBarang:\n"
+                         "Inner EF Pelangi; 40 kodi\nBox Nasi; 100; 2.000")
+        self.text(OWNER, "bayar P-1 1.000.000")
+        self.assertEqual(command_kind("nota pdf P-0001")[0], "pdf")
+        self.assertEqual(command_kind("cetak P-1")[0], "pdf")
+        self.assertEqual(self.text(KARYAWAN, "nota pdf P-1"), ["Nota PDF hanya untuk Owner dan Admin."])
+        app = Sales(self.app._transactions, letterhead=["Toko Contoh", "", "Jl. Contoh 1"])
+        (document,) = app.handle(ADMIN, "nota pdf P-1")
+        self.assertEqual((document.chat_id, document.filename), (8, "Nota-P-0001.pdf"))
+        self.assertEqual(document.caption, "Nota P-0001 · Irfan (Daleman) · Rp1.400.000 · sisa Rp400.000. Tempo dan "
+                                           "jatuh tempo tidak dicetak. Periksa dulu, lalu teruskan ke pelanggan bila "
+                                           "perlu.")
+        data = document.data
+        self.assertTrue(data.startswith(b"%PDF-1.4") and data.endswith(b"%%EOF\n"))
+        for text in (b"(Toko Contoh)", b"(Jl. Contoh 1)", b"(No. P-0001)", b"(Tanggal 09-06-2026)",
+                     b"(Irfan \\(Daleman\\))", b"(Jl. Mawar 5)", b"Rp30.000/kodi", b"Rp1.200.000", b"(Rp400.000)",
+                     b"(Sisa)"):
+            self.assertIn(text, data)
+        for text in (b"tempo", b"Tempo", b"09-07-2026"):
+            self.assertNotIn(text, data)
+        self.text(OWNER, "batal pesanan P-1")
+        self.store["orders"].append(dict(self.store["orders"][0], order_id=2, order_number=2, cancelled_at=NOW))
+        self.assertIn("sudah dibatalkan", self.text(OWNER, "nota pdf P-2")[0])
+
 
 if __name__ == "__main__":
     unittest.main()

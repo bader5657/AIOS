@@ -38,6 +38,8 @@ from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, WIB, _access, operator_reference
 from core.app.goods_receipt_form import _date, _price, rupiah
 from core.app import sales_report as report
+from core.app.goods_export import Document
+from core.app.sales_pdf import nota_pdf
 from core.app.products import piece_costs
 from core.app.product_units import SINGLE, UnitError, parse_amount, per_piece, pieces_text, rounded, units_text
 from core.domain.customer.customer_address import CustomerAddress
@@ -92,7 +94,8 @@ HOW = ("Catat pesanan: kirim form seperti ini (harga otomatis dari harga jual pr
        "Batal: batal pesanan P-7 (belum ada nota dan pembayaran).\n"
        "Tanggal boleh ditulis di belakang: nota P-7 kirim 15-06-2026, bayar P-7 5.000.000 transfer 15-06-2026. "
        "Membetulkan tanggal: ketik ubah tanggal. Data pelanggan: pelanggan, ubah pelanggan <nama>.\n"
-       "Laporan (Owner dan Admin): laporan penjualan, laporan penjualan 11-2026, piutang.")
+       "Laporan (Owner dan Admin): laporan penjualan, laporan penjualan 11-2026, piutang. "
+       "Nota PDF untuk pelanggan (Owner dan Admin): nota pdf P-7.")
 LABELS = {"pelanggan": "customer", "tanggal": "date", "tempo": "tempo", "catatan": "note", "barang": "lines",
           "bayar": "method"}
 METHODS = {"tunai": "tunai", "cash": "tunai", "transfer": "transfer", "tf": "transfer"}
@@ -100,6 +103,7 @@ MODES = {"ambil": "ambil", "diambil": "ambil", "kirim": "kirim", "dikirim": "kir
 MODE_TEXT = {"ambil": "diambil", "kirim": "dikirim"}
 _NUMBER = r"p-?\s*0*(?P<number>[0-9]{1,7})"
 _SHOW = re.compile(r"pesanan " + _NUMBER, re.IGNORECASE)
+_PDF = re.compile(r"(?:nota pdf|pdf|cetak nota|cetak|invoice) " + _NUMBER, re.IGNORECASE)
 _CANCEL = re.compile(r"batal pesanan " + _NUMBER, re.IGNORECASE)
 _DAY = r"(?P<date>[0-9]{1,2}[-/.][0-9]{1,2}[-/.][0-9]{4})"
 _NOTE = re.compile(r"nota " + _NUMBER + r" (?P<mode>[a-z]+)(?: " + _DAY + r")?:?", re.IGNORECASE)
@@ -168,7 +172,7 @@ def command_kind(text):
             return kind, match
     if first.startswith("ubah tanggal"):
         return "date_help", None
-    for pattern, kind in ((_SHOW, "show"), (_CANCEL, "cancel"), (_PAY, "pay")):
+    for pattern, kind in ((_SHOW, "show"), (_CANCEL, "cancel"), (_PAY, "pay"), (_PDF, "pdf")):
         match = pattern.fullmatch(first)
         if match is not None:
             return kind, match
@@ -412,8 +416,10 @@ def overdue(summary, today):
 
 
 class Sales:
-    def __init__(self, transactions, clock=time.monotonic):
+    def __init__(self, transactions, clock=time.monotonic, letterhead=()):
         self._transactions = transactions
+        # The business name and address printed on a nota PDF (No 10b-4); may be empty.
+        self._letterhead = [line for line in letterhead if line]
         # Forms read from a photo, waiting for Simpan: token -> (user, chat, form, deadline).
         # Kept in memory only: a restart drops them and the photo is simply read again.
         self._drafts, self._lock, self._clock = {}, threading.Lock(), clock
@@ -605,6 +611,8 @@ class Sales:
                 return self._order_date(tx, actor, detail, order, access, today)
             if kind == "date_pay":
                 return self._payment_date(tx, actor, detail, order, access, today)
+            if kind == "pdf":
+                return self._pdf(tx, actor, order, access, today)
             return self._cancel(tx, actor, order, access)
 
     # Pesanan dan jual langsung.
@@ -912,6 +920,28 @@ class Sales:
         body = "\n".join(shown + day_warnings(day, today, order["order_date"], "bayar"))
         return ([Reply(actor.chat_id, f"✅ Tanggal pembayaran diubah.\n{body}")]
                 + self._notice(access, f"mengubah tanggal pembayaran:\n{body}"))
+
+    # Nota PDF (No 10b-4).
+
+    def _pdf(self, tx, actor, order, access, today):
+        code = order_code(order["order_number"])
+        if access[0] not in ("owner", "admin"):
+            return [Reply(actor.chat_id, "Nota PDF hanya untuk Owner dan Admin.")]
+        lines = tx.sales_order_lines(order["order_id"])
+        # As written on the paper nota: "40 kodi", "16 ikat isi 50", "120 box"; pieces only for pcs.
+        rows = [(pieces(line[2]) if line[5] == "pcs" else units_text(Decimal(line[7]), line[5], line[6]), line[1],
+                 rupiah(line[3]) + price_unit_text(line[5]), line_total(line[7], line[3])) for line in lines]
+        total = sum((row[3] for row in rows), Decimal(0))
+        paid = sum((Decimal(p[0]) for p in tx.sales_payments_of(order["order_id"])), Decimal(0))
+        customer = tx.customer(order["customer_id"]) if tx.corrections_ready() else None
+        data = nota_pdf({"business": self._letterhead, "number": code, "day": order["order_date"],
+                         "customer": order["customer"], "city": order["city"],
+                         "address": customer["address"] if customer else None, "lines": rows, "total": total,
+                         "paid": paid, "printed": today})
+        state = "lunas" if paid >= total else f"sisa {rupiah(total - paid)}"
+        caption = (f"Nota {code} · {order['customer']} ({order['city']}) · {rupiah(total)} · {state}. "
+                   "Tempo dan jatuh tempo tidak dicetak. Periksa dulu, lalu teruskan ke pelanggan bila perlu.")
+        return [Document(actor.chat_id, f"Nota-{code}.pdf", data, caption)]
 
     # Laporan penjualan (No 10c).
 

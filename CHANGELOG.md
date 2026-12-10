@@ -4,6 +4,11 @@
 
 Added
 
+- Sales nota as a PDF (`docs/business/nota_pdf.md`, no migration): `nota pdf P-1` (also `cetak P-1`, `invoice P-1`)
+  sends the Owner or an Admin an A5 nota with the customer's name, town and address, the lines in the units
+  written, the total and, once paid, Dibayar and LUNAS or Sisa; tempo and the due day are not printed (Owner
+  decision 2026-12-10); an optional letterhead from `AIOS_BUSINESS_NAME` and `AIOS_BUSINESS_ADDRESS`; written with
+  the standard library only
 - Sales report and receivables (`docs/business/laporan_penjualan.md`, no migration): `laporan penjualan` (this
   month, `11-2026`, `bulan lalu`, or two days) with sales by order day, money in by payment day, goods handed over,
   per customer and per product, the change from the month before and receivables now; for the Owner only,

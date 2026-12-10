@@ -63,6 +63,7 @@ on:
       - 'core/app/product_units.py'
       - 'core/app/sales_photo.py'
       - 'core/app/sales_report.py'
+      - 'core/app/sales_pdf.py'
       - 'scripts/admin/sales_runtime_role.sql'
       - 'core/adapters/telegram/product_stock.py'
       - 'migrations/postgres/0024*'
