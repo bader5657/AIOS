@@ -321,6 +321,13 @@ Hasil di server 2026-12-10: D1–D6 lulus. `sisa po` menjawab "Semua PO sudah
 lengkap diterima" (semua PO lama ditandai di L4); pratinjau surat jalan uji
 (dibatalkan, tidak disimpan) memberi peringatan "tidak ada PO untuk barang ini".
 
+Perbaikan sesudah pemasangan (PR #382, temuan Codex, aktif 2026-12-10): nama
+seperti tercetak di surat jalan ("Sheet E Flute 700x565 K125/M125/M125",
+"Single Face" = SF, gramatur "WK 150/M125") ikut dicocokkan, dan `sisa po` serta
+pencocokan tidak lagi dibatasi 2.000 baris (PO yang sudah lengkap dilewati).
+Uji pratinjau "Sheet E Flute ..." memberi peringatan "tidak ada PO", tanda
+lembaran dikenali.
+
 ### Nama lembaran seragam di stok (disetujui Owner 2026-12-10)
 
 Stok dicatat per nama bahan. "SH EF 700x565 K125/M125/M125" dan "Sheet E Flute
