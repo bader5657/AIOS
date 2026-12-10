@@ -12,6 +12,7 @@ from core.adapters.telegram.goods_receipt import PHOTO_TASKS, PhotoReaders, hand
 from core.adapters.telegram.purchase_order import handle_purchase_order
 from core.adapters.telegram.sales import configured_sales, handle_sales, handle_sales_callback
 from core.app.business_members import Reply
+from core.app.goods_export import Document
 from core.app.sales_photo import SALES_READING_INSTRUCTIONS, SALES_READING_SCHEMA
 
 TOKEN = "jn:" + "a" * 32
@@ -37,6 +38,20 @@ class TelegramSalesTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await handle_sales(event, service))
             self.assertEqual(service.handle.call_args.args[1], text)
             self.assertEqual(bot.send_message.await_args.args[1], "✅ Pesanan tersimpan.")
+
+    async def test_a_nota_pdf_is_sent_as_a_file(self):
+        event, bot = members_update("nota pdf P-1")
+        bot.send_document = AsyncMock()
+        service = Mock()
+        service.handle.return_value = [Document(7, "Nota-P-0001.pdf", b"%PDF-1.4", "Nota P-0001")]
+        self.assertTrue(await handle_sales(event, service))
+        bot.send_message.assert_not_awaited()
+        bot.send_document.assert_awaited_once_with(7, document=b"%PDF-1.4", filename="Nota-P-0001.pdf",
+                                                   caption="Nota P-0001")
+        event, bot = members_update("nota pdf P-1")
+        bot.send_document = AsyncMock(side_effect=RuntimeError("network"))
+        self.assertTrue(await handle_sales(event, service))
+        self.assertIn("PDF gagal dikirim", event.message.reply_text.call_args.args[0])
 
     async def test_other_text_disabled_forwarded_and_failure(self):
         for text in ("stok", "produk", None, "stok barang"):

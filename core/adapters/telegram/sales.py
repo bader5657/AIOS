@@ -16,6 +16,7 @@ from core.adapters.telegram.goods_receipt import (
 )
 from core.adapters.telegram.products import DISABLED, products_enabled
 from core.app.customer_registration import Actor
+from core.app.goods_export import Document
 from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, TooManyItems
 from core.app.sales import CANCEL, CONFIRM, Sales, command_kind, photo_kind
 from core.app.sales_photo import MAX_LINES, SALES_READING_INSTRUCTIONS, SALES_READING_SCHEMA, form_from_sales_reading
@@ -29,11 +30,15 @@ REQUEST = "Read this sales nota."
 
 
 def configured_sales():
-    """On with produk (AIOS_PRODUCTS_ENABLED); answers "belum dipasang" until migration 0025."""
+    """On with produk (AIOS_PRODUCTS_ENABLED); answers "belum dipasang" until migration 0025.
+    AIOS_BUSINESS_NAME and AIOS_BUSINESS_ADDRESS (optional) head a nota PDF (No 10b-4)."""
     if not products_enabled():
         return None
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
-    return Sales(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")))
+    letterhead = [" ".join(os.environ.get(name, "").split())[:80]
+                  for name in ("AIOS_BUSINESS_NAME", "AIOS_BUSINESS_ADDRESS")]
+    return Sales(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
+                 letterhead=letterhead)
 
 
 def _photo_source(message):
@@ -82,7 +87,14 @@ async def handle_sales(update, sales, reader=None):
         # Do not disclose database addresses or business data.
         await message.reply_text(FAILURE, parse_mode=None)
         return True
-    await _deliver(message.get_bot(), replies)
+    files = [reply for reply in replies if isinstance(reply, Document)]
+    await _deliver(message.get_bot(), [reply for reply in replies if not isinstance(reply, Document)])
+    for document in files:  # a nota PDF (No 10b-4)
+        try:
+            await message.get_bot().send_document(document.chat_id, document=document.data,
+                                                  filename=document.filename, caption=document.caption)
+        except Exception:
+            await message.reply_text("File PDF gagal dikirim. Coba lagi nanti.", parse_mode=None)
     return True
 
 

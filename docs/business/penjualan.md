@@ -98,10 +98,9 @@ lihat `baca_nota_penjualan.md`.
 
 ## Belum di tahap ini
 
-- **Nota/invoice PDF** ke Owner dan Admin (10b-4). Keputusan Owner 2026-12-10: tempo dan jatuh tempo
-  **tidak dicetak** di nota/invoice untuk pelanggan (catatan bisnis saja); di bot tetap terlihat.
-- Laporan penjualan per bulan dan per produk, dan pengingat jatuh tempo di
-  rekap pagi (10c).
+- Nota/invoice PDF (10b-4): sudah ada, lihat `nota_pdf.md` (`nota pdf P-1`).
+- Laporan penjualan, piutang dan pengingat jatuh tempo di rekap pagi (10c):
+  sudah ada, lihat `laporan_penjualan.md`.
 
 ## Pemasangan di server
 

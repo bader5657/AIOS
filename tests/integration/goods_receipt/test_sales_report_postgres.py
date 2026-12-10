@@ -55,6 +55,15 @@ class SalesReportPostgresTests(SalesCorrectionsPostgresTests):
         self.assertEqual(data["bills"][0]["late"], (today + timedelta(days=1) - date(2026, 7, 9)).days)
         self.assertTrue(any("💳 Tagihan jatuh tempo (1" in text for text in recap.build(today, data)))
 
+    def test_nota_pdf(self):
+        self.order()
+        self.sell(OWNER, "Ubah pelanggan Toko Makmur:\nAlamat: Jl. Mawar 5")
+        (document,) = self.sales.handle(ADMIN, "nota pdf P-1")
+        self.assertEqual(document.filename, "Nota-P-0001.pdf")
+        for text in (b"(Jl. Mawar 5)", b"(Tanggal 09-06-2026)", b"(Rp3.550.000)", b"40 kodi Inner EF Pelangi"):
+            self.assertIn(text, document.data)
+        self.assertNotIn(b"09-07-2026", document.data)
+
 
 def load_tests(loader, tests, pattern):
     names = [name for name in vars(SalesReportPostgresTests) if name.startswith("test_")]
