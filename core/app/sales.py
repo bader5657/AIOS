@@ -1,0 +1,549 @@
+"""Pesanan, nota penjualan dan pembayaran (rencana No 10b, docs/business/penjualan.md).
+
+Owner decisions 2026-12-10:
+- Orders made first (made or sent later) and direct sales (jual langsung).
+- The Owner, Admins and Karyawan record orders and notes; everyone sees
+  them. Payments (DP, settling a tempo) are recorded by the Owner and
+  Admins; cash on a direct sale also by a Karyawan. The Owner is told of
+  everything someone else records.
+- A customer must be in the customer list. The price comes from the
+  product's sale price and may be written per line.
+- Tempo: at most Rp20 juta unpaid per customer and at most 1-2 months
+  (60 days). Both are warned about, never refused.
+- Finished-product stock falls with a sales note: picked up (`ambil`) or
+  delivered (`kirim`). An order may have more than one note. Stock that
+  runs short is warned about.
+
+Commands: form `Pesanan:` / `Jual langsung:`, `pesanan`, `pesanan P-7`,
+`pesanan <pelanggan>`, `nota P-7 ambil` / `nota P-7 kirim` (all that is
+left, or a form with lines), `bayar P-7 5.000.000 [tunai|transfer]`,
+`batal pesanan P-7`.
+"""
+from datetime import timedelta
+from decimal import Decimal
+import re
+
+from core.app.business_members import DENIED, Reply, _private
+from core.app.goods_receipt import ROLE_NAMES, WIB, _access, operator_reference
+from core.app.goods_receipt_form import _date, _price, _quantity, rupiah
+
+CREDIT_LIMIT = Decimal(20_000_000)
+DEFAULT_TEMPO = 30
+MAX_TEMPO = 60
+MAX_LINES = 30
+FORM_LIMIT = 3500
+LIST_BUDGET = 3500
+NOTE_LIMIT = 200
+NOT_READY = "Penjualan belum dipasang di server (migrasi 0025)."
+ONLY_PAYERS = "Pembayaran dicatat oleh Owner atau Admin."
+ONLY_DECIDERS = "Hanya Owner atau Admin yang bisa membatalkan pesanan."
+TEMPLATE = ("Pesanan:\n"
+            "Pelanggan: Toko Makmur\n"
+            "Tempo: 30 hari\n"
+            "Barang:\n"
+            "Box Nasi; 2.000\n"
+            "Kardus Pizza; 500; 2.800")
+HOW = ("Catat pesanan: kirim form seperti ini (harga otomatis dari harga jual produk; tulis harga di belakang "
+       "untuk mengganti; Tempo: tunai, 30 hari, 1 bulan, 2 bulan; Tanggal dan Catatan boleh ditulis):\n\n"
+       + TEMPLATE + "\n\n"
+       "Jual langsung (barang diambil dan dibayar saat itu): sama, tetapi baris pertama \"Jual langsung:\" "
+       "dan \"Bayar: tunai\" atau \"Bayar: transfer\".\n"
+       "Serahkan barang: nota P-7 ambil, atau nota P-7 kirim (semua sisa). Sebagian: \"Nota P-7 kirim:\" "
+       "lalu satu baris per produk, mis. \"Box Nasi; 1.000\".\n"
+       "Bayar: bayar P-7 5.000.000 transfer. Lihat: pesanan, pesanan P-7, pesanan <nama pelanggan>. "
+       "Batal: batal pesanan P-7 (belum ada nota dan pembayaran).")
+LABELS = {"pelanggan": "customer", "tanggal": "date", "tempo": "tempo", "catatan": "note", "barang": "lines",
+          "bayar": "method"}
+METHODS = {"tunai": "tunai", "cash": "tunai", "transfer": "transfer", "tf": "transfer"}
+MODES = {"ambil": "ambil", "diambil": "ambil", "kirim": "kirim", "dikirim": "kirim"}
+MODE_TEXT = {"ambil": "diambil", "kirim": "dikirim"}
+_NUMBER = r"p-?\s*0*(?P<number>[0-9]{1,7})"
+_SHOW = re.compile(r"pesanan " + _NUMBER, re.IGNORECASE)
+_CANCEL = re.compile(r"batal pesanan " + _NUMBER, re.IGNORECASE)
+_NOTE = re.compile(r"nota " + _NUMBER + r" (?P<mode>[a-z]+):?", re.IGNORECASE)
+_PAY = re.compile(r"bayar " + _NUMBER + r" (?P<amount>\S+)(?: (?P<method>[a-z]+))?", re.IGNORECASE)
+
+
+def _key(text):
+    return " ".join(str(text).split()).casefold()
+
+
+def order_code(number):
+    return f"P-{number:04d}"
+
+
+def note_code(number):
+    return f"N-{number:04d}"
+
+
+def pieces(number):
+    return f"{number:,}".replace(",", ".") + " pcs"
+
+
+def command_kind(text):
+    """(kind, detail) for the sales commands, else None."""
+    if type(text) is not str:
+        return None
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not lines:
+        return None
+    first = _key(lines[0])
+    if first in ("pesanan:", "pesanan baru:"):
+        return "order", False
+    if first == "jual langsung:":
+        return "order", True
+    match = _NOTE.fullmatch(first)
+    if match is not None:
+        return "note", match
+    if len(lines) != 1:
+        return None
+    if first in ("pesanan", "jual langsung", "nota", "bayar"):
+        return "help", None if first != "pesanan" else "list"
+    for pattern, kind in ((_SHOW, "show"), (_CANCEL, "cancel"), (_PAY, "pay")):
+        match = pattern.fullmatch(first)
+        if match is not None:
+            return kind, match
+    if first.startswith("pesanan "):
+        return "customer", " ".join(lines[0].split())[len("pesanan "):]
+    if first.startswith(("nota p", "bayar p")):
+        return "help", None
+    return None
+
+
+class FormError(ValueError):
+    """An unreadable form; the message says what to fix."""
+
+
+def find_customer(written, customers):
+    """The customer named `written` (`Nama`, `Nama (Kota)` or `Nama, Kota`); customers: (id, name, city)."""
+    text = " ".join(written.split())
+    name, city = text, None
+    match = re.fullmatch(r"(?P<name>.+?)\s*\((?P<city>[^()]+)\)", text) or re.fullmatch(
+        r"(?P<name>[^,]+),\s*(?P<city>[^,]+)", text)
+    found = [c for c in customers if _key(c[1]) == _key(text)]
+    if not found and match is not None:
+        name, city = match["name"], match["city"]
+        found = [c for c in customers if _key(c[1]) == _key(name) and _key(c[2]) == _key(city)]
+    if not found:
+        raise FormError(f"pelanggan \"{text}\" belum terdaftar; catat dulu dengan: catat pelanggan")
+    if len(found) > 1:
+        cities = ", ".join(f"{c[1]} ({c[2]})" for c in found)
+        raise FormError(f"ada {len(found)} pelanggan bernama \"{name}\": {cities}. Tulis dengan kotanya, "
+                        f"mis. \"{found[0][1]} ({found[0][2]})\"")
+    return found[0]
+
+
+def _pieces(raw, what):
+    value = _key(raw).removesuffix(" pcs").strip()
+    try:
+        number = _quantity(value, "pcs")
+    except ValueError:
+        number = None
+    if number is None or number != number.to_integral_value() or number > 10_000_000:
+        raise FormError(f"jumlah \"{raw.strip()}\" untuk {what}: tulis jumlah pcs bulat, mis. 2.000")
+    return int(number)
+
+
+def _product(name, products):
+    found = next((p for p in products if _key(p[1]) == _key(name)), None)
+    if found is None:
+        raise FormError(f"produk \"{' '.join(name.split())}\" tidak ada; ketik produk untuk melihat daftar")
+    return found
+
+
+def _tempo(raw):
+    value = _key(raw)
+    if value in ("tunai", "cash", "0", "0 hari", "-"):
+        return 0
+    match = re.fullmatch(r"([0-9]{1,3})\s*(hari|bulan)?", value)
+    if match is None:
+        raise FormError(f"tempo \"{raw.strip()}\": tulis tunai, 30 hari, 1 bulan atau 2 bulan")
+    days = int(match[1]) * (30 if match[2] == "bulan" else 1)
+    if days > 365:
+        raise FormError("tempo paling lama 365 hari")
+    return days
+
+
+def parse_order(text, customers, products, today, direct=False):
+    """{'customer', 'date', 'tempo', 'note', 'method', 'lines': [(product row, pieces, price)]}.
+
+    products: (product_id, name, size, sale_price, ...) of the active products.
+    """
+    if len(text) > FORM_LIMIT:
+        raise FormError(f"form terlalu panjang (paling banyak {FORM_LIMIT} huruf)")
+    lines = [line for line in text.splitlines() if line.strip()]
+    fields, rows, section = {}, [], False
+    for line in lines[1:]:
+        label, separator, value = line.partition(":")
+        field = LABELS.get(_key(label)) if separator else None
+        if field is not None and field not in fields and not (section and ";" in line):
+            section = field == "lines"
+            fields[field] = " ".join(value.split())
+            if section and value.strip():
+                rows.append(value)
+            continue
+        if not section:
+            raise FormError(f"baris \"{line.strip()[:40]}\" tidak dikenal; barang ditulis di bawah \"Barang:\"")
+        rows.append(line)
+    if not fields.get("customer"):
+        raise FormError("Pelanggan wajib diisi")
+    customer = find_customer(fields["customer"], customers)
+    day = today
+    if fields.get("date"):
+        try:
+            day = _date(fields["date"])
+        except ValueError:
+            raise FormError(f"tanggal \"{fields['date']}\": tulis seperti 10-12-2026") from None
+    if direct and fields.get("tempo") and _tempo(fields["tempo"]) != 0:
+        raise FormError("jual langsung dibayar saat itu; untuk tempo pakai form \"Pesanan:\"")
+    tempo = 0 if direct else (_tempo(fields["tempo"]) if fields.get("tempo") else DEFAULT_TEMPO)
+    method = None
+    if direct:
+        method = METHODS.get(_key(fields.get("method") or "tunai"))
+        if method is None:
+            raise FormError("Bayar: tulis tunai atau transfer")
+    elif fields.get("method"):
+        raise FormError("\"Bayar:\" hanya untuk jual langsung; pembayaran pesanan: bayar P-7 <jumlah>")
+    note = fields.get("note") or None
+    if note is not None and len(note) > NOTE_LIMIT:
+        raise FormError(f"catatan paling banyak {NOTE_LIMIT} huruf")
+    if not rows:
+        raise FormError("Barang wajib diisi: satu baris per produk, mis. \"Box Nasi; 2.000\"")
+    if len(rows) > MAX_LINES:
+        raise FormError(f"paling banyak {MAX_LINES} produk dalam satu pesanan")
+    items, seen = [], set()
+    for row in rows:
+        parts = [part.strip() for part in row.split(";")]
+        if len(parts) not in (2, 3) or not parts[0] or not parts[1]:
+            raise FormError(f"baris \"{row.strip()[:40]}\": tulis \"nama produk; jumlah\" atau "
+                            "\"nama produk; jumlah; harga\"")
+        product = _product(parts[0], products)
+        if product[0] in seen:
+            raise FormError(f"produk \"{product[1]}\" ditulis dua kali")
+        seen.add(product[0])
+        count = _pieces(parts[1], product[1])
+        if len(parts) == 3 and parts[2]:
+            try:
+                price = _price(parts[2])
+            except ValueError:
+                raise FormError(f"harga \"{parts[2]}\" untuk {product[1]} tidak terbaca; tulis mis. 2.500") from None
+        elif product[3] is not None:
+            price = Decimal(product[3])
+        else:
+            raise FormError(f"harga jual {product[1]} belum ada; tulis harganya: \"{product[1]}; {parts[1]}; 2.500\"")
+        items.append((product, count, price))
+    return {"customer": customer, "date": day, "tempo": tempo, "note": note, "method": method, "lines": items}
+
+
+def due_date(summary):
+    """The day an order on tempo must be paid; None for cash."""
+    if summary["tempo_days"] == 0:
+        return None
+    return summary["order_date"] + timedelta(days=summary["tempo_days"])
+
+
+def owed(summary):
+    return max(Decimal(summary["total"]) - Decimal(summary["paid"]), Decimal(0))
+
+
+def overdue(summary, today):
+    due = due_date(summary) or summary["order_date"]
+    return owed(summary) > 0 and today > due
+
+
+class Sales:
+    def __init__(self, transactions):
+        self._transactions = transactions
+
+    def handle(self, actor, text):
+        """Replies for the sales commands and forms; None for any other text."""
+        command = command_kind(text)
+        if command is None:
+            return None
+        if not _private(actor):
+            chat = getattr(actor, "chat_id", None)
+            return [Reply(chat, DENIED)] if type(chat) is int else []
+        kind, detail = command
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)
+            if access is None:
+                return [Reply(actor.chat_id, DENIED)]
+            if not tx.sales_ready():
+                return [Reply(actor.chat_id, NOT_READY)]
+            today = tx.clock().astimezone(WIB).date()
+            if kind == "help" and detail is None:
+                return [Reply(actor.chat_id, HOW)]
+            if kind == "help":
+                return [Reply(actor.chat_id, self._list(tx, today))]
+            if kind == "customer":
+                return [Reply(actor.chat_id, self._customer(tx, detail, today))]
+            if kind == "order":
+                return self._order(tx, actor, text, detail, access, today)
+            order = tx.sales_order(int(detail["number"]))
+            if order is None:
+                return [Reply(actor.chat_id, f"Pesanan {order_code(int(detail['number']))} tidak ada. "
+                                             "Ketik pesanan untuk melihat daftar.")]
+            if kind == "show":
+                return [Reply(actor.chat_id, self._detail(tx, order, today))]
+            if order["cancelled_at"] is not None:
+                return [Reply(actor.chat_id, f"Pesanan {order_code(order['order_number'])} sudah dibatalkan.")]
+            if kind == "note":
+                return self._note(tx, actor, text, detail, order, access)
+            if kind == "pay":
+                return self._pay(tx, actor, detail, order, access, today)
+            return self._cancel(tx, actor, order, access)
+
+    # Pesanan dan jual langsung.
+
+    def _order(self, tx, actor, text, direct, access, today):
+        title = "Jual langsung" if direct else "Pesanan"
+        try:
+            order = parse_order(text, tx.customers(), tx.products(), today, direct)
+        except FormError as error:
+            return [Reply(actor.chat_id, f"{title} tidak bisa dibaca: {error}.\n\nContoh:\n{TEMPLATE}")]
+        customer_id, customer, city = order["customer"]
+        reference = operator_reference(actor.user_id)
+        before = tx.sales_summaries(customer_id)
+        order_id, number = tx.add_sales_order(customer_id, order["date"], order["tempo"], direct, order["note"],
+                                              [(p[0], n, price) for p, n, price in order["lines"]], reference)
+        total = sum((n * price for _, n, price in order["lines"]), Decimal(0))
+        shown = [f"🧾 {order_code(number)} · {customer} ({city})",
+                 f"Tanggal: {order['date']:%d-%m-%Y}" + (
+                     " · tunai" if order["tempo"] == 0 else
+                     f" · tempo {order['tempo']} hari (jatuh tempo "
+                     f"{order['date'] + timedelta(days=order['tempo']):%d-%m-%Y})")]
+        shown += [f"- {p[1]}: {pieces(n)} × {rupiah(price)} = {rupiah(n * price)}" for p, n, price in order["lines"]]
+        shown.append(f"Total: {rupiah(total)}")
+        if order["note"]:
+            shown.append(f"Catatan: {order['note']}")
+        warnings = []
+        if direct:
+            note_number, stock = tx.add_sales_note(order_id, "ambil", [(p[0], n) for p, n, _ in order["lines"]],
+                                                   reference)
+            if total > 0:
+                tx.add_sales_payment(order_id, total, order["method"], order["date"], reference)
+            shown.append(f"Barang diambil (nota {note_code(note_number)}), lunas {order['method']} {rupiah(total)}.")
+            warnings += self._short(stock, {p[0]: p[1] for p, _, _ in order["lines"]})
+        else:
+            warnings += self._credit(before, total, order["tempo"], customer, today)
+        body = "\n".join(shown + warnings)
+        done = (f"✅ {title} tersimpan.\n{body}\n" + (
+            "Ketik pesanan untuk melihat semua." if direct else
+            f"Serahkan barang: nota {order_code(number)} ambil, atau nota {order_code(number)} kirim. "
+            f"Bayar: bayar {order_code(number)} <jumlah>."))
+        return [Reply(actor.chat_id, done)] + self._notice(access, f"mencatat {title.lower()}:\n{body}")
+
+    @staticmethod
+    def _credit(before, total, tempo, customer, today):
+        """Warnings for the Rp20 juta limit, a tempo over 60 days and bills past due."""
+        warnings = []
+        unpaid = sum((owed(s) for s in before), Decimal(0)) + total
+        if total > 0 and unpaid > CREDIT_LIMIT:
+            warnings.append(f"⚠️ Tagihan belum lunas {customer} menjadi {rupiah(unpaid)}, di atas plafon "
+                            f"{rupiah(CREDIT_LIMIT)}.")
+        if tempo > MAX_TEMPO:
+            warnings.append(f"⚠️ Tempo {tempo} hari, lebih dari {MAX_TEMPO} hari.")
+        late = [s for s in before if overdue(s, today)]
+        if late:
+            warnings.append(f"⚠️ {customer} punya tagihan lewat jatuh tempo: " + ", ".join(
+                f"{order_code(s['number'])} ({rupiah(owed(s))})" for s in late[:5])
+                + (f" dan {len(late) - 5} lainnya" if len(late) > 5 else "") + ".")
+        return warnings
+
+    @staticmethod
+    def _short(stock, names):
+        return [f"⚠️ Stok {names[product_id]} menjadi {pieces(after)}: catat produksi atau update stok."
+                for product_id, _, after in stock if after < 0]
+
+    # Nota penjualan.
+
+    def _note(self, tx, actor, text, match, order, access):
+        code = order_code(order["order_number"])
+        mode = MODES.get(match["mode"].casefold())
+        if mode is None:
+            return [Reply(actor.chat_id, f"Tulis nota {code} ambil, atau nota {code} kirim.")]
+        lines = tx.sales_order_lines(order["order_id"])
+        names = {line[0]: line[1] for line in lines}
+        body = [line for line in text.splitlines() if line.strip()][1:]
+        warnings = []
+        if not body:
+            taken = [(line[0], line[2] - line[4]) for line in lines if line[2] > line[4]]
+            if not taken:
+                return [Reply(actor.chat_id, f"Semua barang {code} sudah diserahkan. Ketik pesanan {code} "
+                                             "untuk melihat notanya.")]
+        else:
+            try:
+                taken = self._note_lines(body, lines)
+            except FormError as error:
+                return [Reply(actor.chat_id, f"Nota tidak bisa dibaca: {error}.")]
+            left = {line[0]: line[2] - line[4] for line in lines}
+            warnings += [f"⚠️ {names[product_id]}: {pieces(n)} lebih dari sisa pesanan ({pieces(max(left[product_id], 0))})."
+                         for product_id, n in taken if n > left[product_id]]
+        number, stock = tx.add_sales_note(order["order_id"], mode, taken, operator_reference(actor.user_id))
+        after = {product_id: value for product_id, _, value in stock}
+        shown = [f"🧾 Nota {note_code(number)} · {code} · {order['customer']} ({order['city']}) · barang "
+                 f"{MODE_TEXT[mode]}"]
+        shown += [f"- {names[product_id]}: {pieces(n)} → stok {pieces(after[product_id])}" for product_id, n in taken]
+        given = {product_id: n for product_id, n in taken}
+        rest = [f"{line[1]} {pieces(line[2] - line[4] - given.get(line[0], 0))}" for line in lines
+                if line[2] - line[4] - given.get(line[0], 0) > 0]
+        shown.append("Sisa pesanan: " + (", ".join(rest) if rest else "tidak ada, semua sudah diserahkan."))
+        warnings += self._short(stock, names)
+        body_text = "\n".join(shown + warnings)
+        return ([Reply(actor.chat_id, f"✅ Nota tersimpan.\n{body_text}")]
+                + self._notice(access, f"membuat nota penjualan:\n{body_text}"))
+
+    @staticmethod
+    def _note_lines(body, lines):
+        if len(body) > MAX_LINES:
+            raise FormError(f"paling banyak {MAX_LINES} baris")
+        taken, seen = [], set()
+        for row in body:
+            separator = max(row.rfind(";"), row.rfind(":"))
+            if separator < 0:
+                raise FormError(f"baris \"{row.strip()[:40]}\": tulis \"nama produk; jumlah\"")
+            name, raw = row[:separator], row[separator + 1:]
+            found = next((line for line in lines if _key(line[1]) == _key(name)), None)
+            if found is None:
+                raise FormError(f"produk \"{' '.join(name.split())}\" tidak ada di pesanan ini")
+            if found[0] in seen:
+                raise FormError(f"produk \"{found[1]}\" ditulis dua kali")
+            seen.add(found[0])
+            taken.append((found[0], _pieces(raw, found[1])))
+        return taken
+
+    # Pembayaran dan batal.
+
+    def _pay(self, tx, actor, match, order, access, today):
+        role = access[0]
+        code = order_code(order["order_number"])
+        if role not in ("owner", "admin"):
+            return [Reply(actor.chat_id, ONLY_PAYERS)]
+        try:
+            amount = _price(match["amount"])
+        except ValueError:
+            amount = None
+        method = METHODS.get((match["method"] or "transfer").casefold())
+        if amount is None or amount <= 0 or method is None:
+            return [Reply(actor.chat_id, f"Tulis: bayar {code} 5.000.000, boleh ditambah tunai atau transfer.")]
+        summary = next(s for s in tx.sales_summaries(order["customer_id"]) if s["number"] == order["order_number"])
+        tx.add_sales_payment(order["order_id"], amount, method, today, operator_reference(actor.user_id))
+        paid, total = Decimal(summary["paid"]) + amount, Decimal(summary["total"])
+        shown = [f"💰 {code} · {order['customer']} ({order['city']}): {rupiah(amount)} ({method})",
+                 f"Sudah dibayar {rupiah(paid)} dari {rupiah(total)}; "
+                 + ("lunas." if paid >= total else f"sisa {rupiah(total - paid)}.")]
+        if paid > total:
+            shown.append(f"⚠️ Lebih bayar {rupiah(paid - total)}. Mohon dicek.")
+        body = "\n".join(shown)
+        return ([Reply(actor.chat_id, f"✅ Pembayaran tercatat.\n{body}")]
+                + self._notice(access, f"mencatat pembayaran:\n{body}"))
+
+    def _cancel(self, tx, actor, order, access):
+        code = order_code(order["order_number"])
+        if access[0] not in ("owner", "admin"):
+            return [Reply(actor.chat_id, ONLY_DECIDERS)]
+        if tx.sales_notes_of(order["order_id"]) or tx.sales_payments_of(order["order_id"]):
+            return [Reply(actor.chat_id, f"{code} sudah punya nota atau pembayaran, jadi tidak bisa dibatalkan.")]
+        tx.cancel_sales_order(order["order_id"], operator_reference(actor.user_id))
+        return ([Reply(actor.chat_id, f"Pesanan {code} dibatalkan. Ketik pesanan untuk melihat daftar.")]
+                + self._notice(access, f"membatalkan pesanan {code} ({order['customer']})."))
+
+    # Melihat.
+
+    @staticmethod
+    def _row(summary, today, customer=True):
+        parts = [order_code(summary["number"]), f"{summary['order_date']:%d-%m}"]
+        if customer:
+            parts.append(summary["customer"])
+        parts.append(rupiah(summary["total"]))
+        if summary["delivered"] < summary["ordered"]:
+            parts.append(f"diserahkan {summary['delivered']:,}/{pieces(summary['ordered'])}".replace(",", "."))
+        if owed(summary) > 0:
+            due = due_date(summary)
+            parts.append(f"sisa bayar {rupiah(owed(summary))}"
+                         + (f" (jatuh tempo {due:%d-%m-%Y})" if due else "")
+                         + (" ⚠️ lewat" if overdue(summary, today) else ""))
+        elif summary["delivered"] >= summary["ordered"]:
+            parts.append("selesai")
+        return "- " + " · ".join(parts)
+
+    def _list(self, tx, today):
+        rows = tx.sales_summaries()
+        open_rows = [s for s in rows if owed(s) > 0 or s["delivered"] < s["ordered"]]
+        if not rows:
+            return "Belum ada pesanan.\n\n" + HOW
+        if not open_rows:
+            return f"Semua {len(rows)} pesanan sudah diserahkan dan lunas.\n\n" + HOW
+        unpaid = sum((owed(s) for s in open_rows), Decimal(0))
+        lines = [f"Pesanan berjalan ({len(open_rows)}), belum lunas {rupiah(unpaid)}:"]
+        size = len(lines[0])
+        for shown, summary in enumerate(open_rows):
+            line = self._row(summary, today)
+            if size + 1 + len(line) > LIST_BUDGET:
+                lines.append(f"... dan {len(open_rows) - shown} pesanan lain")
+                break
+            lines.append(line)
+            size += 1 + len(line)
+        lines.append("Rincian: pesanan P-7. Per pelanggan: pesanan <nama>. Cara pakai: ketik jual langsung.")
+        return "\n".join(lines)
+
+    def _customer(self, tx, written, today):
+        try:
+            customer_id, name, city = find_customer(written, tx.customers())
+        except FormError as error:
+            return f"{error}."
+        rows = tx.sales_summaries(customer_id)
+        if not rows:
+            return f"{name} ({city}) belum punya pesanan."
+        unpaid = sum((owed(s) for s in rows), Decimal(0))
+        lines = [f"{name} ({city}): {len(rows)} pesanan, belum lunas {rupiah(unpaid)} "
+                 f"(plafon {rupiah(CREDIT_LIMIT)})"]
+        size = len(lines[0])
+        for shown, summary in enumerate(rows):
+            line = self._row(summary, today, customer=False)
+            if size + 1 + len(line) > LIST_BUDGET:
+                lines.append(f"... dan {len(rows) - shown} pesanan lain")
+                break
+            lines.append(line)
+            size += 1 + len(line)
+        return "\n".join(lines)
+
+    @staticmethod
+    def _detail(tx, order, today):
+        code = order_code(order["order_number"])
+        lines = tx.sales_order_lines(order["order_id"])
+        total = sum((line[2] * Decimal(line[3]) for line in lines), Decimal(0))
+        text = [f"🧾 {code} · {order['customer']} ({order['city']})",
+                f"Tanggal: {order['order_date']:%d-%m-%Y}" + (
+                    " · jual langsung" if order["direct"] else " · tunai" if order["tempo_days"] == 0 else
+                    f" · tempo {order['tempo_days']} hari (jatuh tempo "
+                    f"{order['order_date'] + timedelta(days=order['tempo_days']):%d-%m-%Y})")]
+        if order["cancelled_at"] is not None:
+            text.append("❌ Dibatalkan.")
+        text += [f"- {line[1]}: {pieces(line[2])} × {rupiah(line[3])} = {rupiah(line[2] * Decimal(line[3]))}"
+                 + (f" · diserahkan {pieces(line[4])}" if line[4] else "") for line in lines]
+        text.append(f"Total: {rupiah(total)}")
+        if order["note"]:
+            text.append(f"Catatan: {order['note']}")
+        notes = tx.sales_notes_of(order["order_id"])
+        if notes:
+            text.append("Nota: " + ", ".join(f"{note_code(n)} {day:%d-%m} {MODE_TEXT[mode]} {pieces(count)}"
+                                              for n, mode, day, count in notes))
+        payments = tx.sales_payments_of(order["order_id"])
+        paid = sum((Decimal(p[0]) for p in payments), Decimal(0))
+        if payments:
+            text.append("Bayar: " + ", ".join(f"{day:%d-%m} {rupiah(amount)} {method}"
+                                               for amount, method, day in payments))
+        if order["cancelled_at"] is None:
+            summary = {"total": total, "paid": paid, "order_date": order["order_date"],
+                       "tempo_days": order["tempo_days"]}
+            text.append("Lunas." if paid >= total else f"Sisa bayar {rupiah(total - paid)}"
+                        + (" ⚠️ lewat jatuh tempo." if overdue(summary, today) else "."))
+        return "\n".join(text)
+
+    @staticmethod
+    def _notice(access, done):
+        role, member, owner_id = access
+        if role == "owner":
+            return []
+        return [Reply(owner_id, f"ℹ️ {member} ({ROLE_NAMES[role]}) {done}")]

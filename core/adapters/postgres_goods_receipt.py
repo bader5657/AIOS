@@ -118,6 +118,26 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('product_work'),
                                                            'UPDATE'), FALSE)
+                      -- Penjualan (0025): orders, notes and payments are add-only; an order is
+                      -- only marked cancelled; customers are only read.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('customers'),
+                                                      'INSERT,UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('sales_orders'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_orders'),
+                                                       'customer_id', 'UPDATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_orders'),
+                                                       'order_date', 'UPDATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('sales_order_lines'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('sales_notes'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('sales_note_lines'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('sales_payments'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('sales_payments'),
+                                                           'UPDATE'), FALSE)
                       -- Stok barang jadi (0024): movements are add-only.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('product_stock_movements'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
@@ -939,19 +959,148 @@ class _Transaction:
         ).fetchall()
         return {str(product_id): stock for product_id, stock in rows}
 
-    def add_product_stock(self, product_id, kind, delta, unit_price, actor_reference, count_id=None):
+    def add_product_stock(self, product_id, kind, delta, unit_price, actor_reference, count_id=None,
+                          sales_note_id=None):
         """One movement and the new stock of a product; returns (before, after)."""
         before = self.connection.execute(
             "SELECT stock_qty FROM products WHERE product_id = %s FOR UPDATE", (product_id,)).fetchone()[0]
         after = before + delta
-        self.connection.execute(
-            """INSERT INTO product_stock_movements (movement_id, product_id, kind, quantity_delta, balance_after,
-                   unit_price, count_id, occurred_at, posting_actor_reference)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s)""",
-            (uuid4(), product_id, kind, delta, after, unit_price, count_id, actor_reference),
-        )
+        if sales_note_id is None:
+            self.connection.execute(
+                """INSERT INTO product_stock_movements (movement_id, product_id, kind, quantity_delta, balance_after,
+                       unit_price, count_id, occurred_at, posting_actor_reference)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s)""",
+                (uuid4(), product_id, kind, delta, after, unit_price, count_id, actor_reference),
+            )
+        else:  # 0025
+            self.connection.execute(
+                """INSERT INTO product_stock_movements (movement_id, product_id, kind, quantity_delta, balance_after,
+                       sales_note_id, occurred_at, posting_actor_reference)
+                   VALUES (%s, %s, 'SALE', %s, %s, %s, clock_timestamp(), %s)""",
+                (uuid4(), product_id, delta, after, sales_note_id, actor_reference),
+            )
         self.connection.execute("UPDATE products SET stock_qty = %s WHERE product_id = %s", (after, product_id))
         return before, after
+
+    # Penjualan (rencana No 10b, migration 0025, docs/business/penjualan.md).
+
+    def sales_ready(self):
+        """Whether migration 0025 (penjualan) is applied."""
+        return self.connection.execute("SELECT to_regclass('sales_orders') IS NOT NULL").fetchone()[0]
+
+    def customers(self):
+        """(customer_id, name, city) of every customer, by name."""
+        return self.connection.execute(
+            "SELECT customer_id, name, city FROM customers ORDER BY lower(name), lower(city)").fetchall()
+
+    def add_sales_order(self, customer_id, order_date, tempo_days, direct, note, lines, actor_reference):
+        """A new order; lines: (product_id, quantity, unit_price). Returns (order_id, order_number)."""
+        order_id = uuid4()
+        number = self.connection.execute(
+            """INSERT INTO sales_orders (order_id, customer_id, order_date, tempo_days, direct, note, created_at,
+                   created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING order_number""",
+            (order_id, customer_id, order_date, tempo_days, direct, note, actor_reference),
+        ).fetchone()[0]
+        for line_number, (product_id, quantity, price) in enumerate(lines, 1):
+            self.connection.execute(
+                "INSERT INTO sales_order_lines (order_id, line_number, product_id, quantity, unit_price) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (order_id, line_number, product_id, quantity, price),
+            )
+        return order_id, number
+
+    def sales_order(self, order_number):
+        """The order with this number, locked: dict with customer name and city; None if there is none."""
+        return self._one(
+            """SELECT o.order_id, o.order_number, o.customer_id, c.name AS customer, c.city, o.order_date,
+                      o.tempo_days, o.direct, o.note, o.cancelled_at
+               FROM sales_orders o JOIN customers c USING (customer_id)
+               WHERE o.order_number = %s FOR UPDATE OF o""",
+            (order_number,),
+        )
+
+    def sales_order_lines(self, order_id):
+        """(product_id, product name, quantity, unit_price, delivered) of an order, in order."""
+        return self.connection.execute(
+            """SELECT l.product_id, p.name, l.quantity, l.unit_price,
+                      COALESCE((SELECT sum(n.quantity) FROM sales_note_lines n JOIN sales_notes s USING (note_id)
+                                WHERE s.order_id = l.order_id AND n.product_id = l.product_id), 0)::integer
+               FROM sales_order_lines l JOIN products p USING (product_id)
+               WHERE l.order_id = %s ORDER BY l.line_number""",
+            (order_id,),
+        ).fetchall()
+
+    def sales_notes_of(self, order_id):
+        """(note_number, mode, day in WIB, pieces) of an order's notes, oldest first."""
+        return self.connection.execute(
+            """SELECT s.note_number, s.mode, (s.created_at AT TIME ZONE 'Asia/Jakarta')::date, sum(n.quantity)::integer
+               FROM sales_notes s JOIN sales_note_lines n USING (note_id)
+               WHERE s.order_id = %s GROUP BY 1, 2, 3 ORDER BY 1""",
+            (order_id,),
+        ).fetchall()
+
+    def sales_payments_of(self, order_id):
+        """(amount, method, paid_on) of an order's payments, oldest first."""
+        return self.connection.execute(
+            "SELECT amount, method, paid_on FROM sales_payments WHERE order_id = %s ORDER BY created_at",
+            (order_id,),
+        ).fetchall()
+
+    SUMMARY_FIELDS = ("number", "customer", "city", "customer_id", "order_date", "tempo_days", "direct",
+                      "total", "paid", "ordered", "delivered")
+
+    def sales_summaries(self, customer_id=None):
+        """One dict per order that is not cancelled, newest first: SUMMARY_FIELDS."""
+        rows = self.connection.execute(
+            """SELECT o.order_number, c.name, c.city, o.customer_id, o.order_date, o.tempo_days, o.direct,
+                      (SELECT COALESCE(sum(quantity * unit_price), 0) FROM sales_order_lines l
+                       WHERE l.order_id = o.order_id),
+                      (SELECT COALESCE(sum(amount), 0) FROM sales_payments p WHERE p.order_id = o.order_id),
+                      (SELECT COALESCE(sum(quantity), 0) FROM sales_order_lines l
+                       WHERE l.order_id = o.order_id)::integer,
+                      (SELECT COALESCE(sum(n.quantity), 0) FROM sales_note_lines n JOIN sales_notes s USING (note_id)
+                       WHERE s.order_id = o.order_id)::integer
+               FROM sales_orders o JOIN customers c USING (customer_id)
+               WHERE o.cancelled_at IS NULL AND (%s::text IS NULL OR o.customer_id = %s)
+               ORDER BY o.order_date DESC, o.order_number DESC LIMIT 2000""",
+            (customer_id, customer_id),
+        ).fetchall()
+        return [dict(zip(self.SUMMARY_FIELDS, row)) for row in rows]
+
+    def add_sales_note(self, order_id, mode, lines, actor_reference):
+        """A note handing over goods; lines: (product_id, quantity). Takes the stock.
+        Returns (note_number, [(product_id, before, after)])."""
+        note_id = uuid4()
+        number = self.connection.execute(
+            "INSERT INTO sales_notes (note_id, order_id, mode, created_at, created_by_actor_reference) "
+            "VALUES (%s, %s, %s, clock_timestamp(), %s) RETURNING note_number",
+            (note_id, order_id, mode, actor_reference),
+        ).fetchone()[0]
+        stock = []
+        for product_id, quantity in lines:
+            self.connection.execute(
+                "INSERT INTO sales_note_lines (note_id, product_id, quantity) VALUES (%s, %s, %s)",
+                (note_id, product_id, quantity),
+            )
+            before, after = self.add_product_stock(product_id, "SALE", -quantity, None, actor_reference,
+                                                   sales_note_id=note_id)
+            stock.append((product_id, before, after))
+        return number, stock
+
+    def add_sales_payment(self, order_id, amount, method, paid_on, actor_reference):
+        self.connection.execute(
+            "INSERT INTO sales_payments (payment_id, order_id, amount, method, paid_on, created_at, "
+            "created_by_actor_reference) VALUES (%s, %s, %s, %s, %s, clock_timestamp(), %s)",
+            (uuid4(), order_id, amount, method, paid_on, actor_reference),
+        )
+
+    def cancel_sales_order(self, order_id, actor_reference):
+        self.connection.execute(
+            "UPDATE sales_orders SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s "
+            "WHERE order_id = %s AND cancelled_at IS NULL",
+            (actor_reference, order_id),
+        )
 
     def set_buy_price(self, product_id, price):
         """The ready-made buy price of a product (0023), from its newest purchase."""

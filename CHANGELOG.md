@@ -4,6 +4,11 @@
 
 Added
 
+- Sales orders (`docs/business/penjualan.md`, migration 0025): `Pesanan:` and `Jual langsung:` forms for
+  registered customers (price from the product, changeable per line), sales notes `nota P-1 ambil|kirim` (whole
+  or partial) that take finished-product stock, `bayar P-1 <jumlah>` (Owner / Admin), `pesanan`, `pesanan P-1`,
+  `pesanan <pelanggan>`, `batal pesanan P-1`; warnings for the Rp20 juta per-customer limit, a tempo over 60
+  days, late bills, stock below zero and overpayment
 - Finished-goods stock (`docs/business/stok_barang.md`, migration 0024):
   - `produksi <produk> <jumlah>` and `beli jadi <produk> <jumlah> harga <harga>`
     add stock. A purchase price becomes the product's buy price.

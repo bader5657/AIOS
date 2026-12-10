@@ -10,7 +10,7 @@ Keputusan Owner 2026-12-10:
 2. Stok barang jadi **bertambah** dari dua sumber: **hasil produksi**
    (selesai dalam 1–3 hari, dicatat setelah jadi) dan **beli jadi** dari
    rekan.
-3. Stok barang jadi **berkurang** saat pesanan dikirim (No 10b).
+3. Stok barang jadi **berkurang** lewat nota penjualan, diambil atau dikirim (No 10b, `penjualan.md`).
 4. Kalau jumlah fisik berbeda, **update stok** menghitung ulang barang jadi
    dan bahan dalam satu form.
 5. **Owner, Admin dan Karyawan** boleh mencatat produksi, beli jadi dan
