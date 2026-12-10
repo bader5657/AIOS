@@ -348,3 +348,7 @@ Stok lama yang sudah terpecah dua nama tidak digabung otomatis. Surat jalan baru
 masuk ke nama "SH ..." bila ada.
 
 Pemasangan: tanpa migrasi. Ambil kode terbaru, lalu jalankan ulang bot.
+
+Hasil di server 2026-12-10: pratinjau "Sheet E Flute 700x565 K125/M125/M125"
+menulis "SH EF 700x565 K125/M125/M125" dengan `[tertulis: ...]` (uji dibatalkan,
+tidak disimpan).
