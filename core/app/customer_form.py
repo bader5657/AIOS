@@ -13,6 +13,10 @@ def input_kind(text):
         return "cancel"
     if text.partition(" ")[0] in ("catat_pelanggan", "konfirmasi_pelanggan"):
         return "legacy"
+    # `ubah pelanggan <nama>` and its form belong to sales (No 10b-5), even when edited.
+    first = next((line for line in text.splitlines() if line.strip()), "")
+    if " ".join(first.split()).casefold().startswith("ubah pelanggan"):
+        return None
     # A known field anywhere also catches malformed replacement forms: they
     # must cancel a pending draft instead of entering generic ingestion.
     if any(line.partition(":")[0].strip().casefold() in LABELS for line in text.splitlines()):

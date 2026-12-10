@@ -10,6 +10,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import psycopg
+from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -119,24 +120,45 @@ class PostgresGoodsReceiptTransactions:
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('product_work'),
                                                            'UPDATE'), FALSE)
                       -- Penjualan (0025): orders, notes and payments are add-only; an order is
-                      -- only marked cancelled; customers are only read.
+                      -- only marked cancelled. With 0027 only a customer's data fields and the
+                      -- day of an order, a note or a payment may change (logged in sales_changes).
                       OR COALESCE(has_table_privilege(current_user, to_regclass('customers'),
                                                       'INSERT,UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('customers'),
+                                                       'customer_id', 'UPDATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('customers'),
+                                                       'created_at', 'UPDATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_orders'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_column_privilege(current_user, to_regclass('sales_orders'),
                                                        'customer_id', 'UPDATE'), FALSE)
                       OR COALESCE(has_column_privilege(current_user, to_regclass('sales_orders'),
-                                                       'order_date', 'UPDATE'), FALSE)
+                                                       'tempo_days', 'UPDATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_orders'),
+                                                       'direct', 'UPDATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_order_lines'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_notes'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_notes'),
+                                                       'order_id', 'UPDATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_notes'),
+                                                       'mode', 'UPDATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_note_lines'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('sales_note_lines'),
+                                                           'UPDATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_payments'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
-                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('sales_payments'),
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_payments'),
+                                                       'order_id', 'UPDATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_payments'),
+                                                       'amount', 'UPDATE'), FALSE)
+                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_payments'),
+                                                       'method', 'UPDATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('sales_changes'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('sales_changes'),
                                                            'UPDATE'), FALSE)
                       -- Stok barang jadi (0024): movements are add-only.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('product_stock_movements'),
@@ -1071,9 +1093,11 @@ class _Transaction:
         ).fetchall()
 
     def sales_notes_of(self, order_id):
-        """(note_number, mode, day in WIB, pieces) of an order's notes, oldest first."""
+        """(note_number, mode, day, pieces) of an order's notes, oldest first; the day is the note's own
+        day with 0027, before that the day it was made in WIB."""
+        day = "s.note_date" if self.corrections_ready() else "(s.created_at AT TIME ZONE 'Asia/Jakarta')::date"
         return self.connection.execute(
-            """SELECT s.note_number, s.mode, (s.created_at AT TIME ZONE 'Asia/Jakarta')::date, sum(n.quantity)::integer
+            f"""SELECT s.note_number, s.mode, {day}, sum(n.quantity)::integer
                FROM sales_notes s JOIN sales_note_lines n USING (note_id)
                WHERE s.order_id = %s GROUP BY 1, 2, 3 ORDER BY 1""",
             (order_id,),
@@ -1108,15 +1132,22 @@ class _Transaction:
         ).fetchall()
         return [dict(zip(self.SUMMARY_FIELDS, row)) for row in rows]
 
-    def add_sales_note(self, order_id, mode, lines, actor_reference):
-        """A note handing over goods; lines: (product_id, quantity). Takes the stock.
-        Returns (note_number, [(product_id, before, after)])."""
+    def add_sales_note(self, order_id, mode, lines, actor_reference, day=None):
+        """A note handing over goods; lines: (product_id, quantity). Takes the stock. `day`: the day the
+        goods went (0027; today when None). Returns (note_number, [(product_id, before, after)])."""
         note_id = uuid4()
-        number = self.connection.execute(
-            "INSERT INTO sales_notes (note_id, order_id, mode, created_at, created_by_actor_reference) "
-            "VALUES (%s, %s, %s, clock_timestamp(), %s) RETURNING note_number",
-            (note_id, order_id, mode, actor_reference),
-        ).fetchone()[0]
+        if day is not None and self.corrections_ready():
+            number = self.connection.execute(
+                "INSERT INTO sales_notes (note_id, order_id, mode, note_date, created_at, created_by_actor_reference) "
+                "VALUES (%s, %s, %s, %s, clock_timestamp(), %s) RETURNING note_number",
+                (note_id, order_id, mode, day, actor_reference),
+            ).fetchone()[0]
+        else:
+            number = self.connection.execute(
+                "INSERT INTO sales_notes (note_id, order_id, mode, created_at, created_by_actor_reference) "
+                "VALUES (%s, %s, %s, clock_timestamp(), %s) RETURNING note_number",
+                (note_id, order_id, mode, actor_reference),
+            ).fetchone()[0]
         stock = []
         for product_id, quantity in lines:
             self.connection.execute(
@@ -1134,6 +1165,70 @@ class _Transaction:
             "created_by_actor_reference) VALUES (%s, %s, %s, %s, %s, clock_timestamp(), %s)",
             (uuid4(), order_id, amount, method, paid_on, actor_reference),
         )
+
+    # Ubah pelanggan dan tanggal (rencana No 10b-5, migration 0027).
+
+    def corrections_ready(self):
+        """Whether migration 0027 (ubah pelanggan dan tanggal) is applied."""
+        return self.connection.execute("SELECT to_regclass('sales_changes') IS NOT NULL").fetchone()[0]
+
+    CUSTOMER_FIELDS = ("name", "address", "city", "phone", "notes")
+
+    def customer(self, customer_id):
+        """A customer's data, locked: dict with CUSTOMER_FIELDS; None if there is none."""
+        return self._one(
+            "SELECT customer_id, name, address, city, phone, notes FROM customers WHERE customer_id = %s FOR UPDATE",
+            (customer_id,),
+        )
+
+    def update_customer(self, customer_id, changes, actor_reference):
+        """Change a customer's fields; changes: {field: (old, new)}. Each change is logged."""
+        for field, (old, new) in changes.items():
+            if field not in self.CUSTOMER_FIELDS:
+                raise ValueError("unknown customer field")
+            self.connection.execute(
+                sql.SQL("UPDATE customers SET {} = %s WHERE customer_id = %s").format(sql.Identifier(field)),
+                (new, customer_id),
+            )
+            self._change("customer", customer_id, field, old, new, actor_reference)
+
+    def _change(self, kind, target, field, old, new, actor_reference):
+        self.connection.execute(
+            "INSERT INTO sales_changes (change_id, kind, target, field, old_value, new_value, changed_at, "
+            "changed_by_actor_reference) VALUES (%s, %s, %s, %s, %s, %s, clock_timestamp(), %s)",
+            (uuid4(), kind, str(target), field, None if old is None else str(old),
+             None if new is None else str(new), actor_reference),
+        )
+
+    def sales_note(self, note_number):
+        """The note with this number, locked: dict (note_id, order_id, order_number, mode, note_date);
+        None if there is none."""
+        return self._one(
+            """SELECT s.note_id, s.order_id, o.order_number, s.mode, s.note_date
+               FROM sales_notes s JOIN sales_orders o USING (order_id)
+               WHERE s.note_number = %s FOR UPDATE OF s""",
+            (note_number,),
+        )
+
+    def sales_payment_rows(self, order_id):
+        """(payment_id, amount, method, paid_on) of an order's payments, oldest first, locked."""
+        return self.connection.execute(
+            "SELECT payment_id, amount, method, paid_on FROM sales_payments WHERE order_id = %s "
+            "ORDER BY created_at FOR UPDATE",
+            (order_id,),
+        ).fetchall()
+
+    def set_order_date(self, order_id, old, new, actor_reference):
+        self.connection.execute("UPDATE sales_orders SET order_date = %s WHERE order_id = %s", (new, order_id))
+        self._change("order_date", order_id, "date", old, new, actor_reference)
+
+    def set_note_date(self, note_id, old, new, actor_reference):
+        self.connection.execute("UPDATE sales_notes SET note_date = %s WHERE note_id = %s", (new, note_id))
+        self._change("note_date", note_id, "date", old, new, actor_reference)
+
+    def set_payment_date(self, payment_id, old, new, actor_reference):
+        self.connection.execute("UPDATE sales_payments SET paid_on = %s WHERE payment_id = %s", (new, payment_id))
+        self._change("payment_date", payment_id, "date", old, new, actor_reference)
 
     def cancel_sales_order(self, order_id, actor_reference):
         self.connection.execute(

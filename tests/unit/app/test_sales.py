@@ -3,10 +3,11 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 import unittest
 
+from core.app.customer_form import input_kind as customer_input_kind
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
 from core.app.sales import (
-    NOT_READY, ONLY_DECIDERS, ONLY_PAYERS, FormError, Sales, command_kind, find_customer, parse_order,
+    NOT_READY, ONLY_CORRECTORS, ONLY_DECIDERS, ONLY_PAYERS, FormError, Sales, command_kind, find_customer, parse_order,
 )
 
 OWNER = Actor(42, 42, "private", False)
@@ -68,8 +69,55 @@ class FakeTx:
                 for p, n, price, unit, size, count in order["lines"]]
 
     def sales_notes_of(self, order_id):
-        return [(i + 1, note["mode"], date(2026, 12, 10), sum(n for _, n in note["lines"]))
+        return [(i + 1, note["mode"], note["day"], sum(n for _, n in note["lines"]))
                 for i, note in enumerate(self.s["notes"]) if note["order_id"] == order_id]
+
+    def corrections_ready(self):
+        return self.s.get("corrections_ready", True)
+
+    def customer(self, customer_id):
+        i, name, city = next(c for c in self.s["customers"] if c[0] == customer_id)
+        extra = self.s.setdefault("customer_data", {}).get(customer_id, {})
+        return dict(customer_id=i, name=name, city=city, address=extra.get("address", "Jl. Lama 1"),
+                    phone=extra.get("phone"), notes=extra.get("notes"))
+
+    def update_customer(self, customer_id, changes, reference):
+        index = next(k for k, c in enumerate(self.s["customers"]) if c[0] == customer_id)
+        row = list(self.s["customers"][index])
+        extra = self.s.setdefault("customer_data", {}).setdefault(customer_id, {})
+        for field, (old, new) in changes.items():
+            if field == "name":
+                row[1] = new
+            elif field == "city":
+                row[2] = new
+            else:
+                extra[field] = new
+            self.s.setdefault("changes", []).append(("customer", customer_id, field, old, new, reference))
+        self.s["customers"][index] = tuple(row)
+
+    def sales_note(self, number):
+        if not 0 < number <= len(self.s["notes"]):
+            return None
+        note = self.s["notes"][number - 1]
+        return dict(note_id=number, order_id=note["order_id"], order_number=note["order_id"], mode=note["mode"],
+                    note_date=note["day"])
+
+    def sales_payment_rows(self, order_id):
+        return [(k, amount, method, day) for k, (o, amount, method, day) in enumerate(self.s["payments"])
+                if o == order_id]
+
+    def set_order_date(self, order_id, old, new, reference):
+        self.s["orders"][order_id - 1]["order_date"] = new
+        self.s.setdefault("changes", []).append(("order_date", order_id, "date", old, new, reference))
+
+    def set_note_date(self, note_id, old, new, reference):
+        self.s["notes"][note_id - 1]["day"] = new
+        self.s.setdefault("changes", []).append(("note_date", note_id, "date", old, new, reference))
+
+    def set_payment_date(self, payment_id, old, new, reference):
+        o, amount, method, _ = self.s["payments"][payment_id]
+        self.s["payments"][payment_id] = (o, amount, method, new)
+        self.s.setdefault("changes", []).append(("payment_date", payment_id, "date", old, new, reference))
 
     def sales_payments_of(self, order_id):
         return [(amount, method, day) for o, amount, method, day in self.s["payments"] if o == order_id]
@@ -88,8 +136,8 @@ class FakeTx:
                              delivered=sum(self._delivered(order["order_id"], line[0]) for line in order["lines"])))
         return rows
 
-    def add_sales_note(self, order_id, mode, lines, reference):
-        self.s["notes"].append(dict(order_id=order_id, mode=mode, lines=list(lines)))
+    def add_sales_note(self, order_id, mode, lines, reference, day=None):
+        self.s["notes"].append(dict(order_id=order_id, mode=mode, lines=list(lines), day=day or date(2026, 12, 10)))
         stock = []
         for product_id, n in lines:
             before = self.s["stock"].get(product_id, 0)
@@ -303,6 +351,115 @@ class SalesTests(unittest.TestCase):
         with self.assertRaisesRegex(FormError, "isi ikat Box Nasi belum dicatat"):
             parse_order("Pesanan:\nPelanggan: Toko Makmur\nBarang:\nBox Nasi; 3 ikat",
                         self.store["customers"], FakeTx(self.store).products(), date(2026, 12, 10))
+
+    def test_correction_commands(self):
+        self.assertEqual(command_kind("nota P-1 kirim 15-06-2026")[1]["date"], "15-06-2026")
+        self.assertEqual(command_kind("Nota P-1 kirim 15-06-2026:\nBox; 1")[1]["date"], "15-06-2026")
+        pay = command_kind("bayar P-1 3.550.000 transfer 15-06-2026")[1]
+        self.assertEqual((pay["amount"], pay["method"], pay["date"]), ("3.550.000", "transfer", "15-06-2026"))
+        pay = command_kind("bayar P-1 3.550.000 15/06/2026")[1]
+        self.assertEqual((pay["amount"], pay["method"], pay["date"]), ("3.550.000", None, "15/06/2026"))
+        self.assertEqual(command_kind("ubah tanggal P-0001 09-06-2026")[0], "date_order")
+        self.assertEqual(command_kind("ubah tanggal pesanan P-1 09-06-2026")[0], "date_order")
+        self.assertEqual(command_kind("ubah tanggal N-0001 15-06-2026")[1]["note"], "1")
+        self.assertEqual(command_kind("ubah tanggal nota N-2 15-06-2026")[1]["note"], "2")
+        match = command_kind("ubah tanggal bayar P-1 2 15-06-2026")[1]
+        self.assertEqual((match["number"], match["index"], match["date"]), ("1", "2", "15-06-2026"))
+        self.assertIsNone(command_kind("ubah tanggal bayar P-1 15-06-2026")[1]["index"])
+        self.assertEqual(command_kind("ubah tanggal"), ("date_help", None))
+        self.assertEqual(command_kind("pelanggan"), ("customers", None))
+        self.assertEqual(command_kind("ubah pelanggan"), ("customer_help", None))
+        self.assertEqual(command_kind("Ubah pelanggan Irfan (Daleman)"), ("customer_show", "Irfan (Daleman)"))
+        self.assertEqual(command_kind("Ubah pelanggan Irfan (Daleman):\nAlamat: Jl. Mawar 5"),
+                         ("customer_edit", "Irfan (Daleman)"))
+        # The registration form must leave the edit form (it has the same labels) to sales.
+        self.assertIsNone(customer_input_kind("Ubah pelanggan Irfan:\nAlamat: Jl. Mawar 5"))
+        self.assertEqual(customer_input_kind("Nama: Irfan\nAlamat: Jl. Mawar 5\nKota: Daleman"), "form")
+
+    def test_customer_data_is_shown_as_a_form_and_changed(self):
+        self.store["customers"].append(("c4", "Irfan", "Daleman"))
+        self.store["customer_data"] = {"c4": {"address": "(alamat Irfan, minimal 5 huruf)"}}
+        self.assertEqual(self.text(KARYAWAN, "ubah pelanggan Irfan"), [ONLY_CORRECTORS])
+        hint, form = self.text(OWNER, "ubah pelanggan irfan")
+        self.assertIn("Salin teks berikut", hint)
+        self.assertEqual(form, "Ubah pelanggan Irfan (Daleman):\nNama: Irfan\n"
+                               "Alamat: (alamat Irfan, minimal 5 huruf)\nKota: Daleman\nNo. Telp: \nKet: ")
+        replies = self.app.handle(ADMIN, form.replace("(alamat Irfan, minimal 5 huruf)", "Jl. Mawar  5")
+                                  .replace("No. Telp: ", "No. Telp: 0812-345"))
+        self.assertEqual(replies[0].text, "✅ Data pelanggan diubah.\n👤 Irfan (Daleman)\n"
+                                          "- Alamat: (alamat Irfan, minimal 5 huruf) → Jl. Mawar 5\n"
+                                          "- No. Telp: (kosong) → 0812-345")
+        self.assertEqual((replies[1].chat_id, replies[1].text.split("\n")[0]),
+                         (42, "ℹ️ Ani (Admin) mengubah data pelanggan:"))
+        self.assertEqual([c[2:5] for c in self.store["changes"]],
+                         [("address", "(alamat Irfan, minimal 5 huruf)", "Jl. Mawar 5"),
+                          ("phone", None, "0812-345")])
+        self.assertIn("Tidak ada yang berubah", self.text(OWNER, "Ubah pelanggan Irfan:\nKota: Daleman")[0])
+        (renamed,) = self.text(OWNER, "Ubah pelanggan Irfan:\nNama: Irfan Jaya\nNo. Telp:")
+        self.assertIn("👤 Irfan Jaya (Daleman)\n- Nama: Irfan → Irfan Jaya\n- No. Telp: 0812-345 → (kosong)", renamed)
+        cases = {"Ubah pelanggan Irfan Jaya:\nAlamat: Jl": "Alamat minimal 5",
+                 "Ubah pelanggan Irfan Jaya:\nKota:": "Kota minimal 2",
+                 "Ubah pelanggan Irfan Jaya:\nNo. Telp: abc": "No. Telp hanya angka",
+                 "Ubah pelanggan Irfan Jaya:\nWarna: biru": "tidak dikenal",
+                 "Ubah pelanggan Irfan Jaya:\nKota: A\nKota: B": "dua kali",
+                 "Ubah pelanggan Irfan Jaya:\nNama: Toko Jaya\nKota: Malang": "sudah ada pelanggan Toko Jaya",
+                 "Ubah pelanggan Budi:\nKota: Malang": "belum terdaftar"}
+        for text, hint in cases.items():
+            with self.subTest(hint=hint):
+                self.assertIn(hint, self.text(OWNER, text)[0])
+        self.assertEqual(len(self.store["changes"]), 4)
+        (listing,) = self.text(KARYAWAN, "pelanggan")
+        self.assertTrue(listing.startswith("Pelanggan (4):\n- Toko Makmur (Surabaya)"))
+
+    def test_days_written_with_notes_and_payments(self):
+        self.text(OWNER, ORDER.replace("Tempo: 30 hari", "Tanggal: 09-06-2026"))
+        (note,) = self.text(OWNER, "nota P-1 kirim 15-06-2026")
+        self.assertIn("· barang dikirim · 15-06-2026\n", note)
+        (paid,) = self.text(ADMIN, "bayar P-1 6.400.000 transfer 20-06-2026")[:1]
+        self.assertIn("Rp6.400.000 (transfer, 20-06-2026)\nSudah dibayar", paid)
+        (late,) = self.text(OWNER, "bayar P-1 1.000 01-06-2026")
+        self.assertIn("⚠️ Tanggal bayar 01-06-2026 sebelum tanggal pesanan 09-06-2026", late)
+        (detail,) = self.text(OWNER, "pesanan P-1")
+        self.assertIn("Nota: N-0001 15-06 dikirim 2.500 pcs", detail)
+        self.assertIn("Bayar: 20-06 Rp6.400.000 transfer, 01-06 Rp1.000 transfer", detail)
+        self.assertIn("tidak terbaca", self.text(OWNER, "ubah tanggal P-1 31-02-2026")[0])
+        self.store["corrections_ready"] = False
+        self.assertIn("migrasi 0027", self.text(OWNER, "nota P-1 kirim 15-06-2026")[0])
+        self.assertIn("migrasi 0027", self.text(OWNER, "ubah tanggal P-1 09-06-2026")[0])
+
+    def test_days_already_recorded_are_corrected(self):
+        self.text(OWNER, ORDER.replace("Tempo: 30 hari", "Tanggal: 09-06-2026"))
+        self.text(OWNER, "nota P-1 kirim")
+        self.text(OWNER, "bayar P-1 6.400.000 transfer")
+        self.assertEqual(self.text(KARYAWAN, "ubah tanggal N-1 15-06-2026"), [ONLY_CORRECTORS])
+        replies = self.app.handle(ADMIN, "ubah tanggal N-0001 15-06-2026")
+        self.assertEqual(replies[0].text, "✅ Tanggal nota diubah.\n📅 Nota N-0001 · P-0001 · Toko Makmur (Surabaya): "
+                                          "10-12-2026 → 15-06-2026")
+        self.assertEqual(replies[1].chat_id, 42)
+        (paid,) = self.text(OWNER, "ubah tanggal bayar P-1 15-06-2026")
+        self.assertEqual(paid, "✅ Tanggal pembayaran diubah.\n📅 P-0001 · Toko Makmur (Surabaya): bayar "
+                               "Rp6.400.000 (transfer) 10-12-2026 → 15-06-2026")
+        (detail,) = self.text(OWNER, "pesanan P-1")
+        self.assertIn("Nota: N-0001 15-06 dikirim 2.500 pcs\nBayar: 15-06 Rp6.400.000 transfer\nLunas.", detail)
+        (moved,) = self.text(OWNER, "ubah tanggal P-1 01-07-2026")
+        self.assertIn("tanggal pesanan 09-06-2026 → 01-07-2026\nJatuh tempo sekarang 31-07-2026.", moved)
+        self.assertIn("sesudah hari ini", self.text(OWNER, "ubah tanggal N-1 01-01-2027")[0])
+        self.text(OWNER, "bayar P-1 1.000")
+        self.assertIn("punya 2 pembayaran: 1) 15-06-2026 Rp6.400.000 transfer; 2) 10-12-2026 Rp1.000 transfer",
+                      self.text(OWNER, "ubah tanggal bayar P-1 15-06-2026")[0])
+        self.assertIn("10-12-2026 → 16-06-2026", self.text(OWNER, "ubah tanggal bayar P-1 2 16-06-2026")[0])
+        self.assertIn("Tidak ada yang berubah", self.text(OWNER, "ubah tanggal bayar P-1 2 16-06-2026")[0])
+        self.assertIn("Nota N-0009 tidak ada", self.text(OWNER, "ubah tanggal N-9 16-06-2026")[0])
+        self.assertEqual([c[0] for c in self.store["changes"]],
+                         ["note_date", "payment_date", "order_date", "note_date", "payment_date"])
+
+    def test_a_direct_sale_moves_its_note_and_payment_with_its_day(self):
+        self.text(OWNER, "Jual langsung:\nPelanggan: Toko Makmur\nTanggal: 09-06-2026\nBarang:\nBox Nasi; 10")
+        self.assertEqual(self.store["notes"][0]["day"], date(2026, 6, 9))
+        (moved,) = self.text(OWNER, "ubah tanggal P-1 08-06-2026")
+        self.assertIn("Tanggal nota dan pembayaran jual langsung ikut diubah.", moved)
+        self.assertEqual((self.store["notes"][0]["day"], self.store["payments"][0][3]),
+                         (date(2026, 6, 8), date(2026, 6, 8)))
 
 
 if __name__ == "__main__":

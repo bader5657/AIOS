@@ -29,6 +29,7 @@ Keputusan Owner 2026-12-10:
 | `pesanan Toko Makmur` | Semua pesanan satu pelanggan dan total belum lunas | Semua |
 | `batal pesanan P-1` | Dibatalkan (hanya bila belum ada nota dan pembayaran) | Owner, Admin |
 | `jual langsung`, `nota`, `bayar` | Cara pakai | Semua |
+| `pelanggan`, `ubah pelanggan <nama>`, tanggal di `nota`/`bayar`, `ubah tanggal` | Lihat `ubah_pelanggan_tanggal.md` (No 10b-5, migrasi 0027) | |
 
 Form pesanan:
 
