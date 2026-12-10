@@ -318,7 +318,8 @@ dulu"), selesai (PR #411), aktif di server 2026-12-11 (uji `ubah tanggal P-1
 
 Owner 2026-12-10: "kita selesaikan aios v1 dulu saja". Admin usaha (barang
 masuk, stok, supplier, PO, produk dan HPP, penjualan, piutang, laporan, rekap
-pagi) selesai dan aktif di server; versi naik dari 0.1.0-alpha ke 0.2.0 dan
+pagi) selesai dan aktif di server; versi naik dari 0.1.0-alpha ke 0.2.0
+(disetujui Owner 2026-12-11: "Setuju 0.2.0") dan
 roadmap dicatat (status saja, tanpa scope baru).
 
 Ini baru satu bagian dari AIOS. Yang belum: Otak (Chief of Staff, Penasihat,
