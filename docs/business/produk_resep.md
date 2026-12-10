@@ -12,8 +12,9 @@ Usulan awal yang bisa diubah Owner: semua yang boleh memakai barang masuk
 hanya terlihat oleh Owner dan Admin**. Bila Admin menambah, mengubah atau
 menghapus produk, Owner mendapat pemberitahuan.
 
-Ini dasar untuk HPP (No 9) dan penjualan (No 10); HPP belum dihitung di
-langkah ini.
+Ini dasar untuk HPP (No 9) dan penjualan (No 10). Sejak No 9 form produk
+juga punya **Sambungan**, **Beli jadi** dan **Kerja**, dan Owner melihat
+HPP di bawah resep: lihat `hpp.md`.
 
 ## Cara pakai
 
