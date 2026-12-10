@@ -216,6 +216,28 @@ perintah `produk` untuk daftar.
   harus dinilai tersendiri (lihat
   `docs/core-platform/stage-10.6.1-final-closure/03_HISTORICAL_CHAIN_ROLLBACK_AND_NEXT_ELIGIBILITY.md`).
 
+### No 10: stok barang jadi, pesanan, penjualan (dijawab Owner 2026-12-10)
+
+- Ada **dua stok**: stok **bahan** (lembaran, lem, tali; yang sekarang,
+  tetap dihitung lewat sisa bahan, tidak dipotong otomatis dari resep) dan
+  stok **barang jadi** (produk siap jual; belum ada, dibuat di No 10).
+- Alur: ada **pesanan dulu** (dibuat atau dikirim kemudian) dan ada **jual
+  langsung**.
+- Pembayaran: **DP** dan **tempo**.
+- Pesanan dicatat oleh **Owner, Admin dan Karyawan**; **pembayaran** dicatat
+  oleh **Admin** (dan Owner); pesanan **dilihat semua**.
+- Pelanggan **wajib** dari daftar pelanggan.
+- Harga otomatis dari harga jual produk, **boleh diganti** per pesanan.
+- Tempo: **plafon Rp20 juta** dan **paling lama 1–2 bulan**; dua tolok ukur
+  itu diperingatkan (tidak ditolak) dan muncul di rekap pagi.
+- **Nota / invoice** perlu: sementara dikirim ke **Owner dan Admin saja**,
+  tidak langsung ke pelanggan; ke depan bisa langsung ke pelanggan.
+- Usulan urutan (menunggu persetujuan Owner): 10a stok barang jadi
+  (produksi, beli jadi, `stok barang`, hitung ulang); 10b pesanan, jual
+  langsung, DP, tempo, nota (stok barang jadi berkurang saat dikirim);
+  10c laporan penjualan, piutang, HPP nyata dari produksi dan laba per
+  penjualan.
+
 ### Infrastruktur
 
 - **Redis**: belum perlu. Penggunanya sedikit dan PostgreSQL sudah cukup.
