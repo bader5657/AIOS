@@ -1116,8 +1116,9 @@ class _Transaction:
     SUMMARY_FIELDS = ("number", "customer", "city", "customer_id", "order_date", "tempo_days", "direct",
                       "total", "paid", "ordered", "delivered")
 
-    def sales_summaries(self, customer_id=None):
-        """One dict per order that is not cancelled, newest first: SUMMARY_FIELDS."""
+    def sales_summaries(self, customer_id=None, limit=2000):
+        """One dict per order that is not cancelled, newest first: SUMMARY_FIELDS. limit None: all of them
+        (piutang and the report's totals must not miss an old unpaid order)."""
         amount = "round(unit_quantity * unit_price)" if self.units_ready() else "quantity * unit_price"
         rows = self.connection.execute(
             f"""SELECT o.order_number, c.name, c.city, o.customer_id, o.order_date, o.tempo_days, o.direct,
@@ -1130,8 +1131,8 @@ class _Transaction:
                        WHERE s.order_id = o.order_id)::integer
                FROM sales_orders o JOIN customers c USING (customer_id)
                WHERE o.cancelled_at IS NULL AND (%s::text IS NULL OR o.customer_id = %s)
-               ORDER BY o.order_date DESC, o.order_number DESC LIMIT 2000""",
-            (customer_id, customer_id),
+               ORDER BY o.order_date DESC, o.order_number DESC LIMIT %s""",
+            (customer_id, customer_id, limit),
         ).fetchall()
         return [dict(zip(self.SUMMARY_FIELDS, row)) for row in rows]
 

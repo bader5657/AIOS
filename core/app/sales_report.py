@@ -77,10 +77,12 @@ def period(text, today):
         start = previous_month(today)
     else:
         start = today.replace(day=1)
-    title = f"{MONTHS[start.month - 1]} {start.year}"
+    title, end = f"{MONTHS[start.month - 1]} {start.year}", next_month(start)
     if start.year == today.year and start.month == today.month:
+        # This month so far: a day written ahead (pesanan, nota or bayar) has not happened yet.
         title += f" (sampai {today:%d-%m-%Y})"
-    return start, next_month(start), title, True
+        end = today + timedelta(days=1)
+    return start, end, title, True
 
 
 def _pieces(number):

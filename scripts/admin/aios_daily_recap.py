@@ -315,6 +315,9 @@ def build(day, data):
             body.append(f"- P-{p['number']:04d} {p['customer']} {rupiah(p['amount'])} {p['method']}"
                         f" (oleh {names.get(p['by'], 'tidak diketahui')})")
     stock = []
+    if data.get("sales_failed"):
+        stock.append("\n⚠️ Bagian penjualan (pesanan, pembayaran, tagihan jatuh tempo) gagal dibaca. "
+                     "Minta pengelola server mengecek log rekap.")
     if bills:
         stock.append(f"\n💳 Tagihan jatuh tempo ({len(bills)}, belum dibayar "
                      f"{rupiah(sum((Decimal(b['owed']) for b in bills), Decimal(0)))})")
@@ -387,8 +390,12 @@ def main():
     minimums, sales = minimums_enabled(os.environ), sales_enabled(os.environ)
     data = fetch(day, minimums=minimums, sales=sales)
     if data is None and sales:
-        # Penjualan not migrated yet: the rest of the recap still goes out.
+        # Penjualan could not be read (not migrated, or a database error): the rest of the recap still
+        # goes out, saying so.
         data = fetch(day, minimums=minimums)
+        if data is not None:
+            data["sales_failed"] = True
+            print("RECAP WARNING: sales section could not be read", file=sys.stderr)
     if data is None:
         print("RECAP ERROR: database did not answer", file=sys.stderr)
         return 1

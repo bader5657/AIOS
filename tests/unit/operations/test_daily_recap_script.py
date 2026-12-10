@@ -148,6 +148,10 @@ class DailyRecapTests(unittest.TestCase):
         (long,) = recap.build(DAY, data(bills=many))
         self.assertIn("... dan 5 lainnya. Ketik piutang di bot.", long)
 
+    def test_a_sales_section_that_could_not_be_read_is_said(self):
+        self.assertIn("Bagian penjualan (pesanan, pembayaran, tagihan jatuh tempo) gagal dibaca",
+                      "\n".join(recap.build(DAY, data(sales_failed=True))))
+
     def test_sales_are_read_only_when_turned_on(self):
         self.assertNotIn("sales_orders", recap.recap_sql(DAY))
         query = recap.recap_sql(DAY, sales=True)
