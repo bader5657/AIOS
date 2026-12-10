@@ -11,7 +11,10 @@ every morning at 08:00 WIB, for the previous day (WIB):
 - sisa bahan reports, with usage and "selisih lebih";
 - new customers;
 - with AIOS_STOCK_MINIMUMS_ENABLED=1 and goods receipt on (rencana F1, docs/business/stok_menipis.md):
-  materials whose stock is now at or below their minimum.
+  materials whose stock is now at or below their minimum;
+- with AIOS_PRODUCTS_ENABLED=1 (penjualan, migrations 0025 and 0026; rencana No 10c,
+  docs/business/laporan_penjualan.md): orders and payments recorded, and bills past due or due
+  within DUE_SOON days, with what is still owed.
 
 Run as root by aios-recap.timer with runtime.env as the environment. Reads
 the database read-only through `docker exec aios-postgres psql`, like the
@@ -35,6 +38,8 @@ QUANTITY_FACTOR = 3
 MESSAGE_LIMIT = 3900  # Telegram allows 4096 characters
 UNIT_LABELS = {"kg": "kg", "sheet": "lembar", "pcs": "pcs", "roll": "roll", "pack": "pack"}
 ROLE_NAMES = {"admin": "Admin", "karyawan": "Karyawan"}
+DUE_SOON = 3
+BILLS_SHOWN = 15
 DAYS = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
 
 # Same normalization as the 6a duplicate check: case and inner spaces ignored.
@@ -51,10 +56,39 @@ LOW = """,
     WHERE m.is_active AND m.stock_qty <= n.min_qty), '[]'::json)"""
 
 
-def recap_sql(day, minimums=False):
+SALES = """,
+  'orders', COALESCE((SELECT json_agg(json_build_object('number', o.order_number, 'customer', c.name,
+                                                        'city', c.city, 'direct', o.direct,
+                                                        'by', o.created_by_actor_reference, 'total', t.total)
+                                      ORDER BY o.created_at)
+    FROM sales_orders o JOIN customers c USING (customer_id)
+    CROSS JOIN LATERAL (SELECT COALESCE(sum(round(l.unit_quantity * l.unit_price)), 0) AS total
+                        FROM sales_order_lines l WHERE l.order_id = o.order_id) t
+    WHERE o.cancelled_at IS NULL AND o.created_at >= {lo} AND o.created_at < {hi}), '[]'::json),
+  'payments', COALESCE((SELECT json_agg(json_build_object('number', o.order_number, 'customer', c.name,
+                                                          'amount', p.amount, 'method', p.method,
+                                                          'by', p.created_by_actor_reference)
+                                        ORDER BY p.created_at)
+    FROM sales_payments p JOIN sales_orders o USING (order_id) JOIN customers c USING (customer_id)
+    WHERE p.created_at >= {lo} AND p.created_at < {hi}), '[]'::json),
+  'bills', COALESCE((SELECT json_agg(json_build_object('number', b.order_number, 'customer', b.name,
+                                                       'city', b.city, 'due', to_char(b.due, 'DD-MM-YYYY'),
+                                                       'late', {today} - b.due, 'owed', b.total - b.paid)
+                                     ORDER BY b.due, b.order_number)
+    FROM (SELECT o.order_number, c.name, c.city, o.order_date + o.tempo_days AS due,
+                 (SELECT COALESCE(sum(round(l.unit_quantity * l.unit_price)), 0) FROM sales_order_lines l
+                  WHERE l.order_id = o.order_id) AS total,
+                 (SELECT COALESCE(sum(p.amount), 0) FROM sales_payments p WHERE p.order_id = o.order_id) AS paid
+          FROM sales_orders o JOIN customers c USING (customer_id)
+          WHERE o.cancelled_at IS NULL) b
+    WHERE b.total > b.paid AND b.due <= {today} + {soon}), '[]'::json)"""
+
+
+def recap_sql(day, minimums=False, sales=False):
     """One read-only query returning the day's recap as a JSON object.
 
     minimums: also read the stock at or below its minimum (needs migration 0017).
+    sales: also read orders, payments and due bills (needs migrations 0025 and 0026).
     """
     if type(day) is not date:
         raise TypeError("day must be a date")
@@ -131,7 +165,9 @@ SELECT json_build_object(
                                                            'by', a.owner_id)
                                          ORDER BY c.created_at)
     FROM customers c LEFT JOIN customer_registration_audit a ON a.customer_id = c.customer_id
-    WHERE c.created_at >= {lo} AND c.created_at < {hi}), '[]'::json){LOW if minimums is True else ""}
+    WHERE c.created_at >= {lo} AND c.created_at < {hi}), '[]'::json){LOW if minimums is True else ""}{
+    SALES.format(lo=lo, hi=hi, today=f"DATE '{(day + timedelta(days=1)).isoformat()}'", soon=DUE_SOON)
+    if sales is True else ""}
 )"""
 
 
@@ -144,12 +180,12 @@ def run(*command):
     return done.returncode, done.stdout.strip()
 
 
-def fetch(day, runner=run, minimums=False):
+def fetch(day, runner=run, minimums=False, sales=False):
     """The day's recap data, or None when the database could not answer."""
     code, out = runner(
         "docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", "aios-postgres",
         "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -v ON_ERROR_STOP=1 -c "$1"',
-        "sh", recap_sql(day, minimums))
+        "sh", recap_sql(day, minimums, sales))
     if code != 0 or not out:
         return None
     return parse(out)
@@ -242,6 +278,7 @@ def build(day, data):
     receipts, cancellations = data["receipts"], data["cancellations"]
     counts, customers = data["counts"], data["customers"]
     low = data.get("low") or []
+    orders, payments, bills = data.get("orders") or [], data.get("payments") or [], data.get("bills") or []
     body, checks = [], 0
     if receipts:
         body.append(f"\n📦 Barang masuk ({len(receipts)})")
@@ -264,7 +301,30 @@ def build(day, data):
         body.append(f"\n👤 Pelanggan baru ({len(customers)})")
         for c in customers:
             body.append(f"- {c['name']}, {c['city']} (oleh {names.get(c['by'], 'tidak diketahui')})")
+    if orders:
+        total = sum((Decimal(o["total"]) for o in orders), Decimal(0))
+        body.append(f"\n🧾 Pesanan dicatat ({len(orders)}, {rupiah(total)})")
+        for o in orders:
+            body.append(f"- P-{o['number']:04d} {o['customer']} ({o['city']}) {rupiah(o['total'])}"
+                        + (" · jual langsung" if o["direct"] else "")
+                        + f" (oleh {names.get(o['by'], 'tidak diketahui')})")
+    if payments:
+        total = sum((Decimal(p["amount"]) for p in payments), Decimal(0))
+        body.append(f"\n💰 Pembayaran dicatat ({len(payments)}, {rupiah(total)})")
+        for p in payments:
+            body.append(f"- P-{p['number']:04d} {p['customer']} {rupiah(p['amount'])} {p['method']}"
+                        f" (oleh {names.get(p['by'], 'tidak diketahui')})")
     stock = []
+    if bills:
+        stock.append(f"\n💳 Tagihan jatuh tempo ({len(bills)}, belum dibayar "
+                     f"{rupiah(sum((Decimal(b['owed']) for b in bills), Decimal(0)))})")
+        for b in bills[:BILLS_SHOWN]:
+            when = (f"⚠️ lewat {b['late']} hari" if b["late"] > 0 else "hari ini" if b["late"] == 0 else
+                    f"{-b['late']} hari lagi")
+            stock.append(f"- P-{b['number']:04d} {b['customer']} ({b['city']}) {rupiah(b['owed'])} · "
+                         f"jatuh tempo {b['due']} ({when})")
+        if len(bills) > BILLS_SHOWN:
+            stock.append(f"... dan {len(bills) - BILLS_SHOWN} lainnya. Ketik piutang di bot.")
     if low:
         stock.append(f"\n📉 Stok menipis ({len(low)} bahan, di bawah atau sama dengan batas)")
         for item in low:
@@ -273,8 +333,12 @@ def build(day, data):
     if not body:
         return _pack([title + "\nTidak ada catatan kemarin."] + stock)
     summary = (f"{len(receipts)} barang masuk, {len(cancellations)} dibatalkan, "
-               f"{len(counts)} laporan sisa bahan, {len(customers)} pelanggan baru.")
+               f"{len(counts)} laporan sisa bahan, {len(customers)} pelanggan baru"
+               + (f", {len(orders)} pesanan, {len(payments)} pembayaran" if orders or payments else "") + ".")
     summary += f"\n⚠️ {checks} hal perlu dicek (tanda ⚠️ di bawah)." if checks else "\nTidak ada yang perlu dicek."
+    if bills:
+        late = sum(1 for b in bills if b["late"] > 0)
+        summary += f"\n💳 {len(bills)} tagihan jatuh tempo" + (f", {late} sudah lewat." if late else ".")
     if low:
         summary += f"\n📉 {len(low)} bahan stoknya menipis."
     return _pack([title, summary] + body + stock)
@@ -302,6 +366,12 @@ def send(token, chat_id, text):
             raise RuntimeError("Telegram refused the message")
 
 
+def sales_enabled(environment):
+    """Orders and bills are read when the bot has produk and penjualan on (as the bot decides)."""
+    return (environment.get("AIOS_PRODUCTS_ENABLED") == "1"
+            and environment.get("AIOS_GOODS_RECEIPT_ENABLED") == "1")
+
+
 def minimums_enabled(environment):
     """Low stock is read only when the bot has stok menipis on (it needs goods receipt too)."""
     return (environment.get("AIOS_STOCK_MINIMUMS_ENABLED") == "1"
@@ -314,7 +384,11 @@ def main():
         print("RECAP CONFIG ERROR: TELEGRAM_BOT_TOKEN missing", file=sys.stderr)
         return 2
     day = datetime.now(ZONE).date() - timedelta(days=1)
-    data = fetch(day, minimums=minimums_enabled(os.environ))
+    minimums, sales = minimums_enabled(os.environ), sales_enabled(os.environ)
+    data = fetch(day, minimums=minimums, sales=sales)
+    if data is None and sales:
+        # Penjualan not migrated yet: the rest of the recap still goes out.
+        data = fetch(day, minimums=minimums)
     if data is None:
         print("RECAP ERROR: database did not answer", file=sys.stderr)
         return 1

@@ -4,6 +4,11 @@
 
 Added
 
+- Sales report and receivables (`docs/business/laporan_penjualan.md`, no migration): `laporan penjualan` (this
+  month, `11-2026`, `bulan lalu`, or two days) with sales by order day, money in by payment day, goods handed over,
+  per customer and per product, the change from the month before and receivables now; for the Owner only,
+  profit from the estimated HPP (products without a complete HPP are named, not guessed); `piutang` per customer,
+  past due first; the morning recap adds orders and payments recorded and bills past due or due within 3 days
 - Changing customer data and sales days (`docs/business/ubah_pelanggan_tanggal.md`, migration 0027): `pelanggan`,
   `ubah pelanggan <nama>` (the data comes back as a form; the form sent changes it, Owner / Admin), a day on
   `nota P-1 kirim 15-06-2026` and `bayar P-1 <jumlah> transfer 15-06-2026`, and `ubah tanggal P-1 / N-1 /

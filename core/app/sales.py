@@ -37,6 +37,8 @@ import time
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, WIB, _access, operator_reference
 from core.app.goods_receipt_form import _date, _price, rupiah
+from core.app import sales_report as report
+from core.app.products import piece_costs
 from core.app.product_units import SINGLE, UnitError, parse_amount, per_piece, pieces_text, rounded, units_text
 from core.domain.customer.customer_address import CustomerAddress
 from core.domain.customer.customer_city import CustomerCity
@@ -89,7 +91,8 @@ HOW = ("Catat pesanan: kirim form seperti ini (harga otomatis dari harga jual pr
        "Bayar: bayar P-7 5.000.000 transfer. Lihat: pesanan, pesanan P-7, pesanan <nama pelanggan>. "
        "Batal: batal pesanan P-7 (belum ada nota dan pembayaran).\n"
        "Tanggal boleh ditulis di belakang: nota P-7 kirim 15-06-2026, bayar P-7 5.000.000 transfer 15-06-2026. "
-       "Membetulkan tanggal: ketik ubah tanggal. Data pelanggan: pelanggan, ubah pelanggan <nama>.")
+       "Membetulkan tanggal: ketik ubah tanggal. Data pelanggan: pelanggan, ubah pelanggan <nama>.\n"
+       "Laporan (Owner dan Admin): laporan penjualan, laporan penjualan 11-2026, piutang.")
 LABELS = {"pelanggan": "customer", "tanggal": "date", "tempo": "tempo", "catatan": "note", "barang": "lines",
           "bayar": "method"}
 METHODS = {"tunai": "tunai", "cash": "tunai", "transfer": "transfer", "tf": "transfer"}
@@ -137,6 +140,10 @@ def command_kind(text):
     if not lines:
         return None
     first = _key(lines[0])
+    if len(lines) == 1 and report.is_report(first):
+        return "report", lines[0]
+    if len(lines) == 1 and report.is_receivables(first):
+        return "receivables", None
     if first.rstrip(":") == "ubah pelanggan":
         return "customer_help", None
     if first.startswith("ubah pelanggan "):
@@ -560,6 +567,12 @@ class Sales:
                 return [Reply(actor.chat_id, self._customer(tx, detail, today))]
             if kind == "customers":
                 return [Reply(actor.chat_id, self._customers(tx))]
+            if kind in ("report", "receivables"):
+                if access[0] not in ("owner", "admin"):
+                    return [Reply(actor.chat_id, report.ONLY_DECIDERS)]
+                if kind == "receivables":
+                    return [Reply(actor.chat_id, report.build_receivables(tx.sales_summaries(), today))]
+                return [Reply(actor.chat_id, self._report(tx, detail, today, access[0] == "owner"))]
             if kind == "order":
                 return self._order(tx, actor, text, detail, access, today)
             if kind in ("customer_help", "customer_show", "customer_edit", "date_help", "date_order",
@@ -899,6 +912,22 @@ class Sales:
         body = "\n".join(shown + day_warnings(day, today, order["order_date"], "bayar"))
         return ([Reply(actor.chat_id, f"✅ Tanggal pembayaran diubah.\n{body}")]
                 + self._notice(access, f"mengubah tanggal pembayaran:\n{body}"))
+
+    # Laporan penjualan (No 10c).
+
+    @staticmethod
+    def _report(tx, text, today, owner):
+        found = report.period(text, today)
+        if found is None:
+            return report.INVALID
+        start, end, title, month = found
+        before = None
+        if month:
+            earlier = report.previous_month(start)
+            before = sum((Decimal(line["amount"]) for line in tx.sales_report_lines(earlier, start)), Decimal(0))
+        return report.build_report(title, tx.sales_report_lines(start, end), tx.sales_payments_between(start, end),
+                                   tx.sales_handed_between(start, end), tx.sales_summaries(), today,
+                                   costs=piece_costs(tx) if owner else None, before=before)
 
     # Melihat.
 

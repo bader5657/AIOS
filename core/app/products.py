@@ -275,6 +275,28 @@ def piece_prices(product, units):
     return (None if sale is None else rounded(sale)), (None if buy is None else rounded(buy))
 
 
+def piece_costs(tx):
+    """{product_id: estimated HPP per piece} of the active products whose HPP is complete (No 9): the
+    cheaper of made here and bought ready-made, or the buy price of a product that is only bought.
+    Products without a complete HPP are left out. For the Owner only; {} before migration 0023."""
+    if not tx.costs_ready():
+        return {}
+    recipes, works = Products._grouped(tx.product_lines()), Products._grouped(tx.product_work())
+    rates, lookup, units = tx.cost_rates(), Products._lookup(tx), _units(tx)
+    result = {}
+    for row in tx.products():
+        _, buy = piece_prices(row, units)
+        recipe, work = recipes.get(row[0], []), works.get(row[0], [])
+        if recipe or work:
+            cost = costs.hpp(recipe, work, rates, lookup)
+            if cost["missing"]:
+                continue
+            result[row[0]] = cost["total"] if buy is None else min(cost["total"], Decimal(buy))
+        elif buy is not None:
+            result[row[0]] = Decimal(buy)
+    return result
+
+
 def _price_line(price, unit, bundle):
     if not unit or unit in SINGLE:
         return f"{rupiah(price)} per {unit or 'pcs'}"

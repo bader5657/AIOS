@@ -27,6 +27,12 @@ Satu pesan Telegram ke Owner (dibagi beberapa pesan kalau terlalu panjang):
 - **📉 Stok menipis** (bila batas stok aktif, `stok_menipis.md`): setiap
   bahan yang stoknya di bawah atau sama dengan batasnya, saat rekap dibuat.
   Juga dikirim pada hari tanpa kegiatan.
+- **🧾 Pesanan dicatat** dan **💰 Pembayaran dicatat** (penjualan aktif,
+  `laporan_penjualan.md`): pesanan dan pembayaran yang dicatat kemarin,
+  dengan siapa yang mencatat.
+- **💳 Tagihan jatuh tempo** (penjualan aktif): pesanan belum lunas yang
+  jatuh temponya sudah lewat, hari ini, atau dalam 3 hari. Juga dikirim pada
+  hari tanpa kegiatan.
 - Hari tanpa kegiatan: "Tidak ada catatan kemarin."
 
 Contoh:

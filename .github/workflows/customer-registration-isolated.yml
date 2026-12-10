@@ -62,6 +62,7 @@ on:
       - 'scripts/admin/sales_changes_runtime_role.sql'
       - 'core/app/product_units.py'
       - 'core/app/sales_photo.py'
+      - 'core/app/sales_report.py'
       - 'scripts/admin/sales_runtime_role.sql'
       - 'core/adapters/telegram/product_stock.py'
       - 'migrations/postgres/0024*'

@@ -1166,6 +1166,45 @@ class _Transaction:
             (uuid4(), order_id, amount, method, paid_on, actor_reference),
         )
 
+    # Laporan penjualan dan piutang (rencana No 10c, docs/business/laporan_penjualan.md).
+
+    REPORT_FIELDS = ("number", "order_date", "direct", "customer_id", "customer", "city", "product_id",
+                     "product", "pieces", "amount")
+
+    def sales_report_lines(self, start, end):
+        """One dict (REPORT_FIELDS) per line of the orders, not cancelled, whose day is in [start, end)."""
+        amount = "round(l.unit_quantity * l.unit_price)" if self.units_ready() else "l.quantity * l.unit_price"
+        rows = self.connection.execute(
+            f"""SELECT o.order_number, o.order_date, o.direct, o.customer_id, c.name, c.city, l.product_id,
+                      p.name, l.quantity, {amount}
+               FROM sales_orders o JOIN customers c USING (customer_id)
+               JOIN sales_order_lines l USING (order_id) JOIN products p USING (product_id)
+               WHERE o.cancelled_at IS NULL AND o.order_date >= %s AND o.order_date < %s
+               ORDER BY o.order_date, o.order_number, l.line_number""",
+            (start, end),
+        ).fetchall()
+        return [dict(zip(self.REPORT_FIELDS, row)) for row in rows]
+
+    def sales_payments_between(self, start, end):
+        """(method, total, count) of the payments, on orders not cancelled, whose day is in [start, end)."""
+        return self.connection.execute(
+            """SELECT p.method, sum(p.amount), count(*)::integer
+               FROM sales_payments p JOIN sales_orders o USING (order_id)
+               WHERE o.cancelled_at IS NULL AND p.paid_on >= %s AND p.paid_on < %s
+               GROUP BY p.method ORDER BY p.method""",
+            (start, end),
+        ).fetchall()
+
+    def sales_handed_between(self, start, end):
+        """(notes, pieces) handed over in [start, end), by the note's day (its WIB save day before 0027)."""
+        day = "s.note_date" if self.corrections_ready() else "(s.created_at AT TIME ZONE 'Asia/Jakarta')::date"
+        return self.connection.execute(
+            f"""SELECT count(DISTINCT s.note_id)::integer, COALESCE(sum(n.quantity), 0)::integer
+               FROM sales_notes s JOIN sales_note_lines n USING (note_id)
+               WHERE {day} >= %s AND {day} < %s""",
+            (start, end),
+        ).fetchone()
+
     # Ubah pelanggan dan tanggal (rencana No 10b-5, migration 0027).
 
     def corrections_ready(self):
