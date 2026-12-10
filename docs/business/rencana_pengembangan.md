@@ -31,6 +31,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | F1 | Stok menipis: batas minimum per bahan (`batas stok`), peringatan di `stok`, setelah sisa bahan dan di rekap pagi (`stok_menipis.md`, migrasi 0017) | selesai (PR #368), aktif di server 2026-12-09 (M1–M7 lulus) |
 | F3 | Riwayat harga bahan: `harga`, `harga <bahan>`; Owner dan Admin (`riwayat_harga.md`, tanpa migrasi) | selesai (PR #369), aktif di server 2026-12-09 (belum ada harga tercatat: surat jalan tidak berisi harga) |
 | F4 | Ekspor Excel: `ekspor`, `ekspor 11-2026`; Owner dan Admin (`ekspor_excel.md`, tanpa migrasi) | selesai (PR #370), aktif di server 2026-12-09; susunan file diganti di 8f (PR #388) |
+| F2 | Laporan pemakaian bahan: `pemakaian`, `pemakaian 11-2026`; Owner dan Admin; dari laporan sisa bahan (`pemakaian_bahan.md`, tanpa migrasi). Disetujui Owner 2026-12-10, dibuat sederhana ("jangan terlalu berkembang dulu"). Tiga perbaikan kecil dari uji P-0001 (pesan tanggal, kurung alamat, tanggal foto nota) ditunda Owner sampai AIOS selesai | selesai (PR berikut), menunggu dipasang di server (P1–P2) |
 
 Alasan urutannya:
 

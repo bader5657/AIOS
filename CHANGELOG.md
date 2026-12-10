@@ -4,6 +4,9 @@
 
 Added
 
+- Material usage report (`docs/business/pemakaian_bahan.md`, no migration): `pemakaian` (this month) or
+  `pemakaian 11-2026`, Owner and Admins; per material, what the sisa bahan counts of that month recorded as used;
+  counts above the system stock are listed apart to be checked; on with sisa bahan
 - Sales nota as a PDF (`docs/business/nota_pdf.md`, no migration): `nota pdf P-1` (also `cetak P-1`, `invoice P-1`)
   sends the Owner or an Admin an A5 nota with the customer's name, town and address, the lines in the units
   written, the total and, once paid, Dibayar and LUNAS or Sisa; tempo and the due day are not printed (Owner
