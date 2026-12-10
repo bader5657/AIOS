@@ -15,7 +15,7 @@ ada di satu tempat. Tidak ada password, token, ID Telegram, atau isi
 | Backup | `/opt/aios/backups/daily` |
 | Database | container Docker `aios-postgres` (PostgreSQL 17), database `aios`; dipasang dari `docker/postgres/compose.yml` dengan `scripts/deploy-postgres.sh` |
 | Pengaturan database | `/opt/aios/docker/postgres/.env` (rahasia; ikut backup malam sebagai `postgres.env` sejak 2026-12-09; salinan juga di komputer Owner) |
-| AI baca foto | container Docker `aios-ollama`, hanya `127.0.0.1:11434`, model `qwen2.5vl:7b` (cadangan) |
+| AI baca foto | container Docker `aios-ollama`, hanya `127.0.0.1:11434`, model `qwen2.5vl:7b` (cadangan); Otak Admin usaha memakai model `qwen3.5:4b` di container yang sama |
 | AI baca foto cepat | Hostinger AI Router (`router.hostinger.com`), model `claude-haiku-5.5`, kunci `AIOS_AI_ROUTER_API_KEY` di `runtime.env`; kredit diisi di hPanel |
 | Bot | `aios.service` (systemd) |
 
@@ -37,6 +37,7 @@ Telegram `status` menampilkan `aktif`.
 | Batas stok (stok menipis) | `AIOS_STOCK_MINIMUMS_ENABLED=1` (juga dibaca rekap pagi, bila barang masuk aktif) | `Stock minimums: enabled` | `Batas stok  : aktif` | `docs/business/stok_menipis.md` |
 | PO pembelian (foto PO, daftar harga per supplier) | `AIOS_PURCHASE_ORDERS_ENABLED=1` (bila barang masuk aktif; baca foto memakai pengaturan Baca foto) | `Purchase orders: enabled` | `PO          : aktif` | `docs/business/laporan_pembelian.md` (8b) |
 | Produk dan resep bahan | `AIOS_PRODUCTS_ENABLED=1` (bila barang masuk aktif) | `Products: enabled` | `Produk      : aktif` | `docs/business/produk_resep.md` |
+| Otak Admin usaha (kalimat biasa) | `AIOS_BRAIN_ENABLED=1` (bila barang masuk aktif; opsional `AIOS_BRAIN_MODEL`, bawaan `qwen3.5:4b`, dan `AIOS_BRAIN_OLLAMA_URL`) | `Admin brain: enabled` | `Otak        : aktif (AI lokal)` | `docs/business/otak_admin.md` |
 
 Peringatan di pratinjau barang masuk (6a), riwayat harga (`harga`,
 `docs/business/riwayat_harga.md`; journal `Price history: enabled`),

@@ -325,6 +325,13 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.goods_export", "core.app.customer_registration"),
                 ("core.adapters.telegram.goods_export", "core.adapters.telegram.business_members"),
                 ("core.adapters.telegram.goods_export", "core.adapters.postgres_goods_receipt"),
+                # Otak Admin usaha (rencana O1): local Ollama, the role from goods receipt.
+                ("core.adapters.telegram.main", "core.adapters.telegram.admin_brain"),
+                ("core.adapters.telegram.admin_brain", "core.app.admin_brain"),
+                ("core.adapters.telegram.admin_brain", "core.app.customer_registration"),
+                ("core.adapters.telegram.admin_brain", "core.adapters.telegram.business_members"),
+                ("core.adapters.telegram.admin_brain", "core.adapters.ollama_admin_brain"),
+                ("core.adapters.telegram.admin_brain", "core.adapters.postgres_goods_receipt"),
                 ("core.adapters.telegram.main", "core.adapters.telegram.material_usage"),
                 ("core.adapters.telegram.material_usage", "core.app.material_usage"),
                 ("core.adapters.telegram.material_usage", "core.app.purchase_report"),
@@ -529,6 +536,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
             "httpx": {
                 "core/adapters/ai_router_goods_reader.py",
                 "core/adapters/ollama_goods_reader.py",
+                "core/adapters/ollama_admin_brain.py",
                 "core/brain/providers/ollama.py",
                 "core/brain/staging_composition.py",
             },

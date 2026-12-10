@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Added
+
+- Otak Admin usaha (`docs/business/otak_admin.md`, no migration, off unless `AIOS_BRAIN_ENABLED=1`): a sentence
+  no command understood is turned by a local model (Qwen3.5 4B on the existing Ollama container) into one known
+  Admin usaha command, checked by AIOS; a command that only reads runs at once and is named, one that changes
+  data waits for [Jalankan] / [Batal] (10 minutes, once, the same person); Owner and Admins only; `status` shows
+  `Otak`
+
 ## 0.2.0 — 2026-12-11 (AIOS v1 – Admin usaha)
 
 The business admin work in production since 2026-12-05, closed as AIOS v1 – Admin usaha

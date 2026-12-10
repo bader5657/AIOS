@@ -23,6 +23,11 @@ from core.adapters.telegram.business_members import (
     handle_members,
     handle_members_callback,
 )
+from core.adapters.telegram.admin_brain import (
+    configured_admin_brain,
+    handle_admin_brain,
+    handle_admin_brain_callback,
+)
 from core.adapters.telegram.purchase_report import configured_purchase_report, handle_purchase_report
 from core.adapters.telegram.goods_export import configured_goods_export, handle_goods_export
 from core.adapters.telegram.price_history import configured_price_history, handle_price_history
@@ -81,6 +86,59 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def route_business(update, context):
+    """True when a business handler or Mission Control answered the message.
+
+    Also the path of a command the Otak Admin usaha chose (rencana O1).
+    """
+    goods = getattr(context, "bot_data", {}).get("goods_receipt")
+    reader = getattr(context, "bot_data", {}).get("goods_photo_reader")
+    if await handle_members(update, getattr(context, "bot_data", {}).get("business_members")):
+        return True
+    # Before goods receipt: a bare "supplier" line would read as a form label.
+    if await handle_suppliers(update, getattr(context, "bot_data", {}).get("suppliers")):
+        return True
+    # Before sisa bahan and goods receipt: the form has a "Bahan:" line.
+    if await handle_products(update, getattr(context, "bot_data", {}).get("products")):
+        return True
+    if await handle_product_stock(update, getattr(context, "bot_data", {}).get("product_stock")):
+        return True
+    # Before goods receipt: an order form has a "Barang:" line.
+    if await handle_sales(update, getattr(context, "bot_data", {}).get("sales"), reader):
+        return True
+    if await handle_stock_count(update, getattr(context, "bot_data", {}).get("stock_count")):
+        return True
+    if await handle_purchase_report(update, getattr(context, "bot_data", {}).get("purchase_report")):
+        return True
+    if await handle_material_usage(update, getattr(context, "bot_data", {}).get("material_usage")):
+        return True
+    if await handle_purchase_order(update, getattr(context, "bot_data", {}).get("purchase_order"), reader):
+        return True
+    if await handle_goods_export(update, getattr(context, "bot_data", {}).get("goods_export")):
+        return True
+    if await handle_price_history(update, getattr(context, "bot_data", {}).get("price_history")):
+        return True
+    if await handle_stock_minimums(update, getattr(context, "bot_data", {}).get("stock_minimums")):
+        return True
+    # Before goods receipt: the command contains "barang masuk".
+    if await handle_receipt_correction(update, getattr(context, "bot_data", {}).get("receipt_correction")):
+        return True
+    registration = getattr(context, "bot_data", {}).get("customer_registration")
+    if await handle_customer_registration(update, registration):
+        return True
+    if await handle_goods_receipt(update, goods, reader):
+        return True
+
+    text = (update.message.text or "").strip().lower()
+
+    # ===== Mission Control =====
+    if text == "status":
+        await update.message.reply_text(mission_status())
+        return True
+
+    return False
+
+
 async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     goods = getattr(context, "bot_data", {}).get("goods_receipt")
     reader = getattr(context, "bot_data", {}).get("goods_photo_reader")
@@ -105,47 +163,10 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # single nonblocking admission slot and never delays unrelated ingestion.
     CAPTURE_DISPATCHER.submit(update)
 
-    if await handle_members(update, getattr(context, "bot_data", {}).get("business_members")):
+    if await route_business(update, context):
         return
-    # Before goods receipt: a bare "supplier" line would read as a form label.
-    if await handle_suppliers(update, getattr(context, "bot_data", {}).get("suppliers")):
-        return
-    # Before sisa bahan and goods receipt: the form has a "Bahan:" line.
-    if await handle_products(update, getattr(context, "bot_data", {}).get("products")):
-        return
-    if await handle_product_stock(update, getattr(context, "bot_data", {}).get("product_stock")):
-        return
-    # Before goods receipt: an order form has a "Barang:" line.
-    if await handle_sales(update, getattr(context, "bot_data", {}).get("sales"), reader):
-        return
-    if await handle_stock_count(update, getattr(context, "bot_data", {}).get("stock_count")):
-        return
-    if await handle_purchase_report(update, getattr(context, "bot_data", {}).get("purchase_report")):
-        return
-    if await handle_material_usage(update, getattr(context, "bot_data", {}).get("material_usage")):
-        return
-    if await handle_purchase_order(update, getattr(context, "bot_data", {}).get("purchase_order"), reader):
-        return
-    if await handle_goods_export(update, getattr(context, "bot_data", {}).get("goods_export")):
-        return
-    if await handle_price_history(update, getattr(context, "bot_data", {}).get("price_history")):
-        return
-    if await handle_stock_minimums(update, getattr(context, "bot_data", {}).get("stock_minimums")):
-        return
-    # Before goods receipt: the command contains "barang masuk".
-    if await handle_receipt_correction(update, getattr(context, "bot_data", {}).get("receipt_correction")):
-        return
-    registration = getattr(context, "bot_data", {}).get("customer_registration")
-    if await handle_customer_registration(update, registration):
-        return
-    if await handle_goods_receipt(update, goods, reader):
-        return
-
-    text = (update.message.text or "").strip().lower()
-
-    # ===== Mission Control =====
-    if text == "status":
-        await update.message.reply_text(mission_status())
+    brain = getattr(context, "bot_data", {}).get("admin_brain")
+    if await handle_admin_brain(update, brain, lambda command_update: route_business(command_update, context)):
         return
 
     ingestion = await ingest_telegram_message(update.message, context)
@@ -182,6 +203,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    brain = getattr(context, "bot_data", {}).get("admin_brain")
+    if await handle_admin_brain_callback(update, brain, lambda command_update: route_business(command_update, context)):
+        return
     if await handle_members_callback(update, getattr(context, "bot_data", {}).get("business_members")):
         return
     if await handle_suppliers_callback(update, getattr(context, "bot_data", {}).get("suppliers")):
@@ -248,6 +272,7 @@ def main():
     app.bot_data["products"] = configured_products()
     app.bot_data["product_stock"] = configured_product_stock()
     app.bot_data["sales"] = configured_sales()
+    app.bot_data["admin_brain"] = configured_admin_brain()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -302,6 +327,7 @@ def main():
         "Material usage: " + ("enabled" if app.bot_data["material_usage"] is not None else "DISABLED"),
         flush=True,
     )
+    print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)
     print(
         "Goods export: " + ("enabled" if app.bot_data["goods_export"] is not None else "DISABLED"),
         flush=True,
