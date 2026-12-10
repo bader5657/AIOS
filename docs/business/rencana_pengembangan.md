@@ -18,8 +18,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 6 | Koreksi stok, `koreksi_stok.md`. 6a: peringatan di pratinjau (surat jalan ganda, harga beda >20%, jumlah tidak biasa); 6b: pembatalan surat jalan (`koreksi barang masuk`) lalu dicatat ulang | selesai: 6a (PR #354), 6b (PR #355); aktif di server 2026-12-06 |
 | D | Rekap harian ke Owner pukul 08.00 WIB, `rekap_harian.md` | selesai (PR #357), aktif di server 2026-12-06 |
 | 6c | Perbaikan kecil dari uji di server (lihat "No 6c" di bawah) | selesai (PR #367), aktif di server 2026-12-09 |
-| 8 | Laporan pembelian (`laporan_pembelian.md`). Tahap 1: dari surat jalan, per supplier dan per bahan; tahap 2: PO, sisa pesanan, DP 50% | tahap 1 selesai (PR #371), terpasang di server 2026-12-09 (uji P2 di Telegram belum dilaporkan); tahap 2 (8b–8f) disetujui 2026-12-09, dikerjakan satu PR per langkah (lihat `laporan_pembelian.md`); 8b (PO dari foto) selesai (PR #373), aktif di server 2026-12-09 (O1–O6 lulus); koreksi PO dan tampilan lebih rapi selesai (PR #374), aktif di server 2026-12-09 (K1–K5 lulus; PO salah baca Rp38.868.000 dibatalkan); 8e (DP dicatat dan diperingatkan) sudah tercakup di 8b; 8c (impor 88 foto PO dari Excel lama) selesai (PR #376), aktif di server 2026-12-09 (I1–I5 lulus: 87 PO, 137 baris; FOTO-080 dilewati karena sudah ada; 4 angka Excel dibetulkan dari foto atas persetujuan Owner); PO lama ditandai sudah diterima semua (Owner 2026-12-09, migrasi 0020, PR #378), aktif di server 2026-12-09 (L1–L5 lulus: 88 PO ditandai, 87 dari Excel dan 1 dari bot; ulangan menambah 0); 8d (surat jalan dicocokkan ke PO, `sisa po`, migrasi 0021) selesai (PR #380), aktif di server 2026-12-10 (D1–D6 lulus: `sisa po` menjawab semua PO lengkap; pratinjau surat jalan tanpa PO memberi peringatan); perbaikan nama "Sheet E Flute" dan tanpa batas baris PO dari temuan Codex (PR #382) aktif 2026-12-10 (uji pratinjau lulus); nama lembaran seragam di stok (Owner 2026-12-10, PR #384) aktif 2026-12-10 (uji pratinjau lulus); 8d lanjutan (tombol Ganti PO, nilai dari harga PO; disetujui Owner 2026-12-10) selesai (PR #386), terpasang di server 2026-12-10 (uji tombol menunggu PO baru berikutnya, karena semua PO lama sudah ditutup); 8f (`ekspor` satu file terpadu dengan rumus, ekspor sebagian `ekspor po/stok/harga/barang masuk`, `ekspor_excel.md`, tanpa migrasi) selesai (PR #388), aktif di server 2026-12-10 (E1–E2 lulus; E3–E4 dilewati Owner); perbaikan temuan Codex #384/#386 (PR #389) aktif 2026-12-10. **No 8 selesai**; berikutnya No 7 (menunggu jawaban Owner atas 3 pertanyaan di "No 7 dan 9") |
-| 7 | Produk dan resep bahan (pertanyaan di "No 7 dan 9" di bawah) | ditunda atas keputusan Owner (2026-12-06) |
+| 8 | Laporan pembelian (`laporan_pembelian.md`). Tahap 1: dari surat jalan, per supplier dan per bahan; tahap 2: PO, sisa pesanan, DP 50% | tahap 1 selesai (PR #371), terpasang di server 2026-12-09 (uji P2 di Telegram belum dilaporkan); tahap 2 (8b–8f) disetujui 2026-12-09, dikerjakan satu PR per langkah (lihat `laporan_pembelian.md`); 8b (PO dari foto) selesai (PR #373), aktif di server 2026-12-09 (O1–O6 lulus); koreksi PO dan tampilan lebih rapi selesai (PR #374), aktif di server 2026-12-09 (K1–K5 lulus; PO salah baca Rp38.868.000 dibatalkan); 8e (DP dicatat dan diperingatkan) sudah tercakup di 8b; 8c (impor 88 foto PO dari Excel lama) selesai (PR #376), aktif di server 2026-12-09 (I1–I5 lulus: 87 PO, 137 baris; FOTO-080 dilewati karena sudah ada; 4 angka Excel dibetulkan dari foto atas persetujuan Owner); PO lama ditandai sudah diterima semua (Owner 2026-12-09, migrasi 0020, PR #378), aktif di server 2026-12-09 (L1–L5 lulus: 88 PO ditandai, 87 dari Excel dan 1 dari bot; ulangan menambah 0); 8d (surat jalan dicocokkan ke PO, `sisa po`, migrasi 0021) selesai (PR #380), aktif di server 2026-12-10 (D1–D6 lulus: `sisa po` menjawab semua PO lengkap; pratinjau surat jalan tanpa PO memberi peringatan); perbaikan nama "Sheet E Flute" dan tanpa batas baris PO dari temuan Codex (PR #382) aktif 2026-12-10 (uji pratinjau lulus); nama lembaran seragam di stok (Owner 2026-12-10, PR #384) aktif 2026-12-10 (uji pratinjau lulus); 8d lanjutan (tombol Ganti PO, nilai dari harga PO; disetujui Owner 2026-12-10) selesai (PR #386), terpasang di server 2026-12-10 (uji tombol menunggu PO baru berikutnya, karena semua PO lama sudah ditutup); 8f (`ekspor` satu file terpadu dengan rumus, ekspor sebagian `ekspor po/stok/harga/barang masuk`, `ekspor_excel.md`, tanpa migrasi) selesai (PR #388), aktif di server 2026-12-10 (E1–E2 lulus; E3–E4 dilewati Owner); perbaikan temuan Codex #384/#386 (PR #389) aktif 2026-12-10. perbaikan temuan Codex #389 (PR #391) aktif 2026-12-10. **No 8 selesai** |
+| 7 | Produk dan resep bahan (`produk_resep.md`, migrasi 0022) | dijawab Owner 2026-12-10 (Owner dan Admin; lebih dari satu bahan; ukuran dan harga jual); selesai (PR #392), menunggu dipasang di server |
 | 9 | HPP | ditunda; butuh No 7 |
 | 10 | Pesanan, penjualan, laporan penjualan | ditunda; butuh No 7 |
 | E | Catatan pemasangan di `docs/operations`: barang masuk dan baca foto (`2026-12-05-goods-receipt-production-activation.md`), dan daftar isi server (`isi_server.md`) | selesai (PR #359) |
@@ -155,8 +155,8 @@ Untuk keamanan data:
   tulis yang umum. Hanya peringatan, tidak menolak. Rincian di
   `sumber_data_pembelian.md`.
 
-Yang juga masih terbuka: No 7 (berikutnya; 3 pertanyaan untuk Owner di "No 7 dan 9"), lalu
-9, 10. Acuan data untuk No 7–9: `sumber_data_pembelian.md`.
+Yang juga masih terbuka: No 7 (selesai, menunggu dipasang), lalu
+9 (HPP), 10. Acuan data untuk No 7–9: `sumber_data_pembelian.md`.
 
 ### No 6c: perbaikan kecil (dikerjakan 2026-12-09)
 
@@ -189,7 +189,9 @@ fungsi dasarnya sudah jalan.
 Keputusan Owner (2026-12-06): No 7–10 ditunda; pekerjaan lain didahulukan.
 Bila dikerjakan, urutannya **8 → 7 → 9 → 10**: laporan pembelian (8) tidak
 butuh produk, sedangkan HPP (9) dan penjualan (10) butuh produk dan resep
-(7). Pertanyaan untuk Owner sebelum No 7 dimulai:
+(7). Pertanyaan untuk Owner sebelum No 7 dimulai (dijawab 2026-12-10: 1 Owner
+dan Admin; 2 bisa lebih dari satu bahan; 3 ukuran dan harga jual; rincian di
+`produk_resep.md`):
 
 1. Siapa yang boleh menambah / mengubah produk (usulan: Owner dan Admin)?
 2. Satu produk hanya satu jenis lembar, atau bisa lebih (mis. lem, tali)?
