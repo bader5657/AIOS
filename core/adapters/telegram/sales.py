@@ -7,6 +7,7 @@ photos: AI Router first, the local AI as fallback. The reading becomes the
 typed order form; the person checks the preview and presses Simpan.
 """
 import asyncio
+from datetime import datetime, timedelta, timezone
 import os
 
 from core.adapters.telegram.business_members import FAILURE, _deliver
@@ -27,6 +28,10 @@ PHOTO_FAILURE = ("Foto nota belum bisa dibaca. Coba foto ulang lebih terang dan 
 READING_FAST = "Membaca foto nota, biasanya kurang dari 1 menit. Tunggu saja, tidak perlu kirim ulang."
 READING_SLOW = "Membaca foto nota, bisa sampai 10 menit. Tunggu saja, tidak perlu kirim ulang."
 REQUEST = "Read this sales nota."
+
+
+def _today():
+    return datetime.now(timezone(timedelta(hours=7))).date()  # WIB, as the bot's days
 
 
 def configured_sales():
@@ -140,7 +145,8 @@ async def _read_photo_steps(message, source, actor, sales, reader):
         result = None
         if fast is not None:
             try:
-                result = form_from_sales_reading(await loop.run_in_executor(FAST_EXECUTOR, read_with, fast), direct)
+                result = form_from_sales_reading(await loop.run_in_executor(FAST_EXECUTOR, read_with, fast), direct,
+                                                 today=_today())
                 print("Sales photo: read with AI Router", flush=True)
             except TooManyItems:
                 raise
@@ -150,7 +156,8 @@ async def _read_photo_steps(message, source, actor, sales, reader):
                 print(f"Sales photo: AI Router unavailable ({status or type(error).__name__}), "
                       "reading with local AI", flush=True)
         if result is None:
-            result = form_from_sales_reading(await loop.run_in_executor(PHOTO_EXECUTOR, read_with, slow), direct)
+            result = form_from_sales_reading(await loop.run_in_executor(PHOTO_EXECUTOR, read_with, slow), direct,
+                                             today=_today())
     except TooManyItems as error:
         await message.reply_text(
             f"Nota ini berisi {error.count} barang; satu pesanan maksimal {MAX_LINES} barang. "

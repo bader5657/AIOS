@@ -3,7 +3,7 @@ against a real disposable PostgreSQL, on top of satuan (0026) as on the
 server, with the runtime role's grants. Only the tests below: the inherited
 suites run in their own modules.
 """
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import sys
 import unittest
@@ -15,6 +15,7 @@ from test_products_postgres import ADMIN  # noqa: E402
 
 from core.app.goods_receipt import operator_reference  # noqa: E402
 
+WIB = timezone(timedelta(hours=7))
 CHANGES_GRANTS = (ROOT / "scripts/admin/sales_changes_runtime_role.sql").read_text()
 
 
@@ -72,7 +73,7 @@ class SalesCorrectionsPostgresTests(ProductUnitsPostgresTests):
         self.assertIn("Tanggal: 10-06-2026 · tempo 30 hari (jatuh tempo 10-07-2026)", detail)
         self.assertIn("Nota: N-0001 16-06 dikirim 1.800 pcs\nBayar: 20-06 Rp3.550.000 transfer\nLunas.", detail)
         self.assertEqual(self.query("SELECT kind, field, old_value, new_value FROM sales_changes ORDER BY changed_at"),
-                         [("payment_date", "date", "2026-12-10", "2026-06-20"),
+                         [("payment_date", "date", str(datetime.now(WIB).date()), "2026-06-20"),  # paid today
                           ("note_date", "date", "2026-06-15", "2026-06-16"),
                           ("order_date", "date", "2026-06-09", "2026-06-10")])
 

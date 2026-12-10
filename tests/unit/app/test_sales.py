@@ -396,6 +396,9 @@ class SalesTests(unittest.TestCase):
                          [("address", "(alamat Irfan, minimal 5 huruf)", "Jl. Mawar 5"),
                           ("phone", None, "0812-345")])
         self.assertIn("Tidak ada yang berubah", self.text(OWNER, "Ubah pelanggan Irfan:\nKota: Daleman")[0])
+        self.assertIn("Jl. Mawar 5 → Jl. Mawar 6",  # brackets copied from the sample text are left out
+                      self.text(OWNER, "Ubah pelanggan Irfan:\nAlamat: ( Jl. Mawar 6 )")[0])
+        self.text(OWNER, "Ubah pelanggan Irfan:\nAlamat: Jl. Mawar 5")
         (renamed,) = self.text(OWNER, "Ubah pelanggan Irfan:\nNama: Irfan Jaya\nNo. Telp:")
         self.assertIn("👤 Irfan Jaya (Daleman)\n- Nama: Irfan → Irfan Jaya\n- No. Telp: 0812-345 → (kosong)", renamed)
         cases = {"Ubah pelanggan Irfan Jaya:\nAlamat: Jl": "Alamat minimal 5",
@@ -408,7 +411,7 @@ class SalesTests(unittest.TestCase):
         for text, hint in cases.items():
             with self.subTest(hint=hint):
                 self.assertIn(hint, self.text(OWNER, text)[0])
-        self.assertEqual(len(self.store["changes"]), 4)
+        self.assertEqual(len(self.store["changes"]), 6)
         self.store["twin"] = ("Irfan Baru", "Daleman")  # registered while the change waited
         self.assertIn("sudah ada pelanggan Irfan Baru (Daleman)",
                       self.text(OWNER, "Ubah pelanggan Irfan Jaya:\nNama: Irfan Baru")[0])
@@ -426,7 +429,12 @@ class SalesTests(unittest.TestCase):
         (detail,) = self.text(OWNER, "pesanan P-1")
         self.assertIn("Nota: N-0001 15-06 dikirim 2.500 pcs", detail)
         self.assertIn("Bayar: 20-06 Rp6.400.000 transfer, 01-06 Rp1.000 transfer", detail)
-        self.assertIn("tidak terbaca", self.text(OWNER, "ubah tanggal P-1 31-02-2026")[0])
+        self.assertIn("tidak terbaca; tulis seperti 15-06-2026.\nKirim perintahnya utuh dalam satu pesan, mis.:\n"
+                      "ubah tanggal P-0001 15-06-2026", self.text(OWNER, "ubah tanggal P-1 DD-MM-YYYY")[0])
+        self.assertIn("ubah tanggal N-0001 15-06-2026", self.text(OWNER, "ubah tanggal N-1 31-02-2026")[0])
+        self.assertIn("ubah tanggal bayar P-0001 15-06-2026", self.text(OWNER, "ubah tanggal bayar P-1 1-13-2026")[0])
+        self.assertIn("bayar P-0001 1.000 transfer 15-06-2026", self.text(OWNER, "bayar P-1 1.000 32-06-2026")[0])
+        self.assertIn("nota P-0001 kirim 15-06-2026", self.text(OWNER, "nota P-1 kirim 31-06-2026")[0])
         self.store["corrections_ready"] = False
         self.assertIn("migrasi 0027", self.text(OWNER, "nota P-1 kirim 15-06-2026")[0])
         self.assertIn("migrasi 0027", self.text(OWNER, "ubah tanggal P-1 09-06-2026")[0])

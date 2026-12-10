@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from datetime import date
 from decimal import Decimal
 import unittest
 
@@ -25,6 +26,11 @@ class SalesPhotoReadingTests(unittest.TestCase):
                                  "⚠️ Kurang jelas di foto: harga baris 2 47.000 atau 41.000. Cocokkan dengan kertasnya."])
         self.assertEqual(written, {"lines": [Decimal(1200000), Decimal(2350000)], "total": Decimal(3550000),
                                    "place": "Daleman/Japan"})
+        self.assertEqual(notes, form_from_sales_reading(READING, today=date(2026, 12, 20))[1])
+        (far,) = [n for n in form_from_sales_reading(dict(READING, date_text="09/06/26"), today=date(2026, 12, 10))[1]
+                  if "30 hari" in n]
+        self.assertEqual(far, "⚠️ Tanggal di nota terbaca 09-06-2026, lebih dari 30 hari dari hari ini. "
+                              "Cocokkan dengan kertasnya; bila salah, ganti baris Tanggal.")
         form, _, _ = form_from_sales_reading(READING, direct=True)
         self.assertTrue(form.startswith("Jual langsung:\nPelanggan: Irfan\nTanggal: 10-12-2026\nBayar: tunai\n"))
 
