@@ -4,6 +4,11 @@
 
 Added
 
+- Reading a photo of a handwritten sales nota (`docs/business/baca_nota_penjualan.md`): caption `baca nota`,
+  `pesanan` or `jual langsung` (or reply to a photo with it); the same readers as delivery notes; the reading
+  becomes the order form and a preview with Simpan / Batal (15 minutes, once); warnings when a row or the
+  total written differs from the computed one, for a product name matched to the closest product, and a
+  customer told apart by the town on the nota; nothing saved without Simpan
 - Units for finished products (`docs/business/satuan_barang.md`, migration 0026): amounts in pcs, kodi (20
   pieces) or ikat/coli (`16 coli`, using the product's `Isi ikat`, or `16 coli isi 40`) in orders, notes,
   production, ready-made purchases and `update stok`; a price goes with the unit written (`40 kodi; 30.000`), and

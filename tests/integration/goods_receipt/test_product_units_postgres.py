@@ -14,6 +14,8 @@ from test_goods_receipt_postgres import MIGRATIONS, OWNER  # noqa: E402
 from test_products_postgres import ADMIN  # noqa: E402
 from test_sales_postgres import SalesPostgresTests  # noqa: E402
 
+from core.app.sales_photo import form_from_sales_reading  # noqa: E402
+
 PELANGI = "Produk:\nNama: Inner EF Pelangi\nHarga jual: 30.000 per kodi\nBeli jadi: 60.000 per ikat\nIsi ikat: 50"
 NOTA = ("Pesanan:\nPelanggan: Toko Makmur\nTempo: 30 hari\nBarang:\nInner EF Pelangi; 40 kodi\n"
         "Inner EF Lea; 50 kd; 47.000")
@@ -62,6 +64,20 @@ class ProductUnitsPostgresTests(SalesPostgresTests):
         self.assertIn("lunas.", self.sell(ADMIN, "bayar P-1 3.550.000")[0])
         with self.assertRaises(psycopg.errors.CheckViolation), self.admin() as connection:
             connection.execute("UPDATE sales_order_lines SET unit_quantity = 41 WHERE line_number = 1")
+
+    def test_a_nota_photo_is_saved_only_on_simpan(self):
+        self.stock()
+        self.say(OWNER, PELANGI)
+        reading = {"customer": "toko makmur", "place": "", "date_text": "10/12/26", "total_text": "1.200.000",
+                   "items": [{"name_text": "Inner EF Pelangy", "quantity_text": "16 coli", "price_text": "",
+                              "total_text": ""}]}
+        form, preview = self.sales.prepare_read(OWNER, *form_from_sales_reading(reading))
+        self.assertIn("16 ikat isi 50 (800 pcs) × Rp75.000/ikat = Rp1.200.000", preview.text)
+        self.assertEqual(self.query("SELECT count(*) FROM sales_orders"), [(0,)])
+        (saved,) = self.sales.press(OWNER, preview.buttons[0][1])
+        self.assertIn("✅ Pesanan tersimpan.", saved.text)
+        self.assertEqual(self.query("SELECT quantity, unit_price, unit, unit_size FROM sales_order_lines"),
+                         [(800, Decimal(75000), "ikat", 50)])
 
     def test_the_down_migration_keeps_prices_per_piece(self):
         self.stock()
