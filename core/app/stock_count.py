@@ -17,6 +17,11 @@ With minimums on (rencana F1, docs/business/stok_menipis.md), the saved
 reply, and the Owner's notice, list the counted materials now at or below
 their minimum.
 
+Stok barang jadi (rencana No 10a, docs/business/stok_barang.md): with
+produk on and migration 0024 applied, `update stok` sends one form with the
+finished products (under "Barang jadi:") and the materials (under
+"Bahan:"); both are saved together on Simpan. `sisa bahan` stays as it was.
+
 Uses the goods-receipt transactions (same role, same lock); one transaction
 per request, replies sent after it commits.
 """
@@ -32,8 +37,11 @@ from core.app.goods_receipt import (
 from core.app.goods_receipt_form import UNITS, _quantity, quantity_text
 
 START = "sisa bahan"
+UPDATE = "update stok"
 CANCEL = "batal sisa"
 HEADING = "sisa bahan:"
+HEADINGS = (HEADING, "update stok:")
+SECTIONS = {"barang jadi": "product", "bahan": "material"}
 CONFIRM = re.compile(r"sb:([0-9a-f]{48})")
 # Cancel names its own draft: an old preview's ❌ never cancels a newer form.
 CANCEL_BUTTON = re.compile(r"sbx:([0-9a-f]{48})")
@@ -51,6 +59,10 @@ HELP = ("Cara melaporkan sisa bahan:\n"
         "2. Ganti angkanya dengan sisa hasil hitung. Bahan yang tidak dihitung: "
         "hapus angkanya atau hapus barisnya.\n"
         "3. Kirim. Bot menampilkan pemakaian, lalu tekan Simpan.")
+UPDATE_HELP = ("Cara update stok barang jadi dan bahan:\n"
+               "1. Salin pesan berikut (mulai dari \"Update stok:\").\n"
+               "2. Ganti angkanya dengan hasil hitung. Yang tidak dihitung: hapus angkanya atau hapus barisnya.\n"
+               "3. Kirim. Bot menampilkan selisihnya, lalu tekan Simpan.")
 INVALID = ("Form sisa bahan tidak bisa dibaca. Setiap baris: nama bahan: jumlah, misalnya "
            "\"SH EF 1200x1020: 2.500\". Jumlah lembar harus bulat. Ketik sisa bahan untuk form baru.")
 CHANGED = ("Stok berubah sejak pratinjau (mungkin ada barang masuk yang baru disimpan). "
@@ -67,10 +79,12 @@ def input_kind(text):
     command = " ".join(text.split()).casefold()
     if command == START:
         return "start"
+    if command == UPDATE:
+        return "update"
     if command == CANCEL:
         return "cancel"
     first = next((line for line in text.splitlines() if line.strip()), "")
-    if " ".join(first.split()).casefold() == HEADING:
+    if " ".join(first.split()).casefold() in HEADINGS:
         return "form"
     return None
 
@@ -84,14 +98,28 @@ def _number(raw, unit):
 
 def parse_counts(text, materials):
     """{material_id: counted} from the form; materials: (id, name, unit, stock)."""
+    counts, products = parse_stock(text, materials)
+    return counts
+
+
+def parse_stock(text, materials, products=()):
+    """({material_id: counted}, {product_id: counted}); products: (id, name, size, stock).
+
+    Under "Barang jadi:" a name is a product, under "Bahan:" a material;
+    before either, a material, else a product.
+    """
     by_name = {}
     for material in materials:
         by_name.setdefault(_key(material[1]), []).append(material)
-    counts = {}
+    by_product = {_key(product[1]): product for product in products}
+    counts, product_counts, section = {}, {}, None
     lines = [line for line in text.splitlines() if line.strip()]
-    if len(text) > FORM_LIMIT or not lines or _key(lines[0]) != HEADING:
+    if len(text) > FORM_LIMIT or not lines or _key(lines[0]) not in HEADINGS:
         raise ValueError("not a form")
     for line in lines[1:]:
+        if products and _key(line).rstrip(":").strip() in SECTIONS and _key(line).endswith(":"):
+            section = SECTIONS[_key(line).rstrip(":").strip()]
+            continue
         name, separator, value = line.rpartition(":")
         if not separator or not name.strip():
             raise ValueError("line without a name")
@@ -99,6 +127,19 @@ def parse_counts(text, materials):
         if value in ("", "-"):
             continue  # not counted
         number, _, unit_word = value.partition(" ")
+        product = by_product.get(_key(name)) if section != "material" else None
+        if product is not None and (section == "product" or not by_name.get(_key(name))):
+            if unit_word and UNITS.get(unit_word.casefold()) != "pcs":
+                raise ValueError("products are pieces")
+            if product[0] in product_counts:
+                raise ValueError("product twice")
+            counted = _number(number, "pcs")
+            if counted != counted.to_integral_value() or counted > 10_000_000:
+                raise ValueError("pieces are whole")
+            product_counts[product[0]] = int(counted)
+            continue
+        if section == "product":
+            raise ValueError("unknown product")
         found = by_name.get(_key(name), [])
         if unit_word:
             unit = UNITS.get(unit_word.casefold())
@@ -112,15 +153,19 @@ def parse_counts(text, materials):
         if material[2] == "sheet" and counted != counted.to_integral_value():
             raise ValueError("sheets are whole")
         counts[material[0]] = counted
-    if not counts:
+    if not counts and not product_counts:
         raise ValueError("nothing counted")
-    return counts
+    return counts, product_counts
 
 
 class StockCount:
-    def __init__(self, transactions, minimums=False):
+    def __init__(self, transactions, minimums=False, products=False):
         self._transactions = transactions
         self._minimums = minimums is True
+        self._products = products is True
+
+    def _with_products(self, tx):
+        return self._products and tx.product_stock_ready()
 
     def handle(self, actor, message_id, text):
         """Replies for the commands and form; None for any other text."""
@@ -133,8 +178,8 @@ class StockCount:
         with self._transactions() as tx:
             if _access(tx, actor.user_id) is None:
                 return [Reply(actor.chat_id, DENIED)]
-            if kind == "start":
-                return self._start(tx, actor)
+            if kind in ("start", "update"):
+                return self._start(tx, actor, kind == "update" and self._with_products(tx))
             if kind == "cancel":
                 tx.supersede_count_drafts(actor.user_id)
                 return [Reply(actor.chat_id, "Laporan sisa bahan dibatalkan.")]
@@ -186,23 +231,32 @@ class StockCount:
         return [Reply(actor.chat_id, "Laporan sisa bahan dibatalkan.")]
 
     @staticmethod
-    def _start(tx, actor):
+    def _start(tx, actor, with_products=False):
         materials = tx.active_materials()
-        if not materials:
+        products = tx.product_stock() if with_products else []
+        if not materials and not products:
             return [Reply(actor.chat_id, "Belum ada bahan di stok. Catat barang masuk dulu.")]
-        lines, size = ["Sisa bahan:"], len("Sisa bahan:")
+        if products:
+            lines = ["Update stok:", "Barang jadi:"]
+            for _, name, _, stock in products[:MAX_MATERIALS]:
+                lines.append(f"{name}: {quantity_text(Decimal(stock), 'pcs')}")
+            lines.append("Bahan:")
+        else:
+            lines = ["Sisa bahan:"]
+        fixed, size = len(lines), sum(len(line) + 1 for line in lines) - 1
         for _, name, unit, stock in materials[:MAX_MATERIALS]:
             line = f"{name}: {quantity_text(stock, unit)}"
             if size + 1 + len(line) > FORM_BUDGET:
                 break
             lines.append(line)
             size += 1 + len(line)
-        replies = [Reply(actor.chat_id, HELP), Reply(actor.chat_id, "\n".join(lines))]
-        left = len(materials) - (len(lines) - 1)
+        replies = [Reply(actor.chat_id, UPDATE_HELP if products else HELP), Reply(actor.chat_id, "\n".join(lines))]
+        left = len(materials) - (len(lines) - fixed)
         if left:
+            heading = "Update stok:" if products else "Sisa bahan:"
             replies.append(Reply(actor.chat_id, f"Ada {left} bahan lain yang tidak muat; laporkan di form "
                                                 "berikutnya: kirim form ini dulu, lalu tulis sendiri "
-                                                "\"Sisa bahan:\" dan baris bahan lainnya."))
+                                                f"\"{heading}\" dan baris bahan lainnya."))
         return replies
 
     def _prepare(self, tx, actor, message_id, text):
@@ -210,19 +264,23 @@ class StockCount:
             return [Reply(actor.chat_id, "Form lama tidak berlaku; kirim form sisa bahan baru.")]
         tx.supersede_count_drafts(actor.user_id)
         materials = tx.active_materials()
+        products = tx.product_stock() if self._with_products(tx) else []
         try:
-            counts = parse_counts(text, materials)
+            counts, product_counts = parse_stock(text, materials, products)
         except ValueError:
             return [Reply(actor.chat_id, INVALID)]
-        lines = [dict(material_id=str(material_id), name=name, unit=unit,
-                      system=str(stock), counted=str(counts[material_id]))
-                 for material_id, name, unit, stock in materials if material_id in counts]
+        lines = [dict(product_id=str(product_id), name=name, unit="pcs",
+                      system=str(stock), counted=str(product_counts[product_id]))
+                 for product_id, name, _, stock in products if product_id in product_counts]
+        lines += [dict(material_id=str(material_id), name=name, unit=unit,
+                       system=str(stock), counted=str(counts[material_id]))
+                  for material_id, name, unit, stock in materials if material_id in counts]
         now = tx.clock()
         row = dict(token=secrets.token_hex(24), owner_id=actor.user_id, chat_id=actor.chat_id,
                    message_id=message_id, snapshot={"lines": lines}, created_at=now,
                    expires_at=now + timedelta(minutes=10))
         tx.add_count_draft(row)
-        text = ("Periksa sisa bahan:\n" + _summary(lines)
+        text = (("Periksa update stok:\n" if product_counts else "Periksa sisa bahan:\n") + _summary(lines)
                 + "\nBerlaku 10 menit. Setelah Simpan, stok menjadi angka sisa ini.")
         return [Reply(actor.chat_id, text, (("✅ Simpan", "sb:" + row["token"]),
                                             ("❌ Batal", "sbx:" + row["token"])))]
@@ -236,24 +294,33 @@ class StockCount:
         if row["state"] != "pending" or tx.clock() >= row["expires_at"]:
             return [Reply(actor.chat_id, "Pratinjau tidak berlaku lagi; ketik sisa bahan untuk form baru.")]
         lines = row["snapshot"]["lines"]
-        current = tx.lock_stock([line["material_id"] for line in lines])
-        if any(current.get(line["material_id"]) != Decimal(line["system"]) for line in lines):
+        current = tx.lock_stock([line["material_id"] for line in lines if "material_id" in line])
+        if any("product_id" in line for line in lines):
+            if not self._with_products(tx):
+                return [Reply(actor.chat_id, "Pratinjau tidak berlaku lagi; ketik update stok untuk form baru.")]
+            current.update({key: Decimal(value) for key, value in tx.lock_product_stock(
+                [line["product_id"] for line in lines if "product_id" in line]).items()})
+        if any(current.get(line.get("material_id", line.get("product_id"))) != Decimal(line["system"])
+               for line in lines):
             tx.supersede_count_drafts(actor.user_id)
             return [Reply(actor.chat_id, CHANGED)]
         count_id = tx.post_count(row, operator_reference(actor.user_id))
         tx.consume_count(token, count_id)
         low = ""
         if self._minimums:
-            rows = low_stock(tx.minimums(), {line["material_id"] for line in lines})
+            rows = low_stock(tx.minimums(), {line["material_id"] for line in lines if "material_id" in line})
             if rows:
                 low = "\n" + LOW_STOCK_HEADING + "\n" + "\n".join(low_stock_lines(rows, LOW_BUDGET))
         summary = _summary(lines, REPLY_BUDGET - len(low))
-        replies = [Reply(actor.chat_id, "Sisa bahan tersimpan; stok sudah diperbarui.\n" + summary
-                         + low + "\nKetik stok untuk melihat stok.")]
+        products = any("product_id" in line for line in lines)
+        title = "Update stok" if products else "Sisa bahan"
+        replies = [Reply(actor.chat_id, f"{title} tersimpan; stok sudah diperbarui.\n" + summary + low
+                         + ("\nKetik stok barang atau stok untuk melihat stok." if products
+                            else "\nKetik stok untuk melihat stok."))]
         role, name, owner_id = access
         surplus = any(Decimal(line["counted"]) > Decimal(line["system"]) for line in lines)
         if role != "owner":
-            text = f"ℹ️ {name} ({ROLE_NAMES[role]}) melaporkan sisa bahan.\n" + summary
+            text = f"ℹ️ {name} ({ROLE_NAMES[role]}) melaporkan {title.lower()}.\n" + summary
             if surplus:
                 text += "\nAda selisih lebih: mungkin ada surat jalan yang belum dicatat. Mohon dicek."
             text += low
@@ -264,6 +331,12 @@ class StockCount:
 def _line_text(line):
     system, counted, unit = Decimal(line["system"]), Decimal(line["counted"]), line["unit"]
     text = f"- {line['name']}: {quantity_text(system, unit)} → {quantity_text(counted, unit)}"
+    if "product_id" in line:  # a finished product: not used up, sold or lost
+        if counted < system:
+            return text + f" (berkurang {quantity_text(system - counted, unit)})"
+        if counted > system:
+            return text + f" (bertambah {quantity_text(counted - system, unit)}, mohon dicek)"
+        return text + " (tetap)"
     if counted < system:
         return text + f" (terpakai {quantity_text(system - counted, unit)})"
     if counted > system:

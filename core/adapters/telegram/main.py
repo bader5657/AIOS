@@ -44,6 +44,7 @@ from core.adapters.telegram.stock_count import (
     handle_stock_count_edit,
 )
 from core.adapters.telegram.stock_minimums import configured_stock_minimums, handle_stock_minimums
+from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
 from core.adapters.telegram.products import configured_products, handle_products
 from core.adapters.telegram.suppliers import (
     configured_suppliers,
@@ -109,6 +110,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     # Before sisa bahan and goods receipt: the form has a "Bahan:" line.
     if await handle_products(update, getattr(context, "bot_data", {}).get("products")):
+        return
+    if await handle_product_stock(update, getattr(context, "bot_data", {}).get("product_stock")):
         return
     if await handle_stock_count(update, getattr(context, "bot_data", {}).get("stock_count")):
         return
@@ -233,6 +236,7 @@ def main():
     app.bot_data["stock_minimums"] = configured_stock_minimums()
     app.bot_data["purchase_order"] = configured_purchase_order()
     app.bot_data["products"] = configured_products()
+    app.bot_data["product_stock"] = configured_product_stock()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))

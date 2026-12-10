@@ -4,6 +4,13 @@
 
 Added
 
+- Finished-goods stock (`docs/business/stok_barang.md`, migration 0024):
+  - `produksi <produk> <jumlah>` and `beli jadi <produk> <jumlah> harga <harga>`
+    add stock. A purchase price becomes the product's buy price.
+  - `stok barang` lists the stock per product.
+  - `update stok` counts products and materials in one form, saved together
+    on Simpan.
+  - The Owner, Admins and Karyawan record; the Owner is told.
 - Estimated HPP for the Owner only (`biaya`, `hpp`, `docs/business/hpp.md`,
   migration 0023): materials at their last PO or delivery-note price, daily
   wages divided by the pieces made a day, monthly costs (electricity) over
