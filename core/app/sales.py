@@ -21,7 +21,11 @@ left, or a form with lines), `bayar P-7 5.000.000 [tunai|transfer]`,
 """
 from datetime import timedelta
 from decimal import Decimal
+import difflib
 import re
+import secrets
+import threading
+import time
 
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, WIB, _access, operator_reference
@@ -66,6 +70,11 @@ _SHOW = re.compile(r"pesanan " + _NUMBER, re.IGNORECASE)
 _CANCEL = re.compile(r"batal pesanan " + _NUMBER, re.IGNORECASE)
 _NOTE = re.compile(r"nota " + _NUMBER + r" (?P<mode>[a-z]+):?", re.IGNORECASE)
 _PAY = re.compile(r"bayar " + _NUMBER + r" (?P<amount>\S+)(?: (?P<method>[a-z]+))?", re.IGNORECASE)
+CONFIRM = re.compile(r"jn:([0-9a-f]{32})")
+CANCEL = re.compile(r"jnx:([0-9a-f]{32})")
+DRAFT_SECONDS = 15 * 60
+PHOTO_STARTS = {"pesanan": False, "pesanan baru": False, "nota penjualan": False, "baca nota": False,
+                "jual langsung": True}
 
 
 def _key(text):
@@ -112,6 +121,14 @@ def command_kind(text):
     if first.startswith(("nota p", "bayar p")):
         return "help", None
     return None
+
+
+def photo_kind(caption):
+    """For a photo captioned (or replied to) with `pesanan` / `baca nota` / `jual langsung`:
+    whether it is a direct sale; None for any other caption."""
+    if type(caption) is not str:
+        return None
+    return PHOTO_STARTS.get(_key(caption).rstrip(":"))
 
 
 class FormError(ValueError):
@@ -264,6 +281,11 @@ def parse_order(text, customers, products, today, direct=False, units=None):
     return {"customer": customer, "date": day, "tempo": tempo, "note": note, "method": method, "lines": items}
 
 
+def order_lines_text(order):
+    return [f"- {p[1]}: {amount_text(n, unit, size, count)} × {rupiah(price)}{price_unit_text(unit)} = "
+            f"{rupiah(line_total(count, price))}" for p, n, price, unit, size, count in order["lines"]]
+
+
 def due_date(summary):
     """The day an order on tempo must be paid; None for cash."""
     if summary["tempo_days"] == 0:
@@ -281,8 +303,136 @@ def overdue(summary, today):
 
 
 class Sales:
-    def __init__(self, transactions):
+    def __init__(self, transactions, clock=time.monotonic):
         self._transactions = transactions
+        # Forms read from a photo, waiting for Simpan: token -> (user, chat, form, deadline).
+        # Kept in memory only: a restart drops them and the photo is simply read again.
+        self._drafts, self._lock, self._clock = {}, threading.Lock(), clock
+
+    # Baca foto nota penjualan (No 10b-3).
+
+    def authorized(self, actor):
+        """Owner, Admin or Karyawan in a private chat; checked before reading a photo."""
+        if not _private(actor):
+            return False
+        with self._transactions() as tx:
+            return _access(tx, actor.user_id) is not None and tx.sales_ready()
+
+    def prepare_read(self, actor, form, notes=(), written=None):
+        """The preview of a form read from a photo, with Simpan / Batal when it can be saved."""
+        if not _private(actor):
+            return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
+        written = written or {}
+        notes = list(notes)
+        with self._transactions() as tx:
+            if _access(tx, actor.user_id) is None:
+                return [Reply(actor.chat_id, DENIED)]
+            if not tx.sales_ready():
+                return [Reply(actor.chat_id, NOT_READY)]
+            today = tx.clock().astimezone(WIB).date()
+            customers, products, units = tx.customers(), tx.products(), _units(tx)
+            form = self._fix_customer(form, customers, written.get("place"), notes)
+            form = self._fix_products(form, products, notes)
+            direct = _key(form.splitlines()[0]) == "jual langsung:"
+            try:
+                order = parse_order(form, customers, products, today, direct, units)
+            except FormError as error:
+                return [Reply(actor.chat_id, "\n".join(
+                    [form, ""] + notes + [f"❌ Belum bisa disimpan: {error}.",
+                                          "Salin teks di atas mulai dari baris pertama, perbaiki, lalu kirim."]))]
+            before = [] if direct else tx.sales_summaries(order["customer"][0])
+        totals = [line_total(line[5], line[2]) for line in order["lines"]]
+        total = sum(totals, Decimal(0))
+        for (product, *_), counted, seen in zip(order["lines"], totals, written.get("lines") or ()):
+            if seen is not None and seen != counted:
+                notes.append(f"⚠️ {product[1]}: di nota {rupiah(seen)}, dihitung {rupiah(counted)}.")
+        if written.get("total") is not None and written["total"] != total:
+            notes.append(f"⚠️ Total di nota {rupiah(written['total'])}, dihitung {rupiah(total)}.")
+        if not direct:
+            notes += self._credit(before, total, order["tempo"], order["customer"][1], today)
+        token = secrets.token_hex(16)
+        with self._lock:
+            now = self._clock()
+            self._drafts = {key: draft for key, draft in self._drafts.items()
+                            if draft[3] > now and draft[0] != actor.user_id}  # one draft per person
+            self._drafts[token] = (actor.user_id, actor.chat_id, form, now + DRAFT_SECONDS)
+        customer_id, customer, city = order["customer"]
+        shown = ([f"Periksa {'jual langsung' if direct else 'pesanan'} dari foto:",
+                  f"{customer} ({city}) · {order['date']:%d-%m-%Y}"
+                  + ("" if direct else f" · tempo {order['tempo']} hari")]
+                 + order_lines_text(order) + [f"Total: {rupiah(total)}"] + notes
+                 + ["Berlaku 15 menit. Ada yang salah: salin teks form di atas, perbaiki, lalu kirim."])
+        return [Reply(actor.chat_id, form),
+                Reply(actor.chat_id, "\n".join(shown), (("✅ Simpan", "jn:" + token), ("❌ Batal", "jnx:" + token)))]
+
+    @staticmethod
+    def _fix_customer(form, customers, place, notes):
+        """A customer written without a town, found by the town on the nota when the name is shared."""
+        lines = form.splitlines()
+        index = next((i for i, line in enumerate(lines) if _key(line).startswith("pelanggan:")), None)
+        written = lines[index].partition(":")[2].strip() if index is not None else ""
+        if not written:
+            return form
+        try:
+            find_customer(written, customers)
+            return form
+        except FormError:
+            pass
+        towns = [town.strip() for town in re.split(r"[/,]", place or "") if town.strip()]
+        for town in towns:
+            try:
+                customer = find_customer(f"{written} ({town})", customers)
+            except FormError:
+                continue
+            lines[index] = f"Pelanggan: {customer[1]} ({customer[2]})"
+            return "\n".join(lines)
+        close = difflib.get_close_matches(_key(written), [_key(c[1]) for c in customers], n=1, cutoff=0.8)
+        found = [c for c in customers if close and _key(c[1]) == close[0]]
+        if len(found) == 1:
+            lines[index] = f"Pelanggan: {found[0][1]} ({found[0][2]})"
+            notes.append(f"⚠️ Pelanggan \"{written}\" dibaca sebagai {found[0][1]} ({found[0][2]}).")
+        return "\n".join(lines)
+
+    @staticmethod
+    def _fix_products(form, products, notes):
+        """Product names written a little differently, matched to the closest product (with a warning)."""
+        names = {_key(p[1]): p[1] for p in products}
+        lines = form.splitlines()
+        section = False
+        for index, line in enumerate(lines):
+            if _key(line) == "barang:":
+                section = True
+                continue
+            if not section or ";" not in line:
+                continue
+            name, _, rest = line.partition(";")
+            if _key(name) in names:
+                continue
+            close = difflib.get_close_matches(_key(name), list(names), n=1, cutoff=0.75)
+            if close:
+                lines[index] = f"{names[close[0]]};{rest}"
+                notes.append(f"⚠️ \"{name.strip()}\" dibaca sebagai produk {names[close[0]]}.")
+        return "\n".join(lines)
+
+    def press(self, actor, data):
+        """Simpan / Batal on a photo preview; None if the data is not ours."""
+        confirm = CONFIRM.fullmatch(data) if type(data) is str else None
+        cancel = CANCEL.fullmatch(data) if type(data) is str else None
+        if confirm is None and cancel is None:
+            return None
+        if not _private(actor):
+            return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
+        token = (confirm or cancel).group(1)
+        with self._lock:
+            draft = self._drafts.get(token)
+            if draft is None or draft[:2] != (actor.user_id, actor.chat_id):
+                return [Reply(actor.chat_id, "Pratinjau ini sudah tidak berlaku. Kirim fotonya lagi bila perlu.")]
+            del self._drafts[token]  # pressed once: a double tap never saves twice
+        if cancel is not None:
+            return [Reply(actor.chat_id, "Dibatalkan, tidak ada yang disimpan.")]
+        if self._clock() >= draft[3]:
+            return [Reply(actor.chat_id, "Pratinjau sudah lewat 15 menit. Kirim fotonya lagi.")]
+        return self.handle(actor, draft[2])
 
     def handle(self, actor, text):
         """Replies for the sales commands and forms; None for any other text."""
@@ -345,8 +495,7 @@ class Sales:
                      " · tunai" if order["tempo"] == 0 else
                      f" · tempo {order['tempo']} hari (jatuh tempo "
                      f"{order['date'] + timedelta(days=order['tempo']):%d-%m-%Y})")]
-        shown += [f"- {p[1]}: {amount_text(n, unit, size, count)} × {rupiah(price)}{price_unit_text(unit)} = "
-                  f"{rupiah(line_total(count, price))}" for p, n, price, unit, size, count in order["lines"]]
+        shown += order_lines_text(order)
         shown.append(f"Total: {rupiah(total)}")
         if order["note"]:
             shown.append(f"Catatan: {order['note']}")
