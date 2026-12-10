@@ -4,6 +4,9 @@
 
 Added
 
+- Small fixes from the P-0001 test (Owner: before v1 is closed): an unreadable day answers with the whole command
+  to send in one message; brackets around a whole customer value (copied from the sample text) are left out; a
+  day read from a nota photo more than 30 days from today is warned about
 - Material usage report (`docs/business/pemakaian_bahan.md`, no migration): `pemakaian` (this month) or
   `pemakaian 11-2026`, Owner and Admins; per material, what the sisa bahan counts of that month recorded as used;
   counts above the system stock are listed apart to be checked; on with sisa bahan

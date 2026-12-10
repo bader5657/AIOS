@@ -308,7 +308,9 @@ Temuan kecil (untuk dikerjakan):
 Masih terbuka: stok minus Inner EF Pelangi dan Inner EF Lea (Owner,
 `update stok`), N3 kop usaha (menunggu nama dan alamat), uji tombol Ganti PO
 (menunggu PO baru). F2 laporan pemakaian bahan selesai dan aktif 2026-12-10.
-Tiga temuan kecil di atas ditunda Owner sampai AIOS selesai (2026-12-10).
+Tiga temuan kecil di atas ditunda Owner sampai AIOS selesai (2026-12-10);
+dikerjakan sebagai penutup AIOS v1 (Owner 2026-12-10: "kita selesaikan aios v1
+dulu"), selesai (PR berikut), menunggu dipasang di server.
 
 ### Infrastruktur
 
