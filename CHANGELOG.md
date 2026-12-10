@@ -4,6 +4,12 @@
 
 Added
 
+- Estimated HPP for the Owner only (`biaya`, `hpp`, `docs/business/hpp.md`,
+  migration 0023): materials at their last PO or delivery-note price, daily
+  wages divided by the pieces made a day, monthly costs (electricity) over
+  20 working days; products record joining (lem / stitching / langsung), a
+  ready-made buy price compared with making it, and the work lines; profit
+  is hidden while a material price is missing
 - Products and recipes (`produk`, form `Produk:`, `hapus produk`) for the
   Owner / Admin: size, sale price and the materials one piece uses, a sheet
   with its out (1 or 2 pieces per sheet) and anything else per piece;

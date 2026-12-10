@@ -111,6 +111,13 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('product_materials'),
                                                            'UPDATE'), FALSE)
+                      -- HPP (0023): costs are settings, never truncated; work lines are replaced.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('cost_rates'),
+                                                      'TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('product_work'),
+                                                      'UPDATE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('product_work'),
+                                                           'UPDATE'), FALSE)
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -825,10 +832,15 @@ class _Transaction:
 
     # Produk dan resep (rencana No 7, migration 0022, docs/business/produk_resep.md).
 
+    def costs_ready(self):
+        """Whether migration 0023 (HPP) is applied."""
+        return self.connection.execute("SELECT to_regclass('cost_rates') IS NOT NULL").fetchone()[0]
+
     def products(self):
-        """(product_id, name, size, sale_price) of every active product, by name."""
+        """(product_id, name, size, sale_price, joining, buy_price) of every active product, by name."""
+        extra = "joining, buy_price" if self.costs_ready() else "NULL, NULL"
         return self.connection.execute(
-            "SELECT product_id, name, size, sale_price FROM products WHERE is_active ORDER BY lower(name)"
+            f"SELECT product_id, name, size, sale_price, {extra} FROM products WHERE is_active ORDER BY lower(name)"
         ).fetchall()
 
     def product_lines(self):
@@ -840,6 +852,16 @@ class _Transaction:
             "WHERE p.is_active ORDER BY l.product_id, l.line_number"
         ).fetchall()
 
+    def product_work(self):
+        """(product_id, line_number, rate name, rate_id, pieces_per_day) of the active products."""
+        if not self.costs_ready():
+            return []
+        return self.connection.execute(
+            "SELECT w.product_id, w.line_number, c.name, c.rate_id, w.pieces_per_day "
+            "FROM product_work w JOIN products p USING (product_id) JOIN cost_rates c USING (rate_id) "
+            "WHERE p.is_active ORDER BY w.product_id, w.line_number"
+        ).fetchall()
+
     def product_by_name(self, name):
         """(product_id, name) of the active product with this name (case and spacing ignored), locked."""
         return self.connection.execute(
@@ -849,8 +871,10 @@ class _Transaction:
             (name,),
         ).fetchone()
 
-    def save_product(self, product_id, name, size, sale_price, lines, actor_reference):
-        """Add a product (product_id None) or replace one; lines: (material_id, out_count, qty_per_piece)."""
+    def save_product(self, product_id, name, size, sale_price, lines, actor_reference,
+                     joining=None, buy_price=None, work=()):
+        """Add a product (product_id None) or replace one; lines: (material_id, out_count, qty_per_piece);
+        work: (rate_id, pieces_per_day). joining, buy_price and work need migration 0023."""
         if product_id is None:
             product_id = uuid4()
             self.connection.execute(
@@ -871,7 +895,44 @@ class _Transaction:
                 "VALUES (%s, %s, %s, %s, %s)",
                 (product_id, number, material_id, out_count, qty),
             )
+        if self.costs_ready():
+            self.connection.execute("UPDATE products SET joining = %s, buy_price = %s WHERE product_id = %s",
+                                    (joining, buy_price, product_id))
+            self.connection.execute("DELETE FROM product_work WHERE product_id = %s", (product_id,))
+            for number, (rate_id, pieces) in enumerate(work, 1):
+                self.connection.execute(
+                    "INSERT INTO product_work (product_id, line_number, rate_id, pieces_per_day) "
+                    "VALUES (%s, %s, %s, %s)",
+                    (product_id, number, rate_id, pieces),
+                )
         return product_id
+
+    def cost_rates(self):
+        """(rate_id, name, amount, per_month, days_per_month) of every cost, by name; [] before 0023."""
+        if not self.costs_ready():
+            return []
+        return self.connection.execute(
+            "SELECT rate_id, name, amount, per_month, days_per_month FROM cost_rates ORDER BY lower(name)"
+        ).fetchall()
+
+    def set_cost_rate(self, rate_id, name, amount, per_month, days, actor_reference):
+        """Add a cost (rate_id None) or change one."""
+        if rate_id is None:
+            self.connection.execute(
+                "INSERT INTO cost_rates (rate_id, name, amount, per_month, days_per_month, updated_at, "
+                "updated_by_actor_reference) VALUES (%s, %s, %s, %s, %s, clock_timestamp(), %s)",
+                (uuid4(), name, amount, per_month, days, actor_reference),
+            )
+        else:
+            self.connection.execute(
+                "UPDATE cost_rates SET name = %s, amount = %s, per_month = %s, days_per_month = %s, "
+                "updated_at = clock_timestamp(), updated_by_actor_reference = %s WHERE rate_id = %s",
+                (name, amount, per_month, days, actor_reference, rate_id),
+            )
+
+    def remove_cost_rate(self, rate_id):
+        """Remove a cost; work lines of removed products that used it go with it."""
+        self.connection.execute("DELETE FROM cost_rates WHERE rate_id = %s", (rate_id,))
 
     def remove_product(self, product_id, actor_reference):
         """Make a product inactive; its recipe stays as history."""

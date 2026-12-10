@@ -1,5 +1,5 @@
-"""Produk dan resep (migration 0022, rencana No 7) against a real disposable
-PostgreSQL.
+"""Produk dan resep (migration 0022, rencana No 7) and HPP (migration 0023,
+rencana No 9) against a real disposable PostgreSQL.
 
 Runs on the surat-jalan-ke-PO setup (migrations up to 0021), with 0022 and
 its grants on top, as on the server. Only the tests below: the inherited
@@ -20,9 +20,10 @@ from test_purchase_order_receipts_postgres import PurchaseOrderReceiptsPostgresT
 from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions  # noqa: E402
 from core.app.customer_registration import Actor  # noqa: E402
 from core.app.goods_receipt import operator_reference  # noqa: E402
-from core.app.products import ONLY_DECIDERS, Products  # noqa: E402
+from core.app.products import ONLY_DECIDERS, ONLY_OWNER, Products  # noqa: E402
 
 PRODUCT_GRANTS = (ROOT / "scripts/admin/products_runtime_role.sql").read_text()
+COST_GRANTS = (ROOT / "scripts/admin/product_costs_runtime_role.sql").read_text()
 ADMIN = Actor(8, 8, "private", False)
 WORKER = Actor(7, 7, "private", False)
 SHEET = "SH EF 700x565 K125/M125/M125"
@@ -105,6 +106,70 @@ class ProductsPostgresTests(PurchaseOrderReceiptsPostgresTests):
         self.assertIn("Box Nasi", self.say(OWNER, "produk")[0])
 
 
+class ProductCostsPostgresTests(ProductsPostgresTests):
+    def setUp(self):
+        super().setUp()
+        with self.admin() as connection:
+            connection.execute((MIGRATIONS / "0023_product_costs.up.sql").read_text())
+            connection.execute(COST_GRANTS.replace("aios_goods_receipt_runtime", '"' + self.role + '"'))
+
+    def tearDown(self):
+        with self.admin() as connection:
+            if connection.execute("SELECT to_regclass('cost_rates')").fetchone()[0] is not None:
+                connection.execute((MIGRATIONS / "0023_product_costs.down.sql").read_text())
+        super().tearDown()
+
+    def test_the_owner_reads_the_hpp_from_po_and_note_prices(self):
+        self.add_member(8, "admin")
+        self.save(OWNER, 50)  # 02-09-2026: EF 700x565 at Rp1.898 a sheet
+        self.note(60, "SJ-1", f"{SHEET}; 100 lembar", "Lem Pelangi; 5 kg; 30.000", "Tali Rafia; 2 roll")
+        self.assertIn("Biaya tersimpan", self.say(OWNER, "biaya Pond: 135.000 per hari")[0])
+        self.say(OWNER, "biaya Listrik: 1.000.000 per bulan")
+        self.assertEqual(self.say(ADMIN, "biaya"), [ONLY_OWNER])
+        (saved,) = self.say(OWNER, FORM + "\nSambungan: lem\nBeli jadi: 3.000\nKerja:\nPond; 2.000 per hari")
+        self.assertIn(f"- {SHEET}: 0,5 lembar × Rp1.898 (PO 02-09-2026) = Rp949\n"
+                      "- Lem Pelangi: 0,01 kg × Rp30.000 (surat jalan 05-09-2026) = Rp300\n"
+                      "- Pond: Rp135.000 ÷ 2.000 pcs = Rp68\n"
+                      "- Listrik: Rp1.000.000 ÷ 20 hari ÷ 2.000 pcs = Rp25\n"
+                      "Total HPP: Rp1.342\n"
+                      "Beli jadi Rp3.000: bikin sendiri lebih murah Rp1.658 per pcs.\n"
+                      "Laba: Rp1.158 per pcs (46% dari harga jual).", saved)
+        self.assertEqual(self.query("SELECT joining, buy_price FROM products WHERE is_active"),
+                         [("lem", Decimal(3000))])
+        self.assertEqual(self.query("SELECT c.name, w.pieces_per_day FROM product_work w JOIN cost_rates c "
+                                    "USING (rate_id)"), [("Pond", 2000)])
+        self.assertIn("- Box Nasi: HPP Rp1.342 · beli jadi Rp3.000 · jual Rp2.500 · laba Rp1.158",
+                      self.say(OWNER, "hpp")[0])
+        self.assertNotIn("HPP", self.say(ADMIN, "produk box nasi")[0])
+        self.assertIn("masih dipakai", self.say(OWNER, "biaya pond: 0")[0])
+        self.assertIn("dihapus", self.say(OWNER, "biaya listrik: 0")[0])
+        self.assertEqual(self.query("SELECT name FROM cost_rates"), [("Pond",)])
+
+    def test_costs_are_settings_the_role_cannot_wipe(self):
+        self.stock()
+        self.say(OWNER, "biaya Pond: 135.000 per hari")
+        with self.assertRaises(psycopg.errors.CheckViolation), psycopg.connect(self.dsn) as connection:
+            connection.execute("UPDATE cost_rates SET per_month = TRUE")
+        with self.assertRaises(psycopg.errors.UniqueViolation), psycopg.connect(self.dsn) as connection:
+            connection.execute("INSERT INTO cost_rates VALUES (gen_random_uuid(), ' POND ', 1, FALSE, NULL, now(), 'x')")
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege), psycopg.connect(self.dsn) as connection:
+            connection.execute("UPDATE product_work SET pieces_per_day = 1")
+        for table, privilege in (("cost_rates", "TRUNCATE"), ("product_work", "UPDATE")):
+            with self.admin() as connection:
+                connection.execute(sql.SQL("GRANT {} ON {} TO {}").format(
+                    sql.SQL(privilege), sql.Identifier(table), sql.Identifier(self.role)))
+            with self.assertRaises(PermissionError):
+                self.say(OWNER, "biaya")
+            with self.admin() as connection:
+                connection.execute(sql.SQL("REVOKE {} ON {} FROM {}").format(
+                    sql.SQL(privilege), sql.Identifier(table), sql.Identifier(self.role)))
+        self.assertIn("Pond", self.say(OWNER, "biaya")[0])
+
+
 def load_tests(loader, tests, pattern):
-    names = [name for name in vars(ProductsPostgresTests) if name.startswith("test_")]
-    return unittest.TestSuite(ProductsPostgresTests(name) for name in names)
+    suite = unittest.TestSuite()
+    for case in (ProductsPostgresTests, ProductCostsPostgresTests):
+        suite.addTests(case(name) for name in vars(case) if name.startswith("test_"))
+    # 0022 tests again with 0023 on top: products still work.
+    suite.addTests(ProductCostsPostgresTests(name) for name in vars(ProductsPostgresTests) if name.startswith("test_"))
+    return suite
