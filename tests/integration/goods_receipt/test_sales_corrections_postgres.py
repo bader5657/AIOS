@@ -93,10 +93,25 @@ class SalesCorrectionsPostgresTests(ProductUnitsPostgresTests):
             connection.execute((MIGRATIONS / "0027_sales_corrections.down.sql").read_text())
         self.assertIn("Nota: N-0001", self.sell(OWNER, "pesanan P-1")[0])
 
+    def test_a_direct_sale_made_before_0027_moves_with_its_day(self):
+        with self.admin() as connection:
+            connection.execute((MIGRATIONS / "0027_sales_corrections.down.sql").read_text())
+        self.add_member(8, "admin")
+        self.stock()
+        self.say(OWNER, "Produk:\nNama: Inner EF Lea\nBeli jadi: 2.000")
+        self.sell(OWNER, "Jual langsung:\nPelanggan: Toko Jaya\nTanggal: 01-06-2026\nBarang:\nInner EF Lea; 10; 2.600")
+        self.migrate()  # the note's day is filled in from when it was saved, not 01-06
+        self.assertNotEqual(self.query("SELECT note_date FROM sales_notes"), [(date(2026, 6, 1),)])
+        self.sell(OWNER, "ubah tanggal P-1 03-06-2026")
+        self.assertEqual(self.query("SELECT note_date FROM sales_notes"), [(date(2026, 6, 3),)])
+        self.assertEqual(self.query("SELECT DISTINCT paid_on FROM sales_payments"), [(date(2026, 6, 3),)])
+
     def test_amounts_stay_closed_to_the_runtime_role(self):
         for grant in ("UPDATE (amount) ON sales_payments", "UPDATE (customer_id) ON customers",
                       "UPDATE (mode) ON sales_notes", "UPDATE (new_value) ON sales_changes",
-                      "DELETE ON sales_changes"):
+                      "DELETE ON sales_changes", "UPDATE (created_at) ON sales_payments",
+                      "UPDATE (created_by_actor_reference) ON sales_payments",
+                      "UPDATE (created_at) ON sales_notes", "UPDATE (order_number) ON sales_orders"):
             with self.subTest(grant=grant):
                 with self.admin() as connection:
                     connection.execute(f'GRANT {grant} TO "{self.role}"')

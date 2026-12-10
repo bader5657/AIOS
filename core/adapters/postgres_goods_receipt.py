@@ -124,38 +124,37 @@ class PostgresGoodsReceiptTransactions:
                       -- day of an order, a note or a payment may change (logged in sales_changes).
                       OR COALESCE(has_table_privilege(current_user, to_regclass('customers'),
                                                       'INSERT,UPDATE,DELETE,TRUNCATE'), FALSE)
-                      OR COALESCE(has_column_privilege(current_user, to_regclass('customers'),
-                                                       'customer_id', 'UPDATE'), FALSE)
-                      OR COALESCE(has_column_privilege(current_user, to_regclass('customers'),
-                                                       'created_at', 'UPDATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('customers') AND a.attnum > 0
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('name', 'address', 'city', 'notes', 'phone')
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_orders'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
-                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_orders'),
-                                                       'customer_id', 'UPDATE'), FALSE)
-                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_orders'),
-                                                       'tempo_days', 'UPDATE'), FALSE)
-                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_orders'),
-                                                       'direct', 'UPDATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('sales_orders') AND a.attnum > 0
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference',
+                                                         'order_date')
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_order_lines'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_notes'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
-                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_notes'),
-                                                       'order_id', 'UPDATE'), FALSE)
-                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_notes'),
-                                                       'mode', 'UPDATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('sales_notes') AND a.attnum > 0
+                                   AND NOT a.attisdropped AND a.attname <> 'note_date'
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_note_lines'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('sales_note_lines'),
                                                            'UPDATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_payments'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
-                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_payments'),
-                                                       'order_id', 'UPDATE'), FALSE)
-                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_payments'),
-                                                       'amount', 'UPDATE'), FALSE)
-                      OR COALESCE(has_column_privilege(current_user, to_regclass('sales_payments'),
-                                                       'method', 'UPDATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('sales_payments') AND a.attnum > 0
+                                   AND NOT a.attisdropped AND a.attname <> 'paid_on'
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_changes'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('sales_changes'),
@@ -185,6 +184,10 @@ def _loose(sql):
     'PT. UNIVERSAL JASA KEMAS' and 'PT Universal Jasa Kemas' are one supplier."""
     return (f"regexp_replace(regexp_replace(lower({sql}), '^[[:space:]]*(pt|cv|ud)[.[:space:]]+', ''), "
             "'[^a-z0-9]+', '', 'g')")
+
+
+class _Twin(Exception):
+    """Rolls back a customer change that would make two customers with one name and town."""
 
 
 class _Transaction:
@@ -1221,15 +1224,34 @@ class _Transaction:
         )
 
     def update_customer(self, customer_id, changes, actor_reference):
-        """Change a customer's fields; changes: {field: (old, new)}. Each change is logged."""
-        for field, (old, new) in changes.items():
-            if field not in self.CUSTOMER_FIELDS:
-                raise ValueError("unknown customer field")
-            self.connection.execute(
-                sql.SQL("UPDATE customers SET {} = %s WHERE customer_id = %s").format(sql.Identifier(field)),
-                (new, customer_id),
-            )
-            self._change("customer", customer_id, field, old, new, actor_reference)
+        """Change a customer's fields; changes: {field: (old, new)}. Each change is logged.
+
+        Returns None, or (name, city) of another customer with the same name and town, in which case
+        nothing is changed. The check runs after the UPDATE: its lock waits for a registration in
+        progress (which locks customers in SHARE ROW EXCLUSIVE mode), so a customer saved meanwhile is
+        seen."""
+        if set(changes) - set(self.CUSTOMER_FIELDS):
+            raise ValueError("unknown customer field")
+        norm = "lower(regexp_replace(btrim({}), '[[:space:]]+', ' ', 'g'))"
+        try:
+            with self.connection.transaction():
+                for field, (old, new) in changes.items():
+                    self.connection.execute(
+                        sql.SQL("UPDATE customers SET {} = %s WHERE customer_id = %s").format(sql.Identifier(field)),
+                        (new, customer_id),
+                    )
+                    self._change("customer", customer_id, field, old, new, actor_reference)
+                twin = self.connection.execute(
+                    f"""SELECT o.name, o.city FROM customers o JOIN customers c ON c.customer_id = %s
+                       WHERE o.customer_id <> c.customer_id AND {norm.format('o.name')} = {norm.format('c.name')}
+                         AND {norm.format('o.city')} = {norm.format('c.city')} LIMIT 1""",
+                    (customer_id,),
+                ).fetchone()
+                if twin is not None:
+                    raise _Twin(twin)
+        except _Twin as found:
+            return found.args[0]
+        return None
 
     def _change(self, kind, target, field, old, new, actor_reference):
         self.connection.execute(

@@ -94,6 +94,7 @@ class FakeTx:
                 extra[field] = new
             self.s.setdefault("changes", []).append(("customer", customer_id, field, old, new, reference))
         self.s["customers"][index] = tuple(row)
+        return self.s.pop("twin", None)
 
     def sales_note(self, number):
         if not 0 < number <= len(self.s["notes"]):
@@ -408,6 +409,9 @@ class SalesTests(unittest.TestCase):
             with self.subTest(hint=hint):
                 self.assertIn(hint, self.text(OWNER, text)[0])
         self.assertEqual(len(self.store["changes"]), 4)
+        self.store["twin"] = ("Irfan Baru", "Daleman")  # registered while the change waited
+        self.assertIn("sudah ada pelanggan Irfan Baru (Daleman)",
+                      self.text(OWNER, "Ubah pelanggan Irfan Jaya:\nNama: Irfan Baru")[0])
         (listing,) = self.text(KARYAWAN, "pelanggan")
         self.assertTrue(listing.startswith("Pelanggan (4):\n- Toko Makmur (Surabaya)"))
 
@@ -456,6 +460,7 @@ class SalesTests(unittest.TestCase):
     def test_a_direct_sale_moves_its_note_and_payment_with_its_day(self):
         self.text(OWNER, "Jual langsung:\nPelanggan: Toko Makmur\nTanggal: 09-06-2026\nBarang:\nBox Nasi; 10")
         self.assertEqual(self.store["notes"][0]["day"], date(2026, 6, 9))
+        self.store["notes"][0]["day"] = date(2026, 12, 10)  # made before 0027: filled in from when it was saved
         (moved,) = self.text(OWNER, "ubah tanggal P-1 08-06-2026")
         self.assertIn("Tanggal nota dan pembayaran jual langsung ikut diubah.", moved)
         self.assertEqual((self.store["notes"][0]["day"], self.store["payments"][0][3]),
