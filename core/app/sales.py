@@ -18,6 +18,13 @@ Commands: form `Pesanan:` / `Jual langsung:`, `pesanan`, `pesanan P-7`,
 `pesanan <pelanggan>`, `nota P-7 ambil` / `nota P-7 kirim` (all that is
 left, or a form with lines), `bayar P-7 5.000.000 [tunai|transfer]`,
 `batal pesanan P-7`.
+
+No 10b-5 (after the first real order, 2026-12-10): `pelanggan`,
+`ubah pelanggan <nama>` (shows the data as a form; the form sent back
+changes it), a day on `nota P-7 kirim 15-06-2026` and
+`bayar P-7 5.000.000 transfer 15-06-2026`, and `ubah tanggal P-7 / N-3 /
+bayar P-7 <tanggal>` to correct a day already recorded. Changing data is for
+the Owner and Admins; every change is kept (migration 0027).
 """
 from datetime import timedelta
 from decimal import Decimal
@@ -31,6 +38,11 @@ from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, WIB, _access, operator_reference
 from core.app.goods_receipt_form import _date, _price, rupiah
 from core.app.product_units import SINGLE, UnitError, parse_amount, per_piece, pieces_text, rounded, units_text
+from core.domain.customer.customer_address import CustomerAddress
+from core.domain.customer.customer_city import CustomerCity
+from core.domain.customer.customer_name import CustomerName
+from core.domain.customer.customer_phone import validate_phone
+from core.domain.exceptions import DomainValidationError
 
 CREDIT_LIMIT = Decimal(20_000_000)
 DEFAULT_TEMPO = 30
@@ -42,6 +54,22 @@ NOTE_LIMIT = 200
 NOT_READY = "Penjualan belum dipasang di server (migrasi 0025)."
 ONLY_PAYERS = "Pembayaran dicatat oleh Owner atau Admin."
 ONLY_DECIDERS = "Hanya Owner atau Admin yang bisa membatalkan pesanan."
+ONLY_CORRECTORS = "Hanya Owner atau Admin yang bisa mengubah data pelanggan atau tanggal."
+CHANGES_NOT_READY = "Ubah pelanggan dan tanggal belum dipasang di server (migrasi 0027)."
+CUSTOMER_LABELS = (("Nama", "name"), ("Alamat", "address"), ("Kota", "city"), ("No. Telp", "phone"),
+                   ("Ket", "notes"))
+CUSTOMER_KEYS = {_label.casefold(): _field for _label, _field in CUSTOMER_LABELS} | {"no telp": "phone",
+                                                                                    "telp": "phone"}
+CUSTOMER_LIMITS = {"name": 128, "address": 300, "city": 64, "phone": 64, "notes": 500}
+DATE_HOW = ("Ubah tanggal (Owner atau Admin):\n"
+            "- ubah tanggal P-7 15-06-2026 (tanggal pesanan)\n"
+            "- ubah tanggal N-3 15-06-2026 (tanggal nota, barang diserahkan)\n"
+            "- ubah tanggal bayar P-7 15-06-2026 (bila ada beberapa pembayaran: ubah tanggal bayar P-7 2 "
+            "15-06-2026)\n"
+            "Saat mencatat, tanggal boleh ditulis di belakang: nota P-7 kirim 15-06-2026, "
+            "bayar P-7 5.000.000 transfer 15-06-2026.")
+CUSTOMER_HOW = ("Ubah data pelanggan (Owner atau Admin): ketik ubah pelanggan <nama>, mis. "
+                "\"ubah pelanggan Toko Makmur\". Bot mengirim datanya sebagai form; salin, ganti yang perlu, lalu kirim.")
 TEMPLATE = ("Pesanan:\n"
             "Pelanggan: Toko Makmur\n"
             "Tempo: 30 hari\n"
@@ -59,7 +87,9 @@ HOW = ("Catat pesanan: kirim form seperti ini (harga otomatis dari harga jual pr
        "Serahkan barang: nota P-7 ambil, atau nota P-7 kirim (semua sisa). Sebagian: \"Nota P-7 kirim:\" "
        "lalu satu baris per produk, mis. \"Box Nasi; 1.000\".\n"
        "Bayar: bayar P-7 5.000.000 transfer. Lihat: pesanan, pesanan P-7, pesanan <nama pelanggan>. "
-       "Batal: batal pesanan P-7 (belum ada nota dan pembayaran).")
+       "Batal: batal pesanan P-7 (belum ada nota dan pembayaran).\n"
+       "Tanggal boleh ditulis di belakang: nota P-7 kirim 15-06-2026, bayar P-7 5.000.000 transfer 15-06-2026. "
+       "Membetulkan tanggal: ketik ubah tanggal. Data pelanggan: pelanggan, ubah pelanggan <nama>.")
 LABELS = {"pelanggan": "customer", "tanggal": "date", "tempo": "tempo", "catatan": "note", "barang": "lines",
           "bayar": "method"}
 METHODS = {"tunai": "tunai", "cash": "tunai", "transfer": "transfer", "tf": "transfer"}
@@ -68,8 +98,14 @@ MODE_TEXT = {"ambil": "diambil", "kirim": "dikirim"}
 _NUMBER = r"p-?\s*0*(?P<number>[0-9]{1,7})"
 _SHOW = re.compile(r"pesanan " + _NUMBER, re.IGNORECASE)
 _CANCEL = re.compile(r"batal pesanan " + _NUMBER, re.IGNORECASE)
-_NOTE = re.compile(r"nota " + _NUMBER + r" (?P<mode>[a-z]+):?", re.IGNORECASE)
-_PAY = re.compile(r"bayar " + _NUMBER + r" (?P<amount>\S+)(?: (?P<method>[a-z]+))?", re.IGNORECASE)
+_DAY = r"(?P<date>[0-9]{1,2}[-/.][0-9]{1,2}[-/.][0-9]{4})"
+_NOTE = re.compile(r"nota " + _NUMBER + r" (?P<mode>[a-z]+)(?: " + _DAY + r")?:?", re.IGNORECASE)
+_PAY = re.compile(r"bayar " + _NUMBER + r" (?P<amount>\S+)(?: (?P<method>[a-z]+))?(?: " + _DAY + r")?",
+                  re.IGNORECASE)
+_DATE_PAY = re.compile(r"ubah tanggal (?:pembayaran|bayar) " + _NUMBER
+                       + r"(?: (?:ke-?)?(?P<index>[0-9]{1,2}))? (?P<date>\S+)", re.IGNORECASE)
+_DATE_NOTE = re.compile(r"ubah tanggal (?:nota )?n-?\s*0*(?P<note>[0-9]{1,7}) (?P<date>\S+)", re.IGNORECASE)
+_DATE_ORDER = re.compile(r"ubah tanggal (?:pesanan )?" + _NUMBER + r" (?P<date>\S+)", re.IGNORECASE)
 CONFIRM = re.compile(r"jn:([0-9a-f]{32})")
 CANCEL = re.compile(r"jnx:([0-9a-f]{32})")
 DRAFT_SECONDS = 15 * 60
@@ -101,6 +137,11 @@ def command_kind(text):
     if not lines:
         return None
     first = _key(lines[0])
+    if first.rstrip(":") == "ubah pelanggan":
+        return "customer_help", None
+    if first.startswith("ubah pelanggan "):
+        name = " ".join(lines[0].split())[len("ubah pelanggan "):].rstrip(":").strip()
+        return ("customer_edit" if len(lines) > 1 else "customer_show"), name
     if first in ("pesanan:", "pesanan baru:"):
         return "order", False
     if first == "jual langsung:":
@@ -112,6 +153,14 @@ def command_kind(text):
         return None
     if first in ("pesanan", "jual langsung", "nota", "bayar"):
         return "help", None if first != "pesanan" else "list"
+    if first in ("pelanggan", "daftar pelanggan"):
+        return "customers", None
+    for pattern, kind in ((_DATE_PAY, "date_pay"), (_DATE_NOTE, "date_note"), (_DATE_ORDER, "date_order")):
+        match = pattern.fullmatch(first)
+        if match is not None:
+            return kind, match
+    if first.startswith("ubah tanggal"):
+        return "date_help", None
     for pattern, kind in ((_SHOW, "show"), (_CANCEL, "cancel"), (_PAY, "pay")):
         match = pattern.fullmatch(first)
         if match is not None:
@@ -133,6 +182,57 @@ def photo_kind(caption):
 
 class FormError(ValueError):
     """An unreadable form; the message says what to fix."""
+
+
+def parse_day(raw):
+    try:
+        return _date(raw)
+    except ValueError:
+        raise FormError(f"tanggal \"{raw}\" tidak terbaca; tulis seperti 15-06-2026") from None
+
+
+def day_warnings(day, today, order_date, what):
+    """Warnings for a day after today or before the order (written, never refused)."""
+    warnings = []
+    if day > today:
+        warnings.append(f"⚠️ Tanggal {what} {day:%d-%m-%Y} sesudah hari ini. Mohon dicek.")
+    if order_date is not None and day < order_date:
+        warnings.append(f"⚠️ Tanggal {what} {day:%d-%m-%Y} sebelum tanggal pesanan {order_date:%d-%m-%Y}. "
+                        "Mohon dicek.")
+    return warnings
+
+
+def parse_customer_form(lines, current):
+    """{field: (old, new)} of the changed fields; lines: the form lines below the first."""
+    written = {}
+    for line in lines:
+        label, separator, value = line.partition(":")
+        field = CUSTOMER_KEYS.get(_key(label)) if separator else None
+        if field is None:
+            raise FormError(f"baris \"{line.strip()[:40]}\" tidak dikenal; pakai Nama, Alamat, Kota, No. Telp, Ket")
+        if field in written:
+            raise FormError(f"{label.strip()} ditulis dua kali")
+        written[field] = " ".join(value.split()) or None
+    if not written:
+        raise FormError("tulis data yang diubah, mis. \"Alamat: Jl. Mawar 5\"")
+    checks = {"name": (CustomerName, "Nama minimal 2 huruf"), "address": (CustomerAddress, "Alamat minimal 5 huruf"),
+              "city": (CustomerCity, "Kota minimal 2 huruf")}
+    for field, value in written.items():
+        label = next(text for text, key in CUSTOMER_LABELS if key == field)
+        if value is not None and len(value) > CUSTOMER_LIMITS[field]:
+            raise FormError(f"{label} paling banyak {CUSTOMER_LIMITS[field]} huruf")
+        try:
+            if field in checks:
+                if value is None:
+                    raise DomainValidationError("empty")
+                checks[field][0](value)
+            elif field == "phone":
+                validate_phone(value)
+        except DomainValidationError:
+            if field == "phone":
+                raise FormError("No. Telp hanya angka, + di awal, spasi, kurung atau tanda hubung") from None
+            raise FormError(f"{checks[field][1]}; tidak boleh kosong") from None
+    return {field: (current[field], value) for field, value in written.items() if value != current[field]}
 
 
 def find_customer(written, customers):
@@ -458,8 +558,24 @@ class Sales:
                 return [Reply(actor.chat_id, self._list(tx, today))]
             if kind == "customer":
                 return [Reply(actor.chat_id, self._customer(tx, detail, today))]
+            if kind == "customers":
+                return [Reply(actor.chat_id, self._customers(tx))]
             if kind == "order":
                 return self._order(tx, actor, text, detail, access, today)
+            if kind in ("customer_help", "customer_show", "customer_edit", "date_help", "date_order",
+                        "date_note", "date_pay"):
+                if access[0] not in ("owner", "admin"):
+                    return [Reply(actor.chat_id, ONLY_CORRECTORS)]
+                if kind == "customer_help":
+                    return [Reply(actor.chat_id, CUSTOMER_HOW)]
+                if kind == "date_help":
+                    return [Reply(actor.chat_id, DATE_HOW)]
+                if not tx.corrections_ready():
+                    return [Reply(actor.chat_id, CHANGES_NOT_READY)]
+                if kind in ("customer_show", "customer_edit"):
+                    return self._edit_customer(tx, actor, text, detail, kind == "customer_edit", access)
+                if kind == "date_note":
+                    return self._note_date(tx, actor, detail, access, today)
             order = tx.sales_order(int(detail["number"]))
             if order is None:
                 return [Reply(actor.chat_id, f"Pesanan {order_code(int(detail['number']))} tidak ada. "
@@ -472,6 +588,10 @@ class Sales:
                 return self._note(tx, actor, text, detail, order, access)
             if kind == "pay":
                 return self._pay(tx, actor, detail, order, access, today)
+            if kind == "date_order":
+                return self._order_date(tx, actor, detail, order, access, today)
+            if kind == "date_pay":
+                return self._payment_date(tx, actor, detail, order, access, today)
             return self._cancel(tx, actor, order, access)
 
     # Pesanan dan jual langsung.
@@ -504,7 +624,8 @@ class Sales:
         warnings = []
         if direct:
             note_number, stock = tx.add_sales_note(order_id, "ambil", [(line[0][0], line[1])
-                                                                       for line in order["lines"]], reference)
+                                                                       for line in order["lines"]], reference,
+                                                   day=order["date"])
             if total > 0:
                 tx.add_sales_payment(order_id, total, order["method"], order["date"], reference)
             shown.append(f"Barang diambil (nota {note_code(note_number)}), lunas {order['method']} {rupiah(total)}.")
@@ -547,6 +668,14 @@ class Sales:
         mode = MODES.get(match["mode"].casefold())
         if mode is None:
             return [Reply(actor.chat_id, f"Tulis nota {code} ambil, atau nota {code} kirim.")]
+        day = None
+        if match["date"]:
+            if not tx.corrections_ready():
+                return [Reply(actor.chat_id, "Tanggal nota belum bisa ditulis: " + CHANGES_NOT_READY)]
+            try:
+                day = parse_day(match["date"])
+            except FormError as error:
+                return [Reply(actor.chat_id, f"{error}.")]
         lines = tx.sales_order_lines(order["order_id"])
         names = {line[0]: line[1] for line in lines}
         units = _units(tx)
@@ -565,10 +694,14 @@ class Sales:
             left = {line[0]: line[2] - line[4] for line in lines}
             warnings += [f"⚠️ {names[product_id]}: {pieces(n)} lebih dari sisa pesanan ({pieces(max(left[product_id], 0))})."
                          for product_id, n in taken if n > left[product_id]]
-        number, stock = tx.add_sales_note(order["order_id"], mode, taken, operator_reference(actor.user_id))
+        today = tx.clock().astimezone(WIB).date()
+        if day is not None:
+            warnings += day_warnings(day, today, order["order_date"], "nota")
+        number, stock = tx.add_sales_note(order["order_id"], mode, taken, operator_reference(actor.user_id),
+                                          day=day)
         after = {product_id: value for product_id, _, value in stock}
         shown = [f"🧾 Nota {note_code(number)} · {code} · {order['customer']} ({order['city']}) · barang "
-                 f"{MODE_TEXT[mode]}"]
+                 f"{MODE_TEXT[mode]}" + (f" · {day:%d-%m-%Y}" if day is not None and day != today else "")]
         bundles = {line[0]: line[6] if line[5] == "ikat" else units.get(line[0], (None, None, None))[2]
                    for line in lines}
         kodi = {line[0] for line in lines if line[5] == "kodi"}
@@ -617,16 +750,25 @@ class Sales:
             amount = None
         method = METHODS.get((match["method"] or "transfer").casefold())
         if amount is None or amount <= 0 or method is None:
-            return [Reply(actor.chat_id, f"Tulis: bayar {code} 5.000.000, boleh ditambah tunai atau transfer.")]
+            return [Reply(actor.chat_id, f"Tulis: bayar {code} 5.000.000, boleh ditambah tunai atau transfer "
+                                         "dan tanggalnya, mis. transfer 15-06-2026.")]
+        day, warnings = today, []
+        if match["date"]:
+            try:
+                day = parse_day(match["date"])
+            except FormError as error:
+                return [Reply(actor.chat_id, f"{error}.")]
+            warnings = day_warnings(day, today, order["order_date"], "bayar")
         summary = next(s for s in tx.sales_summaries(order["customer_id"]) if s["number"] == order["order_number"])
-        tx.add_sales_payment(order["order_id"], amount, method, today, operator_reference(actor.user_id))
+        tx.add_sales_payment(order["order_id"], amount, method, day, operator_reference(actor.user_id))
         paid, total = Decimal(summary["paid"]) + amount, Decimal(summary["total"])
-        shown = [f"💰 {code} · {order['customer']} ({order['city']}): {rupiah(amount)} ({method})",
+        shown = [f"💰 {code} · {order['customer']} ({order['city']}): {rupiah(amount)} ({method}"
+                 + (f", {day:%d-%m-%Y}" if day != today else "") + ")",
                  f"Sudah dibayar {rupiah(paid)} dari {rupiah(total)}; "
                  + ("lunas." if paid >= total else f"sisa {rupiah(total - paid)}.")]
         if paid > total:
             shown.append(f"⚠️ Lebih bayar {rupiah(paid - total)}. Mohon dicek.")
-        body = "\n".join(shown)
+        body = "\n".join(shown + warnings)
         return ([Reply(actor.chat_id, f"✅ Pembayaran tercatat.\n{body}")]
                 + self._notice(access, f"mencatat pembayaran:\n{body}"))
 
@@ -640,7 +782,147 @@ class Sales:
         return ([Reply(actor.chat_id, f"Pesanan {code} dibatalkan. Ketik pesanan untuk melihat daftar.")]
                 + self._notice(access, f"membatalkan pesanan {code} ({order['customer']})."))
 
+    # Ubah pelanggan dan tanggal (No 10b-5).
+
+    def _edit_customer(self, tx, actor, text, written, edit, access):
+        try:
+            customer_id = find_customer(written, tx.customers())[0]
+        except FormError as error:
+            return [Reply(actor.chat_id, f"{error}.")]
+        current = tx.customer(customer_id)
+        title = f"{current['name']} ({current['city']})"
+        if not edit:
+            form = [f"Ubah pelanggan {title}:"] + [f"{label}: {current[field] or ''}"
+                                                    for label, field in CUSTOMER_LABELS]
+            return [Reply(actor.chat_id, "Data pelanggan sekarang. Salin teks berikut, ganti yang perlu (baris yang "
+                                         "tidak diubah boleh dihapus), lalu kirim:"),
+                    Reply(actor.chat_id, "\n".join(form))]
+        if len(text) > FORM_LIMIT:
+            return [Reply(actor.chat_id, f"Form terlalu panjang (paling banyak {FORM_LIMIT} huruf).")]
+        lines = [line for line in text.splitlines() if line.strip()][1:]
+        try:
+            changes = parse_customer_form(lines, current)
+        except FormError as error:
+            return [Reply(actor.chat_id, f"Data pelanggan tidak diubah: {error}.")]
+        if not changes:
+            return [Reply(actor.chat_id, f"Tidak ada yang berubah pada data {title}.")]
+        name = changes.get("name", (None, current["name"]))[1]
+        city = changes.get("city", (None, current["city"]))[1]
+        twin = [c for c in tx.customers() if c[0] != customer_id and _key(c[1]) == _key(name)
+                and _key(c[2]) == _key(city)]
+        if twin:
+            return [Reply(actor.chat_id, f"Data pelanggan tidak diubah: sudah ada pelanggan {twin[0][1]} "
+                                         f"({twin[0][2]}). Pakai nama atau kota lain.")]
+        twin = tx.update_customer(customer_id, changes, operator_reference(actor.user_id))
+        if twin is not None:  # registered meanwhile
+            return [Reply(actor.chat_id, f"Data pelanggan tidak diubah: sudah ada pelanggan {twin[0]} "
+                                         f"({twin[1]}). Pakai nama atau kota lain.")]
+        shown = [f"👤 {name} ({city})"] + [
+            f"- {label}: {current[field] or '(kosong)'} → {changes[field][1] or '(kosong)'}"
+            for label, field in CUSTOMER_LABELS if field in changes]
+        body = "\n".join(shown)
+        return ([Reply(actor.chat_id, f"✅ Data pelanggan diubah.\n{body}")]
+                + self._notice(access, f"mengubah data pelanggan:\n{body}"))
+
+    def _order_date(self, tx, actor, match, order, access, today):
+        code = order_code(order["order_number"])
+        try:
+            day = parse_day(match["date"])
+        except FormError as error:
+            return [Reply(actor.chat_id, f"{error}.")]
+        old = order["order_date"]
+        if day == old:
+            return [Reply(actor.chat_id, f"Tanggal {code} sudah {day:%d-%m-%Y}. Tidak ada yang berubah.")]
+        reference = operator_reference(actor.user_id)
+        tx.set_order_date(order["order_id"], old, day, reference)
+        shown = [f"📅 {code} · {order['customer']} ({order['city']}): tanggal pesanan {old:%d-%m-%Y} → "
+                 f"{day:%d-%m-%Y}"]
+        if order["direct"]:
+            # A direct sale is handed over and paid on its day: those days move with it, also a note
+            # made before migration 0027, whose day was filled in from when it was saved.
+            for number, *_ in tx.sales_notes_of(order["order_id"]):
+                note = tx.sales_note(number)
+                if note["note_date"] != day:
+                    tx.set_note_date(note["note_id"], note["note_date"], day, reference)
+            for payment_id, _, _, paid_on in tx.sales_payment_rows(order["order_id"]):
+                if paid_on != day:
+                    tx.set_payment_date(payment_id, paid_on, day, reference)
+            shown.append("Tanggal nota dan pembayaran jual langsung ikut diubah.")
+        elif order["tempo_days"]:
+            shown.append(f"Jatuh tempo sekarang {day + timedelta(days=order['tempo_days']):%d-%m-%Y}.")
+        body = "\n".join(shown + day_warnings(day, today, None, "pesanan"))
+        return ([Reply(actor.chat_id, f"✅ Tanggal diubah.\n{body}")]
+                + self._notice(access, f"mengubah tanggal pesanan:\n{body}"))
+
+    def _note_date(self, tx, actor, match, access, today):
+        number = int(match["note"])
+        try:
+            day = parse_day(match["date"])
+        except FormError as error:
+            return [Reply(actor.chat_id, f"{error}.")]
+        note = tx.sales_note(number)
+        if note is None:
+            return [Reply(actor.chat_id, f"Nota {note_code(number)} tidak ada. Ketik pesanan P-7 untuk melihat "
+                                         "nota sebuah pesanan.")]
+        order = tx.sales_order(note["order_number"])
+        old = note["note_date"]
+        if day == old:
+            return [Reply(actor.chat_id, f"Tanggal nota {note_code(number)} sudah {day:%d-%m-%Y}. "
+                                         "Tidak ada yang berubah.")]
+        tx.set_note_date(note["note_id"], old, day, operator_reference(actor.user_id))
+        shown = [f"📅 Nota {note_code(number)} · {order_code(order['order_number'])} · {order['customer']} "
+                 f"({order['city']}): {old:%d-%m-%Y} → {day:%d-%m-%Y}"]
+        body = "\n".join(shown + day_warnings(day, today, order["order_date"], "nota"))
+        return ([Reply(actor.chat_id, f"✅ Tanggal nota diubah.\n{body}")]
+                + self._notice(access, f"mengubah tanggal nota:\n{body}"))
+
+    def _payment_date(self, tx, actor, match, order, access, today):
+        code = order_code(order["order_number"])
+        try:
+            day = parse_day(match["date"])
+        except FormError as error:
+            return [Reply(actor.chat_id, f"{error}.")]
+        rows = tx.sales_payment_rows(order["order_id"])
+        if not rows:
+            return [Reply(actor.chat_id, f"{code} belum punya pembayaran.")]
+        index = int(match["index"]) if match["index"] else None
+        listed = "; ".join(f"{i}) {paid_on:%d-%m-%Y} {rupiah(amount)} {method}"
+                           for i, (_, amount, method, paid_on) in enumerate(rows, 1))
+        if index is None and len(rows) > 1:
+            return [Reply(actor.chat_id, f"{code} punya {len(rows)} pembayaran: {listed}. Tulis nomornya, mis. "
+                                         f"ubah tanggal bayar {code} 2 {day:%d-%m-%Y}.")]
+        index = index or 1
+        if not 1 <= index <= len(rows):
+            return [Reply(actor.chat_id, f"{code} punya {len(rows)} pembayaran: {listed}.")]
+        payment_id, amount, method, old = rows[index - 1]
+        if day == old:
+            return [Reply(actor.chat_id, f"Tanggal pembayaran itu sudah {day:%d-%m-%Y}. Tidak ada yang berubah.")]
+        tx.set_payment_date(payment_id, old, day, operator_reference(actor.user_id))
+        shown = [f"📅 {code} · {order['customer']} ({order['city']}): bayar {rupiah(amount)} ({method}) "
+                 f"{old:%d-%m-%Y} → {day:%d-%m-%Y}"]
+        body = "\n".join(shown + day_warnings(day, today, order["order_date"], "bayar"))
+        return ([Reply(actor.chat_id, f"✅ Tanggal pembayaran diubah.\n{body}")]
+                + self._notice(access, f"mengubah tanggal pembayaran:\n{body}"))
+
     # Melihat.
+
+    @staticmethod
+    def _customers(tx):
+        rows = tx.customers()
+        if not rows:
+            return "Belum ada pelanggan. Catat dengan: catat pelanggan"
+        lines = [f"Pelanggan ({len(rows)}):"]
+        size = len(lines[0])
+        for shown, (_, name, city) in enumerate(rows):
+            line = f"- {name} ({city})"
+            if size + 1 + len(line) > LIST_BUDGET:
+                lines.append(f"... dan {len(rows) - shown} lainnya")
+                break
+            lines.append(line)
+            size += 1 + len(line)
+        lines.append("Pesanan per pelanggan: pesanan <nama>. Tambah: catat pelanggan. Ubah: ubah pelanggan <nama>.")
+        return "\n".join(lines)
+
 
     @staticmethod
     def _row(summary, today, customer=True):

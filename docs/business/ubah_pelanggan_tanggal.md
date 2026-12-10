@@ -1,0 +1,89 @@
+# Ubah pelanggan dan tanggal penjualan (rencana No 10b-5)
+
+Ditemukan saat uji pesanan sungguhan pertama (P-0001, 2026-12-10):
+
+- data pelanggan belum bisa diubah setelah disimpan;
+- nota dan pembayaran yang dicatat belakangan memakai tanggal hari
+  pencatatan, bukan tanggal kejadiannya.
+
+Owner menyetujui perbaikannya pada 2026-12-10.
+
+## Cara pakai
+
+| Ketik di Telegram | Hasil | Siapa |
+|---|---|---|
+| `pelanggan` | Daftar pelanggan (nama dan kota) | Semua |
+| `ubah pelanggan Irfan` | Data pelanggan dikirim sebagai form | Owner, Admin |
+| Form `Ubah pelanggan Irfan (Daleman):` | Data yang ditulis diubah, langsung tersimpan | Owner, Admin |
+| `nota P-1 kirim 15-06-2026` | Nota dengan tanggal penyerahan barang | Owner, Admin, Karyawan |
+| `bayar P-1 3.550.000 transfer 15-06-2026` | Pembayaran dengan tanggal bayar | Owner, Admin |
+| `ubah tanggal P-1 09-06-2026` | Tanggal pesanan (jatuh tempo ikut berubah) | Owner, Admin |
+| `ubah tanggal N-1 15-06-2026` | Tanggal nota | Owner, Admin |
+| `ubah tanggal bayar P-1 15-06-2026` | Tanggal pembayaran; bila ada beberapa: `ubah tanggal bayar P-1 2 15-06-2026` | Owner, Admin |
+| `ubah tanggal`, `ubah pelanggan` | Cara pakai | Owner, Admin |
+
+Contoh form ubah pelanggan:
+
+```
+Ubah pelanggan Irfan (Daleman):
+Nama: Irfan
+Alamat: Jl. Contoh 1
+Kota: Daleman
+No. Telp:
+Ket:
+```
+
+Aturan form:
+
+- Baris yang tidak perlu diubah boleh dihapus.
+- No. Telp atau Ket yang dikosongkan dihapus datanya.
+- Nama, Alamat dan Kota tidak boleh kosong.
+- Bila nama dan kota sama dengan pelanggan lain, perubahan ditolak, supaya
+  pelanggan tetap bisa dibedakan.
+
+Tanggal ditulis seperti 15-06-2026. Hanya hari yang dicatat; jumlah, barang,
+harga dan stok tidak bisa diubah lewat perintah ini.
+
+## Peringatan (tidak menolak)
+
+- Tanggal sesudah hari ini.
+- Tanggal nota atau bayar sebelum tanggal pesanan.
+
+Pada jual langsung, mengubah tanggal pesanan ikut mengubah tanggal nota dan
+pembayarannya, karena terjadi di hari yang sama.
+
+## Database (migrasi 0027)
+
+- `sales_notes.note_date`: tanggal barang diserahkan. Nota lama diisi dari
+  waktu pembuatannya (WIB).
+- `sales_changes`: catatan setiap perubahan, berisi:
+  - jenis;
+  - yang diubah;
+  - data lama dan baru;
+  - waktu;
+  - siapa yang mengubah.
+  
+  Catatan ini hanya ditambah, tidak pernah diubah.
+- `scripts/admin/sales_changes_runtime_role.sql`: bot hanya boleh mengubah
+  data pelanggan dan tanggal (pesanan, nota, pembayaran). Bot berhenti bila
+  hak aksesnya lebih dari itu.
+
+## Pemasangan di server
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| U1 | Backup | `BACKUP OK` |
+| U2 | Ambil kode terbaru dan restart | `KODE OK`, `active` |
+| U3 | Migrasi 0027, lalu hak akses `scripts/admin/sales_changes_runtime_role.sql` | `ALTER TABLE`, `UPDATE 1`, `ALTER TABLE`, `CREATE TABLE`, `CREATE INDEX`, `REVOKE`; lalu `GRANT` ×5 |
+| U4 | Telegram: `ubah pelanggan Irfan`, salin form, isi alamat sebenarnya, kirim | Alamat berubah |
+| U5 | Telegram: `ubah tanggal N-1 <tanggal kirim>` dan `ubah tanggal bayar P-1 <tanggal bayar>` | `pesanan P-1` menunjukkan tanggal yang benar |
+
+Sebelum migrasi 0027 dipasang, perintah ubah pelanggan, ubah tanggal dan nota
+bertanggal menjawab bahwa fitur belum dipasang. `bayar` bertanggal sudah
+berjalan tanpa migrasi.
+
+## Kembali ke kondisi semula
+
+`migrations/postgres/0027_sales_corrections.down.sql` menghapus catatan
+perubahan dan tanggal nota. Data pelanggan dan tanggal yang sudah diubah
+tetap seperti sesudah diubah.

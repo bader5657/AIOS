@@ -58,6 +58,8 @@ on:
       - 'core/adapters/telegram/sales.py'
       - 'migrations/postgres/0025*'
       - 'migrations/postgres/0026*'
+      - 'migrations/postgres/0027*'
+      - 'scripts/admin/sales_changes_runtime_role.sql'
       - 'core/app/product_units.py'
       - 'core/app/sales_photo.py'
       - 'scripts/admin/sales_runtime_role.sql'

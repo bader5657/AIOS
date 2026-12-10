@@ -4,6 +4,11 @@
 
 Added
 
+- Changing customer data and sales days (`docs/business/ubah_pelanggan_tanggal.md`, migration 0027): `pelanggan`,
+  `ubah pelanggan <nama>` (the data comes back as a form; the form sent changes it, Owner / Admin), a day on
+  `nota P-1 kirim 15-06-2026` and `bayar P-1 <jumlah> transfer 15-06-2026`, and `ubah tanggal P-1 / N-1 /
+  bayar P-1 <tanggal>`; a note keeps its own day; every change is logged in `sales_changes`; a day after today
+  or before the order is warned about
 - Reading a photo of a handwritten sales nota (`docs/business/baca_nota_penjualan.md`): caption `baca nota`,
   `pesanan` or `jual langsung` (or reply to a photo with it); the same readers as delivery notes; the reading
   becomes the order form and a preview with Simpan / Batal (15 minutes, once); warnings when a row or the
