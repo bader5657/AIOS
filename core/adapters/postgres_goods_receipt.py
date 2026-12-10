@@ -976,13 +976,16 @@ class _Transaction:
                   AND COALESCE(has_table_privilege(current_user, to_regclass('purchase_order_cancellations'),
                                                    'SELECT'), FALSE)""").fetchone()[0]
 
-    def open_order_lines(self, supplier=None, by_supplier_list=False):
-        """PO lines of live, not closed POs, oldest PO first, with the sheets received so far.
+    def open_order_lines(self, tolerance, supplier=None, by_supplier_list=False):
+        """Every line of the live, not closed POs that still wait for goods, oldest PO first,
+        with the sheets received so far.
 
-        supplier: only this supplier's POs (any spelling on the supplier list
-        with by_supplier_list); None for every supplier.
+        A PO waits while one of its lines has nothing received or is more
+        than `tolerance` sheets short (core/app/order_receipts.py). supplier:
+        only this supplier's POs (any spelling on the supplier list with
+        by_supplier_list); None for every supplier.
         """
-        where, parameters = "TRUE", {}
+        where, parameters = "TRUE", {"tolerance": tolerance}
         if supplier is not None:
             where = f"{_loose('o.supplier_name')} = {_loose('%(supplier)s')}"
             if by_supplier_list:
@@ -993,7 +996,8 @@ class _Transaction:
             parameters["supplier"] = supplier
         with self.connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(
-                f"""SELECT o.order_id, o.supplier_name, o.document_number, o.order_date, o.recorded_at,
+                f"""WITH lines AS (
+                   SELECT o.order_id, o.supplier_name, o.document_number, o.order_date, o.recorded_at,
                           l.line_number, l.category, l.width_mm AS width, l.length_mm AS length, l.grammage,
                           l.material_name, l.quantity,
                           COALESCE((SELECT sum(i.total_qty)
@@ -1005,8 +1009,12 @@ class _Transaction:
                    FROM purchase_orders o JOIN purchase_order_lines l USING (order_id)
                    WHERE {where}{self._live_order()}
                      AND NOT EXISTS (SELECT 1 FROM purchase_order_closures c WHERE c.order_id = o.order_id)
-                   ORDER BY COALESCE(o.order_date, (o.recorded_at AT TIME ZONE 'Asia/Jakarta')::date),
-                            o.recorded_at, o.order_id, l.line_number
-                   LIMIT 2000""",
+                   )
+                   -- No row limit: complete POs are left out here, not cut off.
+                   SELECT * FROM lines WHERE order_id IN (
+                       SELECT order_id FROM lines
+                       WHERE received <= 0 OR quantity - received > %(tolerance)s)
+                   ORDER BY COALESCE(order_date, (recorded_at AT TIME ZONE 'Asia/Jakarta')::date),
+                            recorded_at, order_id, line_number""",
                 parameters)
             return cursor.fetchall()

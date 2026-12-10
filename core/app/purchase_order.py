@@ -347,7 +347,8 @@ class PurchaseOrder:
             if kind == "status":
                 if not tx.order_matching_ready():
                     return [Reply(actor.chat_id, order_receipts.NOT_INSTALLED)]
-                return [Reply(actor.chat_id, order_receipts.status_text(tx.open_order_lines()))]
+                return [Reply(actor.chat_id, order_receipts.status_text(
+                    tx.open_order_lines(order_receipts.TOLERANCE)))]
             if kind == "correct":
                 return self._correct(tx, actor, CORRECT.fullmatch(" ".join(text.split()).casefold()).group(1))
             return self._prepare(tx, actor, message_id, text)

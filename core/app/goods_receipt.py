@@ -313,7 +313,7 @@ class GoodsReceipt:
             return None
         if not any(order_receipts.is_sheet(item) for item in snapshot["items"]):
             return [None] * len(snapshot["items"])
-        lines = tx.open_order_lines(snapshot["supplier"], self._suppliers)
+        lines = tx.open_order_lines(order_receipts.TOLERANCE, snapshot["supplier"], self._suppliers)
         return order_receipts.plan(snapshot["items"], lines)
 
     def _preview(self, tx, row, access):
