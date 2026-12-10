@@ -12,6 +12,11 @@ Owner decisions 2026-12-09 (docs/business/laporan_pembelian.md):
 - A delivery-note line goes to one PO line as a whole: extra sheets are
   production surplus of that PO, not the start of the next one.
 
+8d lanjutan (Owner 2026-12-10): the person saving may pick another PO, or
+none, for a sheet with the 🔁 Ganti PO button. A sheet without a price on the
+note takes the price of its PO line, so the note's value, the price list and
+`laporan pembelian` follow the PO; a note price that differs is a warning.
+
 Pure functions; the goods-receipt transactions read and store the matches.
 """
 from datetime import timedelta, timezone
@@ -19,7 +24,7 @@ from decimal import Decimal
 import json
 import re
 
-from core.app.goods_receipt_form import quantity_text
+from core.app.goods_receipt_form import quantity_text, rupiah
 
 TOLERANCE = 200  # sheets short that still count as Lengkap (Owner 2026-12-09)
 WIB = timezone(timedelta(hours=7))
@@ -116,26 +121,61 @@ def is_open(line):
     return status(line["quantity"], line["received"])[0] != "Lengkap"
 
 
-def plan(items, lines):
+NONE = "none"
+
+
+def line_ref(line):
+    """Short reference of a PO line for a button: first 8 hex digits of the PO, line number."""
+    return f"{line['order_id'].hex[:8]}-{line['line_number']}"
+
+
+def plan(items, lines, choices=None):
     """For each delivery item, the PO line it goes to (a dict from `lines`) or None.
 
-    lines: the supplier's live, not closed PO lines, oldest PO first, each
-    with quantity and received so far. Items of one note count in turn.
+    lines: the supplier's PO lines that still wait for goods, oldest PO
+    first, each with quantity and received so far. Items of one note count in
+    turn. choices: {item index (str): line_ref or NONE} picked by the person;
+    a pick whose line is no longer waiting falls back to the oldest open one.
     """
+    choices = choices or {}
     received = {(line["order_id"], line["line_number"]): Decimal(line["received"]) for line in lines}
     keyed = [(line_key(line), line) for line in lines]
     chosen = []
-    for item in items:
+    for index, item in enumerate(items):
         key = sheet_key(item["name"]) if item["unit"] == "sheet" else None
+        pick = choices.get(str(index))
         found = None
-        for other, line in keyed:
-            ident = (line["order_id"], line["line_number"])
-            if other == key and is_open(dict(line, received=received[ident])):
-                found = dict(line, received=received[ident])
-                received[ident] += Decimal(item["qty"])
-                break
+        if key is not None and pick != NONE:
+            same = [line for other, line in keyed if other == key]
+            picked = [line for line in same if line_ref(line) == pick]
+            for line in picked or same:
+                ident = (line["order_id"], line["line_number"])
+                if picked or is_open(dict(line, received=received[ident])):
+                    found = dict(line, received=received[ident])
+                    received[ident] += Decimal(item["qty"])
+                    break
         chosen.append(found)
     return chosen
+
+
+def candidates(item, lines):
+    """The PO lines a sheet could go to, oldest PO first."""
+    key = sheet_key(item["name"]) if item["unit"] == "sheet" else None
+    return [] if key is None else [line for line in lines if line_key(line) == key]
+
+
+def choice_label(number, line):
+    """Button text: item number, PO day, what is still to come."""
+    rest = Decimal(line["quantity"]) - Decimal(line["received"])
+    left = f"sisa {quantity_text(rest, 'sheet')}" if rest > 0 else status(line["quantity"], line["received"])[0]
+    return f"{number}. PO {day(line)} · {left}"[:60]
+
+
+def priced(items, chosen):
+    """The items, a sheet without a price taking its PO line's price."""
+    return [dict(item, price=str(line["unit_price"]), price_from_po=True)
+            if line is not None and item["price"] is None and line.get("unit_price") is not None else item
+            for item, line in zip(items, chosen)]
 
 
 def is_sheet(item):
@@ -164,13 +204,28 @@ def preview_lines(items, chosen):
                 f"sudah datang {quantity_text(line['received'], 'sheet')} → {state}")
         if state == "Sebagian":
             note = "sisa " + quantity_text(Decimal(line["quantity"]) - after, "sheet")
-        lines.append(text + (f" ({note})" if note else ""))
-    return ["", "📋 Cocok dengan PO:"] + lines if lines else []
+        text += f" ({note})" if note else ""
+        if item["price"] is None and line.get("unit_price") is not None:
+            text += f" · harga PO {rupiah(line['unit_price'])}"
+        lines.append(text)
+    if not lines:
+        return []
+    value = sum((Decimal(item["qty"]) * Decimal(item["price"]))
+                for item in priced(items, chosen) if item.get("price_from_po"))
+    tail = [f"💰 Nilai dari harga PO: {rupiah(value)}"] if value else []
+    return ["", "📋 Cocok dengan PO:"] + lines + tail
 
 
 def warnings(items, chosen):
-    return [f"⚠️ {json.dumps(item['name'], ensure_ascii=False)}: {NO_ORDER}."
-            for item, line in zip(items, chosen) if line is None and is_sheet(item)]
+    found = []
+    for item, line in zip(items, chosen):
+        name = json.dumps(item["name"], ensure_ascii=False)
+        if line is None and is_sheet(item):
+            found.append(f"⚠️ {name}: {NO_ORDER}.")
+        elif (line is not None and item["price"] is not None and line.get("unit_price") is not None
+              and Decimal(item["price"]) != Decimal(line["unit_price"])):
+            found.append(f"⚠️ {name}: harga {rupiah(item['price'])}, di PO {rupiah(line['unit_price'])}.")
+    return found
 
 
 def status_text(lines):

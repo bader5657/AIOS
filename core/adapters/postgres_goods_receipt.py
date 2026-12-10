@@ -180,6 +180,17 @@ class _Transaction:
             (owner_id, message_id),
         )
 
+    def pending_confirmation(self, owner_id):
+        """The person's one pending goods draft, locked, else None."""
+        return self._one("SELECT * FROM goods_receipt_confirmations WHERE owner_id = %s AND state = 'pending' "
+                         "FOR UPDATE", (owner_id,))
+
+    def set_snapshot(self, token, snapshot):
+        """Store the PO picks of a pending draft (rencana 8d lanjutan)."""
+        self.connection.execute(
+            "UPDATE goods_receipt_confirmations SET snapshot = %s WHERE token = %s AND state = 'pending'",
+            (Jsonb(snapshot), token))
+
     def by_token(self, token):
         return self._one("SELECT * FROM goods_receipt_confirmations WHERE token = %s FOR UPDATE", (token,))
 
@@ -1000,7 +1011,7 @@ class _Transaction:
                 f"""WITH lines AS (
                    SELECT o.order_id, o.supplier_name, o.document_number, o.order_date, o.recorded_at,
                           l.line_number, l.category, l.width_mm AS width, l.length_mm AS length, l.grammage,
-                          l.material_name, l.quantity,
+                          l.material_name, l.quantity, l.unit_price,
                           COALESCE((SELECT sum(i.total_qty)
                                     FROM purchase_order_receipts p
                                     JOIN material_receipt_items i USING (receipt_item_id)
