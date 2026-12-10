@@ -35,6 +35,7 @@ from core.app.goods_receipt import (
     LOW_STOCK_HEADING, ROLE_NAMES, _access, _positive_id, low_stock, low_stock_lines, operator_reference,
 )
 from core.app.goods_receipt_form import UNITS, _quantity, quantity_text
+from core.app.product_units import UnitError, parse_amount
 
 START = "sisa bahan"
 UPDATE = "update stok"
@@ -105,7 +106,7 @@ def parse_counts(text, materials):
 
 
 def parse_stock(text, materials, products=()):
-    """({material_id: counted}, {product_id: counted}); products: (id, name, size, stock).
+    """({material_id: counted}, {product_id: counted}); products: (id, name, size, stock, isi ikat).
 
     Under "Barang jadi:" a name is a product, under "Bahan:" a material;
     before either, a material, else a product.
@@ -131,14 +132,13 @@ def parse_stock(text, materials, products=()):
         number, _, unit_word = value.partition(" ")
         product = by_product.get(_key(name)) if section != "material" else None
         if product is not None and (section == "product" or not by_name.get(_key(name))):
-            if unit_word and UNITS.get(unit_word.casefold()) != "pcs":
-                raise ValueError("products are pieces")
             if product[0] in product_counts:
                 raise ValueError("product twice")
-            counted = _number(number, "pcs")
-            if counted != counted.to_integral_value() or counted > 10_000_000:
-                raise ValueError("pieces are whole")
-            product_counts[product[0]] = int(counted)
+            try:  # pcs, kodi or ikat (No 10b-2)
+                product_counts[product[0]] = parse_amount(value, product[4] if len(product) > 4 else None,
+                                                          product[1], zero=True)[0]
+            except UnitError:
+                raise ValueError("pieces are whole") from None
             continue
         if section == "product":
             raise ValueError("unknown product")
@@ -240,7 +240,7 @@ class StockCount:
             return [Reply(actor.chat_id, "Belum ada bahan di stok. Catat barang masuk dulu.")]
         if products:
             lines = ["Update stok:", "Barang jadi:"]
-            for _, name, _, stock in products[:MAX_MATERIALS]:
+            for _, name, _, stock, *_ in products[:MAX_MATERIALS]:
                 lines.append(f"{name}: {quantity_text(Decimal(stock), 'pcs')}")
             lines.append("Bahan:")
         else:
@@ -273,7 +273,7 @@ class StockCount:
             return [Reply(actor.chat_id, INVALID)]
         lines = [dict(product_id=str(product_id), name=name, unit="pcs",
                       system=str(stock), counted=str(product_counts[product_id]))
-                 for product_id, name, _, stock in products if product_id in product_counts]
+                 for product_id, name, _, stock, *_ in products if product_id in product_counts]
         lines += [dict(material_id=str(material_id), name=name, unit=unit,
                        system=str(stock), counted=str(counts[material_id]))
                   for material_id, name, unit, stock in materials if material_id in counts]

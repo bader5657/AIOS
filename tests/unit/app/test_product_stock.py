@@ -27,17 +27,25 @@ class FakeTx:
     def costs_ready(self):
         return True
 
-    def product_stock(self):
-        return sorted(((i, n, size, q) for i, (n, size, q) in self.s["products"].items()), key=lambda p: p[1].lower())
+    def units_ready(self):
+        return self.s.get("units_ready", True)
 
-    def add_product_stock(self, product_id, kind, delta, price, reference):
+    def product_units(self):
+        return self.s.get("units", {})
+
+    def product_stock(self):
+        bundles = self.s.get("bundles", {})
+        return sorted(((i, n, size, q, bundles.get(i)) for i, (n, size, q) in self.s["products"].items()),
+                      key=lambda p: p[1].lower())
+
+    def add_product_stock(self, product_id, kind, delta, price, reference, price_unit=None):
         name, size, before = self.s["products"][product_id]
         self.s["products"][product_id] = (name, size, before + delta)
-        self.s["moves"].append((product_id, kind, delta, price, reference))
+        self.s["moves"].append((product_id, kind, delta, price, reference) + ((price_unit,) if price_unit else ()))
         return before, before + delta
 
-    def set_buy_price(self, product_id, price):
-        self.s["buy"][product_id] = price
+    def set_buy_price(self, product_id, price, unit=None):
+        self.s["buy"][product_id] = price if unit in (None, "pcs") else (price, unit)
 
 
 class ProductStockTests(unittest.TestCase):
@@ -70,10 +78,10 @@ class ProductStockTests(unittest.TestCase):
     def test_lines_are_read_three_ways(self):
         products = FakeTx(self.store).product_stock()
         rows = parse_record("Produksi:\nBox Nasi 2.000\nkardus  pizza 20: 1.500 pcs", products, "PRODUCTION")
-        self.assertEqual([(p[0], n, price) for p, n, price in rows], [("p1", 2000, None), ("p2", 1500, None)])
+        self.assertEqual([(p[0], n[0], price) for p, n, price, _ in rows], [("p1", 2000, None), ("p2", 1500, None)])
         rows = parse_record("beli jadi Kardus Pizza 20; 300 harga Rp2.000", products, "PURCHASE")
-        self.assertEqual([(p[0], n, price) for p, n, price in rows], [("p2", 300, Decimal(2000))])
-        self.assertEqual(parse_record("produksi Kardus Pizza 20 40 pcs", products, "PRODUCTION")[0][1], 40)
+        self.assertEqual([(p[0], n[0], price) for p, n, price, _ in rows], [("p2", 300, Decimal(2000))])
+        self.assertEqual(parse_record("produksi Kardus Pizza 20 40 pcs", products, "PRODUCTION")[0][1][0], 40)
 
     def test_unreadable_lines_say_what_to_fix(self):
         products = FakeTx(self.store).product_stock()
@@ -114,6 +122,31 @@ class ProductStockTests(unittest.TestCase):
         self.store["ready"] = False
         self.assertEqual(self.text(OWNER, "produksi Box Nasi 1"), [NOT_READY])
         self.assertEqual(self.store["moves"], [])
+
+
+    def test_kodi_and_ikat(self):
+        self.store["bundles"] = {"p2": 50}
+        self.store["units"] = {"p2": ("kodi", "ikat", 50)}
+        (reply,) = self.text(OWNER, "produksi Kardus Pizza 20 40 kodi")
+        self.assertIn("- Kardus Pizza 20: +40 kodi = 800 pcs → stok 800 pcs (40 kodi · 16 ikat)", reply)
+        (reply,) = self.text(OWNER, "beli jadi Kardus Pizza 20 16 coli harga 75.000")
+        self.assertIn("+16 ikat isi 50 = 800 pcs → stok 1.600 pcs (80 kodi · 32 ikat) (harga Rp75.000 per ikat)",
+                      reply)
+        self.assertEqual(self.store["moves"][-1][3:], (Decimal(75000), operator_reference(42), ("ikat", 50)))
+        self.assertEqual(self.store["buy"]["p2"], (Decimal(75000), "ikat"))
+        self.text(OWNER, "beli jadi Kardus Pizza 20 10 ikat isi 40 harga 60.000")  # not the usual isi
+        self.assertEqual(self.store["moves"][-1][3], Decimal(1500))
+        self.assertEqual(self.store["buy"]["p2"], Decimal(1500))
+        self.text(OWNER, "beli jadi Box Nasi 2 kodi harga 40.000")
+        self.assertEqual(self.store["buy"]["p1"], (Decimal(40000), "kodi"))
+        self.text(OWNER, "beli jadi Box Nasi 40 harga 30.000 per kodi")
+        self.assertEqual(self.store["moves"][-1][2:4], (40, Decimal(30000)))
+        self.assertIn("Kardus Pizza 20: 2.000 pcs (100 kodi · 40 ikat) · isi ikat 50", self.text(OWNER, "stok barang")[0])
+        self.assertIn("isi ikat Box Nasi belum dicatat", self.text(OWNER, "produksi Box Nasi 2 ikat")[0])
+        self.store["units_ready"] = False  # before migration 0026 a price is kept per piece
+        self.text(OWNER, "beli jadi Box Nasi 2 kodi harga 40.000")
+        self.assertEqual(self.store["moves"][-1][3:], (Decimal(2000), operator_reference(42)))
+        self.assertEqual(self.store["buy"]["p1"], Decimal(2000))
 
 
 if __name__ == "__main__":

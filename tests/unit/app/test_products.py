@@ -36,6 +36,13 @@ class FakeTx:
     def costs_ready(self):
         return self.s["costs_ready"]
 
+    def units_ready(self):
+        return self.s.get("units_ready", True)
+
+    def product_units(self):
+        return {i: (p.get("sale_unit"), p.get("buy_unit"), p.get("bundle"))
+                for i, p in self.s["products"].items() if p["active"]}
+
     def products(self):
         return sorted(((i, p["name"], p["size"], p["price"], p["joining"], p["buy"])
                        for i, p in self.s["products"].items() if p["active"]), key=lambda p: p[1].lower())
@@ -54,10 +61,12 @@ class FakeTx:
         return next(((i, p["name"]) for i, p in self.s["products"].items()
                      if p["active"] and _key(p["name"]) == _key(name)), None)
 
-    def save_product(self, product_id, name, size, price, lines, reference, joining=None, buy_price=None, work=()):
+    def save_product(self, product_id, name, size, price, lines, reference, joining=None, buy_price=None, work=(),
+                     sale_unit=None, buy_unit=None, bundle=None):
         product_id = product_id or uuid4()
         self.s["products"][product_id] = {"name": name, "size": size, "price": price, "lines": list(lines),
-                                          "active": True, "joining": joining, "buy": buy_price, "work": list(work)}
+                                          "active": True, "joining": joining, "buy": buy_price, "work": list(work),
+                                          "sale_unit": sale_unit, "buy_unit": buy_unit, "bundle": bundle}
         self.s["by"].append(reference)
         return product_id
 
@@ -283,6 +292,25 @@ class ProductsTests(unittest.TestCase):
         (listing,) = self.text(OWNER, "produk")
         self.assertLessEqual(len(listing), 4096)
         self.assertIn("produk lain\nKetik produk <nama>", listing)
+
+
+    def test_prices_per_kodi_or_ikat(self):
+        form = ("Produk:\nNama: Inner EF Pelangi\nHarga jual: 30.000 per kodi\nBeli jadi: 60.000/ikat\n"
+                "Isi ikat: 50 lbr")
+        (saved,) = self.text(OWNER, form)
+        self.assertIn("Isi ikat: 50 pcs\nHarga jual: Rp30.000 per kodi (Rp1.500 per pcs)\n"
+                      "Beli jadi: Rp60.000 per ikat (Rp1.200 per pcs)", saved)
+        self.assertIn("HPP per pcs: Rp1.200 (beli jadi).\nLaba: Rp300 per pcs", saved)
+        self.assertIn("- Inner EF Pelangi: HPP Rp1.200 (beli jadi) · jual Rp1.500 · laba Rp300",
+                      self.text(OWNER, "hpp")[0])
+        self.assertIn("Inner EF Pelangi · Rp30.000/kodi · beli jadi", self.text(OWNER, "produk")[0])
+        product = next(iter(self.store["products"].values()))
+        self.assertEqual((product["sale_unit"], product["buy_unit"], product["bundle"]), ("kodi", "ikat", 50))
+        self.assertIn("tulis juga isinya", self.text(OWNER, "Produk:\nNama: X\nBeli jadi: 60.000 per ikat")[0])
+        self.assertIn("per pcs, per kodi atau per ikat", self.text(OWNER, "Produk:\nNama: X\nBeli jadi: 6 per kg")[0])
+        self.assertIn("isi ikat \"banyak\"", self.text(OWNER, form.replace("50 lbr", "banyak"))[0])
+        self.store["units_ready"] = False
+        self.assertIn("migrasi 0026", self.text(OWNER, form)[0])
 
 
 if __name__ == "__main__":

@@ -84,9 +84,14 @@ diambil dan lunas.
 - Tidak ada flag baru: ikut `AIOS_PRODUCTS_ENABLED`. Sebelum migrasi 0025,
   perintah penjualan menjawab "belum dipasang".
 
+## Satuan kodi dan ikat/coli
+
+Jumlah dan harga boleh ditulis per kodi atau per ikat/coli (No 10b-2): lihat
+`satuan_barang.md`.
+
 ## Belum di tahap ini
 
-- **Nota/invoice PDF** ke Owner dan Admin (10b-2). Keputusan Owner 2026-12-10: tempo dan jatuh tempo
+- **Nota/invoice PDF** ke Owner dan Admin (10b-3). Keputusan Owner 2026-12-10: tempo dan jatuh tempo
   **tidak dicetak** di nota/invoice untuk pelanggan (catatan bisnis saja); di bot tetap terlihat.
 - Laporan penjualan per bulan dan per produk, dan pengingat jatuh tempo di
   rekap pagi (10c).

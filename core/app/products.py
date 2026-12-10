@@ -27,10 +27,12 @@ from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
 from core.app.goods_receipt_form import UNITS, _price, _quantity, quantity_text, rupiah
 from core.app.order_receipts import sheet_key
+from core.app.product_units import MAX_BUNDLE, UnitError, per_piece, price_text, rounded, split_price_unit
 
 HEADINGS = ("produk:", "produk baru:")
 LABELS = {"nama": "name", "ukuran": "size", "harga jual": "price", "harga": "price", "bahan": "materials",
-          "sambungan": "joining", "beli jadi": "buy", "harga beli": "buy", "kerja": "work"}
+          "sambungan": "joining", "beli jadi": "buy", "harga beli": "buy", "kerja": "work",
+          "isi ikat": "bundle", "isi coli": "bundle", "isi": "bundle"}
 SECTIONS = ("materials", "work")
 JOININGS = {"lem": "lem", "stitching": "stitching", "stitch": "stitching", "jahit": "stitching",
             "langsung": "langsung", "tanpa lem": "langsung"}
@@ -58,10 +60,17 @@ HOW = ("Tambah atau ubah produk: kirim form seperti ini (nama yang sama = mengub
        "Bahan ditulis persis seperti di daftar stok. Lembaran: out 1 atau out 2 (1 lembar jadi 1 atau 2 pcs); "
        "bahan lain: jumlah per pcs. Sambungan: lem, stitching atau langsung. Kerja: pekerjaan dari daftar biaya "
        "dan berapa pcs selesai sehari. Produk yang dibeli jadi: Beli jadi: <harga per pcs> (Bahan boleh kosong). "
+       "Harga boleh per kodi (20 lembar) atau per ikat/coli: \"Harga jual: 30.000 per kodi\"; "
+       "untuk ikat tulis juga isinya: \"Isi ikat: 50\". "
        "Selain Nama, semua boleh dikosongkan.\n"
        "Hapus produk: hapus produk <nama>")
 INVALID = "Form produk tidak bisa dibaca"
 NOT_FOUND = "Produk \"{}\" tidak ada. Ketik produk untuk melihat daftar."
+
+
+def _units(tx):
+    """{product_id: (sale_unit, buy_unit, pieces in an ikat)}; {} before migration 0026."""
+    return tx.product_units() if tx.units_ready() else {}
 
 
 def _key(name):
@@ -188,8 +197,11 @@ def parse_product(text, materials, rates=()):
     size = _blank(fields.get("size"))
     if size is not None and (len(size) > SIZE_LIMIT or "\u0000" in size):
         raise FormError(f"ukuran paling banyak {SIZE_LIMIT} huruf")
-    price = _money(fields.get("price"), "harga jual")
-    buy = _money(fields.get("buy"), "harga beli jadi")
+    price, sale_unit = _money_unit(fields.get("price"), "harga jual")
+    buy, buy_unit = _money_unit(fields.get("buy"), "harga beli jadi")
+    bundle = _bundle(fields.get("bundle"))
+    if bundle is None and "ikat" in (sale_unit, buy_unit):
+        raise FormError("harga per ikat: tulis juga isinya, mis. \"Isi ikat: 50\"")
     joining = _blank(fields.get("joining"))
     if joining is not None:
         if _key(joining) not in JOININGS:
@@ -212,7 +224,7 @@ def parse_product(text, materials, rates=()):
     if len({rate[0] for rate, _ in jobs}) != len(jobs):
         raise FormError("pekerjaan yang sama ditulis dua kali")
     return {"name": name, "size": size, "price": price, "joining": joining, "buy": buy, "lines": parsed,
-            "work": jobs}
+            "work": jobs, "sale_unit": sale_unit, "buy_unit": buy_unit, "bundle": bundle}
 
 
 def _blank(value):
@@ -232,6 +244,43 @@ def _money(value, what):
     return amount
 
 
+def _money_unit(value, what):
+    """(price, unit) of `2.500`, `30.000 per kodi` or `75.000/ikat`; unit None without a price."""
+    value = _blank(value)
+    if value is None:
+        return None, None
+    try:
+        raw, unit = split_price_unit(value)
+    except UnitError as error:
+        raise FormError(str(error)) from None
+    return _money(raw, what), unit
+
+
+def _bundle(value):
+    value = _blank(value)
+    if value is None:
+        return None
+    text = _key(value)
+    for word in (" pcs", " lbr", " lembar"):
+        text = text.removesuffix(word)
+    if not text.replace(".", "").isdigit() or not 1 <= int(text.replace(".", "")) <= MAX_BUNDLE:
+        raise FormError(f"isi ikat \"{value}\": tulis jumlah lembar, mis. 50")
+    return int(text.replace(".", ""))
+
+
+def piece_prices(product, units):
+    """(sale price, buy price) per piece of a products() row, rounded to rupiah; None when unknown."""
+    sale_unit, buy_unit, bundle = units.get(product[0], (None, None, None))
+    sale, buy = per_piece(product[3], sale_unit, bundle), per_piece(product[5], buy_unit, bundle)
+    return (None if sale is None else rounded(sale)), (None if buy is None else rounded(buy))
+
+
+def _price_line(price, unit, bundle):
+    if not unit or unit == "pcs":
+        return rupiah(price) + " per pcs"
+    return f"{price_text(price, unit)} ({rupiah(rounded(per_piece(price, unit, bundle)))} per pcs)"
+
+
 def _per_piece(name, unit, out_count, qty):
     if out_count is not None:
         share = (Decimal(1) / out_count).quantize(Decimal("0.0001")).normalize()
@@ -239,18 +288,24 @@ def _per_piece(name, unit, out_count, qty):
     return f"- {name}: {quantity_text(qty, unit)} per pcs"
 
 
-def detail(product, lines, show_price, work=()):
-    """The text of one product: (product_id, name, size, sale_price, joining, buy_price), its recipe and work."""
+def detail(product, lines, show_price, work=(), units=None):
+    """The text of one product: (product_id, name, size, sale_price, joining, buy_price), its recipe and work;
+    units: (sale_unit, buy_unit, pieces in an ikat) with migration 0026."""
     _, name, size, price, joining, buy = product
+    sale_unit, buy_unit, bundle = units or (None, None, None)
     text = [f"📦 {name}"]
     if size:
         text.append(f"Ukuran: {size}")
     if joining:
         text.append(f"Sambungan: {joining}")
+    if bundle:
+        text.append(f"Isi ikat: {bundle} pcs")
     if show_price:
-        text.append("Harga jual: " + ("-" if price is None else rupiah(price)))
+        text.append("Harga jual: " + ("-" if price is None else
+                                      rupiah(price) if not sale_unit or sale_unit == "pcs" else
+                                      _price_line(price, sale_unit, bundle)))
         if buy is not None:
-            text.append(f"Beli jadi: {rupiah(buy)} per pcs")
+            text.append(f"Beli jadi: {_price_line(buy, buy_unit, bundle)}")
     if lines:
         text.append("Bahan:")
         text += [_per_piece(material, unit, out_count, qty) for _, _, material, unit, out_count, qty in lines]
@@ -314,11 +369,13 @@ class Products:
         if not rows:
             return "Belum ada produk." + tail
         recipes = self._grouped(tx.product_lines())
+        units = _units(tx)
         lines, size = [f"Produk ({len(rows)}):"], 0
         for shown, (product_id, name, product_size, price, joining, buy) in enumerate(rows):
             parts = [name] + ([product_size] if product_size else []) + ([joining] if joining else [])
             if decider and price is not None:
-                parts.append(rupiah(price))
+                unit = units.get(product_id, (None,))[0]
+                parts.append(rupiah(price) + ("" if unit in (None, "pcs") else f"/{unit}"))
             count = len(recipes.get(product_id, []))
             parts.append(f"{count} bahan" if count or buy is None else "beli jadi")
             line = "- " + " · ".join(parts)
@@ -334,10 +391,12 @@ class Products:
         product = next(row for row in tx.products() if row[0] == product_id)
         lines = self._grouped(tx.product_lines()).get(product_id, [])
         work = self._grouped(tx.product_work()).get(product_id, [])
-        text = detail(product, lines, role in DECIDERS, work)
+        units = _units(tx)
+        text = detail(product, lines, role in DECIDERS, work, units.get(product_id))
         if role == "owner" and tx.costs_ready():
             cost = costs.hpp(lines, work, tx.cost_rates(), self._lookup(tx))
-            text += "\n\n" + "\n".join(costs.summary(cost, product[3], product[5], bool(lines or work)))
+            sale, buy = piece_prices(product, units)
+            text += "\n\n" + "\n".join(costs.summary(cost, sale, buy, bool(lines or work)))
         return text
 
     def _show(self, tx, name, role):
@@ -367,12 +426,18 @@ class Products:
             product = parse_product(text, tx.active_materials(), tx.cost_rates())
         except FormError as error:
             return [Reply(actor.chat_id, f"{INVALID}: {error}.\n\nContoh:\n{TEMPLATE}")]
+        units = tx.units_ready()
+        if not units and ({product["sale_unit"], product["buy_unit"]} - {None, "pcs"} or product["bundle"]):
+            return [Reply(actor.chat_id, "Harga per kodi/ikat dan isi ikat belum dipasang di server "
+                                         "(migrasi 0026). Tulis harga per pcs dulu.")]
         existing = tx.product_by_name(product["name"])
         lines = [(material[0], out_count, qty) for material, out_count, qty in product["lines"]]
+        extra = dict(sale_unit=product["sale_unit"], buy_unit=product["buy_unit"],
+                     bundle=product["bundle"]) if units else {}
         product_id = tx.save_product(None if existing is None else existing[0], product["name"], product["size"],
                                      product["price"], lines, operator_reference(actor.user_id),
                                      joining=product["joining"], buy_price=product["buy"],
-                                     work=[(rate[0], pieces) for rate, pieces in product["work"]])
+                                     work=[(rate[0], pieces) for rate, pieces in product["work"]], **extra)
         verb = "tersimpan" if existing is None else "diperbarui"
         replies = [Reply(actor.chat_id, f"✅ Produk {verb}.\n{self._detail(tx, product_id, access[0])}\n"
                                         "Ketik produk untuk melihat semua produk.")]
@@ -422,8 +487,11 @@ class Products:
             return "Belum ada produk. Ketik produk untuk cara menambah."
         recipes, works = self._grouped(tx.product_lines()), self._grouped(tx.product_work())
         rates, lookup = tx.cost_rates(), self._lookup(tx)
+        units = _units(tx)
         lines, size = ["HPP per pcs (perkiraan):"], 0
-        for shown, (product_id, name, _, price, _, buy) in enumerate(rows):
+        for shown, row in enumerate(rows):
+            product_id, name = row[0], row[1]
+            price, buy = piece_prices(row, units)
             recipe, work = recipes.get(product_id, []), works.get(product_id, [])
             made = bool(recipe or work)
             cost = costs.hpp(recipe, work, rates, lookup)

@@ -4,6 +4,10 @@
 
 Added
 
+- Units for finished products (`docs/business/satuan_barang.md`, migration 0026): amounts in pcs, kodi (20
+  pieces) or ikat/coli (`16 coli`, using the product's `Isi ikat`, or `16 coli isi 40`) in orders, notes,
+  production, ready-made purchases and `update stok`; a price goes with the unit written (`40 kodi; 30.000`), and
+  a product's sale or buy price may be per kodi or per ikat; HPP and profit stay per piece
 - Sales orders (`docs/business/penjualan.md`, migration 0025): `Pesanan:` and `Jual langsung:` forms for
   registered customers (price from the product, changeable per line), sales notes `nota P-1 ambil|kirim` (whole
   or partial) that take finished-product stock, `bayar P-1 <jumlah>` (Owner / Admin), `pesanan`, `pesanan P-1`,
