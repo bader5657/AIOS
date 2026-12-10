@@ -20,6 +20,10 @@ from test_purchase_order_closure_postgres import PurchaseOrderClosurePostgresTes
 from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions  # noqa: E402
 from core.app.goods_receipt import GoodsReceipt  # noqa: E402
 from core.app.order_receipts import NOT_INSTALLED  # noqa: E402
+from core.app.goods_export import GoodsExport  # noqa: E402
+from datetime import date  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "unit/app"))
+from test_xlsx import cells  # noqa: E402
 
 MATCH_GRANTS = (ROOT / "scripts/admin/purchase_order_receipts_runtime_role.sql").read_text()
 NOTE = ("Supplier: PT Universal Jasa Kemas\nNo. Surat Jalan: {number}\nTanggal: 05-09-2026\nBarang:\n{items}")
@@ -160,6 +164,24 @@ class PurchaseOrderReceiptsPostgresTests(PurchaseOrderClosurePostgresTests):
             [(1, 1950, 3900000), (2, 3000, 3000000)])
         # A stale or foreign pick is refused; an unknown line is not stored.
         self.assertIn("tidak berlaku", self.app.handle(OWNER, 65, choices.buttons[0][0][1]))
+
+    def test_the_unified_export_reads_pos_receipts_and_closures(self):
+        self.save(OWNER, 50)  # 02-09-2026
+        self.save(OWNER, 51, PO.replace("02-09-2026", "01-12-2026"))
+        self.note(60, "SJ-1", "SH EF 700x565 K125/M125/M125; 2.000 lembar")
+        with self.admin() as connection:
+            connection.execute("INSERT INTO purchase_order_closures SELECT order_id, 'received_before_tracking', "
+                               "now(), 'test' FROM purchase_orders WHERE order_date = '2026-09-02'")
+        export = GoodsExport(PostgresGoodsReceiptTransactions(self.dsn), today=lambda: date(2026, 9, 10))
+        (document,) = export.handle(OWNER, "ekspor")
+        self.assertTrue(document.caption.startswith("PO September 2026: 1 PO, Rp39.168.000."), document.caption)
+        order = cells(document.data, 2)
+        self.assertEqual([order[f"{c}3"][0] for c in "GJMNO"], ["565x700", "6000", "2000", "0", "Diterima (lama)"])
+        history = cells(document.data, 8)
+        self.assertEqual(history["A5"][0], "2026-12")  # every PO, oldest first
+        (document,) = export.handle(OWNER, "ekspor po 12-2026")
+        order = cells(document.data)
+        self.assertEqual([order[f"{c}2"][0] for c in "BJMO"], ["46357", "6000", "0", "Belum diterima"])
 
     def test_a_note_from_a_supplier_without_po_is_saved_with_a_warning(self):
         preview = self.note(60, "SJ-9", "SH EF 700x565 K125/M125/M125; 2.000 lembar")

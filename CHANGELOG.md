@@ -4,6 +4,11 @@
 
 Added
 
+- `ekspor` sends one workbook like the Owner's purchase file: Rekap, PO, EF,
+  SF, Dokumen DP, Barang masuk, Stok, Riwayat PO and Rekap bulan, with live
+  formulas (value, remaining, DP 50%, totals) that carry cached values; one
+  sheet alone with `ekspor po`, `ekspor barang masuk`, `ekspor stok` and
+  `ekspor harga`
 - Customer registration via Telegram form (Owner only)
 - Goods received (`barang masuk`) with stock, prices, colly and `stok`
 - Delivery-note photo reading on a local Ollama model; images sent as files

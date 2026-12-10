@@ -103,7 +103,7 @@ Langkah (satu PR per langkah, urut):
 | 8c | Masukkan data lama dari Excel Owner (skrip di server; file tidak masuk repo). |
 | 8d | Surat jalan dicocokkan ke PO (kategori + ukuran + gramatur, supplier): diterima, sisa, status (Lengkap / Sebagian / Belum diterima). Bila ada beberapa PO yang masih terbuka untuk bahan yang sama, yang dipakai **PO terlama dulu**; pratinjau menyebut PO mana, dan Owner/Admin bisa memilih PO lain dengan tombol. Nilai surat jalan dari harga PO; `laporan pembelian` memakainya. |
 | 8e | DP: DP diminta (dari foto) dicatat, peringatan bila tidak 50%. |
-| 8f | `ekspor` menjadi satu file terpadu dengan rumus: Riwayat, EF, SF, Rekap, PO, Dokumen (DP), Rekap bulan, Stok. Ekspor sebagian: `ekspor stok`, `ekspor barang masuk`, `ekspor po`, `ekspor harga` (masing-masing satu lembar). |
+| 8f | `ekspor` menjadi satu file terpadu dengan rumus: Riwayat, EF, SF, Rekap, PO, Dokumen (DP), Rekap bulan, Stok. Ekspor sebagian: `ekspor stok`, `ekspor barang masuk`, `ekspor po`, `ekspor harga` (masing-masing satu lembar). Selesai (PR #388); rincian di `ekspor_excel.md`. |
 
 Out per lembar dan potensi pcs/kodi ikut tercatat bila ada di data lama;
 resep lengkap tetap No 7.

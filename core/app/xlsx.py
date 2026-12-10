@@ -2,9 +2,14 @@
 
 Enough for plain report sheets: text, numbers (thousands grouped, up to six
 decimals shown) and dates, a bold header row, column widths and a frozen
-header. No formulas. Rows are lists of str, int,
-Decimal, date or None.
+header. Rows are lists of str, int, Decimal, date, Formula or None.
+
+A Formula is written with the value it has now, so viewers that do not
+calculate (phones, Telegram preview) still show it; Excel and LibreOffice
+recalculate every formula when the file opens. Text from forms is never a
+formula: only Formula cells are.
 """
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 import io
@@ -55,6 +60,13 @@ STYLES = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
           '</styleSheet>')
 
 
+@dataclass(frozen=True)
+class Formula:
+    """A cell formula without the leading '=', and its current value (number, text or None)."""
+    expression: str
+    value: object = None
+
+
 def column(index):
     """Column letters for a 0-based index: 0 → A, 26 → AA."""
     letters = ""
@@ -74,6 +86,8 @@ def _cell(reference, value, header):
         return ""
     if header:
         return f'<c r="{reference}" s="{STYLE_HEADER}" t="inlineStr"><is><t>{_text(str(value))}</t></is></c>'
+    if isinstance(value, Formula):
+        return _formula(reference, value)
     if isinstance(value, bool):
         raise TypeError("booleans are not written")
     if isinstance(value, datetime):
@@ -90,6 +104,17 @@ def _cell(reference, value, header):
         space = ' xml:space="preserve"' if value != value.strip() else ""
         return f'<c r="{reference}" t="inlineStr"><is><t{space}>{_text(value)}</t></is></c>'
     raise TypeError(f"cannot write {type(value).__name__}")
+
+
+def _formula(reference, formula):
+    expression = _text(formula.expression.removeprefix("="))
+    value = formula.value
+    if isinstance(value, (int, Decimal)) and not isinstance(value, bool):
+        number = Decimal(value)
+        style = STYLE_DECIMAL if number != number.to_integral_value() else STYLE_WHOLE
+        return f'<c r="{reference}" s="{style}"><f>{expression}</f><v>{format(number.normalize(), "f")}</v></c>'
+    text = "" if value is None else _text(str(value))
+    return f'<c r="{reference}" t="str"><f>{expression}</f><v>{text}</v></c>'
 
 
 def _sheet(header, rows, widths):
@@ -129,7 +154,9 @@ def workbook(sheets):
             sheets="".join(SHEET_TYPE.format(n=n) for n in range(1, len(names) + 1))))
         archive.writestr("_rels/.rels", ROOT_RELS)
         archive.writestr("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-                         f'<workbook xmlns="{NS_MAIN}" xmlns:r="{NS_REL}"><sheets>{entries}</sheets></workbook>')
+                         f'<workbook xmlns="{NS_MAIN}" xmlns:r="{NS_REL}"><sheets>{entries}</sheets>'
+                         # Excel recalculates every formula when the file opens.
+                         '<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>')
         archive.writestr("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
                          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                          + rels + "</Relationships>")

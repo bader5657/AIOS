@@ -1030,3 +1030,40 @@ class _Transaction:
                             recorded_at, order_id, line_number""",
                 parameters)
             return cursor.fetchall()
+
+    # Ekspor terpadu (rencana 8f, docs/business/ekspor_excel.md).
+
+    def orders_ready(self):
+        return self.connection.execute("SELECT to_regclass('purchase_orders') IS NOT NULL").fetchone()[0]
+
+    def export_orders(self, start, end, limit):
+        """PO lines (dicts) whose PO day (written date, else the WIB day it was saved) is in
+        [start, end), oldest first; start None for every PO. Each has the sheets received
+        on live delivery notes (8d), and whether its PO was cancelled (0019) or closed (0020)."""
+        received = cancelled = closed = "FALSE"
+        if self.order_matching_ready():
+            received = f"""COALESCE((SELECT sum(i.total_qty) FROM purchase_order_receipts p
+                              JOIN material_receipt_items i USING (receipt_item_id)
+                              JOIN material_receipts r ON r.receipt_id = i.receipt_id
+                              WHERE p.order_id = l.order_id AND p.line_number = l.line_number
+                                AND r.status = 'POSTED'{self._live()}), 0)"""
+            closed = "EXISTS (SELECT 1 FROM purchase_order_closures c WHERE c.order_id = o.order_id)"
+        else:
+            received = "0"
+        if self._live_order():
+            cancelled = "EXISTS (SELECT 1 FROM purchase_order_cancellations x WHERE x.order_id = o.order_id)"
+        day = "COALESCE(o.order_date, (o.recorded_at AT TIME ZONE 'Asia/Jakarta')::date)"
+        where, parameters = "TRUE", {"limit": limit}
+        if start is not None:
+            where, parameters = f"{day} >= %(start)s AND {day} < %(end)s", dict(parameters, start=start, end=end)
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                f"""SELECT o.order_id, {day} AS day, o.supplier_name, o.document_number, o.dp_requested,
+                          l.line_number, l.category, l.width_mm AS width, l.length_mm AS length, l.grammage,
+                          l.material_name, l.quantity, l.unit_price, {received} AS received,
+                          {cancelled} AS cancelled, {closed} AS closed
+                   FROM purchase_orders o JOIN purchase_order_lines l USING (order_id)
+                   WHERE {where}
+                   ORDER BY 2, o.recorded_at, o.order_id, l.line_number LIMIT %(limit)s""",
+                parameters)
+            return cursor.fetchall()

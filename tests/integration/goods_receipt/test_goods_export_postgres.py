@@ -33,8 +33,7 @@ class GoodsExportPostgresTests(ReceiptCorrectionPostgresTests):
         today = datetime.now(WIB).date()
         export = GoodsExport(PostgresGoodsReceiptTransactions(self.dsn), today=lambda: today)
         (document,) = export.handle(OWNER, "ekspor")
-        self.assertEqual(document.caption.split(":")[1], " 1 surat jalan, total Rp9.950.000 (tanpa yang dibatalkan). "
-                                                         "Lembar Stok")
+        self.assertEqual(document.caption.split(":")[1], " 1 surat jalan, Rp9.950.000 (tanpa yang dibatalkan). Stok saat ini")
         sheet = {key: value for key, (value, _) in cells(document.data).items()}
         self.assertEqual([sheet.get(f"{c}2") for c in "DEFGHIJKLM"],
                          ["Suplier Box", "SJ-01", "Lem Pelangi", "200", "kg", "40", "5", "31000", "6200000", None])
