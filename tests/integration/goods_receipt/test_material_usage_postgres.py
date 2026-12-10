@@ -31,8 +31,9 @@ class MaterialUsagePostgresTests(StockCountPostgresTests):
         self.receive()
         self.report(OWNER, "Sisa bahan:\nKertas Duplex: 1.200\nLem Pelangi: 210 kg")
         self.report(OWNER, "Sisa bahan:\nKertas Duplex: 1.000")
+        self.report(OWNER, "Sisa bahan:\nKertas Duplex: 1.000")  # unchanged: still a report
         text = self.text(OWNER)
-        self.assertIn("Dari 2 laporan sisa bahan.\n\n- Kertas Duplex: 500 lembar\n\n"
+        self.assertIn("Dari 3 laporan sisa bahan.\n\n- Kertas Duplex: 500 lembar\n\n"
                       "⚠️ Lebih dari stok sistem (mohon dicek, tidak dihitung pemakaian):\n- Lem Pelangi: 10 kg", text)
         last = self.today.replace(day=1) - timedelta(days=1)
         self.assertIn("Belum ada laporan sisa bahan", self.text(OWNER, f"pemakaian {last.month}-{last.year}"))
