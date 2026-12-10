@@ -577,7 +577,7 @@ class Sales:
                 if access[0] not in ("owner", "admin"):
                     return [Reply(actor.chat_id, report.ONLY_DECIDERS)]
                 if kind == "receivables":
-                    return [Reply(actor.chat_id, report.build_receivables(tx.sales_summaries(), today))]
+                    return [Reply(actor.chat_id, report.build_receivables(tx.sales_summaries(limit=None), today))]
                 return [Reply(actor.chat_id, self._report(tx, detail, today, access[0] == "owner"))]
             if kind == "order":
                 return self._order(tx, actor, text, detail, access, today)
@@ -960,7 +960,7 @@ class Sales:
             earlier = report.previous_month(start)
             before = sum((Decimal(line["amount"]) for line in tx.sales_report_lines(earlier, start)), Decimal(0))
         return report.build_report(title, tx.sales_report_lines(start, end), tx.sales_payments_between(start, end),
-                                   tx.sales_handed_between(start, end), tx.sales_summaries(), today,
+                                   tx.sales_handed_between(start, end), tx.sales_summaries(limit=None), today,
                                    costs=piece_costs(tx) if owner else None, before=before)
 
     # Melihat.

@@ -33,7 +33,8 @@ LINES = [line(1, "p1", "Inner EF Pelangi", 800, 1200000), line(1, "p2", "Inner E
 class PeriodTests(unittest.TestCase):
     def test_periods(self):
         self.assertEqual(period("laporan penjualan", TODAY),
-                         (date(2026, 12, 1), date(2027, 1, 1), "Desember 2026 (sampai 10-12-2026)", True))
+                         (date(2026, 12, 1), date(2026, 12, 11), "Desember 2026 (sampai 10-12-2026)", True))
+        self.assertEqual(period("laporan penjualan 12-2026", TODAY)[1], date(2026, 12, 11))  # not ahead of today
         self.assertEqual(period("Laporan  Penjualan 6-2026", TODAY)[:3],
                          (date(2026, 6, 1), date(2026, 7, 1), "Juni 2026"))
         self.assertEqual(period("laporan penjualan bulan lalu", TODAY)[:2], (date(2026, 11, 1), date(2026, 12, 1)))
@@ -133,7 +134,7 @@ class SalesCommandTests(unittest.TestCase):
             def sales_handed_between(self, start, end):
                 return (0, 0)
 
-            def sales_summaries(self, customer_id=None):
+            def sales_summaries(self, customer_id=None, limit=2000):
                 return [summary(1, 3550000, 0, date(2026, 6, 9))]
 
             def costs_ready(self):
@@ -152,7 +153,7 @@ class SalesCommandTests(unittest.TestCase):
         self.assertEqual([r.text for r in self.app.handle(KARYAWAN, "piutang")], [ONLY_DECIDERS])
         self.assertEqual([r.text for r in self.app.handle(ADMIN, "laporan penjualan kemarin")], [INVALID])
         (owner,) = self.app.handle(OWNER, "laporan penjualan")
-        self.assertEqual(self.calls, [(date(2026, 11, 1), date(2026, 12, 1)), (date(2026, 12, 1), date(2027, 1, 1))])
+        self.assertEqual(self.calls, [(date(2026, 11, 1), date(2026, 12, 1)), (date(2026, 12, 1), date(2026, 12, 11))])
         self.assertIn("⚠️ Belum masuk hitungan laba (HPP belum lengkap): Inner EF Lea, Inner EF Pelangi.", owner.text)
         (admin,) = self.app.handle(ADMIN, "laporan penjualan")
         self.assertNotIn("laba", admin.text.casefold())
