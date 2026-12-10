@@ -38,6 +38,12 @@ class FakeTx:
     def products(self):
         return [(i, n, None, price, None, None) for i, (n, price) in self.s["products"].items()]
 
+    def units_ready(self):
+        return self.s.get("units_ready", True)
+
+    def product_units(self):
+        return self.s.get("units", {})
+
     def add_sales_order(self, customer_id, day, tempo, direct, note, lines, reference):
         number = len(self.s["orders"]) + 1
         self.s["orders"].append(dict(order_id=number, order_number=number, customer_id=customer_id, order_date=day,
@@ -58,7 +64,8 @@ class FakeTx:
 
     def sales_order_lines(self, order_id):
         order = self.s["orders"][order_id - 1]
-        return [(p, self.s["products"][p][0], n, price, self._delivered(order_id, p)) for p, n, price in order["lines"]]
+        return [(p, self.s["products"][p][0], n, price, self._delivered(order_id, p), unit, size, count)
+                for p, n, price, unit, size, count in order["lines"]]
 
     def sales_notes_of(self, order_id):
         return [(i + 1, note["mode"], date(2026, 12, 10), sum(n for _, n in note["lines"]))
@@ -75,10 +82,10 @@ class FakeTx:
             name, city = next((n, c) for i, n, c in self.s["customers"] if i == order["customer_id"])
             rows.append(dict(number=order["order_number"], customer=name, city=city, customer_id=order["customer_id"],
                              order_date=order["order_date"], tempo_days=order["tempo_days"], direct=order["direct"],
-                             total=sum(n * price for _, n, price in order["lines"]),
+                             total=sum(round(line[5] * line[2]) for line in order["lines"]),
                              paid=sum(a for o, a, _, _ in self.s["payments"] if o == order["order_id"]),
-                             ordered=sum(n for _, n, _ in order["lines"]),
-                             delivered=sum(self._delivered(order["order_id"], p) for p, _, _ in order["lines"])))
+                             ordered=sum(line[1] for line in order["lines"]),
+                             delivered=sum(self._delivered(order["order_id"], line[0]) for line in order["lines"])))
         return rows
 
     def add_sales_note(self, order_id, mode, lines, reference):
@@ -146,7 +153,7 @@ class SalesTests(unittest.TestCase):
         products = FakeTx(self.store).products()
         order = parse_order(ORDER + "\nCatatan: kirim pagi", self.store["customers"], products, date(2026, 12, 10))
         self.assertEqual((order["customer"][0], order["tempo"], order["note"]), ("c1", 30, "kirim pagi"))
-        self.assertEqual([(p[0], n, price) for p, n, price in order["lines"]],
+        self.assertEqual([(line[0][0], line[1], line[2]) for line in order["lines"]],
                          [("p1", 2000, Decimal(2500)), ("p2", 500, Decimal(2800))])
         cases = {"Pesanan:\nBarang:\nBox Nasi; 1": "Pelanggan wajib",
                  "Pesanan:\nPelanggan: Toko Makmur": "Barang wajib",
@@ -247,6 +254,45 @@ class SalesTests(unittest.TestCase):
         self.assertEqual(self.text(OWNER, ORDER), [NOT_READY])
         self.assertEqual(self.store["orders"], [])
         self.assertEqual(self.text(OWNER, "pesanan Toko Baru"), [NOT_READY])
+
+
+    def test_kodi_and_ikat_as_on_the_daily_nota(self):
+        self.store["customers"].append(("c4", "Irfan", "Daleman"))
+        self.store["products"].update(p3=("Inner EF Pelangi", Decimal(30000)), p4=("Inner EF Lea", None))
+        self.store["units"] = {"p3": ("kodi", None, 50)}
+        form = ("Pesanan:\nPelanggan: Irfan\nTempo: 30 hari\nBarang:\nInner EF Pelangi; 40 kodi\n"
+                "Inner EF Lea; 50 kd; 47.000")
+        (saved, _) = self.text(ADMIN, form)
+        self.assertIn("- Inner EF Pelangi: 40 kodi (800 pcs) × Rp30.000/kodi = Rp1.200.000\n"
+                      "- Inner EF Lea: 50 kodi (1.000 pcs) × Rp47.000/kodi = Rp2.350.000\n"
+                      "Total: Rp3.550.000", saved)
+        self.assertEqual(self.store["orders"][0]["lines"],
+                         [("p3", 800, Decimal(30000), "kodi", 20, Decimal(40)),
+                          ("p4", 1000, Decimal(47000), "kodi", 20, Decimal(50))])
+        (note,) = self.text(OWNER, "Nota P-1 kirim:\nInner EF Pelangi; 16 coli")
+        self.assertIn("- Inner EF Pelangi: 800 pcs (40 kodi · 16 ikat) → stok -800 pcs", note)
+        (shown,) = self.text(OWNER, "pesanan P-1")
+        self.assertIn("Total: Rp3.550.000", shown)
+        self.assertIn("40 kodi (800 pcs) × Rp30.000/kodi = Rp1.200.000 · diserahkan 800 pcs", shown)
+
+    def test_a_default_price_follows_the_unit_written(self):
+        self.store["products"]["p3"] = ("Inner EF Pelangi", Decimal(30000))
+        self.store["units"] = {"p3": ("kodi", None, 50)}
+        lines = parse_order("Pesanan:\nPelanggan: Toko Makmur\nBarang:\nInner EF Pelangi; 100\nBox Nasi; 2 kodi",
+                            self.store["customers"], FakeTx(self.store).products(), date(2026, 12, 10),
+                            units=self.store["units"])["lines"]
+        self.assertEqual([(line[1], line[2], line[3]) for line in lines],
+                         [(100, Decimal(1500), "pcs"), (40, Decimal(50000), "kodi")])
+        lines = parse_order("Pesanan:\nPelanggan: Toko Makmur\nBarang:\nInner EF Pelangi; 3 coli isi 40",
+                            self.store["customers"], FakeTx(self.store).products(), date(2026, 12, 10),
+                            units=self.store["units"])["lines"]
+        self.assertEqual((lines[0][1], lines[0][2], lines[0][4]), (120, Decimal(60000), 40))
+        self.store["units_ready"] = False  # before migration 0026: kept per piece
+        self.text(OWNER, "Pesanan:\nPelanggan: Toko Makmur\nBarang:\nBox Nasi; 2 kodi; 40.000")
+        self.assertEqual(self.store["orders"][-1]["lines"], [("p1", 40, Decimal(2000), "pcs", 1, Decimal(40))])
+        with self.assertRaisesRegex(FormError, "isi ikat Box Nasi belum dicatat"):
+            parse_order("Pesanan:\nPelanggan: Toko Makmur\nBarang:\nBox Nasi; 3 ikat",
+                        self.store["customers"], FakeTx(self.store).products(), date(2026, 12, 10))
 
 
 if __name__ == "__main__":

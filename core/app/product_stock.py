@@ -10,6 +10,8 @@ Owner decisions 2026-12-10:
   is told of every record by someone else. Everyone sees `stok barang`.
 - A purchase may carry its price per piece; it becomes the product's
   `Beli jadi` price used by the HPP (No 9, last price).
+- Amounts may be written in kodi (20 pieces) or ikat/coli (No 10b-2,
+  docs/business/satuan_barang.md); a price goes with the unit written.
 
 `produksi Box Nasi 2.000`, `beli jadi Kardus Pizza 500 harga 2.000`, or a
 form with one product per line under `Produksi:` / `Beli jadi:`. Saved at
@@ -19,7 +21,9 @@ import re
 
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
-from core.app.goods_receipt_form import _price, _quantity, rupiah
+from core.app.goods_receipt_form import _price, rupiah
+from core.app.product_units import (UNITS, UnitError, parse_amount, pieces_text as _pieces_text, rounded,
+                                    split_price_unit, units_text)
 
 KINDS = {"produksi": "PRODUCTION", "beli jadi": "PURCHASE"}
 TITLES = {"PRODUCTION": "Produksi", "PURCHASE": "Beli jadi"}
@@ -31,10 +35,15 @@ NOT_READY = "Stok barang jadi belum dipasang di server (migrasi 0024)."
 HOW = ("Catat hasil produksi: produksi <nama produk> <jumlah>, mis. \"produksi Box Nasi 2.000\".\n"
        "Catat barang beli jadi yang masuk: beli jadi <nama produk> <jumlah> harga <harga per pcs>, "
        "mis. \"beli jadi Kardus Pizza 500 harga 2.000\" (harga boleh tidak ditulis).\n"
+       "Jumlah boleh kodi (20 lembar) atau ikat/coli: \"produksi Inner EF 40 kodi\", "
+       "\"beli jadi Inner EF 16 coli isi 50 harga 75.000\" (harga mengikuti satuan yang ditulis).\n"
        "Beberapa produk sekaligus: tulis \"Produksi:\" atau \"Beli jadi:\" lalu satu produk per baris, "
        "mis. \"Box Nasi: 2.000\".\n"
        "Lihat stok: stok barang. Hitung ulang stok barang dan bahan: update stok.")
-_PRICE_SUFFIX = re.compile(r"\s+(?:harga|@)\s*(?P<price>\S+)$", re.IGNORECASE)
+_PRICE_SUFFIX = re.compile(r"\s+(?:harga|@)\s*(?P<price>\S+(?:\s+per\s+[a-z]+)?)$", re.IGNORECASE)
+_UNIT_WORDS = "|".join(sorted(UNITS, key=len, reverse=True))
+_AMOUNT_SUFFIX = re.compile(r"(?:^|\s)(?P<amount>[0-9][0-9.,]*(?:\s*(?:" + _UNIT_WORDS + r"))?"
+                            r"(?:\s+isi\s+[0-9][0-9.]*(?:\s*(?:pcs|lbr|lembar))?)?)$", re.IGNORECASE)
 
 
 def _key(name):
@@ -63,49 +72,58 @@ class FormError(ValueError):
     """An unreadable record; the message says what to fix."""
 
 
-def _pieces(raw):
-    value = " ".join(raw.split()).casefold().removesuffix(" pcs").strip()
-    try:
-        pieces = _quantity(value, "pcs")
-    except ValueError:
-        pieces = None
-    if pieces is None or pieces != pieces.to_integral_value() or pieces > MAX_PIECES:
-        raise FormError(f"jumlah \"{raw.strip()}\": tulis jumlah pcs bulat, mis. 2.000")
-    return int(pieces)
-
-
 def _line(line, products, kind):
-    """(product row, pieces, price or None) from `Box Nasi 2.000`, `Box Nasi: 2.000` or `...; 2.000`."""
-    price = None
+    """(product row, (pieces, unit, size, units), price or None, price unit) from `Box Nasi 2.000`,
+    `Box Nasi: 2.000`, `...; 2.000`, `Inner EF 40 kodi` or `Inner EF 16 coli isi 50 harga 75.000`."""
+    price, price_unit = None, None
     match = _PRICE_SUFFIX.search(line)
     if match is not None:
         if kind != "PURCHASE":
             raise FormError(f"baris \"{line.strip()}\": harga hanya untuk beli jadi")
         try:
-            price = _price(match["price"])
-        except ValueError:
-            raise FormError(f"harga \"{match['price']}\" tidak terbaca; tulis mis. 2.000") from None
+            raw_price, price_unit = split_price_unit(match["price"])
+            price = _price(raw_price)
+        except (ValueError, UnitError):
+            raise FormError(f"harga \"{match['price']}\" tidak terbaca; tulis mis. 2.000 atau "
+                            "30.000 per kodi") from None
+        if not re.search(r"(?:/|per)", match["price"], re.IGNORECASE):
+            price_unit = None
         line = line[:match.start()]
     separator = max(line.rfind(":"), line.rfind(";"))
     if separator >= 0:
         name, raw = line[:separator], line[separator + 1:]
     else:
-        words = line.split()
-        if words and words[-1].casefold() == "pcs":
-            words = words[:-1]
-        name, raw = " ".join(words[:-1]), (words[-1] if words else "")
-        if not raw[:1].isdigit():
-            name, raw = " ".join(words), ""
+        found_amount = _AMOUNT_SUFFIX.search(line.strip())
+        name, raw = (line.strip()[:found_amount.start()], found_amount["amount"]) if found_amount else (line, "")
     if not name.strip() or not raw.strip():
         raise FormError(f"baris \"{line.strip()}\": tulis nama produk lalu jumlahnya, mis. \"Box Nasi 2.000\"")
     found = next((product for product in products if _key(product[1]) == _key(name)), None)
     if found is None:
         raise FormError(f"produk \"{' '.join(name.split())}\" tidak ada; ketik produk untuk melihat daftar")
-    return found, _pieces(raw), price
+    bundle = found[4] if len(found) > 4 else None
+    try:
+        amount = parse_amount(raw, bundle, found[1])
+    except UnitError as error:
+        raise FormError(str(error)) from None
+    if price_unit == "ikat" and amount[1] != "ikat" and not bundle:
+        raise FormError(f"isi ikat {found[1]} belum dicatat; tulis harga per pcs atau per kodi, atau \"16 ikat isi 50\"")
+    return found, amount, price, price_unit or amount[1]
+
+
+def price_basis(price, price_unit, amount, bundle):
+    """(price, unit, pieces in it) to keep: per kodi, per ikat of the product's isi, else per piece."""
+    _, unit, size, _ = amount
+    if price_unit != unit:
+        size = 20 if price_unit == "kodi" else 1 if price_unit == "pcs" else bundle
+        unit = price_unit
+    if unit == "ikat" and size != bundle:
+        return rounded(price / size), "pcs", 1
+    return price, unit, size
 
 
 def parse_record(text, products, kind):
-    """[(product row, pieces, price)]; products: (product_id, name, size, stock)."""
+    """[(product row, (pieces, unit, size, units), price, price unit)];
+    products: (product_id, name, size, stock, pieces in an ikat)."""
     if len(text) > FORM_LIMIT:
         raise FormError(f"terlalu panjang (paling banyak {FORM_LIMIT} huruf)")
     lines = [line for line in text.splitlines() if line.strip()]
@@ -118,16 +136,23 @@ def parse_record(text, products, kind):
         raise FormError(f"paling banyak {MAX_LINES} produk sekali kirim")
     rows, seen = [], set()
     for line in body:
-        product, pieces, price = _line(line.lstrip(" :"), products, kind)
+        product, amount, price, price_unit = _line(line.lstrip(" :"), products, kind)
         if product[0] in seen:
             raise FormError(f"produk \"{product[1]}\" ditulis dua kali")
         seen.add(product[0])
-        rows.append((product, pieces, price))
+        rows.append((product, amount, price, price_unit))
     return rows
 
 
-def pieces_text(number):
-    return f"{number:,}".replace(",", ".") + " pcs"
+def pieces_text(number, bundle=None, kodi=False):
+    return _pieces_text(number, bundle, kodi)
+
+
+def _kodi(tx):
+    """Products sold or bought per kodi, whose stock is also shown in kodi."""
+    if not tx.units_ready():
+        return set()
+    return {product_id for product_id, (sale, buy, _) in tx.product_units().items() if "kodi" in (sale, buy)}
 
 
 class ProductStock:
@@ -160,9 +185,11 @@ class ProductStock:
         rows = tx.product_stock()
         if not rows:
             return "Belum ada produk. Ketik produk untuk cara menambah.\n\n" + HOW
-        lines, size = [f"Stok barang jadi ({len(rows)} produk):"], 0
-        for shown, (_, name, product_size, stock) in enumerate(rows):
-            line = f"- {name}" + (f" · {product_size}" if product_size else "") + f": {pieces_text(stock)}"
+        lines, size, kodi = [f"Stok barang jadi ({len(rows)} produk):"], 0, _kodi(tx)
+        for shown, (product_id, name, product_size, stock, bundle) in enumerate(rows):
+            line = (f"- {name}" + (f" · {product_size}" if product_size else "")
+                    + f": {pieces_text(stock, bundle, product_id in kodi)}"
+                    + (f" · isi ikat {bundle}" if bundle else ""))
             if size + 1 + len(line) > LIST_BUDGET:
                 lines.append(f"... dan {len(rows) - shown} produk lain")
                 break
@@ -179,14 +206,27 @@ class ProductStock:
             return [Reply(actor.chat_id, f"{TITLES[kind]} tidak bisa dibaca: {error}.\n\n{HOW}")]
         reference = operator_reference(actor.user_id)
         prices = kind == "PURCHASE" and tx.costs_ready()
+        units, kodi = tx.units_ready(), _kodi(tx)
         shown = []
-        for (product_id, name, _, _), pieces, price in rows:
-            _, after = tx.add_product_stock(product_id, kind, pieces, price, reference)
-            line = f"- {name}: +{pieces_text(pieces)} → stok {pieces_text(after)}"
+        for product, amount, price, price_unit in rows:
+            product_id, name, bundle = product[0], product[1], product[4]
+            pieces, unit, size, count = amount
+            kept = None
             if price is not None:
-                line += f" (harga {rupiah(price)} per pcs)"
+                kept = price_basis(price, price_unit, amount, bundle)
+                if not units and kept[1] != "pcs":
+                    kept = (rounded(kept[0] / kept[2]), "pcs", 1)
+            if kept is not None and units:
+                _, after = tx.add_product_stock(product_id, kind, pieces, kept[0], reference,
+                                                price_unit=(kept[1], kept[2]))
+            else:
+                _, after = tx.add_product_stock(product_id, kind, pieces, kept and kept[0], reference)
+            written = pieces_text(pieces) if unit == "pcs" else f"{units_text(count, unit, size)} = {pieces_text(pieces)}"
+            line = f"- {name}: +{written} → stok {pieces_text(after, bundle, unit == 'kodi' or product_id in kodi)}"
+            if price is not None:
+                line += f" (harga {rupiah(price)} per {price_unit})"
                 if prices:
-                    tx.set_buy_price(product_id, price)
+                    tx.set_buy_price(product_id, kept[0], kept[1] if units else None)
             shown.append(line)
         body = "\n".join(shown)
         replies = [Reply(actor.chat_id, f"✅ {TITLES[kind]} tercatat:\n{body}\n"

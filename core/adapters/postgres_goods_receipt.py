@@ -902,7 +902,7 @@ class _Transaction:
         ).fetchone()
 
     def save_product(self, product_id, name, size, sale_price, lines, actor_reference,
-                     joining=None, buy_price=None, work=()):
+                     joining=None, buy_price=None, work=(), sale_unit=None, buy_unit=None, bundle=None):
         """Add a product (product_id None) or replace one; lines: (material_id, out_count, qty_per_piece);
         work: (rate_id, pieces_per_day). joining, buy_price and work need migration 0023."""
         if product_id is None:
@@ -925,6 +925,10 @@ class _Transaction:
                 "VALUES (%s, %s, %s, %s, %s)",
                 (product_id, number, material_id, out_count, qty),
             )
+        if self.units_ready():
+            self.connection.execute(
+                "UPDATE products SET sale_unit = %s, buy_unit = %s, pieces_per_bundle = %s WHERE product_id = %s",
+                (sale_unit, buy_unit, bundle, product_id))
         if self.costs_ready():
             self.connection.execute("UPDATE products SET joining = %s, buy_price = %s WHERE product_id = %s",
                                     (joining, buy_price, product_id))
@@ -944,10 +948,24 @@ class _Transaction:
         return self.connection.execute(
             "SELECT to_regclass('product_stock_movements') IS NOT NULL").fetchone()[0]
 
-    def product_stock(self):
-        """(product_id, name, size, stock_qty) of every active product, by name."""
+    def units_ready(self):
+        """Whether migration 0026 (satuan kodi dan ikat) is applied."""
         return self.connection.execute(
-            "SELECT product_id, name, size, stock_qty FROM products WHERE is_active ORDER BY lower(name)"
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+            "AND table_name = 'products' AND column_name = 'pieces_per_bundle')").fetchone()[0]
+
+    def product_units(self):
+        """{product_id: (sale_unit, buy_unit, pieces_per_bundle)} of the active products; {} before 0026."""
+        if not self.units_ready():
+            return {}
+        return {row[0]: row[1:] for row in self.connection.execute(
+            "SELECT product_id, sale_unit, buy_unit, pieces_per_bundle FROM products WHERE is_active").fetchall()}
+
+    def product_stock(self):
+        """(product_id, name, size, stock_qty, pieces_per_bundle) of every active product, by name."""
+        bundle = "pieces_per_bundle" if self.units_ready() else "NULL"
+        return self.connection.execute(
+            f"SELECT product_id, name, size, stock_qty, {bundle} FROM products WHERE is_active ORDER BY lower(name)"
         ).fetchall()
 
     def lock_product_stock(self, product_ids):
@@ -960,12 +978,19 @@ class _Transaction:
         return {str(product_id): stock for product_id, stock in rows}
 
     def add_product_stock(self, product_id, kind, delta, unit_price, actor_reference, count_id=None,
-                          sales_note_id=None):
+                          sales_note_id=None, price_unit=None):
         """One movement and the new stock of a product; returns (before, after)."""
         before = self.connection.execute(
             "SELECT stock_qty FROM products WHERE product_id = %s FOR UPDATE", (product_id,)).fetchone()[0]
         after = before + delta
-        if sales_note_id is None:
+        if price_unit is not None:  # 0026: (unit, pieces in it)
+            self.connection.execute(
+                """INSERT INTO product_stock_movements (movement_id, product_id, kind, quantity_delta, balance_after,
+                       unit_price, price_unit, price_unit_size, occurred_at, posting_actor_reference)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s)""",
+                (uuid4(), product_id, kind, delta, after, unit_price, price_unit[0], price_unit[1], actor_reference),
+            )
+        elif sales_note_id is None:
             self.connection.execute(
                 """INSERT INTO product_stock_movements (movement_id, product_id, kind, quantity_delta, balance_after,
                        unit_price, count_id, occurred_at, posting_actor_reference)
@@ -994,7 +1019,8 @@ class _Transaction:
             "SELECT customer_id, name, city FROM customers ORDER BY lower(name), lower(city)").fetchall()
 
     def add_sales_order(self, customer_id, order_date, tempo_days, direct, note, lines, actor_reference):
-        """A new order; lines: (product_id, quantity, unit_price). Returns (order_id, order_number)."""
+        """A new order; lines: (product_id, pieces, price per unit) or, with 0026, (product_id, pieces,
+        price per unit, unit, unit_size, units). Returns (order_id, order_number)."""
         order_id = uuid4()
         number = self.connection.execute(
             """INSERT INTO sales_orders (order_id, customer_id, order_date, tempo_days, direct, note, created_at,
@@ -1002,12 +1028,22 @@ class _Transaction:
                VALUES (%s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING order_number""",
             (order_id, customer_id, order_date, tempo_days, direct, note, actor_reference),
         ).fetchone()[0]
-        for line_number, (product_id, quantity, price) in enumerate(lines, 1):
-            self.connection.execute(
-                "INSERT INTO sales_order_lines (order_id, line_number, product_id, quantity, unit_price) "
-                "VALUES (%s, %s, %s, %s, %s)",
-                (order_id, line_number, product_id, quantity, price),
-            )
+        units = self.units_ready()
+        for line_number, line in enumerate(lines, 1):
+            if units:
+                product_id, quantity, price, unit, size, count = (tuple(line) + ("pcs", 1, line[1]))[:6]
+                self.connection.execute(
+                    "INSERT INTO sales_order_lines (order_id, line_number, product_id, quantity, unit_price, unit, "
+                    "unit_size, unit_quantity) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    (order_id, line_number, product_id, quantity, price, unit, size, count),
+                )
+            else:
+                product_id, quantity, price = line[:3]
+                self.connection.execute(
+                    "INSERT INTO sales_order_lines (order_id, line_number, product_id, quantity, unit_price) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (order_id, line_number, product_id, quantity, price),
+                )
         return order_id, number
 
     def sales_order(self, order_number):
@@ -1021,11 +1057,14 @@ class _Transaction:
         )
 
     def sales_order_lines(self, order_id):
-        """(product_id, product name, quantity, unit_price, delivered) of an order, in order."""
+        """(product_id, product name, pieces, price per unit, delivered pieces, unit, unit_size, units)
+        of an order, in order."""
+        units = "l.unit, l.unit_size, l.unit_quantity" if self.units_ready() else "'pcs', 1, l.quantity"
         return self.connection.execute(
-            """SELECT l.product_id, p.name, l.quantity, l.unit_price,
+            f"""SELECT l.product_id, p.name, l.quantity, l.unit_price,
                       COALESCE((SELECT sum(n.quantity) FROM sales_note_lines n JOIN sales_notes s USING (note_id)
-                                WHERE s.order_id = l.order_id AND n.product_id = l.product_id), 0)::integer
+                                WHERE s.order_id = l.order_id AND n.product_id = l.product_id), 0)::integer,
+                      {units}
                FROM sales_order_lines l JOIN products p USING (product_id)
                WHERE l.order_id = %s ORDER BY l.line_number""",
             (order_id,),
@@ -1052,9 +1091,10 @@ class _Transaction:
 
     def sales_summaries(self, customer_id=None):
         """One dict per order that is not cancelled, newest first: SUMMARY_FIELDS."""
+        amount = "round(unit_quantity * unit_price)" if self.units_ready() else "quantity * unit_price"
         rows = self.connection.execute(
-            """SELECT o.order_number, c.name, c.city, o.customer_id, o.order_date, o.tempo_days, o.direct,
-                      (SELECT COALESCE(sum(quantity * unit_price), 0) FROM sales_order_lines l
+            f"""SELECT o.order_number, c.name, c.city, o.customer_id, o.order_date, o.tempo_days, o.direct,
+                      (SELECT COALESCE(sum({amount}), 0) FROM sales_order_lines l
                        WHERE l.order_id = o.order_id),
                       (SELECT COALESCE(sum(amount), 0) FROM sales_payments p WHERE p.order_id = o.order_id),
                       (SELECT COALESCE(sum(quantity), 0) FROM sales_order_lines l
@@ -1102,9 +1142,11 @@ class _Transaction:
             (actor_reference, order_id),
         )
 
-    def set_buy_price(self, product_id, price):
-        """The ready-made buy price of a product (0023), from its newest purchase."""
+    def set_buy_price(self, product_id, price, unit=None):
+        """The ready-made buy price of a product (0023), from its newest purchase; per `unit` with 0026."""
         self.connection.execute("UPDATE products SET buy_price = %s WHERE product_id = %s", (price, product_id))
+        if unit is not None and self.units_ready():
+            self.connection.execute("UPDATE products SET buy_unit = %s WHERE product_id = %s", (unit, product_id))
 
     def cost_rates(self):
         """(rate_id, name, amount, per_month, days_per_month) of every cost, by name; [] before 0023."""

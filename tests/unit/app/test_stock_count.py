@@ -66,7 +66,8 @@ class FakeTx:
         return self.s.get("products_ready", False)
 
     def product_stock(self):
-        return sorted(((i, n, None, q) for i, (n, q) in self.s.get("products", {}).items()), key=lambda p: p[1].lower())
+        return sorted(((i, n, None, q, None) for i, (n, q) in self.s.get("products", {}).items()),
+                      key=lambda p: p[1].lower())
 
     def lock_product_stock(self, ids):
         return {i: q for i, (n, q) in self.s["products"].items() if i in ids}
@@ -302,6 +303,12 @@ class UpdateStockTests(StockCountTests):
                      "Update stok:\nBarang jadi:\nBox Nasi: 1 kg", "Update stok:\nBox Nasi: 1\nBox Nasi: 2"):
             with self.subTest(form=form):
                 self.assertEqual(self.preview(form=form).text, INVALID)
+
+
+    def test_products_may_be_counted_in_kodi(self):
+        preview = self.preview(form="Update stok:\nBarang jadi:\nBox Nasi: 70 kodi\nLem: 0")
+        self.assertIn("- Box Nasi: 1.500 pcs → 1.400 pcs (berkurang 100 pcs)", preview.text)
+        self.assertIn("- Lem: 3 pcs → 0 pcs", preview.text)
 
 
 if __name__ == "__main__":

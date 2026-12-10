@@ -25,7 +25,8 @@ import re
 
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, WIB, _access, operator_reference
-from core.app.goods_receipt_form import _date, _price, _quantity, rupiah
+from core.app.goods_receipt_form import _date, _price, rupiah
+from core.app.product_units import UnitError, parse_amount, per_piece, pieces_text, rounded, units_text
 
 CREDIT_LIMIT = Decimal(20_000_000)
 DEFAULT_TEMPO = 30
@@ -42,9 +43,12 @@ TEMPLATE = ("Pesanan:\n"
             "Tempo: 30 hari\n"
             "Barang:\n"
             "Box Nasi; 2.000\n"
-            "Kardus Pizza; 500; 2.800")
+            "Kardus Pizza; 500; 2.800\n"
+            "Inner EF Pelangi; 40 kodi; 30.000")
 HOW = ("Catat pesanan: kirim form seperti ini (harga otomatis dari harga jual produk; tulis harga di belakang "
-       "untuk mengganti; Tempo: tunai, 30 hari, 1 bulan, 2 bulan; Tanggal dan Catatan boleh ditulis):\n\n"
+       "untuk mengganti; jumlah boleh pcs, kodi (20 lembar) atau ikat/coli, mis. \"16 coli isi 50\", "
+       "dan harga mengikuti satuan yang ditulis; Tempo: tunai, 30 hari, 1 bulan, 2 bulan; "
+       "Tanggal dan Catatan boleh ditulis):\n\n"
        + TEMPLATE + "\n\n"
        "Jual langsung (barang diambil dan dibayar saat itu): sama, tetapi baris pertama \"Jual langsung:\" "
        "dan \"Bayar: tunai\" atau \"Bayar: transfer\".\n"
@@ -133,15 +137,32 @@ def find_customer(written, customers):
     return found[0]
 
 
-def _pieces(raw, what):
-    value = _key(raw).removesuffix(" pcs").strip()
+def _amount(raw, what, bundle=None):
+    """(pieces, unit, size, units) of `2.000`, `40 kodi`, `16 coli isi 50`."""
     try:
-        number = _quantity(value, "pcs")
-    except ValueError:
-        number = None
-    if number is None or number != number.to_integral_value() or number > 10_000_000:
-        raise FormError(f"jumlah \"{raw.strip()}\" untuk {what}: tulis jumlah pcs bulat, mis. 2.000")
-    return int(number)
+        return parse_amount(raw, bundle, what)
+    except UnitError as error:
+        raise FormError(str(error)) from None
+
+
+def _units(tx):
+    """{product_id: (sale_unit, buy_unit, bundle)}; {} before migration 0026."""
+    return tx.product_units() if tx.units_ready() else {}
+
+
+def line_total(units, price):
+    return rounded(Decimal(units) * Decimal(price))
+
+
+def amount_text(pieces_count, unit, size, units):
+    """`40 kodi (800 pcs)`, `16 ikat isi 50 (800 pcs)` or `2.000 pcs`."""
+    if unit == "pcs":
+        return pieces(pieces_count)
+    return f"{units_text(Decimal(units), unit, size)} ({pieces(pieces_count)})"
+
+
+def price_unit_text(unit):
+    return "" if unit == "pcs" else f"/{unit}"
 
 
 def _product(name, products):
@@ -164,11 +185,14 @@ def _tempo(raw):
     return days
 
 
-def parse_order(text, customers, products, today, direct=False):
-    """{'customer', 'date', 'tempo', 'note', 'method', 'lines': [(product row, pieces, price)]}.
+def parse_order(text, customers, products, today, direct=False, units=None):
+    """{'customer', 'date', 'tempo', 'note', 'method',
+    'lines': [(product row, pieces, price per unit, unit, unit size, units)]}.
 
-    products: (product_id, name, size, sale_price, ...) of the active products.
+    products: (product_id, name, size, sale_price, ...) of the active products;
+    units: {product_id: (sale_unit, buy_unit, pieces in an ikat)} (0026).
     """
+    units = units or {}
     if len(text) > FORM_LIMIT:
         raise FormError(f"form terlalu panjang (paling banyak {FORM_LIMIT} huruf)")
     lines = [line for line in text.splitlines() if line.strip()]
@@ -221,17 +245,22 @@ def parse_order(text, customers, products, today, direct=False):
         if product[0] in seen:
             raise FormError(f"produk \"{product[1]}\" ditulis dua kali")
         seen.add(product[0])
-        count = _pieces(parts[1], product[1])
+        sale_unit, _, bundle = units.get(product[0], (None, None, None))
+        count, unit, size, unit_count = _amount(parts[1], product[1], bundle)
         if len(parts) == 3 and parts[2]:
             try:
                 price = _price(parts[2])
             except ValueError:
                 raise FormError(f"harga \"{parts[2]}\" untuk {product[1]} tidak terbaca; tulis mis. 2.500") from None
         elif product[3] is not None:
-            price = Decimal(product[3])
+            each = per_piece(product[3], sale_unit, bundle)
+            if each is None:
+                raise FormError(f"isi ikat {product[1]} belum dicatat; tulis harganya: "
+                                f"\"{product[1]}; {parts[1]}; 30.000\"")
+            price = rounded(each * size)
         else:
             raise FormError(f"harga jual {product[1]} belum ada; tulis harganya: \"{product[1]}; {parts[1]}; 2.500\"")
-        items.append((product, count, price))
+        items.append((product, count, price, unit, size, unit_count))
     return {"customer": customer, "date": day, "tempo": tempo, "note": note, "method": method, "lines": items}
 
 
@@ -298,32 +327,37 @@ class Sales:
     def _order(self, tx, actor, text, direct, access, today):
         title = "Jual langsung" if direct else "Pesanan"
         try:
-            order = parse_order(text, tx.customers(), tx.products(), today, direct)
+            order = parse_order(text, tx.customers(), tx.products(), today, direct, _units(tx))
         except FormError as error:
             return [Reply(actor.chat_id, f"{title} tidak bisa dibaca: {error}.\n\nContoh:\n{TEMPLATE}")]
+        if not tx.units_ready():  # before migration 0026 a line is kept per piece
+            order["lines"] = [(p, n, rounded(Decimal(price) / size), "pcs", 1, Decimal(n))
+                              for p, n, price, unit, size, count in order["lines"]]
         customer_id, customer, city = order["customer"]
         reference = operator_reference(actor.user_id)
         before = tx.sales_summaries(customer_id)
         order_id, number = tx.add_sales_order(customer_id, order["date"], order["tempo"], direct, order["note"],
-                                              [(p[0], n, price) for p, n, price in order["lines"]], reference)
-        total = sum((n * price for _, n, price in order["lines"]), Decimal(0))
+                                              [(p[0], n, price, unit, size, count)
+                                               for p, n, price, unit, size, count in order["lines"]], reference)
+        total = sum((line_total(line[5], line[2]) for line in order["lines"]), Decimal(0))
         shown = [f"🧾 {order_code(number)} · {customer} ({city})",
                  f"Tanggal: {order['date']:%d-%m-%Y}" + (
                      " · tunai" if order["tempo"] == 0 else
                      f" · tempo {order['tempo']} hari (jatuh tempo "
                      f"{order['date'] + timedelta(days=order['tempo']):%d-%m-%Y})")]
-        shown += [f"- {p[1]}: {pieces(n)} × {rupiah(price)} = {rupiah(n * price)}" for p, n, price in order["lines"]]
+        shown += [f"- {p[1]}: {amount_text(n, unit, size, count)} × {rupiah(price)}{price_unit_text(unit)} = "
+                  f"{rupiah(line_total(count, price))}" for p, n, price, unit, size, count in order["lines"]]
         shown.append(f"Total: {rupiah(total)}")
         if order["note"]:
             shown.append(f"Catatan: {order['note']}")
         warnings = []
         if direct:
-            note_number, stock = tx.add_sales_note(order_id, "ambil", [(p[0], n) for p, n, _ in order["lines"]],
-                                                   reference)
+            note_number, stock = tx.add_sales_note(order_id, "ambil", [(line[0][0], line[1])
+                                                                       for line in order["lines"]], reference)
             if total > 0:
                 tx.add_sales_payment(order_id, total, order["method"], order["date"], reference)
             shown.append(f"Barang diambil (nota {note_code(note_number)}), lunas {order['method']} {rupiah(total)}.")
-            warnings += self._short(stock, {p[0]: p[1] for p, _, _ in order["lines"]})
+            warnings += self._short(stock, {line[0][0]: line[0][1] for line in order["lines"]})
         else:
             warnings += self._credit(before, total, order["tempo"], customer, today)
         body = "\n".join(shown + warnings)
@@ -364,6 +398,7 @@ class Sales:
             return [Reply(actor.chat_id, f"Tulis nota {code} ambil, atau nota {code} kirim.")]
         lines = tx.sales_order_lines(order["order_id"])
         names = {line[0]: line[1] for line in lines}
+        units = _units(tx)
         body = [line for line in text.splitlines() if line.strip()][1:]
         warnings = []
         if not body:
@@ -373,7 +408,7 @@ class Sales:
                                              "untuk melihat notanya.")]
         else:
             try:
-                taken = self._note_lines(body, lines)
+                taken = self._note_lines(body, lines, units)
             except FormError as error:
                 return [Reply(actor.chat_id, f"Nota tidak bisa dibaca: {error}.")]
             left = {line[0]: line[2] - line[4] for line in lines}
@@ -383,7 +418,12 @@ class Sales:
         after = {product_id: value for product_id, _, value in stock}
         shown = [f"🧾 Nota {note_code(number)} · {code} · {order['customer']} ({order['city']}) · barang "
                  f"{MODE_TEXT[mode]}"]
-        shown += [f"- {names[product_id]}: {pieces(n)} → stok {pieces(after[product_id])}" for product_id, n in taken]
+        bundles = {line[0]: line[6] if line[5] == "ikat" else units.get(line[0], (None, None, None))[2]
+                   for line in lines}
+        kodi = {line[0] for line in lines if line[5] == "kodi"}
+        shown += [f"- {names[product_id]}: {pieces_text(n, bundles[product_id], product_id in kodi)} → stok "
+                  f"{pieces(after[product_id])}"
+                  for product_id, n in taken]
         given = {product_id: n for product_id, n in taken}
         rest = [f"{line[1]} {pieces(line[2] - line[4] - given.get(line[0], 0))}" for line in lines
                 if line[2] - line[4] - given.get(line[0], 0) > 0]
@@ -394,7 +434,7 @@ class Sales:
                 + self._notice(access, f"membuat nota penjualan:\n{body_text}"))
 
     @staticmethod
-    def _note_lines(body, lines):
+    def _note_lines(body, lines, units):
         if len(body) > MAX_LINES:
             raise FormError(f"paling banyak {MAX_LINES} baris")
         taken, seen = [], set()
@@ -409,7 +449,8 @@ class Sales:
             if found[0] in seen:
                 raise FormError(f"produk \"{found[1]}\" ditulis dua kali")
             seen.add(found[0])
-            taken.append((found[0], _pieces(raw, found[1])))
+            bundle = found[6] if found[5] == "ikat" else units.get(found[0], (None, None, None))[2]
+            taken.append((found[0], _amount(raw, found[1], bundle)[0]))
         return taken
 
     # Pembayaran dan batal.
@@ -512,7 +553,7 @@ class Sales:
     def _detail(tx, order, today):
         code = order_code(order["order_number"])
         lines = tx.sales_order_lines(order["order_id"])
-        total = sum((line[2] * Decimal(line[3]) for line in lines), Decimal(0))
+        total = sum((line_total(line[7], line[3]) for line in lines), Decimal(0))
         text = [f"🧾 {code} · {order['customer']} ({order['city']})",
                 f"Tanggal: {order['order_date']:%d-%m-%Y}" + (
                     " · jual langsung" if order["direct"] else " · tunai" if order["tempo_days"] == 0 else
@@ -520,7 +561,8 @@ class Sales:
                     f"{order['order_date'] + timedelta(days=order['tempo_days']):%d-%m-%Y})")]
         if order["cancelled_at"] is not None:
             text.append("❌ Dibatalkan.")
-        text += [f"- {line[1]}: {pieces(line[2])} × {rupiah(line[3])} = {rupiah(line[2] * Decimal(line[3]))}"
+        text += [f"- {line[1]}: {amount_text(line[2], line[5], line[6], line[7])} × {rupiah(line[3])}"
+                 f"{price_unit_text(line[5])} = {rupiah(line_total(line[7], line[3]))}"
                  + (f" · diserahkan {pieces(line[4])}" if line[4] else "") for line in lines]
         text.append(f"Total: {rupiah(total)}")
         if order["note"]:
