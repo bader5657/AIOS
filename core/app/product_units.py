@@ -6,6 +6,8 @@ Owner decisions 2026-12-10:
 - An ikat is the same as a coli; what it holds is not fixed (20, 40, 50,
   100 lembar...). A product may say what its ikat usually holds (`Isi ikat:
   50`), and a line may say it for this time (`16 coli isi 40`).
+- Banyaknya is written in lembar, box or kodi (2026-12-10, from the
+  nota); lembar and box are one piece each.
 - A price goes with the unit it is written with: `40 kodi; 30.000` is
   Rp30.000 a kodi. A product's sale or buy price may be per kodi or per
   ikat (`Harga jual: 30.000 per kodi`).
@@ -18,9 +20,11 @@ from core.app.goods_receipt_form import rupiah
 KODI = 20
 MAX_PIECES = 10_000_000
 MAX_BUNDLE = 100_000
-UNITS = {"pcs": "pcs", "lbr": "pcs", "lembar": "pcs", "lb": "pcs", "kodi": "kodi", "kd": "kodi",
+UNITS = {"pcs": "pcs", "lbr": "lembar", "lembar": "lembar", "lb": "lembar", "box": "box", "bx": "box",
+         "dus": "box", "doos": "box", "kodi": "kodi", "kd": "kodi",
          "ikat": "ikat", "ikt": "ikat", "coli": "ikat", "colly": "ikat", "koli": "ikat", "colli": "ikat"}
-NAMES = {"pcs": "pcs", "kodi": "kodi", "ikat": "ikat"}
+NAMES = {"pcs": "pcs", "lembar": "lembar", "box": "box", "kodi": "kodi", "ikat": "ikat"}
+SINGLE = {"pcs", "lembar", "box"}  # one piece each: the unit only names it
 _AMOUNT = re.compile(r"(?P<number>[0-9][0-9.,]*)\s*(?P<unit>[a-z]+)?(?:\s+isi\s+(?P<size>[0-9][0-9.]*)"
                      r"(?:\s*(?:pcs|lbr|lembar))?)?", re.IGNORECASE)
 

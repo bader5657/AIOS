@@ -27,7 +27,7 @@ from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
 from core.app.goods_receipt_form import UNITS, _price, _quantity, quantity_text, rupiah
 from core.app.order_receipts import sheet_key
-from core.app.product_units import MAX_BUNDLE, UnitError, per_piece, price_text, rounded, split_price_unit
+from core.app.product_units import MAX_BUNDLE, SINGLE, UnitError, per_piece, price_text, rounded, split_price_unit
 
 HEADINGS = ("produk:", "produk baru:")
 LABELS = {"nama": "name", "ukuran": "size", "harga jual": "price", "harga": "price", "bahan": "materials",
@@ -276,8 +276,8 @@ def piece_prices(product, units):
 
 
 def _price_line(price, unit, bundle):
-    if not unit or unit == "pcs":
-        return rupiah(price) + " per pcs"
+    if not unit or unit in SINGLE:
+        return f"{rupiah(price)} per {unit or 'pcs'}"
     return f"{price_text(price, unit)} ({rupiah(rounded(per_piece(price, unit, bundle)))} per pcs)"
 
 

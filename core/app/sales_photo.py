@@ -26,9 +26,10 @@ SALES_READING_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "object",
-                "properties": {"name_text": _TEXT, "quantity_text": _TEXT, "price_text": _TEXT,
-                               "total_text": _TEXT},
-                "required": ["name_text", "quantity_text", "price_text", "total_text"],
+                "properties": {"name_text": _TEXT, "quantity_text": _TEXT, "coli_text": _TEXT,
+                               "per_coli_text": _TEXT, "price_text": _TEXT, "total_text": _TEXT},
+                "required": ["name_text", "quantity_text", "coli_text", "per_coli_text", "price_text",
+                             "total_text"],
                 "additionalProperties": False,
             },
         },
@@ -47,11 +48,15 @@ SALES_READING_INSTRUCTIONS = (
     "printed in the header. place: the town or area written with the buyer, e.g. 'Daleman', else empty "
     "string; never a street address. date_text: the nota date exactly as written, e.g. '10/12/26' or "
     "'10 Des 2026', else empty string. "
-    "items: one per written goods row. name_text: the goods as written, e.g. 'Inner EF Pelangi'. "
-    "quantity_text: the amount with its unit as written, e.g. '40 kodi', '50 kd', '16 coli', "
-    "'16 coli isi 50', '800 lbr'. price_text: the price per unit written on that row, e.g. '30.000', "
-    "else empty string. total_text: the row amount written at the right, e.g. '1.200.000', else empty "
-    "string. total_text (top level): the grand total written at the bottom, else empty string. "
+    "The printed columns are usually: Banyaknya, Nama Barang, Isi coli (two columns: coli and Lembar), "
+    "Harga satuan (Rp), Jumlah (Rp). "
+    "items: one per written goods row. name_text: the goods as written in 'Nama Barang', e.g. "
+    "'Inner EF Pelangi'. quantity_text: the 'Banyaknya' column with its unit as written, e.g. '40 kd', "
+    "'50 kodi', '800 lbr', '120 box', '16 coli'. coli_text: the number in the 'Isi coli' column 'coli', else empty "
+    "string. per_coli_text: the number in the 'Isi coli' column 'Lembar' (sheets in one coli), else empty "
+    "string. price_text: the 'Harga satuan' on that row, e.g. '30.000', else empty string. total_text: the "
+    "'Jumlah' on that row, e.g. '1.200.000', else empty string. total_text (top level): the grand total "
+    "written at the bottom, else empty string. "
     "Ignore phone numbers, addresses, bank accounts, signatures and stamps. "
     "unclear: short notes in Indonesian for text you could not read with certainty, e.g. "
     "'harga baris 2: 47.000 atau 41.000'; empty list when clear."
@@ -62,7 +67,8 @@ _NUMBER = re.compile(r"[0-9][0-9.,]*")
 _THOUSANDS = re.compile(r"(?P<n>[0-9]+(?:[.,][0-9]+)?)\s*(?:rb|ribu|k)\b", re.IGNORECASE)
 _QUANTITY = re.compile(r"(?P<n>[0-9][0-9.,]*)\s*(?P<unit>[a-z]+)?\.?(?:\s*(?:isi|@)\s*(?P<size>[0-9][0-9.]*)"
                        r"(?:\s*(?:pcs|lbr|lembar))?)?", re.IGNORECASE)
-_UNIT_WORDS = {"pcs": "pcs", "lbr": "lbr", "lembar": "lbr", "lb": "lbr", "kodi": "kodi", "kd": "kodi",
+_UNIT_WORDS = {"pcs": "pcs", "lbr": "lembar", "lembar": "lembar", "lb": "lembar", "box": "box", "bx": "box",
+               "dus": "box", "doos": "box", "kodi": "kodi", "kd": "kodi",
                "ikat": "ikat", "ikt": "ikat", "coli": "coli", "colly": "coli", "coly": "coli", "koli": "coli",
                "colli": "coli", "cl": "coli"}
 
@@ -110,6 +116,26 @@ def _quantity(value):
     return text
 
 
+def _whole(value):
+    """A written whole count (`16`, `1.000`); None when empty or unreadable."""
+    text = _text(value, 20).rstrip(".,")
+    if re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+", text):
+        return int(text.replace(".", ""))
+    return None
+
+
+def _with_coli(quantity, coli, per_coli):
+    """Banyaknya is what counts (Owner 2026-12-10). The 'Isi coli' columns only give a coli amount its
+    isi, or stand in for an empty Banyaknya; otherwise they are packing notes."""
+    if not per_coli:
+        return quantity
+    if quantity.endswith((" coli", " ikat")):
+        return f"{quantity} isi {per_coli}"
+    if not quantity and coli:
+        return f"{coli} coli isi {per_coli}"
+    return quantity
+
+
 def _when(value):
     text = _text(value, 40)
     match = _SHORT_DATE.fullmatch(text)
@@ -134,7 +160,8 @@ def form_from_sales_reading(reading, direct=False):
         name = _text(item.get("name_text"), 80)
         if not name:
             continue  # an empty row on the paper
-        quantity = _quantity(item.get("quantity_text"))
+        quantity = _with_coli(_quantity(item.get("quantity_text")), _whole(item.get("coli_text")),
+                              _whole(item.get("per_coli_text")))
         if not quantity:
             quantity = "?"
             notes.append(f"⚠️ Jumlah baris {number} ({name}) tidak terbaca; isi sendiri.")

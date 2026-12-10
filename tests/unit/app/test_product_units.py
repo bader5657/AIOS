@@ -9,7 +9,9 @@ from core.app.product_units import (
 class ProductUnitsTests(unittest.TestCase):
     def test_amounts_in_pieces_kodi_and_ikat(self):
         self.assertEqual(parse_amount("800"), (800, "pcs", 1, Decimal(800)))
-        self.assertEqual(parse_amount("2.000 lbr"), (2000, "pcs", 1, Decimal(2000)))
+        self.assertEqual(parse_amount("2.000 lbr"), (2000, "lembar", 1, Decimal(2000)))
+        self.assertEqual(parse_amount("120 box"), (120, "box", 1, Decimal(120)))
+        self.assertEqual(parse_amount("120 dus"), (120, "box", 1, Decimal(120)))
         self.assertEqual(parse_amount("40 kodi"), (800, "kodi", 20, Decimal(40)))
         self.assertEqual(parse_amount("50 kd"), (1000, "kodi", 20, Decimal(50)))
         self.assertEqual(parse_amount("16 coli", 50), (800, "ikat", 50, Decimal(16)))

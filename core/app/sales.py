@@ -30,7 +30,7 @@ import time
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, WIB, _access, operator_reference
 from core.app.goods_receipt_form import _date, _price, rupiah
-from core.app.product_units import UnitError, parse_amount, per_piece, pieces_text, rounded, units_text
+from core.app.product_units import SINGLE, UnitError, parse_amount, per_piece, pieces_text, rounded, units_text
 
 CREDIT_LIMIT = Decimal(20_000_000)
 DEFAULT_TEMPO = 30
@@ -175,6 +175,8 @@ def amount_text(pieces_count, unit, size, units):
     """`40 kodi (800 pcs)`, `16 ikat isi 50 (800 pcs)` or `2.000 pcs`."""
     if unit == "pcs":
         return pieces(pieces_count)
+    if unit in SINGLE:
+        return units_text(Decimal(units), unit, size)
     return f"{units_text(Decimal(units), unit, size)} ({pieces(pieces_count)})"
 
 

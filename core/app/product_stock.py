@@ -114,7 +114,7 @@ def price_basis(price, price_unit, amount, bundle):
     """(price, unit, pieces in it) to keep: per kodi, per ikat of the product's isi, else per piece."""
     _, unit, size, _ = amount
     if price_unit != unit:
-        size = 20 if price_unit == "kodi" else 1 if price_unit == "pcs" else bundle
+        size = 20 if price_unit == "kodi" else bundle if price_unit == "ikat" else 1
         unit = price_unit
     if unit == "ikat" and size != bundle:
         return rounded(price / size), "pcs", 1
@@ -214,14 +214,15 @@ class ProductStock:
             kept = None
             if price is not None:
                 kept = price_basis(price, price_unit, amount, bundle)
-                if not units and kept[1] != "pcs":
+                if not units:  # before migration 0026 a price is kept per piece
                     kept = (rounded(kept[0] / kept[2]), "pcs", 1)
             if kept is not None and units:
                 _, after = tx.add_product_stock(product_id, kind, pieces, kept[0], reference,
                                                 price_unit=(kept[1], kept[2]))
             else:
                 _, after = tx.add_product_stock(product_id, kind, pieces, kept and kept[0], reference)
-            written = pieces_text(pieces) if unit == "pcs" else f"{units_text(count, unit, size)} = {pieces_text(pieces)}"
+            written = (pieces_text(pieces) if unit == "pcs" else units_text(count, unit, size) if size == 1
+                       else f"{units_text(count, unit, size)} = {pieces_text(pieces)}")
             line = f"- {name}: +{written} → stok {pieces_text(after, bundle, unit == 'kodi' or product_id in kodi)}"
             if price is not None:
                 line += f" (harga {rupiah(price)} per {price_unit})"
