@@ -49,6 +49,7 @@ PICKS = "po_choice"  # snapshot key of the Ganti PO picks: {item index: PO line 
 CHOICE_BUTTONS = 40
 PRICE_CHANGE = Decimal("0.20")
 QUANTITY_FACTOR = 3
+WRITTEN_SHOWN = 40  # characters of a written sheet name shown in the preview
 PREVIEW_LIMIT = 3900  # Telegram allows 4096 characters; the token line is included.
 WIB = timezone(timedelta(hours=7))
 CONFIRM_COMMAND = "konfirmasi_barang"
@@ -317,7 +318,11 @@ class GoodsReceipt:
             if mark_new and tx.material_state(item["name"], item["unit"]) is None:
                 text += " [bahan baru]"
             if "written" in item:
-                text += " [tertulis: " + json.dumps(item["written"], ensure_ascii=False) + "]"
+                # Cut in the preview only (the whole text is kept): 20 long written
+                # names must still fit one Telegram message.
+                written = item["written"] if len(item["written"]) <= WRITTEN_SHOWN \
+                    else item["written"][:WRITTEN_SHOWN - 1] + "…"
+                text += " [tertulis: " + json.dumps(written, ensure_ascii=False) + "]"
             lines.append(text)
         if total:
             lines.append("Total: " + rupiah(total) + ("" if priced else " (sebagian tanpa harga)"))

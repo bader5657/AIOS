@@ -363,6 +363,12 @@ class GoodsReceiptTests(unittest.TestCase):
         preview = self.app.handle(OWNER, 1, "Supplier: A\nBarang:\n" + lines)
         self.assertIn("konfirmasi_barang", preview)
         self.assertIn('"SH EF 719x565 K125/M125/M125"', preview)
+        self.assertIn('[tertulis: "Sheet E Flute 719x565 K125/M125/M125 po…"]', preview)
+        quoted = "".join(f'Sheet E Flute {700 + n}x565 K125/M125/M125 {chr(34) * 43}; 10 lembar\n'
+                         for n in range(20))
+        preview = self.app.handle(OWNER, 2, "Supplier: A\nBarang:\n" + quoted)
+        self.assertIn("konfirmasi_barang", preview)
+        self.assertLessEqual(len(preview), 4096)
 
     def test_operator_reference_matches_migration_0005_pattern(self):
         reference = operator_reference(42)
