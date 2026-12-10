@@ -86,7 +86,8 @@ diambil dan lunas.
 
 ## Belum di tahap ini
 
-- **Nota/invoice PDF** ke Owner dan Admin (10b-2).
+- **Nota/invoice PDF** ke Owner dan Admin (10b-2). Keputusan Owner 2026-12-10: tempo dan jatuh tempo
+  **tidak dicetak** di nota/invoice untuk pelanggan (catatan bisnis saja); di bot tetap terlihat.
 - Laporan penjualan per bulan dan per produk, dan pengingat jatuh tempo di
   rekap pagi (10c).
 
