@@ -65,6 +65,8 @@ UPDATE_HELP = ("Cara update stok barang jadi dan bahan:\n"
                "3. Kirim. Bot menampilkan selisihnya, lalu tekan Simpan.")
 INVALID = ("Form sisa bahan tidak bisa dibaca. Setiap baris: nama bahan: jumlah, misalnya "
            "\"SH EF 1200x1020: 2.500\". Jumlah lembar harus bulat. Ketik sisa bahan untuk form baru.")
+PRODUCTS_CHANGED = ("Stok berubah sejak pratinjau (mungkin ada produksi, penjualan, barang masuk, atau produk "
+                    "dihapus). Tidak ada yang disimpan. Ketik update stok untuk form baru, lalu hitung ulang.")
 CHANGED = ("Stok berubah sejak pratinjau (mungkin ada barang masuk yang baru disimpan). "
            "Tidak ada yang disimpan. Ketik sisa bahan untuk form baru, lalu hitung ulang.")
 
@@ -303,7 +305,8 @@ class StockCount:
         if any(current.get(line.get("material_id", line.get("product_id"))) != Decimal(line["system"])
                for line in lines):
             tx.supersede_count_drafts(actor.user_id)
-            return [Reply(actor.chat_id, CHANGED)]
+            products = any("product_id" in line for line in lines)
+            return [Reply(actor.chat_id, PRODUCTS_CHANGED if products else CHANGED)]
         count_id = tx.post_count(row, operator_reference(actor.user_id))
         tx.consume_count(token, count_id)
         low = ""

@@ -6,7 +6,9 @@ import unittest
 from core.app.business_members import Reply
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
-from core.app.stock_count import CHANGED, EDITED, INVALID, StockCount, input_kind, parse_counts
+from core.app.stock_count import (
+    CHANGED, EDITED, INVALID, PRODUCTS_CHANGED, StockCount, input_kind, parse_counts,
+)
 
 OWNER = Actor(42, 42, "private", False)
 KARYAWAN = Actor(7, 7, "private", False)
@@ -292,7 +294,7 @@ class UpdateStockTests(StockCountTests):
     def test_a_product_changed_after_the_preview_is_refused(self):
         preview = self.preview(form="Update stok:\nBarang jadi:\nBox Nasi: 1.000")
         self.store["products"]["p1"] = ("Box Nasi", 2000)  # production recorded meanwhile
-        self.assertEqual([r.text for r in self.app.press(OWNER, preview.buttons[0][1])], [CHANGED])
+        self.assertEqual([r.text for r in self.app.press(OWNER, preview.buttons[0][1])], [PRODUCTS_CHANGED])
         self.assertEqual(self.store["posted"], [])
 
     def test_bad_product_lines(self):

@@ -17,7 +17,7 @@ from test_products_postgres import ADMIN, FORM, WORKER, ProductCostsPostgresTest
 from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions  # noqa: E402
 from core.app.goods_receipt import operator_reference  # noqa: E402
 from core.app.product_stock import ProductStock  # noqa: E402
-from core.app.stock_count import CHANGED, StockCount  # noqa: E402
+from core.app.stock_count import PRODUCTS_CHANGED, StockCount  # noqa: E402
 
 STOCK_GRANTS = (ROOT / "scripts/admin/product_stock_runtime_role.sql").read_text()
 
@@ -73,7 +73,7 @@ class ProductStockPostgresTests(ProductCostsPostgresTests):
         self.say(OWNER, FORM)
         preview = self.counts.handle(OWNER, 90, "Update stok:\nBarang jadi:\nBox Nasi: 10")[0]
         self.record(OWNER, "produksi Box Nasi 5")
-        self.assertEqual([r.text for r in self.counts.press(OWNER, preview.buttons[0][1])], [CHANGED])
+        self.assertEqual([r.text for r in self.counts.press(OWNER, preview.buttons[0][1])], [PRODUCTS_CHANGED])
         self.assertEqual(self.query("SELECT stock_qty FROM products WHERE is_active"), [(5,)])
         with self.assertRaises(psycopg.errors.InsufficientPrivilege), psycopg.connect(self.dsn) as connection:
             connection.execute("DELETE FROM product_stock_movements")
