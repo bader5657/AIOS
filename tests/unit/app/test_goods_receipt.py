@@ -330,15 +330,32 @@ class GoodsReceiptTests(unittest.TestCase):
                                   "SH EF 510x920 K150/M125/M125; 50 lembar\n"
                                   "SH EF 630x560 K150/M125/M125; 5 lembar\n"
                                   "SH EF 700x565 K125/M125/M125; 5 lembar")
-        self.assertIn('⚠️ "SH EF 560x630 K150/M125/M125" bahan baru, tetapi ukurannya terbalik dari '
-                      '"SH EF 630x560 K150/M125/M125". Kalau barangnya sama, tulis seperti yang sudah ada '
-                      "supaya stoknya jadi satu.", preview)
+        # A sheet written the other way round takes the known name (Owner 2026-12-10).
+        self.assertIn('1. "SH EF 630x560 K150/M125/M125" — 50 lembar [tertulis: "SH EF 560x630 K150/M125/M125"]',
+                      preview)
+        self.assertNotIn("terbalik", preview)
         self.assertIn('⚠️ "SH EF 510x920 K150/M125/M125" bahan baru; ukuran ini sudah ada sebagai '
                       '"SH EF 920x510 K125/M125/M125". Periksa gramaturnya.', preview)
         self.assertNotIn('"SH EF 630x560 K150/M125/M125" bahan baru', preview)  # known material
         self.assertNotIn('"SH EF 700x565', preview.partition("Perhatian")[2])  # size never seen
         self.app.handle(OWNER, 11, "konfirmasi_barang " + self.token(preview))
         self.assertEqual(len(self.store["posted"]), 2)
+        self.assertEqual(self.store["stock"][("sh ef 630x560 k150/m125/m125", "sheet")], 155)
+
+    def test_sheets_are_stored_under_one_name_however_they_are_written(self):
+        self.save(1, "Supplier: A\nBarang:\nSheet E Flute 700x565 K125/M125/M125; 100 lembar\n"
+                     "Kertas Duplex 700x565; 10 lembar")
+        self.assertEqual(sorted(self.store["names"].values()),
+                         ["Kertas Duplex 700x565", "SH EF 700x565 K125/M125/M125"])
+        preview = self.app.handle(OWNER, 10, "Supplier: A\nBarang:\n"
+                                  "sheet e-flute 565 x 700 k125 / m125/m125; 50 lembar\n"
+                                  "SH SF 900x900 WK 150/M125; 5 lembar")
+        self.assertIn('1. "SH EF 700x565 K125/M125/M125" — 50 lembar '
+                      '[tertulis: "sheet e-flute 565x700 k125/m125/m125"]', preview)
+        self.assertIn('2. "SH SF 900x900 WK150/M125" — 5 lembar [bahan baru] [tertulis: "SH SF 900x900 WK 150/M125"]',
+                      preview)
+        self.app.handle(OWNER, 11, "konfirmasi_barang " + self.token(preview))
+        self.assertEqual(self.store["stock"][("sh ef 700x565 k125/m125/m125", "sheet")], 150)
 
     def test_operator_reference_matches_migration_0005_pattern(self):
         reference = operator_reference(42)

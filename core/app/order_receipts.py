@@ -40,6 +40,15 @@ def sheet_key(name):
     'SH EF 700x565 K125/M125/M125', 'ef 565 x 700 k125 / m125/m125' and
     'Sheet E Flute 700x565 K125/M125/M125' are one sheet; 'WK 150/M125' is 'WK150/M125'.
     """
+    parts = sheet_parts(name)
+    if parts is None:
+        return None
+    category, width, length, grammage = parts
+    return category.casefold(), min(width, length), max(width, length), grammage.casefold()
+
+
+def sheet_parts(name):
+    """(category, width, length, grammage) as written, upper case, else None."""
     plain = " ".join(str(name).split()).casefold()
     for pattern, category in _CATEGORY_WORDS:
         plain = pattern.sub(category, plain)
@@ -48,11 +57,40 @@ def sheet_key(name):
         return None
     from core.app.purchase_order import grammage_text  # here: purchase_order imports this module
     try:
-        grammage = grammage_text(match["grammage"]).casefold()
+        grammage = grammage_text(match["grammage"])
     except ValueError:
         return None
-    width, length = int(match["width"]), int(match["length"])
-    return match["category"], min(width, length), max(width, length), grammage
+    return match["category"].upper(), int(match["width"]), int(match["length"]), grammage
+
+
+def uniform_names(items, stock):
+    """The items with every sheet named one way, so its stock stays on one line.
+
+    stock: (name, quantity, unit) of the active materials. A sheet takes the
+    name of a material already in stock with the same category, size (either
+    way round) and grammage, an 'SH ...' name first, then the one with most
+    stock; else 'SH EF 700x565 K125/M125/M125' in the order written. An item
+    whose name changes keeps what was written in 'written'.
+    """
+    known = {}
+    for name, quantity, unit in stock:
+        key = sheet_key(name) if unit == "sheet" else None
+        if key is not None:
+            known.setdefault(key, []).append((not name.casefold().startswith("sh "), -quantity, name))
+    result = []
+    for item in items:
+        parts = sheet_parts(item["name"]) if item["unit"] == "sheet" else None
+        if parts is None:
+            result.append(item)
+            continue
+        category, width, length, grammage = parts
+        same = sorted(known.get(sheet_key(item["name"]), []))
+        name = same[0][2] if same else f"SH {category} {width}x{length} {grammage}"
+        if name == item["name"]:
+            result.append(item)
+        else:
+            result.append(dict(item, name=name, written=item.get("written", item["name"])))
+    return result
 
 
 def line_key(line):

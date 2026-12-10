@@ -254,7 +254,8 @@ class _Transaction:
                     partial_qty, total_qty, unit, status, unit_price, line_total)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'POSTED',%s,%s)""",
                 # Database formula: total = full colly x qty per colly + loose qty.
-                (item_id, receipt_id, number, item["name"], " ".join(item["name"].split()),
+                # As written on the note; the stock name may be the uniform one.
+                (item_id, receipt_id, number, item.get("written", item["name"]), " ".join(item["name"].split()),
                  material_id, full, per_colly, loose, quantity, item["unit"], price, line_total(item)),
             )
             if matches[number - 1] is not None:
