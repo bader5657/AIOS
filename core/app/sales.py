@@ -813,7 +813,10 @@ class Sales:
         if twin:
             return [Reply(actor.chat_id, f"Data pelanggan tidak diubah: sudah ada pelanggan {twin[0][1]} "
                                          f"({twin[0][2]}). Pakai nama atau kota lain.")]
-        tx.update_customer(customer_id, changes, operator_reference(actor.user_id))
+        twin = tx.update_customer(customer_id, changes, operator_reference(actor.user_id))
+        if twin is not None:  # registered meanwhile
+            return [Reply(actor.chat_id, f"Data pelanggan tidak diubah: sudah ada pelanggan {twin[0]} "
+                                         f"({twin[1]}). Pakai nama atau kota lain.")]
         shown = [f"👤 {name} ({city})"] + [
             f"- {label}: {current[field] or '(kosong)'} → {changes[field][1] or '(kosong)'}"
             for label, field in CUSTOMER_LABELS if field in changes]
@@ -835,14 +838,15 @@ class Sales:
         shown = [f"📅 {code} · {order['customer']} ({order['city']}): tanggal pesanan {old:%d-%m-%Y} → "
                  f"{day:%d-%m-%Y}"]
         if order["direct"]:
-            # A direct sale is handed over and paid on its day: those days move with it.
+            # A direct sale is handed over and paid on its day: those days move with it, also a note
+            # made before migration 0027, whose day was filled in from when it was saved.
             for number, *_ in tx.sales_notes_of(order["order_id"]):
                 note = tx.sales_note(number)
-                if note["note_date"] == old:
-                    tx.set_note_date(note["note_id"], old, day, reference)
+                if note["note_date"] != day:
+                    tx.set_note_date(note["note_id"], note["note_date"], day, reference)
             for payment_id, _, _, paid_on in tx.sales_payment_rows(order["order_id"]):
-                if paid_on == old:
-                    tx.set_payment_date(payment_id, old, day, reference)
+                if paid_on != day:
+                    tx.set_payment_date(payment_id, paid_on, day, reference)
             shown.append("Tanggal nota dan pembayaran jual langsung ikut diubah.")
         elif order["tempo_days"]:
             shown.append(f"Jatuh tempo sekarang {day + timedelta(days=order['tempo_days']):%d-%m-%Y}.")
