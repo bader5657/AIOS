@@ -37,6 +37,7 @@ on:
       - 'core/app/purchase_report.py'
       - 'core/app/xlsx.py'
       - 'core/app/price_history.py'
+      - 'core/app/material_usage.py'
       - 'core/app/stock_minimums.py'
       - 'migrations/postgres/0017*'
       - 'scripts/admin/material_minimums_runtime_role.sql'

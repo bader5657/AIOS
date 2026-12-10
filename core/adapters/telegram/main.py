@@ -26,6 +26,7 @@ from core.adapters.telegram.business_members import (
 from core.adapters.telegram.purchase_report import configured_purchase_report, handle_purchase_report
 from core.adapters.telegram.goods_export import configured_goods_export, handle_goods_export
 from core.adapters.telegram.price_history import configured_price_history, handle_price_history
+from core.adapters.telegram.material_usage import configured_material_usage, handle_material_usage
 from core.adapters.telegram.purchase_order import (
     configured_purchase_order,
     handle_purchase_order,
@@ -120,6 +121,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_stock_count(update, getattr(context, "bot_data", {}).get("stock_count")):
         return
     if await handle_purchase_report(update, getattr(context, "bot_data", {}).get("purchase_report")):
+        return
+    if await handle_material_usage(update, getattr(context, "bot_data", {}).get("material_usage")):
         return
     if await handle_purchase_order(update, getattr(context, "bot_data", {}).get("purchase_order"), reader):
         return
@@ -237,6 +240,7 @@ def main():
     app.bot_data["stock_count"] = configured_stock_count()
     app.bot_data["receipt_correction"] = configured_receipt_correction()
     app.bot_data["purchase_report"] = configured_purchase_report()
+    app.bot_data["material_usage"] = configured_material_usage()
     app.bot_data["goods_export"] = configured_goods_export()
     app.bot_data["price_history"] = configured_price_history()
     app.bot_data["stock_minimums"] = configured_stock_minimums()
@@ -292,6 +296,10 @@ def main():
     )
     print(
         "Purchase report: " + ("enabled" if app.bot_data["purchase_report"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
+        "Material usage: " + ("enabled" if app.bot_data["material_usage"] is not None else "DISABLED"),
         flush=True,
     )
     print(

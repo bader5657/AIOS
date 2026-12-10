@@ -44,7 +44,9 @@ ekspor Excel (`ekspor`, `docs/business/ekspor_excel.md`; journal
 `Goods export: enabled`) dan laporan pembelian (`laporan pembelian`,
 `docs/business/laporan_pembelian.md`; journal `Purchase report: enabled`)
 tidak punya pengaturan sendiri; selalu aktif
-bersama barang masuk.
+bersama barang masuk. Laporan pemakaian bahan (`pemakaian`,
+`docs/business/pemakaian_bahan.md`; journal `Material usage: enabled`)
+aktif bersama sisa bahan.
 
 Ketergantungan: **supplier, sisa bahan, koreksi dan batas stok** hanya jalan bila barang
 masuk juga aktif. **Baca foto** tetap tertulis `aktif` di `status`, tetapi

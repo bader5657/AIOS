@@ -437,6 +437,23 @@ class _Transaction:
             (start, end),
         ).fetchone()[0]
 
+    # Pemakaian bahan (rencana F2, docs/business/pemakaian_bahan.md).
+
+    def usage_lines(self, start, end):
+        """(count id, material, unit, quantity delta) of the sisa bahan counts made in [start, end) WIB
+        days that changed a material: negative is usage, positive more than the system had."""
+        return self.connection.execute(
+            """SELECT c.count_id, s.name, m.unit, m.quantity_delta
+               FROM inventory_movements m
+               JOIN stock_count_lines l ON l.count_line_id = m.source_count_line_id
+               JOIN stock_counts c ON c.count_id = l.count_id
+               JOIN material_stock s ON s.material_id = m.material_id
+               WHERE c.counted_at >= (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
+                 AND c.counted_at < (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
+               ORDER BY c.counted_at, s.name""",
+            (start, end),
+        ).fetchall()
+
     # Ekspor Excel (rencana F4, docs/business/ekspor_excel.md).
 
     def export_lines(self, start, end, limit):
