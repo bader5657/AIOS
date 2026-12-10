@@ -74,8 +74,9 @@ def uniform_names(items, stock):
     stock: (name, quantity, unit) of the active materials. A sheet takes the
     name of a material already in stock with the same category, size (either
     way round) and grammage, an 'SH ...' name first, then the one with most
-    stock; else 'SH EF 700x565 K125/M125/M125' in the order written. An item
-    whose name changes keeps what was written in 'written'.
+    stock; else 'SH EF 700x565 K125/M125/M125' in the order first written, and
+    the same sheet later in the note, however written, takes that name too.
+    An item whose name changes keeps what was written in 'written'.
     """
     known = {}
     for name, quantity, unit in stock:
@@ -89,8 +90,10 @@ def uniform_names(items, stock):
             result.append(item)
             continue
         category, width, length, grammage = parts
-        same = sorted(known.get(sheet_key(item["name"]), []))
+        key = sheet_key(item["name"])
+        same = sorted(known.get(key, []))
         name = same[0][2] if same else f"SH {category} {width}x{length} {grammage}"
+        known.setdefault(key, [(False, 0, name)])
         if name == item["name"]:
             result.append(item)
         else:
@@ -125,8 +128,8 @@ NONE = "none"
 
 
 def line_ref(line):
-    """Short reference of a PO line for a button: first 8 hex digits of the PO, line number."""
-    return f"{line['order_id'].hex[:8]}-{line['line_number']}"
+    """Reference of a PO line for a button: the PO's 32 hex digits, line number."""
+    return f"{line['order_id'].hex}-{line['line_number']}"
 
 
 def plan(items, lines, choices=None):
@@ -135,7 +138,9 @@ def plan(items, lines, choices=None):
     lines: the supplier's PO lines that still wait for goods, oldest PO
     first, each with quantity and received so far. Items of one note count in
     turn. choices: {item index (str): line_ref or NONE} picked by the person;
-    a pick whose line is no longer waiting falls back to the oldest open one.
+    a picked line is used even when already complete (the Owner chose it);
+    a pick no longer in `lines` (its PO cancelled, closed or complete) falls
+    back to the oldest open one.
     """
     choices = choices or {}
     received = {(line["order_id"], line["line_number"]): Decimal(line["received"]) for line in lines}
@@ -159,7 +164,7 @@ def plan(items, lines, choices=None):
 
 
 def candidates(item, lines):
-    """The PO lines a sheet could go to, oldest PO first."""
+    """The PO lines a sheet could go to, oldest PO first (a complete line shows as Lengkap)."""
     key = sheet_key(item["name"]) if item["unit"] == "sheet" else None
     return [] if key is None else [line for line in lines if line_key(line) == key]
 

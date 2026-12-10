@@ -16,8 +16,8 @@ from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, TooManyItems, form_fro
 # Prefixed so goods and customer buttons never collide (64-byte limit).
 CONFIRM_DATA = re.compile(r"bm:([0-9a-f]{48})")
 # Ganti PO (rencana 8d lanjutan): open the choices, then pick one per sheet.
-CHOOSE_DATA = re.compile(r"bmpo:([0-9a-f]{48})")
-PICK_DATA = re.compile(r"bmp:([0-9]{1,2}):(none|[0-9a-f]{8}-[0-9]{1,2})")
+CHOOSE_DATA = re.compile(r"bmpo:([0-9a-f]{48})(?::([0-9]{1,2}))?")
+PICK_DATA = re.compile(r"bmp:([0-9]{1,2}):(none|[0-9a-f]{32}-[0-9]{1,2})")
 CANCEL_DATA = "batal_barang"
 DISABLED = "Fungsi barang masuk belum diaktifkan."
 FAILURE = "Permintaan barang masuk belum dapat dipastikan. Ulangi pesan atau tombol yang sama."
@@ -57,9 +57,9 @@ def confirmation_buttons(token, choose=False):
 
 
 def _pick_data(command):
-    """'pilih_po 0 1a2b3c4d-2' -> 'bmp:0:1a2b3c4d-2', the button's data."""
-    _, index, ref = command.split(" ")
-    return f"bmp:{index}:{ref}"
+    """'pilih_po 0 <ref>' -> 'bmp:0:<ref>' and 'ganti_po <token> 5' -> 'bmpo:<token>:5', the button's data."""
+    kind, first, second = command.split(" ")
+    return f"bmpo:{first}:{second}" if kind == "ganti_po" else f"bmp:{first}:{second}"
 
 
 def outgoing(reply):
@@ -349,7 +349,7 @@ async def handle_goods_callback(update, goods):
         return True
     actor = Actor(user.id, chat.id, chat.type, user.is_bot)
     if choose is not None:
-        text = "ganti_po " + choose.group(1)
+        text = "ganti_po " + choose.group(1) + ("" if choose.group(2) is None else " " + choose.group(2))
     elif pick is not None:
         text = f"pilih_po {pick.group(1)} {pick.group(2)}"
     else:

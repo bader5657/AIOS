@@ -161,7 +161,7 @@ class GoodsReceipt:
             if kind == "form":
                 return self._prepare(tx, actor, message_id, text, access)
             if kind == "choose":
-                return self._choose(tx, actor, message_id, text.partition(" ")[2])
+                return self._choose(tx, actor, message_id, *text.split(" ")[1:3])
             if kind == "pick":
                 return self._pick(tx, actor, message_id, text.split(" ")[1:], access)
             return self._confirm(tx, actor, message_id, text.partition(" ")[2], access)
@@ -214,7 +214,10 @@ class GoodsReceipt:
         tx.supersede_pending(actor.user_id)
         try:
             snapshot = self._uniform(tx, parse_form(text))
-            if len(json.dumps(snapshot, ensure_ascii=False)) > 3000:
+            # What was written is kept for the record, not counted against the size.
+            bare = dict(snapshot, items=[{k: v for k, v in item.items() if k != "written"}
+                                         for item in snapshot["items"]])
+            if len(json.dumps(bare, ensure_ascii=False)) > 3000:
                 raise ValueError("preview too large")
         except ValueError as error:
             hint = getattr(error, "hint", None)
@@ -355,9 +358,15 @@ class GoodsReceipt:
             return "Pencocokan PO belum aktif."
         return None
 
-    def _choose(self, tx, actor, message_id, token):
-        """The PO lines each sheet could go to, one button each, plus Tanpa PO."""
+    def _choose(self, tx, actor, message_id, token="", start="0"):
+        """The PO lines each sheet could go to, one button each, plus Tanpa PO.
+
+        Sheets from item `start` on; when the buttons run out, a last button
+        shows the next sheets.
+        """
         row = tx.by_token(token) if TOKEN.fullmatch(token) else None
+        if row is not None and not (start.isdigit() and int(start) < len(row["snapshot"]["items"])):
+            row = None
         problem = self._draft(tx, actor, message_id, row)
         if problem is not None:
             return problem
@@ -367,12 +376,17 @@ class GoodsReceipt:
         text, buttons = ["Pilih PO untuk tiap lembaran (✅ = yang dipakai sekarang):"], []
         for index, item in enumerate(snapshot["items"]):
             options = order_receipts.candidates(item, lines)
-            if not options or len(buttons) >= CHOICE_BUTTONS:
+            if index < int(start) or not options:
                 continue
+            if buttons and len(buttons) + min(len(options), CHOICE_BUTTONS - 2) + 1 > CHOICE_BUTTONS - 1:
+                buttons.append((f"➡️ Lembaran berikutnya ({index + 1} dst.)", f"ganti_po {token} {index}"))
+                break
             text.append(f"{index + 1}. {json.dumps(item['name'], ensure_ascii=False)} — "
                         f"{quantity_text(item['qty'], item['unit'])}")
+            if len(options) > CHOICE_BUTTONS - 2:
+                text.append(f"   ({len(options) - CHOICE_BUTTONS + 2} PO terbaru tidak muat di tombol)")
             current = None if now[index] is None else order_receipts.line_ref(now[index])
-            for line in options[:CHOICE_BUTTONS - len(buttons) - 1]:
+            for line in options[:CHOICE_BUTTONS - 2]:
                 ref = order_receipts.line_ref(line)
                 mark = "✅ " if ref == current else ""
                 buttons.append(((mark + order_receipts.choice_label(index + 1, line))[:60],

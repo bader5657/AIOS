@@ -371,3 +371,11 @@ tidak disimpan).
   peringatan "harga Rp…, di PO Rp…".
 
 Pemasangan: tanpa migrasi. Ambil kode terbaru, lalu jalankan ulang bot.
+
+Perbaikan dari temuan Codex (PR #389, tanpa migrasi): lembaran yang sama
+ditulis dua arah di satu surat jalan baru mendapat satu nama; nama tertulis
+yang panjang tidak lagi membuat form yang benar ditolak "terlalu besar";
+tombol PO memakai nomor PO lengkap (tidak bisa tertukar); bila lembaran lebih
+banyak dari tombol, ada tombol **➡️ Lembaran berikutnya**. Temuan "PO yang
+sudah Lengkap masih bisa dipilih" tidak diubah: itu disengaja (Owner yang
+memilih).

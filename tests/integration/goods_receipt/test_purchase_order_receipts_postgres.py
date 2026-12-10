@@ -147,6 +147,16 @@ class PurchaseOrderReceiptsPostgresTests(PurchaseOrderClosurePostgresTests):
         self.assertEqual(labels, ["✅ 1. PO 02-09-2026 · sisa 6.000 lembar", "1. PO 01-12-2026 · sisa 6.000 lembar",
                                   "1. Tanpa PO", "✅ 2. PO 02-09-2026 · sisa 6.000 lembar",
                                   "2. PO 01-12-2026 · sisa 6.000 lembar", "2. Tanpa PO"])
+        from unittest import mock
+        with mock.patch("core.app.goods_receipt.CHOICE_BUTTONS", 4):  # more sheets than buttons: pages
+            first = self.app.handle(OWNER, 61, "ganti_po " + token)
+            self.assertEqual([row[0] for row in first.buttons][-1],
+                             ("➡️ Lembaran berikutnya (2 dst.)", f"ganti_po {token} 1"))
+            second = self.app.handle(OWNER, 61, f"ganti_po {token} 1")
+            self.assertEqual([row[0][0] for row in second.buttons],
+                             ["✅ 2. PO 02-09-2026 · sisa 6.000 lembar", "2. PO 01-12-2026 · sisa 6.000 lembar",
+                              "2. Tanpa PO"])
+            self.assertIn("tidak berlaku", self.app.handle(OWNER, 61, f"ganti_po {token} 9"))
         again = self.app.handle(OWNER, 62, choices.buttons[1][0][1])  # item 1 to 01-12
         self.assertIn("1. PO 01-12-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Sebagian "
                       "(sisa 4.000 lembar) · harga PO Rp1.950", again)

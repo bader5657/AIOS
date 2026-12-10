@@ -126,21 +126,25 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([[button.callback_data for button in row] for row in markup.inline_keyboard],
                          [["bm:" + TOKEN, CANCEL_DATA], ["bmpo:" + TOKEN]])
         choices = Answer("Pilih PO")
-        choices.buttons = ((("✅ 1. PO 02-09-2026 · sisa 6.000 lembar", "pilih_po 0 1a2b3c4d-2"),),
-                           (("1. Tanpa PO", "pilih_po 0 none"),))
+        choices.buttons = ((("✅ 1. PO 02-09-2026 · sisa 6.000 lembar", "pilih_po 0 0123456789abcdef0123456789abcdef-2"),),
+                           (("1. Tanpa PO", "pilih_po 0 none"),),
+                           (("➡️ Lembaran berikutnya (2 dst.)", "ganti_po " + TOKEN + " 1"),))
         service.handle.return_value = choices
         event, query, bot = callback("bmpo:" + TOKEN)
         self.assertTrue(await handle_goods_callback(event, service))
         self.assertEqual(service.handle.call_args.args[2], "ganti_po " + TOKEN)
         sent = bot.send_message.await_args.kwargs["reply_markup"]
         self.assertEqual([row[0].callback_data for row in sent.inline_keyboard],
-                         ["bmp:0:1a2b3c4d-2", "bmp:0:none"])
+                         ["bmp:0:0123456789abcdef0123456789abcdef-2", "bmp:0:none", "bmpo:" + TOKEN + ":1"])
         query.edit_message_reply_markup.assert_not_awaited()  # the preview keeps Simpan
         service.handle.return_value = preview
         event, query, bot = callback("bmp:0:none")
         self.assertTrue(await handle_goods_callback(event, service))
         self.assertEqual(service.handle.call_args.args[2], "pilih_po 0 none")
         self.assertIn("Tekan Simpan", bot.send_message.await_args.args[1])
+        event, query, bot = callback("bmpo:" + TOKEN + ":1")
+        self.assertTrue(await handle_goods_callback(event, service))
+        self.assertEqual(service.handle.call_args.args[2], "ganti_po " + TOKEN + " 1")
         self.assertFalse(await handle_goods_callback(callback("bmp:0:../x")[0], service))
 
     async def test_member_save_sends_the_owner_notice_after_the_reply(self):

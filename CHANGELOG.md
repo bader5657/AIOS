@@ -59,6 +59,10 @@ Added
 - Goods receipt: a 🔁 Ganti PO button picks another PO, or none, per sheet; a sheet
   without a price on the note takes its PO line's price (preview, price list and
   purchase report follow it); a note price that differs from the PO is a warning
+- Review fixes for Ganti PO and uniform names: one sheet written both ways in a
+  new note gets one name; long written names no longer make a valid form too
+  large; PO buttons use the whole PO number; more sheets than fit on the
+  buttons get a "Lembaran berikutnya" button
 - Sheets are stored under one name: "Sheet E Flute 700x565 ..." and a size written
   the other way round go to the sheet already in stock, else to "SH EF 700x565 ...";
   the preview shows what was written
