@@ -46,9 +46,11 @@ bounded business feature, not this phase.
 
 ## Business Capability
 
-Status : 🟡 In Progress — customer registration and goods received (typed
-form and photo) in production since 2026-12-05, by Project Owner decision
-ahead of Intelligence. Order of the remaining work:
+Status : 🟡 In Progress — Admin usaha (AIOS v1: goods received, stock,
+suppliers, purchase orders, products and HPP, sales, receivables, reports)
+completed and verified in production on 2026-12-11, `VERSION` 0.2.0, by
+Project Owner decision ahead of Intelligence. The other business work is
+not started; what comes next awaits a Project Owner decision. Record:
 `docs/business/rencana_pengembangan.md`.
 ---
 
@@ -76,3 +78,4 @@ Status : ⏳ Not Started
 |----------|------------|---------------------------|
 | v1.0 | 2026-07-21 | Initial frozen roadmap |
 | v1.1 | 2026-12-05 | Status update only (rule 3): Core Platform completed; Business Capability in progress. No scope added. |
+| v1.2 | 2026-12-11 | Status update only (rule 3): Admin usaha (AIOS v1) completed and verified, `VERSION` 0.2.0. No scope added. |

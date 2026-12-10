@@ -22,6 +22,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | 7 | Produk dan resep bahan (`produk_resep.md`, migrasi 0022) | dijawab Owner 2026-12-10 (Owner dan Admin; lebih dari satu bahan; ukuran dan harga jual); selesai (PR #392), aktif di server 2026-12-10 (R1–R7 lulus: produk uji disimpan, tampil di daftar, lalu dihapus) |
 | 9 | HPP perkiraan (`hpp.md`, migrasi 0023) | dijawab Owner 2026-12-10 (harga terakhir; upah tukang plong per hari masuk dan listrik Rp1jt/bulan dibagi 20 hari; hanya Owner melihat HPP dan laba; sambungan lem/stitching/langsung; produk beli jadi dibandingkan dengan bikin sendiri); selesai (PR #394), aktif di server 2026-12-10 (H1–H7 lulus: biaya Pond Rp135.000/hari dan Listrik Rp1.000.000/bulan tersimpan; produk uji menunjukkan Pond Rp68 + Listrik Rp25 per pcs, HPP sementara karena harga lembaran SH EF 700x545 belum ada di PO; produk uji dihapus) |
 | 10 | Stok barang jadi, pesanan, penjualan, laporan penjualan (lihat catatan No 10 di bawah) | dijawab Owner 2026-12-10; 10a stok barang jadi (`stok_barang.md`, migrasi 0024) selesai (PR #397), aktif di server 2026-12-10 (S1–S6 lulus: produk uji 0 → produksi 10 → beli jadi 5 harga Rp1.200 → 15 pcs; pratinjau update stok 15 → 0 benar; produk uji dihapus sebelum Simpan, jadi Simpan diuji lewat tes otomatis); 10b pesanan, nota penjualan (ambil/kirim) dan pembayaran (`penjualan.md`, migrasi 0025) selesai (PR #399), dipasang di server 2026-12-10 (J1–J3 lulus; J4–J6 lulus 2026-12-10 lewat uji P-0001, lihat "Uji ujung ke ujung P-0001" di bawah); 10b-2 satuan kodi (20 lembar) dan ikat/coli (isi per produk atau per baris), harga mengikuti satuan (`satuan_barang.md`, migrasi 0026) selesai (PR #400, #402: Banyaknya jadi acuan, satuan lembar/box/kodi, ikat/coli), aktif di server 2026-12-10 (K1–K5 lulus: migrasi 0026, produk uji Rp30.000 per kodi = Rp1.500 per pcs, produksi 40 kodi = 800 pcs (40 kodi · 16 ikat); K6 update stok dalam kodi diuji lewat tes otomatis); 10b-3 baca foto nota penjualan tulisan tangan → pratinjau → Simpan (`baca_nota_penjualan.md`, tanpa migrasi) selesai (PR #401, #402: kolom Isi coli hanya keterangan), aktif di server 2026-12-10 (F2–F3 lulus 2026-12-10: foto nota Irfan terbaca benar, Total Rp3.550.000); 10b-5 ubah pelanggan dan tanggal nota/bayar (`ubah_pelanggan_tanggal.md`, migrasi 0027; temuan uji P-0001, disetujui Owner 2026-12-10) selesai (PR #404), aktif di server 2026-12-10 (U1–U6 lulus, lihat "Pemasangan 10b-5, 10c, 10b-4" di bawah); 10b-4 nota PDF (`nota_pdf.md`, tanpa migrasi; tempo tidak dicetak, hanya Owner dan Admin) selesai (PR #406), aktif di server 2026-12-10 (N2 lulus; N3 kop usaha menunggu nama dan alamat dari Owner); 10c laporan penjualan, piutang, tagihan jatuh tempo di rekap pagi dan laba dari HPP perkiraan (`laporan_penjualan.md`, tanpa migrasi) selesai (PR #405), aktif di server 2026-12-10 (L2–L4 lulus). **No 10 selesai** |
+| V1 | Penutup AIOS v1 – Admin usaha: tiga perbaikan kecil dari uji P-0001, lalu versi 0.2.0 (lihat "AIOS v1 – Admin usaha selesai" di bawah) | perbaikan selesai (PR #411), aktif di server 2026-12-11; versi 0.2.0 dan catatan roadmap (PR berikut) |
 | E | Catatan pemasangan di `docs/operations`: barang masuk dan baca foto (`2026-12-05-goods-receipt-production-activation.md`), dan daftar isi server (`isi_server.md`) | selesai (PR #359) |
 | F | Usulan baru (lihat "Usulan berikutnya" di bawah) | F1–F6 selesai; usulan baru menunggu keputusan Owner |
 | G | Baca foto cepat lewat Hostinger AI Router (Claude Haiku 5.5), cadangan otomatis AI lokal bila kredit habis atau gagal, maks 30 foto/hari (`goods_receipt_telegram_v1.md`) | selesai (PR #361), aktif di server 2026-12-09; uji SJ-26070256 terbaca kurang dari 1 menit |
@@ -310,7 +311,26 @@ Masih terbuka: stok minus Inner EF Pelangi dan Inner EF Lea (Owner,
 (menunggu PO baru). F2 laporan pemakaian bahan selesai dan aktif 2026-12-10.
 Tiga temuan kecil di atas ditunda Owner sampai AIOS selesai (2026-12-10);
 dikerjakan sebagai penutup AIOS v1 (Owner 2026-12-10: "kita selesaikan aios v1
-dulu"), selesai (PR berikut), menunggu dipasang di server.
+dulu"), selesai (PR #411), aktif di server 2026-12-11 (uji `ubah tanggal P-1
+31-02-2026` lulus: balasan memberi contoh perintah utuh).
+
+## AIOS v1 – Admin usaha selesai (2026-12-11)
+
+Owner 2026-12-10: "kita selesaikan aios v1 dulu saja". Admin usaha (barang
+masuk, stok, supplier, PO, produk dan HPP, penjualan, piutang, laporan, rekap
+pagi) selesai dan aktif di server; versi naik dari 0.1.0-alpha ke 0.2.0 dan
+roadmap dicatat (status saja, tanpa scope baru).
+
+Ini baru satu bagian dari AIOS. Yang belum: Otak (Chief of Staff, Penasihat,
+Pengarah ke staf ahli, Ingatan, Perencana), staf ahli lain (mis. Keuangan,
+Konten), Intelligence, Interfaces dan External Integrations. Langkah berikut
+menunggu keputusan Owner. Usulan (2026-12-10): Otak dibangun bertahap, dimulai
+dari memahami kalimat biasa dan mengarahkannya ke fitur Admin usaha yang
+sudah ada; atau Keuangan lebih dulu.
+
+Masih terbuka untuk Owner: stok minus Inner EF Pelangi dan Inner EF Lea
+(`update stok`), N3 kop usaha (pilihan), uji tombol Ganti PO (menunggu PO
+baru).
 
 ### Infrastruktur
 

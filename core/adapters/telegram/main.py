@@ -76,7 +76,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text(
         "🤖 AIOS Online\n\n"
-        "Version : 0.1.0-alpha\n"
+        "Version : 0.2.0\n"
         "Status  : Healthy"
     )
 
