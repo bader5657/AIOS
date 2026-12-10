@@ -357,6 +357,13 @@ class GoodsReceiptTests(unittest.TestCase):
         self.app.handle(OWNER, 11, "konfirmasi_barang " + self.token(preview))
         self.assertEqual(self.store["stock"][("sh ef 700x565 k125/m125/m125", "sheet")], 150)
 
+    def test_long_written_sheet_names_do_not_make_a_valid_form_too_large(self):
+        lines = "".join(f"Sheet E Flute {700 + n}x565 K125/M125/M125 potong ulang gudang belakang; 10 lembar\n"
+                        for n in range(20))
+        preview = self.app.handle(OWNER, 1, "Supplier: A\nBarang:\n" + lines)
+        self.assertIn("konfirmasi_barang", preview)
+        self.assertIn('"SH EF 719x565 K125/M125/M125"', preview)
+
     def test_operator_reference_matches_migration_0005_pattern(self):
         reference = operator_reference(42)
         self.assertRegex(reference, r"^operator:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")

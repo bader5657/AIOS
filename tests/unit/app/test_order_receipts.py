@@ -63,6 +63,27 @@ class OrderReceiptsTests(unittest.TestCase):
         self.assertEqual(block[3], "2. PO 01-12-2026 — pesan 6.000 lembar, sudah datang 0 lembar → Sebagian "
                                    "(sisa 4.000 lembar)")
 
+    def test_a_picked_complete_line_is_kept_because_the_owner_chose_it(self):
+        done = line(A, 1, 700, 565, "K125/M125/M125", 6000, received=5900)  # Lengkap, PO A still open
+        waiting = line(B, 1, 700, 565, "K125/M125/M125", 6000)
+        sheet = item("SH EF 700x565 K125/M125/M125", 100)
+        self.assertEqual(match.candidates(sheet, [done, waiting]), [done, waiting])
+        self.assertEqual(match.plan([sheet], [done, waiting])[0]["order_id"], B)
+        self.assertEqual(match.plan([sheet], [done, waiting], {"0": match.line_ref(done)})[0]["order_id"], A)
+
+    def test_line_refs_differ_when_po_numbers_share_a_start(self):
+        from uuid import UUID
+        first, second = UUID("12345678" + "0" * 24), UUID("12345678" + "f" * 24)
+        self.assertNotEqual(match.line_ref(line(first, 1, 700, 565, "K125", 1)),
+                            match.line_ref(line(second, 1, 700, 565, "K125", 1)))
+        self.assertLessEqual(len("bmp:19:" + match.line_ref(line(second, 99, 700, 565, "K125", 1))), 64)
+
+    def test_one_sheet_written_both_ways_in_a_new_note_gets_one_name(self):
+        items = [item("SH EF 700x565 K125/M125/M125", 100), item("sh ef 565x700 k125/m125/m125", 50)]
+        named = match.uniform_names(items, [])
+        self.assertEqual([x["name"] for x in named], ["SH EF 700x565 K125/M125/M125"] * 2)
+        self.assertEqual(named[1]["written"], "sh ef 565x700 k125/m125/m125")
+
     def test_two_lines_of_one_note_fill_the_same_po_line(self):
         lines = [line(A, 1, 700, 565, "K125/M125/M125", 6000), line(B, 1, 700, 565, "K125/M125/M125", 6000)]
         items = [item("SH EF 700x565 K125/M125/M125", 5900), item("SH EF 700x565 K125/M125/M125", 3000)]
