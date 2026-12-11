@@ -41,7 +41,10 @@ Satu kalimat diproses satu per satu. Diukur di server 2026-12-11: memuat
 model pertama kali ± 1,5 menit, menjawab setelah model siap < 2 detik
 (ditambah membaca daftar perintah). Model dibiarkan siap di memori 60 menit
 setelah kalimat terakhir (± 4 GB RAM; AI baca foto tetap bisa mengambil
-tempatnya bila perlu).
+tempatnya bila perlu). Kalimat pertama setelah model dimuat ulang bisa butuh
+beberapa menit; Otak menunggu sampai 10 menit (2026-12-11: batas 3 menit
+terlalu pendek). Journal mencatat `Admin brain: answered in N s` atau
+`Admin brain: model failed (...)`, tanpa isi kalimat.
 
 ## Perintah yang dikenal
 
