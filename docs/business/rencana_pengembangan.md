@@ -342,8 +342,13 @@ cadangan (O1c).
 O1 dan O1c selesai 2026-12-11. Langkah berikut sesuai keputusan Owner:
 **Keuangan** (K1–K3 disetujui Owner 2026-12-11, K4 dihapus, fokus bisnis; `keuangan.md`). K1-a dompet
 dan catatan uang selesai; K1-b impor PDF e-Statement BCA Januari–November
-2026 selesai, menunggu dipasang. Berikutnya K2 (laporan), setelah uji K1-b di
-server.
+2026 selesai, menunggu dipasang. Perbaikan K1-b (branch `k1b-pocket`, dari
+`main`): bagian "Poket Rupiah Menabung" pada e-Statement April 2026 dibaca
+terpisah (saldo awal dan saldo berjalan sendiri, baris diberi awalan
+`[Poket]`); saldo awal rekening utama tetap dicek dengan ringkasan. Tes unit
+baru (5 kasus) lulus; belum di server, belum PR. Berikutnya: Owner setujui
+PR, pasang di server, impor ulang April. Setelah itu K2 (laporan), setelah uji
+K1-b di server.
 
 Masih terbuka untuk Owner: stok minus Inner EF Pelangi dan Inner EF Lea
 (`update stok`), N3 kop usaha (pilihan), uji tombol Ganti PO (menunggu PO
