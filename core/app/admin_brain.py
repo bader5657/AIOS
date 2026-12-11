@@ -184,12 +184,17 @@ class AdminBrain:
             return Outcome((Reply(actor.chat_id, UNKNOWN),))
         if not self._thinking.acquire(blocking=False):
             return Outcome((Reply(actor.chat_id, BUSY),))
+        started = self._clock()
         try:
             answer = self._model.answer(instructions(self._today()), sentence, SCHEMA)
-        except Exception:
+        except Exception as error:
+            # The kind only: never the sentence or an address.
+            print(f"Admin brain: model failed ({type(error).__name__}) after {self._clock() - started:.0f} s",
+                  flush=True)
             return Outcome((Reply(actor.chat_id, FAILED),))
         finally:
             self._thinking.release()
+        print(f"Admin brain: answered in {self._clock() - started:.0f} s", flush=True)
         command = command_from(answer)
         if command is None:
             return Outcome((Reply(actor.chat_id, UNKNOWN),))
