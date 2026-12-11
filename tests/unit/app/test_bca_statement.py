@@ -108,47 +108,6 @@ class BcaStatementTests(unittest.TestCase):
 
 
 class PocketTests(unittest.TestCase):
-    def test_the_pocket_is_read_with_its_own_opening_and_tagged(self):
-        statement = parse_statement(pocket_lines())
-        self.assertEqual((statement.opening, statement.closing), (1_000_000_000, 1_000_000_000))
-        self.assertEqual((statement.credit, statement.debit), (100_000_000, 100_000_000))
-        self.assertEqual([row.pocket for row in statement.rows], [False, True])
-        self.assertEqual(statement.rows[0].text, "TRSF E-BANKING DB")
-        self.assertEqual(statement.rows[1].text, POCKET_TAG + "TRSF DARI REKENING UTAMA")
-        self.assertFalse(statement.rows[0].text.startswith(POCKET_TAG))
-
-    def test_a_pocket_row_with_a_wrong_printed_balance_is_refused(self):
-        part = list(POCKET_PART)
-        part[2] = "10/04 TRSF DARI REKENING UTAMA 1,000,000.00 CR 1,000,001.00"
-        with self.assertRaisesRegex(StatementError, "saldo Poket Rupiah Menabung pada transaksi tanggal 10-04"):
-            parse_statement(pocket_lines(part=part))
-
-    def test_a_pocket_without_its_own_opening_row_is_refused(self):
-        with self.assertRaisesRegex(StatementError, "saldo awal Poket Rupiah Menabung tidak terbaca"):
-            parse_statement(pocket_lines(part=POCKET_PART[:1] + POCKET_PART[2:]))
-
-    def test_the_account_opening_must_still_match_the_summary(self):
-        summary = list(POCKET_SUMMARY)
-        summary[0] = "SALDO AWAL : 9,000,000.00"
-        with self.assertRaisesRegex(StatementError, "saldo awal di tabel dan di ringkasan berbeda"):
-            parse_statement(pocket_lines(summary=summary))
-
-    def test_a_double_counted_row_is_named_without_its_digits(self):
-        part = POCKET_PART + ["10/04 TRSF DARI REKENING UTAMA 1,000,000.00 CR"]
-        with self.assertRaisesRegex(StatementError, r"selisih -Rp1\.000\.000\)\. Baris dengan nilai sama dengan "
-                                                    r"selisih: 10-04 Poket: TRSF DARI REKENING UTAMA") as caught:
-            parse_statement(pocket_lines(part=part))
-        self.assertNotIn("1,000,000", str(caught.exception))
-
-    def test_a_statement_without_a_pocket_is_read_as_before(self):
-        statement = parse_statement(POCKET_HEAD + POCKET_MAIN[:1] + [POCKET_MAIN[1]] + [
-            "SALDO AWAL : 10,000,000.00", "MUTASI CR : 0.00", "MUTASI DB : 1,000,000.00 1",
-            "SALDO AKHIR : 9,000,000.00"])
-        self.assertEqual([row.pocket for row in statement.rows], [False])
-        self.assertEqual(statement.closing, 900_000_000)
-
-
-class PocketTests(unittest.TestCase):
     def test_the_pocket_part_is_not_read(self):
         statement = parse_statement(statement_lines())
         self.assertEqual((statement.opening, statement.closing), (1_000_000_000, 900_000_000))
@@ -166,6 +125,14 @@ class PocketTests(unittest.TestCase):
         statement = parse_statement(statement_lines(part=[]))
         self.assertEqual(len(statement.rows), 1)
         self.assertEqual(statement.closing, 900_000_000)
+
+    def test_only_the_first_complete_recap_and_the_rows_before_it_are_read(self):
+        second_recap = ["SALDO AWAL : 5,000,000.00", "MUTASI CR : 7,000,000.00 1", "MUTASI DB : 0.00",
+                        "SALDO AKHIR : 12,000,000.00"]
+        later_rows = ["03/04 TRSF LAIN 5,000,000.00 CR 14,000,000.00"]
+        statement = parse_statement(statement_lines(part=[]) + later_rows + second_recap)
+        self.assertEqual(len(statement.rows), 1)
+        self.assertEqual((statement.opening, statement.closing), (1_000_000_000, 900_000_000))
 
     def test_the_account_opening_must_still_match_the_summary(self):
         summary = list(MAIN_SUMMARY)
