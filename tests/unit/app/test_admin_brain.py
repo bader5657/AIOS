@@ -192,6 +192,15 @@ class ModelChainTests(unittest.TestCase):
         self.assertNotIn("rahasia", log.getvalue())
         self.assertNotIn("secret", log.getvalue())
 
+    def test_money_talk_never_reaches_claude(self):
+        from core.app.finance import private_sentence
+        claude, local = FakeModel({"perintah": "piutang"}), FakeModel({"perintah": "dompet"})
+        chain = ModelChain(claude, local, keep_local=private_sentence)
+        self.assertEqual(chain.answer("a", "berapa saldo BCA saya", {}), {"perintah": "dompet"})
+        self.assertEqual(claude.asked, [])
+        self.assertEqual(chain.answer("a", "stok kardus berapa", {}), {"perintah": "piutang"})
+        self.assertEqual(claude.asked, [("a", "stok kardus berapa")])
+
     def test_when_every_model_fails_the_brain_says_so(self):
         brain = AdminBrain(lambda: _tx(), ModelChain(FakeModel(OSError()), FakeModel(OSError())), today=lambda: TODAY)
         with redirect_stdout(io.StringIO()):

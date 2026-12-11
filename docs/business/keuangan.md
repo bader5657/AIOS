@@ -1,0 +1,98 @@
+# Keuangan
+
+Staf ahli Keuangan AIOS: mencatat uang usaha dan pribadi, menyusun laporan,
+dan (nanti) menjadi penasihat yang bisa diajak diskusi lewat Telegram.
+Semua data keuangan **tersimpan dan dihitung di server sendiri**.
+
+## Keputusan Owner (2026-12-11)
+
+- Tahapan K1–K4 disetujui. K5 (penasihat) diputuskan kemudian.
+  - K1: dompet dan catatan uang; impor mutasi BCA.
+  - K2: laporan laba rugi, arus kas, neraca, dan rekap pagi.
+  - K3: dashboard.
+  - K4: keuangan pribadi (anggaran, dana darurat, tujuan).
+  - K5: penasihat. Angka dihitung oleh kode AIOS; AI lokal hanya menjelaskan dan diajak diskusi.
+- Akses untuk sementara hanya Owner dan Admin.
+  - Admin hanya melihat dan mencatat dompet **usaha**.
+  - Dompet pribadi dan campuran hanya untuk Owner.
+- Uang usaha dan pribadi dipisah walaupun ada di satu rekening. Rekening BCA
+  yang dipakai keduanya adalah dompet **campuran**. Setiap catatan tetap
+  berlabel usaha atau pribadi lewat kategorinya.
+- Riwayat Januari–November 2026 diambil dari PDF e-Statement BCA. Owner
+  mengunduhnya dan mengirimnya ke bot tanpa kata sandi (K1-b). Mulai tahun
+  depan semua dicatat lewat bot.
+- Data keuangan tidak dikirim ke AI luar. Kalimat bebas yang membicarakan
+  uang (saldo, dompet, gaji, BCA, listrik, ...) hanya dijawab oleh AI lokal
+  di server, tidak oleh Claude.
+
+## K1-a: dompet dan catatan uang (migrasi 0028)
+
+| Perintah | Siapa | Isi |
+|---|---|---|
+| `keuangan` | Owner, Admin | cara pakai |
+| `dompet` | Owner, Admin | saldo tiap dompet, jumlahnya, ringkasan bulan ini (usaha; pribadi hanya Owner) |
+| `buat dompet Kas Toko usaha 1,5jt` | Owner | dompet baru: usaha / pribadi / campuran, saldo awal, boleh `tgl 01-12-2026` |
+| `dompet tunai Kas Toko`, `dompet transfer BCA` | Owner | pembayaran pesanan (catat bayar) tunai / transfer otomatis masuk dompet ini |
+| `keluar 850rb listrik dari Kas Toko` | Owner, Admin | uang keluar |
+| `masuk 2jt modal ke BCA` | Owner, Admin | uang masuk |
+| `pindah 5jt dari BCA ke Kas Toko` | Owner, Admin | pindah antar dompet (usaha → pribadi ditulis "ambil pribadi") |
+| `kategori`, `tambah kategori usaha sablon` | Owner (Admin lihat usaha) | daftar dan tambah kategori |
+| `catatan uang` | Owner, Admin | 15 catatan terakhir dengan nomor K-… |
+| `batal uang K-12` | Owner, Admin | batalkan catatan, lalu ketik ulang bila perlu |
+
+Cara membaca:
+
+- **Jumlah.** Boleh ditulis `850rb`, `850 ribu`, `15k`, `1,5jt`, `2 juta`,
+  `Rp2.000.000` atau `850000`.
+- **Tanggal.** Bila tidak ditulis, yang dipakai hari ini. Tanggal lain
+  ditulis `tgl 05-12-2026`.
+- **Dompet.** Ditulis di akhir: `dari <dompet>` untuk keluar, `ke <dompet>`
+  untuk masuk. Nama boleh ditulis sebagian (`kas` untuk Kas Toko). Bila
+  hanya ada satu dompet, nama dompet boleh tidak ditulis.
+- **Kategori.** Dibaca dari keterangan. Bawaannya:
+  - usaha: bahan baku, gaji, listrik, air, sewa, ongkir, transport,
+    perawatan, penjualan, modal, lain-lain;
+  - pribadi: makan, rumah tangga, pendidikan, kesehatan, cicilan, hiburan,
+    lain-lain.
+
+  Kata `pribadi` di keterangan membuat catatan itu pribadi. Bila tidak ada
+  kategori yang dikenali, catatan dicatat sebagai lain-lain dengan
+  peringatan; untuk dompet campuran, lain-lain usaha.
+- **Peringatan, bukan penolakan.** Bot memberi peringatan, tetapi tetap
+  mencatat, bila:
+  - saldo menjadi minus;
+  - tanggal sebelum dompet dibuka atau di masa depan;
+  - uang masuk berkategori penjualan dicatat ke dompet yang sudah menerima
+    pembayaran pesanan otomatis (agar tidak tercatat dua kali).
+- **Pemberitahuan.** Setiap catatan oleh Admin dikirim juga ke Owner.
+
+**Saldo dihitung saat dibaca.** Rumusnya:
+
+saldo = saldo awal + uang masuk − uang keluar ± pindah + pembayaran pesanan
+
+Pembayaran pesanan yang dihitung adalah dengan cara (tunai/transfer) milik
+dompet itu, pada atau setelah hari dompet dibuat, dan pesanannya tidak
+dibatalkan. Akibatnya:
+
+- tanggal bayar yang diubah ikut terhitung dengan sendirinya;
+- pesanan yang dibatalkan otomatis keluar dari saldo.
+
+Catatan hanya bisa ditambah dan dibatalkan, tidak diubah atau dihapus. Hak
+database bot membatasi hal ini, dan bot menolak berjalan bila haknya
+berlebih.
+
+Belum termasuk K1-a (tahap berikutnya): impor PDF e-Statement BCA (K1-b),
+laporan (K2), dashboard (K3), anggaran dan tujuan pribadi (K4), dan
+penasihat (K5). Otak belum mengenal perintah keuangan, jadi ketik
+perintahnya langsung.
+
+## Pemasangan K1-a
+
+1. Backup.
+2. Tarik kode.
+3. Jalankan migrasi `0028_finance.up.sql`.
+4. Jalankan hak akses `scripts/admin/finance_runtime_role.sql`.
+5. Restart `aios`.
+
+Tidak ada perubahan `runtime.env`: keuangan ikut aktif bersama barang masuk,
+dan menjawab "belum dipasang" sampai migrasi 0028 dijalankan.

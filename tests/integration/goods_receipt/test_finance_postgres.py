@@ -1,0 +1,105 @@
+"""Keuangan: dompet dan catatan uang (migration 0028, rencana K1-a) against a
+real disposable PostgreSQL, on top of the sales corrections (0027) as on the
+server, with the runtime role's grants. Only the tests below: the inherited
+suites run in their own modules.
+"""
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_goods_receipt_postgres import MIGRATIONS, OWNER, ROOT  # noqa: E402
+from test_products_postgres import ADMIN  # noqa: E402
+from test_sales_corrections_postgres import SalesCorrectionsPostgresTests  # noqa: E402
+
+from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions  # noqa: E402
+from core.app.finance import NOT_READY, Finance  # noqa: E402
+from core.app.goods_receipt import operator_reference  # noqa: E402
+
+WIB = timezone(timedelta(hours=7))
+FINANCE_GRANTS = (ROOT / "scripts/admin/finance_runtime_role.sql").read_text()
+
+
+class FinancePostgresTests(SalesCorrectionsPostgresTests):
+    def setUp(self):
+        super().setUp()
+        self.finance = Finance(PostgresGoodsReceiptTransactions(self.dsn))
+        with self.admin() as connection:
+            connection.execute((MIGRATIONS / "0028_finance.up.sql").read_text())
+            connection.execute(FINANCE_GRANTS.replace("aios_goods_receipt_runtime", '"' + self.role + '"'))
+
+    def tearDown(self):
+        with self.admin() as connection:
+            if connection.execute("SELECT to_regclass('finance_entries')").fetchone()[0] is not None:
+                connection.execute((MIGRATIONS / "0028_finance.down.sql").read_text())
+        super().tearDown()
+
+    def money(self, actor, text):
+        return [reply.text for reply in self.finance.handle(actor, text)]
+
+    def test_wallets_entries_sales_payments_and_cancel(self):
+        self.order()  # P-1, Rp3.550.000, by the Owner; Budi is an Admin
+        today = datetime.now(WIB).date()
+        self.money(OWNER, "buat dompet Kas Toko usaha 1,5jt")
+        self.money(OWNER, "buat dompet BCA campuran 20jt")
+        self.assertIn("masuk ke dompet BCA", self.money(OWNER, "dompet transfer BCA")[0])
+        self.sell(ADMIN, "bayar P-1 3.550.000 transfer")
+        (out, notice) = self.money(ADMIN, "keluar 850rb listrik dari kas")
+        self.assertIn("✅ K-1 tercatat: Uang keluar Rp850.000 · listrik (usaha) · Kas Toko", out)
+        self.assertIn("Saldo Kas Toko: Rp650.000", out)
+        self.assertIn("ℹ️ Budi (Admin) keuangan: K-1", notice)
+        self.money(OWNER, "keluar 100rb makan siang dari BCA")
+        self.assertIn("(ambil pribadi", self.money(OWNER, "buat dompet Saya pribadi")[0] + self.money(
+            OWNER, "pindah 1jt dari kas toko ke saya")[0])
+        (summary,) = self.money(OWNER, "dompet")
+        self.assertIn("- Kas Toko (usaha): -Rp350.000\n- BCA (campuran): Rp23.450.000 · terima bayar transfer\n"
+                      "- Saya (pribadi): Rp1.000.000", summary)
+        self.assertIn("Usaha masuk Rp3.550.000 (pembayaran pesanan Rp3.550.000), keluar Rp850.000", summary)
+        self.assertIn("Pribadi masuk Rp0, keluar Rp100.000", summary)
+        (admin_view,) = self.money(ADMIN, "dompet")
+        self.assertIn("- Kas Toko (usaha): -Rp350.000", admin_view)
+        self.assertNotIn("BCA", admin_view)
+        self.assertIn("✅ K-2", self.money(OWNER, "batal uang K-2")[0])
+        self.assertEqual(self.query("SELECT entry_number, kind, cancelled_by_actor_reference, entry_date "
+                                    "FROM finance_entries ORDER BY 1"),
+                         [(1, "OUT", None, today), (2, "OUT", operator_reference(42), today),
+                          (3, "TRANSFER", None, today)])
+        (recent,) = self.money(OWNER, "catatan uang")
+        self.assertNotIn("K-2 ", recent)
+        self.assertIn("K-3 ·", recent)
+        with self.admin() as connection:  # a cancelled order's payment leaves the wallet
+            connection.execute("UPDATE sales_orders SET cancelled_at = now(), cancelled_by_actor_reference = 'x'")
+        self.assertIn("- BCA (campuran): Rp20.000.000", self.money(OWNER, "dompet")[0])
+
+    def test_payments_before_the_wallet_opened_stay_out(self):
+        self.order()
+        self.sell(OWNER, "bayar P-1 1.000.000 tunai")
+        self.money(OWNER, f"buat dompet Kas usaha 0 tgl {(datetime.now(WIB).date() + timedelta(days=1)):%d-%m-%Y}")
+        self.money(OWNER, "dompet tunai kas")
+        self.assertIn("- Kas (usaha): Rp0", self.money(OWNER, "dompet")[0])
+
+    def test_categories_and_not_ready(self):
+        self.assertIn("✅ Kategori sablon (usaha)", self.money(OWNER, "tambah kategori usaha sablon")[0])
+        self.assertIn("Pribadi: cicilan, hiburan", self.money(OWNER, "kategori")[0])
+        with self.admin() as connection:
+            connection.execute((MIGRATIONS / "0028_finance.down.sql").read_text())
+        self.assertEqual(self.money(OWNER, "dompet"), [NOT_READY])
+
+    def test_entries_stay_add_only_for_the_runtime_role(self):
+        for grant in ("UPDATE (amount) ON finance_entries", "DELETE ON finance_entries",
+                      "UPDATE (opening_balance) ON finance_wallets", "DELETE ON finance_wallets",
+                      "UPDATE (name) ON finance_categories", "DELETE ON finance_categories"):
+            with self.subTest(grant=grant):
+                with self.admin() as connection:
+                    connection.execute(f'GRANT {grant} TO "{self.role}"')
+                with self.assertRaisesRegex(PermissionError, "overprivileged"):
+                    self.money(OWNER, "dompet")
+                with self.admin() as connection:
+                    connection.execute(f'REVOKE {grant.replace(" TO", "")} FROM "{self.role}"')
+        self.assertTrue(self.money(OWNER, "dompet")[0].startswith("Belum ada dompet."))
+
+
+def load_tests(loader, tests, pattern):
+    names = [name for name in vars(FinancePostgresTests) if name.startswith("test_")]
+    return unittest.TestSuite(FinancePostgresTests(name) for name in names)

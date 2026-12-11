@@ -164,6 +164,25 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('product_stock_movements'),
                                                            'UPDATE'), FALSE)
+                      -- Keuangan (0028): wallets and categories are never removed; only a
+                      -- wallet's sales method changes; entries are add-only, only marked cancelled.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('finance_wallets'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('finance_wallets') AND a.attnum > 0
+                                   AND NOT a.attisdropped AND a.attname <> 'sales_method'
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('finance_categories'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('finance_categories'),
+                                                           'UPDATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('finance_entries'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('finance_entries') AND a.attnum > 0
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference')
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -1613,3 +1632,106 @@ class _Transaction:
                    ORDER BY 2, o.recorded_at, o.order_id, l.line_number LIMIT %(limit)s""",
                 parameters)
             return cursor.fetchall()
+
+    # Keuangan: dompet dan catatan uang (rencana K1-a, migration 0028, docs/business/keuangan.md).
+
+    def finance_ready(self):
+        """Whether migration 0028 (keuangan) is applied."""
+        return self.connection.execute("SELECT to_regclass('finance_entries') IS NOT NULL").fetchone()[0]
+
+    def finance_wallets(self):
+        """(wallet_id, name, kind, opening balance, opened on, sales method), in the order made."""
+        return self.connection.execute(
+            "SELECT wallet_id, name, kind, opening_balance, opened_on, sales_method FROM finance_wallets "
+            "ORDER BY wallet_id").fetchall()
+
+    def finance_balances(self):
+        """{wallet_id: balance}: opening, live entries, and sales payments of live orders going to
+        the wallet's method, paid on or after the day it was opened."""
+        return dict(self.connection.execute(
+            """SELECT w.wallet_id, w.opening_balance
+                 + COALESCE((SELECT sum(CASE WHEN e.kind = 'IN' THEN e.amount ELSE -e.amount END)
+                             FROM finance_entries e
+                             WHERE e.wallet_id = w.wallet_id AND e.cancelled_at IS NULL), 0)
+                 + COALESCE((SELECT sum(e.amount) FROM finance_entries e
+                             WHERE e.to_wallet_id = w.wallet_id AND e.cancelled_at IS NULL), 0)
+                 + COALESCE((SELECT sum(p.amount) FROM sales_payments p JOIN sales_orders o USING (order_id)
+                             WHERE p.method = w.sales_method AND o.cancelled_at IS NULL
+                               AND p.paid_on >= w.opened_on), 0)
+               FROM finance_wallets w""").fetchall())
+
+    def finance_totals(self, start, end):
+        """(wallet_id, side, kind, sum) of live IN / OUT entries dated in [start, end)."""
+        return self.connection.execute(
+            """SELECT e.wallet_id, c.side, e.kind, sum(e.amount) FROM finance_entries e
+               JOIN finance_categories c USING (category_id)
+               WHERE e.cancelled_at IS NULL AND e.kind IN ('IN', 'OUT')
+                 AND e.entry_date >= %s AND e.entry_date < %s
+               GROUP BY 1, 2, 3""", (start, end)).fetchall()
+
+    def finance_sales_totals(self, start, end):
+        """(method, sum) of sales payments of live orders paid in [start, end) and on or after the
+        day the wallet taking that method was opened."""
+        return self.connection.execute(
+            """SELECT p.method, sum(p.amount) FROM sales_payments p
+               JOIN sales_orders o USING (order_id) JOIN finance_wallets w ON w.sales_method = p.method
+               WHERE o.cancelled_at IS NULL AND p.paid_on >= %s AND p.paid_on < %s AND p.paid_on >= w.opened_on
+               GROUP BY 1""", (start, end)).fetchall()
+
+    def add_finance_wallet(self, name, kind, opening, opened_on, actor_reference):
+        return self.connection.execute(
+            """INSERT INTO finance_wallets (name, kind, opening_balance, opened_on, created_at,
+                   created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, clock_timestamp(), %s) RETURNING wallet_id""",
+            (name, kind, opening, opened_on, actor_reference)).fetchone()[0]
+
+    def set_finance_sales_wallet(self, method, wallet_id):
+        """Sales payments of this method go to this wallet from now on (one wallet per method)."""
+        self.connection.execute("UPDATE finance_wallets SET sales_method = NULL WHERE sales_method = %s", (method,))
+        self.connection.execute("UPDATE finance_wallets SET sales_method = %s WHERE wallet_id = %s",
+                                (method, wallet_id))
+
+    def finance_categories(self):
+        """(category_id, name, side), by side and name."""
+        return self.connection.execute(
+            "SELECT category_id, name, side FROM finance_categories ORDER BY side DESC, lower(name)").fetchall()
+
+    def add_finance_category(self, name, side):
+        return self.connection.execute(
+            "INSERT INTO finance_categories (name, side) VALUES (%s, %s) RETURNING category_id",
+            (name, side)).fetchone()[0]
+
+    def add_finance_entry(self, kind, amount, entry_date, wallet_id, to_wallet_id, category_id, note,
+                          actor_reference, source="manual"):
+        """A new entry; returns its number (K-<n>)."""
+        return self.connection.execute(
+            """INSERT INTO finance_entries (entry_id, kind, amount, entry_date, wallet_id, to_wallet_id,
+                   category_id, note, source, created_at, created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING entry_number""",
+            (uuid4(), kind, amount, entry_date, wallet_id, to_wallet_id, category_id, note, source,
+             actor_reference)).fetchone()[0]
+
+    def finance_entries(self, wallet_ids, limit):
+        """Live entries touching these wallets, newest first: (number, kind, amount, date, wallet_id,
+        to_wallet_id, side, category, note)."""
+        return self.connection.execute(
+            """SELECT e.entry_number, e.kind, e.amount, e.entry_date, e.wallet_id, e.to_wallet_id, c.side,
+                      c.name, e.note
+               FROM finance_entries e LEFT JOIN finance_categories c USING (category_id)
+               WHERE e.cancelled_at IS NULL AND e.wallet_id = ANY(%s)
+                 AND (e.to_wallet_id IS NULL OR e.to_wallet_id = ANY(%s))
+               ORDER BY e.entry_date DESC, e.entry_number DESC LIMIT %s""",
+            (list(wallet_ids), list(wallet_ids), limit)).fetchall()
+
+    def finance_entry(self, number):
+        """An entry by its number, locked (dict), else None."""
+        return self._one(
+            """SELECT e.entry_id, e.amount, e.entry_date, e.wallet_id, e.to_wallet_id, c.side,
+                      e.cancelled_at IS NOT NULL AS cancelled
+               FROM finance_entries e LEFT JOIN finance_categories c USING (category_id)
+               WHERE e.entry_number = %s FOR UPDATE OF e""", (number,))
+
+    def cancel_finance_entry(self, entry_id, actor_reference):
+        self.connection.execute(
+            """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
+               WHERE entry_id = %s AND cancelled_at IS NULL""", (actor_reference, entry_id))

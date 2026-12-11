@@ -80,6 +80,8 @@ Dijalankan sekali, masing-masing dalam satu transaksi:
 | 0017 | Batas stok minimum | `material_minimums_runtime_role.sql` |
 | 0018 | PO pembelian | `purchase_orders_runtime_role.sql` |
 | 0019 | Koreksi PO | `purchase_order_cancellations_runtime_role.sql` |
+| 0020–0027 | PO, produk, HPP, stok barang jadi, penjualan (lihat dokumen bisnis masing-masing) | file `*_runtime_role.sql` sesuai dokumennya |
+| 0028 | Keuangan: dompet dan catatan uang (`docs/business/keuangan.md`) | `finance_runtime_role.sql` |
 
 Setiap migrasi punya file `.down.sql`. Jangan dijalankan tanpa dipandu:
 sebagian ikut menghapus data. `0015` dan `0016` menolak berjalan bila sudah

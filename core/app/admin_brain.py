@@ -199,10 +199,15 @@ def command_from(answer):
 class ModelChain:
     """Ask the first model; on any failure ask the next (Claude, then the local AI)."""
 
-    def __init__(self, *models):
+    def __init__(self, *models, keep_local=None):
+        # keep_local(sentence): True when the sentence may not leave this server
+        # (money talk, rencana K1-a); then only the last (local) model answers.
         self._models = models
+        self._keep_local = keep_local
 
     def answer(self, instructions, sentence, schema):
+        if self._keep_local is not None and self._keep_local(sentence):
+            return self._models[-1].answer(instructions, sentence, schema)
         for model in self._models[:-1]:
             try:
                 return model.answer(instructions, sentence, schema)

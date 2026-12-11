@@ -14,6 +14,12 @@ Added
   sales notas) are read by Claude in the place of AI Router, the local AI still the fallback, with the same daily
   cap and Owner alerts; the sentence or photo leaves the server, the database does not. New dependency `anthropic`
   (official SDK) in `requirements.txt`
+- Keuangan K1-a (`docs/business/keuangan.md`, migration 0028, on with goods receipt): wallets (usaha, pribadi,
+  campuran) with an opening balance; `masuk`, `keluar`, `pindah` with amounts such as 850rb / 1,5jt, a category
+  read from the note (usaha or pribadi), `catatan uang` and `batal uang K-<n>` (add-only, cancel only); balances
+  worked out when read, sales payments (tunai / transfer) going to the wallet chosen for each method; Owner and
+  Admins, Admins business wallets only; `status` shows `Keuangan`. Money talk sent to the Otak goes to the local
+  model only, never to Claude
 
 ## 0.2.0 — 2026-12-11 (AIOS v1 – Admin usaha)
 

@@ -26,7 +26,10 @@ def configured_admin_brain():
     if key:
         # Claude first (fast), the local model when Claude does not answer.
         from core.adapters.claude import ClaudeAdminBrainModel
-        model = ModelChain(ClaudeAdminBrainModel(key, os.environ.get("AIOS_ANTHROPIC_MODEL")), model)
+        # Money talk stays on this server (keuangan, rencana K1-a): local model only.
+        from core.app.finance import private_sentence
+        model = ModelChain(ClaudeAdminBrainModel(key, os.environ.get("AIOS_ANTHROPIC_MODEL")), model,
+                           keep_local=private_sentence)
     return AdminBrain(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")), model)
 
 

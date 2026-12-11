@@ -70,6 +70,10 @@ Bila `runtime.env` berisi `AIOS_ANTHROPIC_API_KEY`:
   tidak bisa dihubungi.
 - Yang dikirim ke Anthropic hanya: aturan dan daftar perintah, tanggal hari
   ini, dan kalimatnya. Isi database (stok, harga, pelanggan, alamat) tidak.
+- Kalimat yang membicarakan uang (saldo, dompet, rekening, BCA, gaji,
+  listrik, utang, keluar/masuk, ...) **tidak** dikirim ke Claude: hanya Qwen
+  lokal yang menjawabnya, agar data keuangan tetap di server (Keuangan
+  K1-a, `keuangan.md`). Kalimat seperti itu bisa lebih lambat dijawab.
 - Perkiraan biaya: ± Rp 3–5 per kalimat (harga Claude Haiku 5.5: $0,10 per
   juta token masuk, $0,50 per juta token keluar).
 - Pemeriksaan perintah dan tombol [Jalankan] tetap sama persis.
