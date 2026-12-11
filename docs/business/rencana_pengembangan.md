@@ -346,7 +346,7 @@ dan catatan uang selesai; K1-b impor PDF e-Statement BCA Januari–November
 `main`): bagian "Poket Rupiah Menabung" pada e-Statement April 2026 dibaca
 terpisah (saldo awal dan saldo berjalan sendiri, baris diberi awalan
 `[Poket]`); saldo awal rekening utama tetap dicek dengan ringkasan. Tes unit
-baru (5 kasus) lulus; belum di server, belum PR. Berikutnya: Owner setujui
+baru (5 kasus) lulus; belum di server, belum PR. Owner memutuskan (lanjutan): bot tidak membaca bagian Poket sama sekali (branch `k1b-tanpa-pocket`); mutasi Poket tidak dicatat, ringkasan rekening utama dipakai. Berikutnya: Owner setujui
 PR, pasang di server, impor ulang April. Setelah itu K2 (laporan), setelah uji
 K1-b di server.
 
