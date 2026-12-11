@@ -104,6 +104,8 @@ def parse_statement(lines):
             label = " ".join(found["label"].split())
             summary.setdefault(label, (_cents(found["amount"]), found["count"]))
             in_table, current = False, None
+            if all(name in summary for name in ("SALDO AWAL", "MUTASI CR", "MUTASI DB", "SALDO AKHIR")):
+                break  # the first complete recap is the account's; the rest of the file (a second recap, letters) is not read
             continue
         if _POCKET.search(line):
             skipping, in_table, current = True, False, None
