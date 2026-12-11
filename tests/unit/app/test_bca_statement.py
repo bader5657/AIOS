@@ -9,7 +9,22 @@ import shutil  # noqa: E402
 from unittest.mock import patch  # noqa: E402
 
 from core.adapters.pdf_text import pdf_lines  # noqa: E402
-from core.app.bca_statement import StatementError, parse_statement  # noqa: E402
+from core.app.bca_statement import POCKET_TAG, StatementError, parse_statement  # noqa: E402
+
+# A made-up April statement with the "Poket Rupiah Menabung" part after the account's own rows,
+# laid out like the bank's text: the pocket has its own opening (0 here) and prints its own balance.
+POCKET_HEAD = ["REKENING TAHAPAN", "PELANGGAN CONTOH        NO. REKENING : 0001112223", "PERIODE : APRIL 2026",
+               "MATA UANG : IDR", "TANGGAL KETERANGAN CBG MUTASI SALDO"]
+POCKET_MAIN = ["01/04 SALDO AWAL 10,000,000.00",
+               "02/04 TRSF E-BANKING DB 1,000,000.00 DB 9,000,000.00"]
+POCKET_PART = ["POKET RUPIAH MENABUNG", "01/04 SALDO AWAL 0.00",
+               "10/04 TRSF DARI REKENING UTAMA 1,000,000.00 CR 1,000,000.00"]
+POCKET_SUMMARY = ["SALDO AWAL : 10,000,000.00", "MUTASI CR : 1,000,000.00 1",
+                  "MUTASI DB : 1,000,000.00 1", "SALDO AKHIR : 10,000,000.00"]
+
+
+def pocket_lines(main=POCKET_MAIN, part=POCKET_PART, summary=POCKET_SUMMARY):
+    return POCKET_HEAD + main + part + summary
 
 
 def read_statement(data):
@@ -91,6 +106,40 @@ class BcaStatementTests(unittest.TestCase):
         with patch("core.adapters.pdf_text.os.path.isdir", return_value=False):
             with self.assertRaisesRegex(StatementError, "/dev/shm"):
                 pdf_lines(scan)
+
+
+class PocketTests(unittest.TestCase):
+    def test_the_pocket_is_read_with_its_own_opening_and_tagged(self):
+        statement = parse_statement(pocket_lines())
+        self.assertEqual((statement.opening, statement.closing), (1_000_000_000, 1_000_000_000))
+        self.assertEqual((statement.credit, statement.debit), (100_000_000, 100_000_000))
+        self.assertEqual([row.pocket for row in statement.rows], [False, True])
+        self.assertEqual(statement.rows[0].text, "TRSF E-BANKING DB")
+        self.assertEqual(statement.rows[1].text, POCKET_TAG + "TRSF DARI REKENING UTAMA")
+        self.assertFalse(statement.rows[0].text.startswith(POCKET_TAG))
+
+    def test_a_pocket_row_with_a_wrong_printed_balance_is_refused(self):
+        part = list(POCKET_PART)
+        part[2] = "10/04 TRSF DARI REKENING UTAMA 1,000,000.00 CR 1,000,001.00"
+        with self.assertRaisesRegex(StatementError, "saldo Poket Rupiah Menabung pada transaksi tanggal 10-04"):
+            parse_statement(pocket_lines(part=part))
+
+    def test_a_pocket_without_its_own_opening_row_is_refused(self):
+        with self.assertRaisesRegex(StatementError, "saldo awal Poket Rupiah Menabung tidak terbaca"):
+            parse_statement(pocket_lines(part=POCKET_PART[:1] + POCKET_PART[2:]))
+
+    def test_the_account_opening_must_still_match_the_summary(self):
+        summary = list(POCKET_SUMMARY)
+        summary[0] = "SALDO AWAL : 9,000,000.00"
+        with self.assertRaisesRegex(StatementError, "saldo awal di tabel dan di ringkasan berbeda"):
+            parse_statement(pocket_lines(summary=summary))
+
+    def test_a_statement_without_a_pocket_is_read_as_before(self):
+        statement = parse_statement(POCKET_HEAD + POCKET_MAIN[:1] + [POCKET_MAIN[1]] + [
+            "SALDO AWAL : 10,000,000.00", "MUTASI CR : 0.00", "MUTASI DB : 1,000,000.00 1",
+            "SALDO AKHIR : 9,000,000.00"])
+        self.assertEqual([row.pocket for row in statement.rows], [False])
+        self.assertEqual(statement.closing, 900_000_000)
 
 
 if __name__ == "__main__":

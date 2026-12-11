@@ -38,6 +38,9 @@ _SUMMARY = re.compile(r"(?P<label>SALDO\s+AWAL|MUTASI\s+CR|MUTASI\s+DB|SALDO\s+A
                       r"(?P<amount>-?" + _MONEY + r")(?:\s+(?P<count>\d{1,5}))?")
 _HEADER = re.compile(r"TANGGAL\s+KETERANGAN\b")
 _PAGE_BREAK = re.compile(r"BERSAMBUNG\s+KE\s+HALAMAN|^HALAMAN\s*:", re.IGNORECASE)
+# The bank's "Poket Rupiah Menabung" part of the same account: its own opening and running balance.
+_POCKET = re.compile(r"POKET\s+RUPIAH\s+MENABUNG")
+POCKET_TAG = "[Poket] "  # put in front of the note of every pocket row, so they can be told apart later
 
 
 class StatementError(ValueError):
@@ -51,6 +54,7 @@ class Row:
     cents: int
     text: str
     balance: int = None  # cents, when printed on the row
+    pocket: bool = False  # True for a row of the Poket Rupiah Menabung part
 
 
 @dataclass(frozen=True)
@@ -92,7 +96,8 @@ def parse_statement(lines):
     account = _ACCOUNT.search(text)
     tail = re.sub(r"\D", "", account["number"])[-4:] if account else ""
 
-    summary, opening_row, rows, current = {}, None, [], None
+    summary, openings, rows, current = {}, {}, [], None
+    section = "UTAMA"  # the account itself; "POKET" after the Poket Rupiah Menabung heading
     in_table = False
     for raw in lines:
         line = raw.upper()
@@ -101,6 +106,9 @@ def parse_statement(lines):
             label = " ".join(found["label"].split())
             summary.setdefault(label, (_cents(found["amount"]), found["count"]))
             in_table, current = False, None
+            continue
+        if _POCKET.search(line):
+            section, in_table, current = "POKET", True, None
             continue
         if _HEADER.search(line):
             in_table, current = True, None
@@ -112,7 +120,8 @@ def parse_statement(lines):
             continue
         match = _OPENING_ROW.match(line)
         if match:
-            opening_row = _cents(match["amount"])
+            # First opening row of each part only: the printed opening of the account, and of the pocket.
+            openings.setdefault(section, _cents(match["amount"]))
             current = None
             continue
         match = _ROW.match(line)
@@ -126,7 +135,8 @@ def parse_statement(lines):
                 raise StatementError(f"tanggal {match['day']}/{match['month']} tidak ada") from None
             current = {"day": day, "kind": "OUT" if match["side"] == "DB" else "IN",
                        "cents": _cents(match["amount"]), "text": [(raw if len(raw) == len(line) else line)[match.start("text"):match.end("text")]],
-                       "balance": _cents(match["balance"]) if match["balance"] else None}
+                       "balance": _cents(match["balance"]) if match["balance"] else None,
+                       "pocket": section == "POKET"}
             rows.append(current)
             if len(rows) > MAX_ROWS:
                 raise StatementError(f"lebih dari {MAX_ROWS} transaksi dalam satu e-Statement")
@@ -138,8 +148,10 @@ def parse_statement(lines):
         if label not in summary:
             raise StatementError(f"ringkasan \"{label}\" di akhir e-Statement tidak terbaca")
     opening, closing = summary["SALDO AWAL"][0], summary["SALDO AKHIR"][0]
-    if opening_row is not None and opening_row != opening:
+    if openings.get("UTAMA") is not None and openings["UTAMA"] != opening:
         raise StatementError("saldo awal di tabel dan di ringkasan berbeda")
+    if any(row["pocket"] for row in rows) and "POKET" not in openings:
+        raise StatementError("saldo awal Poket Rupiah Menabung tidak terbaca")
     credit = sum(row["cents"] for row in rows if row["kind"] == "IN")
     debit = sum(row["cents"] for row in rows if row["kind"] == "OUT")
     for label, total, kind in (("MUTASI CR", credit, "IN"), ("MUTASI DB", debit, "OUT")):
@@ -152,16 +164,22 @@ def parse_statement(lines):
     if opening + credit - debit != closing:
         raise StatementError(f"saldo awal + mutasi masuk - mutasi keluar = {_show(opening + credit - debit)}, "
                              f"padahal saldo akhir {_show(closing)} (selisih {_show(closing - opening - credit + debit)})")
-    running = opening
+    # Each part keeps its own running balance: the pocket prints its own balance on its rows.
+    running = {"UTAMA": openings.get("UTAMA", opening), "POKET": openings.get("POKET", 0)}
     for row in rows:
-        running += row["cents"] if row["kind"] == "IN" else -row["cents"]
-        if row["balance"] is not None and row["balance"] != running:
-            raise StatementError(f"saldo pada transaksi tanggal {row['day']:%d-%m} ({' '.join(row['text'])[:40]}) "
-                                 f"tertulis {_show(row['balance'])}, hitungan {_show(running)} "
-                                 f"(selisih {_show(row['balance'] - running)}); ini baris pertama yang tidak cocok")
+        part = "POKET" if row["pocket"] else "UTAMA"
+        running[part] += row["cents"] if row["kind"] == "IN" else -row["cents"]
+        if row["balance"] is not None and row["balance"] != running[part]:
+            where = " Poket Rupiah Menabung" if row["pocket"] else ""
+            raise StatementError(f"saldo{where} pada transaksi tanggal {row['day']:%d-%m} "
+                                 f"({' '.join(row['text'])[:40]}) tertulis {_show(row['balance'])}, "
+                                 f"hitungan {_show(running[part])} "
+                                 f"(selisih {_show(row['balance'] - running[part])}); "
+                                 "ini baris pertama yang tidak cocok")
     return Statement(year, month, tail, opening, closing, credit, debit,
-                     tuple(Row(row["day"], row["kind"], row["cents"], " ".join(" ".join(row["text"]).split()),
-                               row["balance"]) for row in rows))
+                     tuple(Row(row["day"], row["kind"], row["cents"],
+                               (POCKET_TAG if row["pocket"] else "") + " ".join(" ".join(row["text"]).split()),
+                               row["balance"], row["pocket"]) for row in rows))
 
 
 def _show(cents):
