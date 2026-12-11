@@ -60,11 +60,15 @@ class FinancePostgresTests(SalesCorrectionsPostgresTests):
         (admin_view,) = self.money(ADMIN, "dompet")
         self.assertIn("- Kas Toko (usaha): -Rp350.000", admin_view)
         self.assertNotIn("BCA", admin_view)
+        self.money(OWNER, "keluar 20rb makan pribadi dari Kas Toko")  # K-4, personal in a business wallet
+        (admin_recent,) = self.money(ADMIN, "catatan uang")
+        self.assertIn("K-1 ·", admin_recent)
+        self.assertNotIn("K-4", admin_recent)
         self.assertIn("✅ K-2", self.money(OWNER, "batal uang K-2")[0])
         self.assertEqual(self.query("SELECT entry_number, kind, cancelled_by_actor_reference, entry_date "
                                     "FROM finance_entries ORDER BY 1"),
                          [(1, "OUT", None, today), (2, "OUT", operator_reference(42), today),
-                          (3, "TRANSFER", None, today)])
+                          (3, "TRANSFER", None, today), (4, "OUT", None, today)])
         (recent,) = self.money(OWNER, "catatan uang")
         self.assertNotIn("K-2 ", recent)
         self.assertIn("K-3 ·", recent)

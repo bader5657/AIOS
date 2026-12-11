@@ -1711,17 +1711,19 @@ class _Transaction:
             (uuid4(), kind, amount, entry_date, wallet_id, to_wallet_id, category_id, note, source,
              actor_reference)).fetchone()[0]
 
-    def finance_entries(self, wallet_ids, limit):
+    def finance_entries(self, wallet_ids, limit, business_only=False):
         """Live entries touching these wallets, newest first: (number, kind, amount, date, wallet_id,
-        to_wallet_id, side, category, note)."""
+        to_wallet_id, side, category, note); business_only leaves personal-category entries out
+        before the limit."""
         return self.connection.execute(
             """SELECT e.entry_number, e.kind, e.amount, e.entry_date, e.wallet_id, e.to_wallet_id, c.side,
                       c.name, e.note
                FROM finance_entries e LEFT JOIN finance_categories c USING (category_id)
                WHERE e.cancelled_at IS NULL AND e.wallet_id = ANY(%s)
                  AND (e.to_wallet_id IS NULL OR e.to_wallet_id = ANY(%s))
+                 AND (NOT %s OR c.side IS NULL OR c.side = 'usaha')
                ORDER BY e.entry_date DESC, e.entry_number DESC LIMIT %s""",
-            (list(wallet_ids), list(wallet_ids), limit)).fetchall()
+            (list(wallet_ids), list(wallet_ids), business_only, limit)).fetchall()
 
     def finance_entry(self, number):
         """An entry by its number, locked (dict), else None."""

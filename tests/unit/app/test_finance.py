@@ -84,10 +84,11 @@ class FakeTx:
                                       reference=reference, cancelled=False))
         return number
 
-    def finance_entries(self, wallet_ids, limit):
+    def finance_entries(self, wallet_ids, limit, business_only=False):
         cats = {c[0]: c for c in self.s["categories"]}
         rows = [e for e in self.s["entries"] if not e["cancelled"] and e["wallet_id"] in wallet_ids
-                and (e["to_wallet_id"] is None or e["to_wallet_id"] in wallet_ids)]
+                and (e["to_wallet_id"] is None or e["to_wallet_id"] in wallet_ids)
+                and not (business_only and e["category_id"] and cats[e["category_id"]][2] == "pribadi")]
         rows.sort(key=lambda e: (e["day"], e["number"]), reverse=True)
         return [(e["number"], e["kind"], e["amount"], e["day"], e["wallet_id"], e["to_wallet_id"],
                  cats[e["category_id"]][2] if e["category_id"] else None,
@@ -151,6 +152,9 @@ class FinanceTests(unittest.TestCase):
     def test_money_talk_stays_local(self):
         self.assertTrue(private_sentence("berapa saldo BCA saya"))
         self.assertTrue(private_sentence("tadi bayar listrik 850rb"))
+        self.assertTrue(private_sentence("Sudah bayar 850rb buat bahan baku?"))
+        self.assertTrue(private_sentence("kemarin habis Rp2.000.000"))
+        self.assertTrue(private_sentence("tadi habis 1,5jt"))
         self.assertFalse(private_sentence("stok kardus pizza berapa"))
         self.assertFalse(private_sentence(None))
 
@@ -227,6 +231,19 @@ class FinanceTests(unittest.TestCase):
         self.assertIn("catatan K-1 tidak ada", self.say(ADMIN, "batal uang K-1")[0])
         self.assertEqual(self.say(ADMIN, "tambah kategori usaha sablon"), [OWNER_ONLY])
         self.assertNotIn("Pribadi", self.say(ADMIN, "kategori")[0])
+
+    def test_review_findings(self):
+        self.say(OWNER, "buat dompet Kas Toko usaha 1,5jt")
+        # A wallet named but unknown is refused, even with a single wallet.
+        self.assertIn("dompet \"BCA\" tidak ada", self.say(OWNER, "keluar 850rb listrik dari BCA")[0])
+        self.assertEqual(self.store["entries"], [])
+        self.assertIn("listrik (usaha)", self.say(OWNER, "keluar 850rb listrik, bayar tagihan")[0])
+        # Personal, even with a business word in the note.
+        self.assertIn("lain-lain (pribadi)", self.say(OWNER, "keluar 50rb listrik pribadi dari Kas Toko")[0])
+        for _ in range(40):
+            self.say(OWNER, "keluar 1rb makan dari Kas Toko")
+        (recent,) = self.say(ADMIN, "catatan uang")
+        self.assertIn("K-1 ·", recent)  # the Admin still sees business entries behind 40 personal ones
 
     def test_cancel(self):
         self.wallets()

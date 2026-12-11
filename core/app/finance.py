@@ -70,7 +70,10 @@ _SCALE = {"rb": 1000, "ribu": 1000, "k": 1000, "jt": 1_000_000, "juta": 1_000_00
 _PRIVATE = re.compile(
     r"\b(?:uang|duit|dompet|saldo|rekening|bank|bca|mutasi|keuangan|gaji|utang|hutang|cicilan|tabungan|"
     r"pribadi|pengeluaran|pemasukan|modal|prive|kas|transfer|tf|keluar|masuk|pindah|kategori|listrik|sewa|"
-    r"pajak|pinjam|pinjaman|investasi|aset|laba|rugi|untung|biaya)\b", re.IGNORECASE)
+    r"pajak|pinjam|pinjaman|investasi|aset|laba|rugi|untung|biaya|bayar|membayar|dibayar|bayaran|beli|"
+    r"membeli|belanja|tagihan|lunas|tunai|cash|ongkir|harga|ribu|juta|rupiah)\b"
+    # amounts: 850rb, 1,5jt, 2 juta, Rp2.000.000, 15k
+    r"|\b[0-9][0-9.,]*\s*(?:rb|ribu|k|jt|juta|m|miliar)\b|\brp\.?\s*[0-9]", re.IGNORECASE)
 
 
 def rupiah(value):
@@ -183,7 +186,8 @@ def _names(wallets):
 
 def _category(categories, note, sides):
     """The longest category named in the note, from the allowed sides; None if none."""
-    words = f" {_key(note)} "
+    # Punctuation separates words: "listrik, bayar tagihan" names listrik.
+    words = f" {_key(re.sub(r'[^\w/-]+', ' ', note))} "
     found = [c for c in categories if c[2] in sides and c[1].casefold() != OTHER and f" {_key(c[1])} " in words]
     return max(found, key=lambda c: (len(c[1]), c[2] == sides[0]), default=None)
 
@@ -302,8 +306,7 @@ class Finance:
     def _recent(tx, wallets, owner):
         ids = [wallet.wallet_id for wallet in wallets]
         names = {wallet.wallet_id: wallet.name for wallet in wallets}
-        rows = [row for row in tx.finance_entries(ids, RECENT * 3)
-                if owner or row[6] == "usaha" or row[6] is None][:RECENT]
+        rows = tx.finance_entries(ids, RECENT, business_only=not owner)
         if not rows:
             return "Belum ada catatan uang. Ketik keuangan untuk caranya."
         lines = [f"Catatan uang terakhir ({len(rows)}):"]
@@ -384,9 +387,14 @@ class Finance:
         wallet = None
         cut = f" {note}".casefold().rfind(word)
         if cut >= 0:
-            wallet = _wallet(wallets, f" {note}"[cut + len(word):])
+            named = f" {note}"[cut + len(word):]
+            wallet = _wallet(wallets, named)
             if wallet is not None:
                 note = f" {note}"[:cut].strip()
+            elif wallets:
+                # A wallet named but not found is never put on another one.
+                raise FinanceError(f"dompet \"{named.strip()}\" tidak ada; dompet: {_names(wallets)}. "
+                                   f"Bila itu keterangan, tulis dompetnya di akhir: {word.strip()} <dompet>")
         if wallet is None:
             if not wallets:
                 raise FinanceError("belum ada dompet" + ("; buat dulu: buat dompet <nama> usaha <saldo awal>"
@@ -401,6 +409,8 @@ class Finance:
         if owner and re.search(r"\bpribadi\b", note, re.IGNORECASE):
             side = "pribadi"
         sides = (side, "pribadi" if side == "usaha" else "usaha") if owner else ("usaha",)
+        if owner and re.search(r"\bpribadi\b", note, re.IGNORECASE):
+            sides = ("pribadi",)  # written as personal: never a business category
         categories = tx.finance_categories()
         category = _category(categories, note, sides)
         if category is None:
