@@ -117,3 +117,31 @@ dan menjawab "belum dipasang" sampai migrasi 0028 dijalankan.
     disimpan.
   - Pemasangan Tesseract: `sudo apt-get install -y tesseract-ocr tesseract-ocr-eng poppler-utils`, lalu
     pip di venv aplikasi (lihat langkah pemasangan K1-b).
+
+## K1-b: impor rekening koran BCA (migrasi 0029)
+
+Owner 2026-12-11: semua mutasi dicatat apa adanya (rekening campuran; pemisahan usaha dan pribadi nanti).
+
+Cara pakai (Owner saja):
+1. Kirim PDF e-Statement BCA ke bot, dengan keterangan (caption): `impor bca <nama dompet> <tahun>`, mis. `impor bca Rekening BCA 2026`.
+2. Bot membaca PDF di server. PDF berupa teks dibaca langsung; PDF hasil scan dibaca dengan Tesseract. Tidak ada yang dikirim ke layanan luar.
+3. Bot memeriksa, lalu menampilkan pratinjau I-<n>: periode, jumlah mutasi, saldo awal, masuk, keluar, saldo akhir.
+4. Ketik `simpan impor I-<n>` untuk menyimpan, atau `batal impor I-<n>` untuk membatalkan. Pratinjau yang sudah disimpan atau dibatalkan tidak bisa dipakai lagi.
+
+Pengecekan sebelum simpan (tidak ada yang disimpan jika gagal):
+- saldo awal + masuk - keluar = saldo akhir;
+- setiap saldo yang dicetak di baris cocok dengan saldo berjalan;
+- tanggal, jumlah, dan masuk atau keluar (penanda DB) terbaca untuk setiap mutasi.
+Jika gagal, bot menunjukkan baris pertama yang tidak cocok. Baris itu harus diperiksa di PDF, lalu PDF dikirim ulang.
+
+Aturan data:
+- Nomor rekening, nomor pelanggan, dan nomor referensi (6 digit atau lebih) disamarkan sebelum disimpan atau ditampilkan.
+- Setiap mutasi masuk sebagai catatan dompet dengan sumber `import` dan kategori `lain-lain` (usaha). Kategori bisa dirapikan kemudian.
+- Satu periode hanya bisa diimpor sekali per dompet; impor yang sama tidak dicatat dua kali.
+- Jika saldo awal dompet berbeda dari saldo awal rekening, bot memberi peringatan. Dompet sebaiknya dibuat dengan saldo awal rekening.
+
+Belum termasuk (perlu dicek dengan PDF asli): rekening lintas tahun, PDF yang lebih dari 60 halaman, dan PDF dengan kata sandi (ditolak).
+
+Pemasangan di server (Owner):
+- Tesseract dan pustaka Python: lihat `docs/operations/isi_server.md`.
+- Migrasi 0029 dan grant peran bot (`scripts/admin/finance_import_runtime_role.sql`), setelah migrasi 0028.

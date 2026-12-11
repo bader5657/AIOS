@@ -19,9 +19,11 @@ batal uang K-<n>.
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
+import json
 import re
 
 from core.app.business_members import DENIED, Reply, _private
+from core.app.finance_statement import StatementError, build, mask
 from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
 from core.app.goods_receipt_form import _date, rupiah as _rupiah
 
@@ -37,6 +39,7 @@ NOTE_LIMIT = 200
 RECENT = 15
 OTHER = "lain-lain"
 NOT_READY = "Keuangan belum dipasang di server (migrasi 0028)."
+IMPORT_NOT_READY = "Impor rekening belum dipasang di server (migrasi 0029)."
 OWNER_ONLY = "Hanya Owner yang bisa melakukan ini."
 HOW = ("Keuangan (dompet dan catatan uang):\n"
        "- dompet: saldo semua dompet dan ringkasan bulan ini\n"
@@ -62,6 +65,8 @@ _NEW_WALLET = re.compile(r"buat dompet\s+(?P<name>.+?)\s+(?P<kind>usaha|campuran
 _SALES_WALLET = re.compile(r"dompet\s+(?P<method>tunai|transfer)\s+(?P<name>.+)", re.IGNORECASE)
 _NEW_CATEGORY = re.compile(r"tambah kategori\s+(?P<side>usaha)\s+(?P<name>.+)", re.IGNORECASE)
 _CANCEL = re.compile(r"batal uang\s+k-?(?P<number>[0-9]{1,9})", re.IGNORECASE)
+_IMPORT_CAPTION = re.compile(r"impor\s+bca\s+(?P<wallet>.+?)\s+(?P<year>20[0-9]{2})", re.IGNORECASE)
+_IMPORT_ANSWER = re.compile(r"(?P<verb>simpan|batal)\s+impor\s+i-?(?P<number>[0-9]{1,9})", re.IGNORECASE)
 _NUMBER = re.compile(r"(?:rp\.?\s*)?(?P<num>[0-9][0-9.,]*)\s*(?P<unit>rb|ribu|k|jt|juta|m|miliar)?", re.IGNORECASE)
 _SCALE = {"rb": 1000, "ribu": 1000, "k": 1000, "jt": 1_000_000, "juta": 1_000_000,
           "m": 1_000_000_000, "miliar": 1_000_000_000}
@@ -83,6 +88,11 @@ def rupiah(value):
 
 class FinanceError(ValueError):
     """A sentence that cannot be read; the text says why."""
+
+
+def statement_caption(text):
+    """Whether a PDF caption asks for a bank statement import ("impor bca <dompet> <tahun>")."""
+    return type(text) is str and _IMPORT_CAPTION.fullmatch(_SPACES.sub(" ", text).strip()) is not None
 
 
 def _key(text):
@@ -110,6 +120,8 @@ def command_kind(text):
         return "new_category"
     if key.startswith("batal uang"):
         return "cancel"
+    if _IMPORT_ANSWER.fullmatch(key):
+        return "import_answer"
     if re.match(r"(?:masuk|keluar|pindah)\s+(?:rp\.?\s*)?[0-9]", key):
         return "move" if key.startswith("pindah") else "entry"
     return None
@@ -202,9 +214,90 @@ MONTHS = ("Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agust
 
 
 class Finance:
-    def __init__(self, transactions, today=None):
+    def __init__(self, transactions, today=None, read_lines=None):
         self._transactions = transactions
         self._today = today or (lambda: datetime.now(WIB).date())
+        # Turns a PDF into text lines (adapters); None when the server cannot read PDFs.
+        self._read_lines = read_lines
+
+    def handle_document(self, actor, caption, data):
+        """Replies for a PDF sent with a caption such as "impor bca Rekening BCA 2026"."""
+        match = _IMPORT_CAPTION.fullmatch(_SPACES.sub(" ", str(caption or "")).strip())
+        if match is None:
+            return None
+        if not _private(actor):
+            chat = getattr(actor, "chat_id", None)
+            return [Reply(chat, DENIED)] if type(chat) is int else []
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)
+            if access is None:
+                return [Reply(actor.chat_id, DENIED)]
+            if access[0] != "owner":
+                return [Reply(actor.chat_id, OWNER_ONLY)]
+            if not tx.finance_ready() or not tx.finance_import_ready():
+                return [Reply(actor.chat_id, IMPORT_NOT_READY)]
+            wallets = [Wallet(*row) for row in tx.finance_wallets()]
+            wallet = _wallet(wallets, match["wallet"])
+            if wallet is None:
+                return [Reply(actor.chat_id, f"Dompet \"{match['wallet'].strip()}\" tidak ada; "
+                                             f"dompet: {_names(wallets)}.")]
+            return [Reply(actor.chat_id, self._import(tx, actor, wallet, int(match["year"]), data))]
+
+    def _import(self, tx, actor, wallet, year, data):
+        if self._read_lines is None:
+            return "Pembaca PDF belum dipasang di server."
+        try:
+            statement = build(self._read_lines(data), year)
+        except StatementError as error:
+            where = f"\nBaris yang tidak cocok: {error.line}" if error.line else ""
+            return (f"Tidak disimpan. {error}.{where}\n"
+                    "Tidak ada mutasi yang dicatat. Kirim lagi PDF yang sama setelah diperiksa.")
+        if tx.finance_statement_overlaps(wallet.wallet_id, statement.period_start, statement.period_end):
+            return ("Tidak disimpan. Periode ini sudah ada impornya untuk dompet itu "
+                    "(sudah disimpan atau masih menunggu). Mutasi tidak dicatat dua kali.")
+        lines = json.dumps([
+            {"day": row.day.isoformat(), "kind": row.kind, "amount": row.amount,
+             "note": row.note, "balance": row.balance} for row in statement.rows])
+        number = tx.add_finance_statement(
+            wallet.wallet_id, statement.period_start, statement.period_end, statement.opening,
+            statement.closing, statement.total_in, statement.total_out, lines, operator_reference(actor.user_id))
+        warn = ""
+        if wallet.opening != statement.opening:
+            warn = (f"\n⚠️ Saldo awal dompet {rupiah(wallet.opening)} berbeda dari saldo awal "
+                    f"rekening {rupiah(statement.opening)}. Pastikan dompet memang untuk rekening ini.")
+        return (f"📥 Pratinjau impor I-{number} ke dompet {wallet.name}\n"
+                f"Periode {statement.period_start:%d-%m-%Y} s/d {statement.period_end:%d-%m-%Y} · "
+                f"{len(statement.rows)} mutasi\n"
+                f"Saldo awal {rupiah(statement.opening)} · masuk {rupiah(statement.total_in)} · "
+                f"keluar {rupiah(statement.total_out)} · saldo akhir {rupiah(statement.closing)}\n"
+                "Sudah dicek: saldo awal + masuk − keluar = saldo akhir, dan setiap saldo cetak cocok."
+                f"{warn}\n\n"
+                f"Simpan: simpan impor I-{number}\n"
+                f"Batal: batal impor I-{number}")
+
+    def _import_answer(self, tx, actor, text, access):
+        match = _IMPORT_ANSWER.fullmatch(_key(text))
+        number = int(match["number"])
+        row = tx.finance_statement(number)
+        if row is None:
+            return f"Impor I-{number} tidak ditemukan."
+        if row["status"] != "pending":
+            return f"Impor I-{number} sudah {'disimpan' if row['status'] == 'saved' else 'dibatalkan'}."
+        reference = operator_reference(actor.user_id)
+        if match["verb"].casefold() == "batal":
+            tx.set_finance_statement_status(number, "cancelled", reference)
+            return f"✅ Impor I-{number} dibatalkan. Tidak ada mutasi yang dicatat."
+        other = next((category for category in tx.finance_categories() if category[1] == OTHER), None)
+        if other is None:
+            return "Kategori lain-lain belum ada; hubungi Owner."
+        for line in row["lines"]:
+            tx.add_finance_entry(
+                line["kind"], Decimal(line["amount"]), date.fromisoformat(line["day"]), row["wallet_id"],
+                None, other[0], line["note"] or None, reference, source="import", statement_id=number)
+        tx.set_finance_statement_status(number, "saved", reference)
+        return (f"✅ Impor I-{number} tersimpan: {row['line_count']} mutasi, "
+                f"masuk {rupiah(row['total_in'])}, keluar {rupiah(row['total_out'])}. "
+                "Semua masuk kategori lain-lain (usaha) dulu; bisa dirapikan nanti.")
 
     def handle(self, actor, text):
         """Replies for a finance command; None for any other text."""
@@ -243,6 +336,12 @@ class Finance:
                     return [Reply(actor.chat_id, self._new_category(tx, text))]
                 if kind == "cancel":
                     return self._cancel(tx, actor, text, wallets, access)
+                if kind == "import_answer":
+                    if not owner:
+                        return [Reply(actor.chat_id, OWNER_ONLY)]
+                    if not tx.finance_import_ready():
+                        return [Reply(actor.chat_id, IMPORT_NOT_READY)]
+                    return [Reply(actor.chat_id, self._import_answer(tx, actor, text, access))]
                 if kind == "move":
                     return self._move(tx, actor, text, wallets, access)
                 return self._entry(tx, actor, text, wallets, access)

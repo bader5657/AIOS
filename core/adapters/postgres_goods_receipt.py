@@ -6,6 +6,7 @@ and the stock balance, then consumes the confirmation; any error rolls back
 all of it.
 """
 from contextlib import contextmanager
+import json
 from decimal import Decimal
 from uuid import uuid4
 
@@ -182,6 +183,14 @@ class PostgresGoodsReceiptTransactions:
                                  WHERE a.attrelid = to_regclass('finance_entries') AND a.attnum > 0
                                    AND NOT a.attisdropped
                                    AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference')
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      -- Impor rekening (0029): imports are added, then only their status changes.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('finance_statements'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('finance_statements') AND a.attnum > 0
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('status', 'saved_at', 'saved_by_actor_reference')
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
@@ -1704,14 +1713,14 @@ class _Transaction:
             (name, side)).fetchone()[0]
 
     def add_finance_entry(self, kind, amount, entry_date, wallet_id, to_wallet_id, category_id, note,
-                          actor_reference, source="manual"):
-        """A new entry; returns its number (K-<n>)."""
+                          actor_reference, source="manual", statement_id=None):
+        """A new entry; returns its number (K-<n>). statement_id: the bank import it came from."""
         return self.connection.execute(
             """INSERT INTO finance_entries (entry_id, kind, amount, entry_date, wallet_id, to_wallet_id,
-                   category_id, note, source, created_at, created_by_actor_reference)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING entry_number""",
+                   category_id, note, source, created_at, created_by_actor_reference, statement_id)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s, %s) RETURNING entry_number""",
             (uuid4(), kind, amount, entry_date, wallet_id, to_wallet_id, category_id, note, source,
-             actor_reference)).fetchone()[0]
+             actor_reference, statement_id)).fetchone()[0]
 
     def finance_entries(self, wallet_ids, limit):
         """Live entries touching these wallets, newest first: (number, kind, amount, date, wallet_id,
@@ -1735,6 +1744,46 @@ class _Transaction:
                FROM finance_entries e LEFT JOIN finance_categories c USING (category_id)
                WHERE e.entry_number = %s AND (c.side IS NULL OR c.side = 'usaha')
                FOR UPDATE OF e""", (number,))
+
+    def finance_import_ready(self):
+        """Whether migration 0029 (impor rekening) is applied."""
+        return self.connection.execute("SELECT to_regclass('finance_statements') IS NOT NULL").fetchone()[0]
+
+    def finance_statement_overlaps(self, wallet_id, start, end):
+        """Whether a pending or saved import of this wallet already covers any day of the period."""
+        return self.connection.execute(
+            """SELECT EXISTS (SELECT 1 FROM finance_statements WHERE wallet_id = %s
+                   AND status IN ('pending', 'saved') AND period_start <= %s AND period_end >= %s)""",
+            (wallet_id, end, start)).fetchone()[0]
+
+    def add_finance_statement(self, wallet_id, start, end, opening, closing, total_in, total_out, lines,
+                              actor_reference):
+        """A pending import (lines: the masked mutations as JSON text); returns its number (I-<n>)."""
+        return self.connection.execute(
+            """INSERT INTO finance_statements (wallet_id, period_start, period_end, opening_balance,
+                   closing_balance, total_in, total_out, line_count, lines, created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s) RETURNING statement_id""",
+            (wallet_id, start, end, opening, closing, total_in, total_out, len(json.loads(lines)), lines,
+             actor_reference)).fetchone()[0]
+
+    def finance_statement(self, number):
+        """An import by its number, locked (dict with lines as a list), else None."""
+        row = self._one(
+            """SELECT statement_id, wallet_id, period_start, period_end, opening_balance, closing_balance,
+                      total_in, total_out, line_count, lines, status
+               FROM finance_statements WHERE statement_id = %s FOR UPDATE""", (number,))
+        if row is not None and isinstance(row["lines"], str):
+            row["lines"] = json.loads(row["lines"])
+        return row
+
+    def set_finance_statement_status(self, number, status, actor_reference):
+        """Marks a pending import saved or cancelled (saved_at and saved_by only when saved)."""
+        self.connection.execute(
+            """UPDATE finance_statements SET status = %s,
+                   saved_at = CASE WHEN %s = 'saved' THEN clock_timestamp() END,
+                   saved_by_actor_reference = CASE WHEN %s = 'saved' THEN %s END
+               WHERE statement_id = %s AND status = 'pending'""",
+            (status, status, status, actor_reference, number))
 
     def cancel_finance_entry(self, entry_id, actor_reference):
         self.connection.execute(

@@ -370,6 +370,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.finance", "core.app.customer_registration"),
                 ("core.adapters.telegram.finance", "core.adapters.telegram.business_members"),
                 ("core.adapters.telegram.finance", "core.adapters.postgres_goods_receipt"),
+                ("core.adapters.telegram.finance", "core.adapters.bca_statement_reader"),
                 ("core.adapters.telegram.admin_brain", "core.app.finance"),
                 ("core.adapters.telegram.product_stock", "core.app.product_stock"),
                 ("core.adapters.telegram.product_stock", "core.app.customer_registration"),
@@ -537,6 +538,10 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
             "dotenv": {"core/adapters/telegram/main.py"},
             "anthropic": {"core/adapters/claude.py"},
             "PIL": {"core/adapters/ollama_goods_reader.py", "core/storage/metadata_engine.py"},
+            # Impor rekening BCA (K1-b): read on this server only, never sent elsewhere.
+            "pdfplumber": {"core/adapters/bca_statement_reader.py"},
+            "pdf2image": {"core/adapters/bca_statement_reader.py"},
+            "pytesseract": {"core/adapters/bca_statement_reader.py"},
             "psycopg": {
                 "core/registry/postgres_registry.py",
                 "core/material_receipts/repository.py",

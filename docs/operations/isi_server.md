@@ -82,6 +82,7 @@ Dijalankan sekali, masing-masing dalam satu transaksi:
 | 0019 | Koreksi PO | `purchase_order_cancellations_runtime_role.sql` |
 | 0020–0027 | PO, produk, HPP, stok barang jadi, penjualan (lihat dokumen bisnis masing-masing) | file `*_runtime_role.sql` sesuai dokumennya |
 | 0028 | Keuangan: dompet dan catatan uang (`docs/business/keuangan.md`) | `finance_runtime_role.sql` |
+| 0029 | Keuangan: impor rekening koran BCA, pratinjau lalu simpan atau batal (`docs/business/keuangan.md`, K1-b) | `finance_import_runtime_role.sql` |
 
 Setiap migrasi punya file `.down.sql`. Jangan dijalankan tanpa dipandu:
 sebagian ikut menghapus data. `0015` dan `0016` menolak berjalan bila sudah
@@ -126,3 +127,14 @@ File unit ada di `deploy/systemd/`. Pasang: salin ke `/etc/systemd/system/`,
 
 Setiap langkah dijalankan dengan dipandu, satu per satu, dengan backup lebih
 dulu.
+
+## Tesseract dan pembaca PDF untuk impor rekening (K1-b)
+
+Dipasang sekali oleh Owner di server (`aiosadmin@aios-prod-01`). Pemasangan ini tidak mengubah apa pun sampai migrasi 0029 dijalankan.
+
+1. Perbarui daftar paket: `sudo apt-get update`. Hasil: tidak ada baris yang diawali `E:`.
+2. Pasang Tesseract dan alat PDF: `sudo apt-get install -y tesseract-ocr tesseract-ocr-eng poppler-utils`. Hasil: selesai tanpa `E:`.
+3. Pasang pustaka Python ke venv bot: `/opt/aios/runtime/venv/bin/pip install -q pdfplumber==0.11.11 pdf2image==1.17.1 pytesseract==0.3.13`. Hasil: selesai tanpa pesan error.
+4. Cek: `tesseract --version`. Hasil: baris pertama berisi `tesseract 5.`.
+
+Versi yang sama tercantum di `requirements.txt`.

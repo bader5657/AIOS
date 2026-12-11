@@ -19,6 +19,19 @@ from core.app.goods_receipt import operator_reference  # noqa: E402
 
 WIB = timezone(timedelta(hours=7))
 FINANCE_GRANTS = (ROOT / "scripts/admin/finance_runtime_role.sql").read_text()
+IMPORT_GRANTS = (ROOT / "scripts/admin/finance_import_runtime_role.sql").read_text()
+# Made-up statement: opening 1.000.000, closing 1.995.000 (not a real account).
+STATEMENT = [
+    "01/01 SALDO AWAL 1,000,000.00",
+    "01/01 SWITCHING WITHDRAWAL DI CONTOH 500,000.00 DB 500,000.00",
+    "02/01 TRSF E-BANKING CR 0201/FTSCY/WS95031 1,500,000.00 2,000,000.00",
+    "1500000.00",
+    "Nama Contoh A",
+    "03/01 TRSF E-BANKING DB TANGGAL :02/01 0301/FTSCY/WS95271 250,000.00 DB 1,750,000.00",
+    "04/01 BI-FAST CR BIF TRANSFER DR 451 345,000.00",
+    "05/01 BYR VIA E-BANKING 0860 PLN CONTOH 100,000.00 DB 1,995,000.00",
+    "SALDO AKHIR 1,995,000.00",
+]
 
 
 class FinancePostgresTests(SalesCorrectionsPostgresTests):
@@ -28,9 +41,14 @@ class FinancePostgresTests(SalesCorrectionsPostgresTests):
         with self.admin() as connection:
             connection.execute((MIGRATIONS / "0028_finance.up.sql").read_text())
             connection.execute(FINANCE_GRANTS.replace("aios_goods_receipt_runtime", '"' + self.role + '"'))
+            connection.execute((MIGRATIONS / "0029_finance_import.up.sql").read_text())
+            connection.execute(IMPORT_GRANTS.replace("aios_goods_receipt_runtime", '"' + self.role + '"'))
+        self.reader = Finance(PostgresGoodsReceiptTransactions(self.dsn), read_lines=lambda data: data.decode().splitlines())
 
     def tearDown(self):
         with self.admin() as connection:
+            if connection.execute("SELECT to_regclass('finance_statements')").fetchone()[0] is not None:
+                connection.execute((MIGRATIONS / "0029_finance_import.down.sql").read_text())
             if connection.execute("SELECT to_regclass('finance_entries')").fetchone()[0] is not None:
                 connection.execute((MIGRATIONS / "0028_finance.down.sql").read_text())
         super().tearDown()
@@ -98,13 +116,16 @@ class FinancePostgresTests(SalesCorrectionsPostgresTests):
         self.assertIn("- Usaha: air, bahan baku", self.money(OWNER, "kategori")[0])
         self.assertNotIn("Pribadi", self.money(OWNER, "kategori")[0])
         with self.admin() as connection:
+            connection.execute((MIGRATIONS / "0029_finance_import.down.sql").read_text())
             connection.execute((MIGRATIONS / "0028_finance.down.sql").read_text())
         self.assertEqual(self.money(OWNER, "dompet"), [NOT_READY])
 
     def test_entries_stay_add_only_for_the_runtime_role(self):
         for grant in ("UPDATE (amount) ON finance_entries", "DELETE ON finance_entries",
                       "UPDATE (opening_balance) ON finance_wallets", "DELETE ON finance_wallets",
-                      "UPDATE (name) ON finance_categories", "DELETE ON finance_categories"):
+                      "UPDATE (name) ON finance_categories", "DELETE ON finance_categories",
+                      "UPDATE (lines) ON finance_statements", "UPDATE (total_in) ON finance_statements",
+                      "DELETE ON finance_statements"):
             with self.subTest(grant=grant):
                 with self.admin() as connection:
                     connection.execute(f'GRANT {grant} TO "{self.role}"')
@@ -113,6 +134,45 @@ class FinancePostgresTests(SalesCorrectionsPostgresTests):
                 with self.admin() as connection:
                     connection.execute(f'REVOKE {grant.replace(" TO", "")} FROM "{self.role}"')
         self.assertTrue(self.money(OWNER, "dompet")[0].startswith("Belum ada dompet."))
+
+    def import_pdf(self, actor, caption, text):
+        return [reply.text for reply in self.reader.handle_document(actor, caption, "\n".join(text).encode())]
+
+    def test_statement_preview_save_and_cancel(self):
+        self.money(OWNER, "buat dompet Rekening BCA campuran 1jt")
+        (preview,) = self.import_pdf(OWNER, "impor bca Rekening BCA 2026", STATEMENT)
+        self.assertIn("Pratinjau impor I-1 ke dompet Rekening BCA", preview)
+        self.assertIn("Simpan: simpan impor I-1", preview)
+        self.assertNotIn("⚠️", preview)
+        (saved,) = self.money(OWNER, "simpan impor I-1")
+        self.assertIn("Impor I-1 tersimpan: 5 mutasi", saved)
+        (summary,) = self.money(OWNER, "dompet")
+        self.assertIn("Rekening BCA (campuran): Rp1.995.000", summary)
+        (again,) = self.money(OWNER, "simpan impor I-1")
+        self.assertIn("sudah disimpan", again)
+        (refused,) = self.import_pdf(OWNER, "impor bca Rekening BCA 2026", STATEMENT)
+        self.assertIn("sudah ada impornya", refused)
+
+    def test_statement_that_does_not_add_up_saves_nothing(self):
+        self.money(OWNER, "buat dompet Rekening BCA campuran 1jt")
+        broken = [line.replace("1,750,000.00", "1,700,000.00") for line in STATEMENT]
+        (reply,) = self.import_pdf(OWNER, "impor bca Rekening BCA 2026", broken)
+        self.assertIn("Tidak disimpan. saldo tidak cocok", reply)
+        self.assertIn("Baris yang tidak cocok: 03/01", reply)
+        with self.admin() as connection:
+            self.assertEqual(connection.execute("SELECT count(*) FROM finance_statements").fetchone()[0], 0)
+
+    def test_statement_is_owner_only_and_can_be_cancelled(self):
+        self.order()  # makes Budi an Admin
+        self.money(OWNER, "buat dompet Rekening BCA campuran 1jt")
+        (denied,) = self.import_pdf(ADMIN, "impor bca Rekening BCA 2026", STATEMENT)
+        self.assertIn("Hanya Owner", denied)
+        self.import_pdf(OWNER, "impor bca Rekening BCA 2026", STATEMENT)
+        (cancelled,) = self.money(OWNER, "batal impor I-1")
+        self.assertIn("dibatalkan", cancelled)
+        self.assertIn("Dompet", self.import_pdf(OWNER, "impor bca Tidak Ada 2026", STATEMENT)[0])
+        (missing,) = self.money(OWNER, "simpan impor I-9")
+        self.assertIn("tidak ditemukan", missing)
 
 
 def load_tests(loader, tests, pattern):

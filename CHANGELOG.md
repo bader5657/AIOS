@@ -4,6 +4,13 @@
 
 Added
 
+- Keuangan K1-b (`docs/business/keuangan.md`, migration 0029): a BCA e-Statement PDF without password, sent
+  to the bot with the caption `impor bca <dompet> <tahun>` (Owner only), is read on this server (text PDF directly,
+  a scan with Tesseract); every mutation is kept, masked (account, customer and reference numbers); nothing is
+  saved unless the statement adds up (opening + in - out = closing, printed balances match), otherwise the first
+  line that does not match is shown; the preview waits for `simpan impor I-<n>` or `batal impor I-<n>`. New
+  dependencies `pdfplumber`, `pdf2image`, `pytesseract` in `requirements.txt`; Tesseract is installed with apt
+  on the server (`tesseract-ocr`, `tesseract-ocr-eng`, `poppler-utils`)
 - Otak Admin usaha (`docs/business/otak_admin.md`, no migration, off unless `AIOS_BRAIN_ENABLED=1`): a sentence
   no command understood is turned by a local model (Qwen3.5 4B on the existing Ollama container) into one known
   Admin usaha command, checked by AIOS; a command that only reads runs at once and is named, one that changes
