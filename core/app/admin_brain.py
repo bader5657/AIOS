@@ -12,6 +12,10 @@ for one existing command, then checks that command here: only the commands in
 [Jalankan] / [Batal], kept 10 minutes, used once and only by the person who
 wrote the sentence. The command then goes through the normal handlers, which
 check the role again. Nothing here touches the database except the role.
+
+Owner decision 2026-12-11 (later the same day): with an Anthropic API key,
+Claude Haiku 5.5 answers first and the local model is the fallback
+(`ModelChain`); then the sentence leaves the server, the database does not.
 """
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -35,7 +39,7 @@ RUN = re.compile(r"ob:(jalan|batal):([0-9a-f]{16})")
 
 THINKING = "🧠 Sebentar, saya pahami dulu kalimatnya…"
 BUSY = "🧠 Masih memahami kalimat sebelumnya. Tunggu jawabannya dulu, lalu kirim lagi."
-FAILED = ("🧠 Otak sedang tidak bisa dipakai (AI lokal tidak menjawab). Pakai perintah biasa dulu, "
+FAILED = ("🧠 Otak sedang tidak bisa dipakai (AI tidak menjawab). Pakai perintah biasa dulu, "
           "mis. piutang atau laporan penjualan.")
 UNKNOWN = ("🧠 Maaf, saya belum paham maksudnya. Saya baru mengerti urusan Admin usaha, mis.:\n"
            "- \"piutang siapa saja?\"\n- \"penjualan bulan lalu berapa?\"\n- \"stok bahan sekarang\"\n"
@@ -190,6 +194,24 @@ def command_from(answer):
     """The checked one-line command from the model's answer, or None."""
     command = _raw(answer)
     return command if command is not None and classify(command) else None
+
+
+class ModelChain:
+    """Ask the first model; on any failure ask the next (Claude, then the local AI)."""
+
+    def __init__(self, *models):
+        self._models = models
+
+    def answer(self, instructions, sentence, schema):
+        for model in self._models[:-1]:
+            try:
+                return model.answer(instructions, sentence, schema)
+            except Exception as error:
+                # The kind only: never the sentence, the key or an address.
+                print(f"Admin brain: {getattr(model, 'name', 'model')} unavailable "
+                      f"({getattr(error, 'status', None) or type(error).__name__}), trying the next model",
+                      flush=True)
+        return self._models[-1].answer(instructions, sentence, schema)
 
 
 @dataclass(frozen=True)

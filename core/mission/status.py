@@ -26,6 +26,11 @@ def goods_photo_configured() -> bool:
     return os.getenv("AIOS_GOODS_RECEIPT_PHOTO_ENABLED") == "1"
 
 
+def claude_configured() -> bool:
+    """Whether an Anthropic API key makes Claude answer first (Otak and photos)."""
+    return bool(os.getenv("AIOS_ANTHROPIC_API_KEY"))
+
+
 def goods_photo_router_configured() -> bool:
     """Whether photos are read first through AI Router (fast, paid), local AI as fallback."""
     return goods_photo_configured() and bool(os.getenv("AIOS_AI_ROUTER_API_KEY"))
@@ -78,7 +83,9 @@ def mission_status() -> str:
     customers = "aktif" if customer_registration_configured() else "nonaktif"
     goods = "aktif" if goods_receipt_configured() else "nonaktif"
     photo = "aktif" if goods_photo_configured() else "nonaktif"
-    if goods_photo_router_configured():
+    if goods_photo_configured() and claude_configured():
+        photo = "aktif (Claude, cadangan AI lokal)"
+    elif goods_photo_router_configured():
         photo = "aktif (AI Router, cadangan AI lokal)"
     members = "aktif" if business_members_configured() else "nonaktif"
     suppliers = "aktif" if suppliers_configured() else "nonaktif"
@@ -87,7 +94,9 @@ def mission_status() -> str:
     minimums = "aktif" if stock_minimums_configured() else "nonaktif"
     orders = "aktif" if purchase_orders_configured() else "nonaktif"
     products = "aktif" if products_configured() else "nonaktif"
-    brain = "aktif (AI lokal)" if admin_brain_configured() else "nonaktif"
+    brain = "nonaktif"
+    if admin_brain_configured():
+        brain = "aktif (Claude, cadangan AI lokal)" if claude_configured() else "aktif (AI lokal)"
 
     image_count = len(list(IMAGE_ROOT.glob("*")))
     manifest_count = len(list(MANIFEST_ROOT.glob("*.json")))

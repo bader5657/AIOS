@@ -3,7 +3,7 @@ reading a photo of a handwritten sales nota (No 10b-3).
 
 A photo captioned `pesanan` / `baca nota` / `jual langsung` (or replied to
 with it) is read in the background by the same readers as delivery-note
-photos: AI Router first, the local AI as fallback. The reading becomes the
+photos: Claude or AI Router first, the local AI as fallback. The reading becomes the
 typed order form; the person checks the preview and presses Simpan.
 """
 import asyncio
@@ -13,7 +13,7 @@ import os
 from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.adapters.telegram.goods_receipt import (
     FAST_EXECUTOR, PHOTO_EXECUTOR, PHOTO_TASKS, PHOTO_TOO_LARGE, PHOTO_UNSUPPORTED, PhotoReaders,
-    _has_picture, _picture,
+    _has_picture, _picture, reader_name,
 )
 from core.adapters.telegram.products import DISABLED, products_enabled
 from core.app.customer_registration import Actor
@@ -147,13 +147,13 @@ async def _read_photo_steps(message, source, actor, sales, reader):
             try:
                 result = form_from_sales_reading(await loop.run_in_executor(FAST_EXECUTOR, read_with, fast), direct,
                                                  today=_today())
-                print("Sales photo: read with AI Router", flush=True)
+                print(f"Sales photo: read with {reader_name(fast)}", flush=True)
             except TooManyItems:
                 raise
             except Exception as error:
                 status = getattr(error, "status", None)
                 # Journal only: never the key, the photo or the answer text.
-                print(f"Sales photo: AI Router unavailable ({status or type(error).__name__}), "
+                print(f"Sales photo: {reader_name(fast)} unavailable ({status or type(error).__name__}), "
                       "reading with local AI", flush=True)
         if result is None:
             result = form_from_sales_reading(await loop.run_in_executor(PHOTO_EXECUTOR, read_with, slow), direct,

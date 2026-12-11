@@ -52,6 +52,9 @@ def _json_object(text):
 
 
 class AiRouterDeliveryNoteReader:
+    name = "AI Router"
+    topup = "hPanel"
+
     def __init__(self, api_key, model=None, daily_limit=None, url=DEFAULT_URL, client=None, today=None):
         if not api_key:
             raise ValueError("AI Router API key is required")

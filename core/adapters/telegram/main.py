@@ -63,6 +63,7 @@ from core.adapters.telegram.goods_receipt import (
     configured_goods_receipt,
     handle_goods_callback,
     handle_goods_receipt,
+    reader_name,
 )
 from core.adapters.telegram.customer_registration import (
     configured_registration,
@@ -296,7 +297,8 @@ def main():
     print(
         "Goods photo reading: "
         + ("DISABLED" if app.bot_data["goods_photo_reader"] is None
-           else "enabled (AI Router first, local fallback)"
+           else f"enabled ({reader_name(app.bot_data['goods_photo_reader'].fast)} first, "
+                "local fallback)"
            if getattr(app.bot_data["goods_photo_reader"], "fast", None) is not None
            else "enabled (local AI only)"),
         flush=True,

@@ -143,6 +143,18 @@ class MissionStatusTests(unittest.TestCase):
         with patch.dict(os.environ, {**base, "AIOS_AI_ROUTER_API_KEY": "k"}, clear=True):
             self.assertIn("Baca foto   : nonaktif\n", status.mission_status())
 
+    def test_an_anthropic_key_names_claude_for_photos_and_the_brain(self):
+        base = {k: v for k, v in os.environ.items()
+                if not k.startswith(("AIOS_GOODS_RECEIPT_", "AIOS_AI_ROUTER_", "AIOS_ANTHROPIC_", "AIOS_BRAIN_"))}
+        on = {**base, "AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1", "AIOS_AI_ROUTER_API_KEY": "k",
+              "AIOS_ANTHROPIC_API_KEY": "sk-ant-x", "AIOS_BRAIN_ENABLED": "1",
+              "AIOS_GOODS_RECEIPT_ENABLED": "1", "AIOS_GOODS_RECEIPT_DATABASE_URL": "host=db"}
+        with patch.dict(os.environ, on, clear=True):
+            text = status.mission_status()
+        self.assertIn("Baca foto   : aktif (Claude, cadangan AI lokal)\n", text)
+        self.assertIn("Otak        : aktif (Claude, cadangan AI lokal)", text)
+        self.assertNotIn("sk-ant", text)
+
     def test_customer_feature_is_reported_inactive_unless_fully_configured(self):
         cases = (
             {},

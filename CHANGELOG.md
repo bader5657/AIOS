@@ -9,6 +9,11 @@ Added
   Admin usaha command, checked by AIOS; a command that only reads runs at once and is named, one that changes
   data waits for [Jalankan] / [Batal] (10 minutes, once, the same person); Owner and Admins only; `status` shows
   `Otak`
+- Claude through the Anthropic API (Owner 2026-12-11, Claude Haiku 5.5), off unless `AIOS_ANTHROPIC_API_KEY` is
+  set: the Otak asks Claude first and the local model when Claude does not answer; photos (delivery notes, POs,
+  sales notas) are read by Claude in the place of AI Router, the local AI still the fallback, with the same daily
+  cap and Owner alerts; the sentence or photo leaves the server, the database does not. New dependency `anthropic`
+  (official SDK) in `requirements.txt`
 
 ## 0.2.0 — 2026-12-11 (AIOS v1 – Admin usaha)
 
