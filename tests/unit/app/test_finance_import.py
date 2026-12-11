@@ -186,8 +186,8 @@ class FinanceImportTests(unittest.TestCase):
         self.assertIn("Dicatat ke dompet Tabungan (campuran)", self.preview().text)
 
     def test_every_line_is_recorded_even_below_one_rupiah(self):
-        lines = ["REKENING TAHAPAN", "PERIODE : MARET 2026", "TANGGAL KETERANGAN CBG MUTASI SALDO",
-                 "01/03 SALDO AWAL 100.00", "31/03 BUNGA 0.40", "31/03 PAJAK BUNGA 0.08 DB 100.32",
+        lines = ["REKENING TAHAPAN", "PERIODE : JANUARI 2026", "TANGGAL KETERANGAN CBG MUTASI SALDO",
+                 "01/01 SALDO AWAL 100.00", "31/01 BUNGA 0.40", "31/01 PAJAK BUNGA 0.08 DB 100.32",
                  "SALDO AWAL : 100.00", "MUTASI CR : 0.40 1", "MUTASI DB : 0.08 1", "SALDO AKHIR : 100.32"]
 
         @contextmanager
@@ -197,7 +197,32 @@ class FinanceImportTests(unittest.TestCase):
         app = FinanceImport(transactions, lambda data: lines, today=lambda: TODAY)
         (reply,) = app.preview(OWNER, b"%PDF")
         self.assertIn("lalu mencatat 2 transaksi.", reply.text)
-        self.assertIn("- 31-03 BUNGA: kurang dari Rp1, dicatat Rp1", reply.text)
+        self.assertIn("- 31-01 BUNGA: kurang dari Rp1, dicatat Rp1", reply.text)
+
+    def test_wallet_target_rules(self):
+        # Without a mixed wallet only January may create it (earlier months could never follow).
+        march = statement_pdf(period="MARET 2026", rows=[("01/03", ["SALDO AWAL"], "", "", "", "10.00")],
+                              summary=[("SALDO AWAL", "10.00", ""), ("MUTASI CR", "0.00", "0"),
+                                       ("MUTASI DB", "0.00", "0"), ("SALDO AKHIR", "10.00", "")])
+        self.assertIn("kirim Januari 2026 dulu", self.preview(data=march).text)
+        # A business wallet called BCA is never used for the mixed account.
+        self.store["wallets"].append([1, "BCA", "usaha", Decimal(0), date(2026, 1, 1), None])
+        self.assertIn("dompet BCA bukan dompet campuran", self.preview().text)
+        # A caption naming a wallet that does not exist stops the preview.
+        reply = self.preview(caption="impor bca ke tidakada")
+        self.assertIn("tidak ada", reply.text)
+        self.assertEqual(reply.buttons, ())
+
+    def test_cancel_names_the_wallet_when_a_month_is_in_two(self):
+        self.store["wallets"] += [[1, "Satu", "campuran", Decimal(10000000), date(2026, 1, 1), None],
+                                  [2, "Dua", "campuran", Decimal(10000000), date(2026, 1, 1), None]]
+        for name in ("satu", "dua"):
+            self.app.handle(OWNER, f"impor bca ke {name}")
+            self.press(self.preview())
+        self.assertIn("tulis dompetnya: batal impor 01-2026 <dompet>",
+                      self.app.handle(OWNER, "batal impor 01-2026")[0].text)
+        self.assertIn("✅ Impor Januari 2026 dibatalkan: 8 catatan", self.app.handle(OWNER, "batal impor 01-2026 dua")[0].text)
+        self.assertEqual([i["cancelled"] for i in self.store["imports"]], [False, True])
 
     def test_list_and_cancel_a_month(self):
         self.press(self.preview())

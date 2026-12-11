@@ -85,6 +85,13 @@ class BcaStatementTests(unittest.TestCase):
             with self.assertRaisesRegex(StatementError, "Tesseract OCR\\) belum"):
                 pdf_lines(scan)
 
+    @unittest.skipUnless(shutil.which("pdftoppm"), "poppler not installed")
+    def test_a_scan_is_never_rendered_to_disk(self):
+        scan = scanned_pdf(statement_pdf())
+        with patch("core.adapters.pdf_text.os.path.isdir", return_value=False):
+            with self.assertRaisesRegex(StatementError, "/dev/shm"):
+                pdf_lines(scan)
+
 
 if __name__ == "__main__":
     unittest.main()

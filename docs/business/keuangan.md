@@ -97,7 +97,7 @@ campuran).
 | PDF dengan keterangan `impor bca` | langsung dibaca; atau balas PDF-nya dengan `impor bca` |
 | `impor bca ke <dompet>` | bila ada lebih dari satu dompet campuran |
 | `daftar impor` | bulan yang sudah diimpor, saldo akhirnya, dan bulan yang belum |
-| `batal impor 01-2026` | batalkan satu bulan (impor dan semua catatannya), lalu kirim ulang PDF-nya |
+| `batal impor 01-2026` | batalkan satu bulan (impor dan semua catatannya), lalu kirim ulang PDF-nya; bila bulan itu diimpor ke beberapa dompet: `batal impor 01-2026 <dompet>` |
 
 Cara kerja:
 
@@ -107,7 +107,8 @@ Cara kerja:
 - **PDF teks dan PDF scan.** PDF teks (unduhan biasa dari BCA) dibaca
   langsung. PDF gambar atau hasil scan dibaca dengan Tesseract OCR di
   server; gambar halamannya dibuat sementara di memori (`/dev/shm`) lalu
-  langsung dihapus. Hasil OCR melewati pemeriksaan yang sama.
+  langsung dihapus. Tanpa `/dev/shm` PDF scan ditolak, supaya gambarnya
+  tidak pernah tertulis ke disk. Hasil OCR melewati pemeriksaan yang sama.
 - **Harus cocok dulu.** Bot memeriksa e-Statement dengan angkanya sendiri:
   saldo di setiap baris, jumlah dan banyaknya mutasi masuk (CR) dan keluar
   (DB), dan saldo awal + masuk − keluar = saldo akhir. Bila ada yang tidak
@@ -119,9 +120,11 @@ Cara kerja:
   dimulai ulang; kirim lagi PDF-nya).
 - **Dompet.** Bila belum ada dompet campuran, Simpan pertama membuat dompet
   **BCA** (campuran) dengan saldo awal dari e-Statement, per tanggal 1 bulan
-  itu. Karena itu kirim mulai dari **Januari**: bulan sebelum dompet dibuka
-  ditolak (sudah termasuk saldo awal, jadi akan tercatat dua kali). Bila
-  sudah ada satu dompet campuran, itu yang dipakai.
+  itu. Karena itu dompet hanya dibuat dari e-Statement **Januari**; bulan
+  lain sebelum ada dompet ditolak. Bulan sebelum dompet dibuka juga ditolak
+  (sudah termasuk saldo awal, jadi akan tercatat dua kali). Bila sudah ada
+  satu dompet campuran, itu yang dipakai. Dompet bernama BCA yang bukan
+  campuran tidak pernah dipakai.
 - **Satu bulan satu kali.** Bulan yang sudah diimpor ke dompet yang sama
   ditolak. Untuk mengulang: `batal impor 01-2026`, lalu kirim lagi.
 - **Kategori** dibaca dari keterangan bank:

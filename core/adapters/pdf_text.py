@@ -4,7 +4,7 @@ Used for the BCA e-Statement: the bytes are never sent anywhere. A PDF with
 text is read directly; a scanned or image-only PDF (Owner 2026-12-11:
 accepted, not refused) is read with Tesseract OCR on this server: poppler's
 pdftoppm turns its pages into pictures in a temporary folder in memory
-(/dev/shm when there is one), removed straight after.
+(/dev/shm; without it a scan is refused), removed straight after.
 """
 import io
 import logging
@@ -62,7 +62,11 @@ def ocr_lines(data, pages):
                              "dipasang di server")
     if pages > OCR_PAGES:
         raise StatementError(f"PDF scan lebih dari {OCR_PAGES} halaman")
-    memory = "/dev/shm" if os.path.isdir("/dev/shm") else None
+    memory = "/dev/shm"
+    if not os.path.isdir(memory) or not os.access(memory, os.W_OK):
+        # Page pictures of a bank statement never go to a disk folder.
+        raise StatementError("PDF ini berupa gambar (scan), dan server tidak punya tempat sementara di memori "
+                             "(/dev/shm) untuk membacanya")
     lines = []
     try:
         with tempfile.TemporaryDirectory(prefix="aios-ocr-", dir=memory) as folder:

@@ -50,10 +50,12 @@ HOW = ("Impor e-Statement BCA:\n"
        "dari e-Statement.\n"
        "- Dompet lain: impor bca ke <dompet>.\n"
        "- daftar impor: bulan yang sudah diimpor.\n"
-       "- batal impor 01-2026: batalkan satu bulan, lalu kirim ulang PDF-nya.")
+       "- batal impor 01-2026: batalkan satu bulan, lalu kirim ulang PDF-nya "
+       "(bila bulan itu diimpor ke beberapa dompet: batal impor 01-2026 <dompet>).")
 
 _START = re.compile(r"impor bca(?:\s+ke\s+(?P<wallet>.+))?", re.IGNORECASE)
-_CANCEL = re.compile(r"batal impor\s+(?P<month>[0-9]{1,2})[-/.](?P<year>20[0-9]{2})", re.IGNORECASE)
+_CANCEL = re.compile(r"batal impor\s+(?P<month>[0-9]{1,2})[-/.](?P<year>20[0-9]{2})(?:\s+(?P<wallet>.+))?",
+                     re.IGNORECASE)
 _CALLBACK = re.compile(r"fimp:(?P<token>[0-9a-f]{12}):(?P<action>s|b)")
 # Bank wording first, then the business lists, then the categories' own names.
 _BANK_RULES = (
@@ -182,7 +184,10 @@ class FinanceImport:
         if not _private(actor):
             return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
         if command_kind(caption) == "start":
-            self.handle(actor, caption)  # a caption opens the window for the rest of an album
+            # A caption opens the window for the rest of an album; a wrong wallet name stops here.
+            (opened,) = self.handle(actor, caption)
+            if not opened.text.startswith("Silakan"):
+                return [opened]
         try:
             statement = parse_statement(self._pdf_lines(bytes(data)))
         except StatementError as error:
@@ -198,6 +203,11 @@ class FinanceImport:
             wallet, problem = self._target(wallets, opened[1] if opened else None)
             if problem:
                 return [Reply(actor.chat_id, f"❌ {name} belum diimpor: {problem}")]
+            if wallet is None and statement.month != 1:
+                # The new wallet opens on the first statement's month; earlier months could never follow.
+                return [Reply(actor.chat_id, f"❌ {name} belum diimpor: kirim Januari {statement.year} dulu. Simpan "
+                                             f"pertama membuat dompet {DEFAULT_WALLET} dengan saldo awal Januari, dan "
+                                             "bulan sebelum dompet dibuka tidak bisa diimpor lagi.")]
             if wallet is not None:
                 if any(row[0] == wallet.wallet_id and row[1] == statement.start for row in tx.finance_imports()):
                     return [Reply(actor.chat_id, f"ℹ️ {name} sudah diimpor ke dompet {wallet.name}. "
@@ -228,10 +238,10 @@ class FinanceImport:
         mixed = [w for w in wallets if w.kind == "campuran"]
         if len(mixed) == 1:
             return mixed[0], None
-        default = next((w for w in wallets if _key(w.name) == _key(DEFAULT_WALLET)), None)
-        if default is not None:
-            return default, None
         if not mixed:
+            if any(_key(w.name) == _key(DEFAULT_WALLET) for w in wallets):
+                return None, (f"dompet {DEFAULT_WALLET} bukan dompet campuran. Ketik impor bca ke <dompet campuran>, "
+                              "lalu kirim lagi PDF-nya.")
             return None, None
         return None, ("ada beberapa dompet campuran; ketik impor bca ke <dompet>, lalu kirim lagi PDF-nya.")
 
@@ -430,10 +440,14 @@ class FinanceImport:
         period = date(int(match["year"]), int(match["month"]), 1)
         found = [row for row in tx.finance_imports() if row[1] == period]
         name = f"{MONTHS[period.month - 1]} {period.year}"
+        if match["wallet"]:
+            wallet = _wallet([Wallet(*row) for row in tx.finance_wallets()], match["wallet"])
+            found = [row for row in found if wallet is not None and row[0] == wallet.wallet_id]
         if not found:
-            return f"{name} belum pernah diimpor. Daftarnya: daftar impor."
+            return f"{name} belum pernah diimpor" + (" ke dompet itu" if match["wallet"] else "") + \
+                ". Daftarnya: daftar impor."
         if len(found) > 1:
-            return f"{name} diimpor ke beberapa dompet; batalkan lewat batal uang K-<nomor>."
+            return f"{name} diimpor ke beberapa dompet; tulis dompetnya: batal impor {period:%m-%Y} <dompet>."
         wallet_id = found[0][0]
         count = tx.cancel_finance_import(wallet_id, period, operator_reference(actor.user_id))
         balance = Decimal(tx.finance_balances().get(wallet_id, 0))
