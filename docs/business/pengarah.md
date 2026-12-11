@@ -21,7 +21,10 @@ staf ahli tersebut yang menjawab dengan perintah dan aturannya sendiri.
 1. **Perintah yang sudah dikenal tetap jalan seperti biasa.** Contoh: `stok`,
    `piutang`, `keluar 850rb listrik dari Kas Toko`. Pengarah tidak ikut campur.
 2. **Foto dan file** diarahkan seperti sekarang: surat jalan, PO, dan nota
-   penjualan ke Admin usaha. PDF e-Statement BCA (K1-b) ke Keuangan.
+   penjualan ke Admin usaha. PDF e-Statement BCA (K1-b) ke Keuangan, **hanya
+   dari Owner**: rekening BCA itu dompet campuran, yang hanya untuk Owner
+   (`keuangan.md`). Bila Admin mengirimnya, Pengarah menolak dan tidak
+   membaca isinya.
 3. **Kalimat biasa** yang tidak dikenali diperiksa Pengarah:
    - **Langkah A, di server, tanpa AI.** Bila kalimat menyebut uang
      (saldo, dompet, rekening, BCA, gaji, listrik, keluar/masuk, ...), kalimat
@@ -48,7 +51,8 @@ staf ahli tersebut yang menjawab dengan perintah dan aturannya sendiri.
 ## Hak akses
 
 - Owner: Admin usaha dan Keuangan (semua dompet).
-- Admin: Admin usaha, dan Keuangan **dompet usaha saja**.
+- Admin: Admin usaha, dan Keuangan **dompet usaha saja**. PDF e-Statement
+  BCA dari Admin ditolak.
 - Karyawan: tidak memakai Pengarah. Perintah dan form biasa tetap jalan.
 - Hak akses diperiksa lagi oleh staf ahli tujuan, jadi Pengarah tidak bisa
   membuka sesuatu yang biasanya tertutup.
