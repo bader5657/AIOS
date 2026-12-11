@@ -101,9 +101,14 @@ class TelegramSalesTests(unittest.IsolatedAsyncioTestCase):
         service.authorized.return_value = True
         service.prepare_read.return_value = []
         fast, slow = Mock(), Mock()
+        service.owner_chat.return_value = 1
+        event.message.get_bot = Mock(return_value=Mock(send_message=AsyncMock()))
         fast.read.side_effect = RouterUnavailable("HTTP error", status=500)
         slow.read.return_value = READING
         self.assertTrue(await self.read(event, service, PhotoReaders(slow, fast)))
+        owner, text = event.message.get_bot.return_value.send_message.await_args.args
+        self.assertEqual(owner, 1)
+        self.assertIn("menolak membaca foto (kode 500)", text)
         form = service.prepare_read.call_args.args[1]
         self.assertTrue(form.startswith("Jual langsung:\nPelanggan: Irfan\n"))
         self.assertIn("Bayar: tunai", form)

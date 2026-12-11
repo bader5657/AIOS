@@ -33,16 +33,16 @@ PHOTO_TASKS = set()  # Strong references until each background reading ends.
 # One dedicated worker: a backlog of slow readings queues here and never takes
 # the shared executor threads that typed forms and Simpan presses need.
 PHOTO_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="goods-photo")
-# AI Router answers in seconds; it never waits behind a slow local reading.
+# The paid reader answers in seconds; it never waits behind a slow local reading.
 FAST_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="goods-photo-fast")
 READING_FAST = "Membaca foto surat jalan, biasanya kurang dari 1 menit. Tunggu saja, tidak perlu kirim ulang."
 READING_SLOW = "Membaca foto surat jalan, bisa sampai 10 menit. Tunggu saja, tidak perlu kirim ulang."
 FALLBACK_NOTICE = ("Pembaca foto cepat sedang tidak tersedia, foto dibaca AI lokal; bisa sampai 10 menit. "
                    "Tunggu saja, tidak perlu kirim ulang.")
-ALERT_REFUSED = ("⚠️ AI Router menolak membaca foto (kode {status}); kemungkinan kredit habis atau "
-                 "kunci salah. Foto sementara dibaca AI lokal (lambat). Isi ulang kredit di hPanel; "
-                 "bot otomatis kembali memakai AI Router.")
-ALERT_LIMIT = ("ℹ️ Batas {limit} foto per hari lewat AI Router sudah tercapai. Foto berikutnya hari ini "
+ALERT_REFUSED = ("⚠️ {name} menolak membaca foto (kode {status}); kemungkinan kredit habis atau "
+                 "kunci salah. Foto sementara dibaca AI lokal (lambat). Isi ulang kredit di {topup}; "
+                 "bot otomatis kembali memakai {name}.")
+ALERT_LIMIT = ("ℹ️ Batas {limit} foto per hari lewat {name} sudah tercapai. Foto berikutnya hari ini "
                "dibaca AI lokal (lambat). Besok kembali normal.")
 
 
@@ -77,7 +77,7 @@ def outgoing(reply):
 
 
 class PhotoReaders:
-    """Fast paid reader (AI Router) first when configured, local Ollama always as fallback."""
+    """Fast paid reader (Claude or AI Router) first when configured, local Ollama always as fallback."""
 
     def __init__(self, slow, fast=None):
         self.slow, self.fast = slow, fast
@@ -103,7 +103,12 @@ def configured_goods_photo_reader():
         os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_OLLAMA_URL"), os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_MODEL"))
     fast = None
     key = os.environ.get("AIOS_AI_ROUTER_API_KEY")
-    if key:
+    if os.environ.get("AIOS_ANTHROPIC_API_KEY"):
+        # Claude directly (Owner 2026-12-11) takes the fast place of AI Router.
+        from core.adapters.claude import ClaudeDeliveryNoteReader
+        fast = ClaudeDeliveryNoteReader(os.environ["AIOS_ANTHROPIC_API_KEY"], os.environ.get("AIOS_ANTHROPIC_MODEL"),
+                                        _daily_limit(os.environ.get("AIOS_ANTHROPIC_DAILY_LIMIT")))
+    elif key:
         from core.adapters.ai_router_goods_reader import AiRouterDeliveryNoteReader
         fast = AiRouterDeliveryNoteReader(key, os.environ.get("AIOS_AI_ROUTER_MODEL"),
                                           _daily_limit(os.environ.get("AIOS_AI_ROUTER_DAILY_LIMIT")))
@@ -259,17 +264,17 @@ async def _read_photo_steps(message, source, actor, goods, reader):
         if fast is not None:
             try:
                 form, problem = form_from_reading(await loop.run_in_executor(FAST_EXECUTOR, fast.read, image))
-                print("Goods photo: read with AI Router", flush=True)
+                print(f"Goods photo: read with {reader_name(fast)}", flush=True)
             except TooManyItems:
                 raise
             except Exception as error:
                 form = None
                 status = getattr(error, "status", None)
                 # Journal only: never the key, the photo or the answer text.
-                print(f"Goods photo: AI Router unavailable ({status or type(error).__name__}), "
+                print(f"Goods photo: {reader_name(fast)} unavailable ({status or type(error).__name__}), "
                       "reading with local AI", flush=True)
                 await message.reply_text(FALLBACK_NOTICE, parse_mode=None)
-                await _alert_owner(message, goods, readers, status, getattr(fast, "daily_limit", None))
+                await _alert_owner(message, goods, readers, status, fast)
         if form is None:
             form, problem = form_from_reading(await loop.run_in_executor(PHOTO_EXECUTOR, slow.read, image))
     except TooManyItems as error:
@@ -293,12 +298,20 @@ async def _read_photo_steps(message, source, actor, goods, reader):
     await _send(message, reply)
 
 
-async def _alert_owner(message, goods, reader, status, limit):
+def reader_name(fast, field="name", default="AI Router"):
+    """The paid reader's name for messages and the journal (AI Router predates the name)."""
+    value = getattr(fast, field, None)
+    return value if type(value) is str else default
+
+
+async def _alert_owner(message, goods, reader, status, fast):
     """Tell the Owner once a day that the paid reader refused or hit its cap."""
+    name = reader_name(fast)
     if status == "limit":
-        kind, text = "limit", ALERT_LIMIT.format(limit=limit)
+        kind, text = "limit", ALERT_LIMIT.format(limit=getattr(fast, "daily_limit", None), name=name)
     elif type(status) is int:
-        kind, text = "refused", ALERT_REFUSED.format(status=status)
+        kind, text = "refused", ALERT_REFUSED.format(status=status, name=name,
+                                                     topup=reader_name(fast, "topup", "hPanel"))
     else:
         return  # Timeouts and network blips: the sender notice is enough.
     alerted = reader.alerted

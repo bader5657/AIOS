@@ -16,7 +16,8 @@ ada di satu tempat. Tidak ada password, token, ID Telegram, atau isi
 | Database | container Docker `aios-postgres` (PostgreSQL 17), database `aios`; dipasang dari `docker/postgres/compose.yml` dengan `scripts/deploy-postgres.sh` |
 | Pengaturan database | `/opt/aios/docker/postgres/.env` (rahasia; ikut backup malam sebagai `postgres.env` sejak 2026-12-09; salinan juga di komputer Owner) |
 | AI baca foto | container Docker `aios-ollama`, hanya `127.0.0.1:11434`, model `qwen2.5vl:7b` (cadangan); Otak Admin usaha memakai model `qwen3.5:4b` di container yang sama |
-| AI baca foto cepat | Hostinger AI Router (`router.hostinger.com`), model `claude-haiku-5.5`, kunci `AIOS_AI_ROUTER_API_KEY` di `runtime.env`; kredit diisi di hPanel |
+| AI baca foto cepat | Hostinger AI Router (`router.hostinger.com`), model `claude-haiku-5.5`, kunci `AIOS_AI_ROUTER_API_KEY` di `runtime.env`; kredit diisi di hPanel. Tidak dipakai bila ada kunci Anthropic |
+| Claude (Otak dan baca foto) | API Anthropic, model `claude-haiku-5-5`, kunci `AIOS_ANTHROPIC_API_KEY` di `runtime.env` (sejak 2026-12-11); kredit diisi di Claude Console (platform.claude.com); pustaka `anthropic` di venv dari `requirements.txt` |
 | Bot | `aios.service` (systemd) |
 
 ## Fitur dan pengaturannya
@@ -29,7 +30,7 @@ Telegram `status` menampilkan `aktif`.
 |---|---|---|---|---|
 | Pelanggan | `AIOS_CUSTOMER_REGISTRATION_ENABLED=1`, `AIOS_CUSTOMER_REGISTRATION_DATABASE_URL` | `Customer registration: enabled` | `Pelanggan   : aktif` | `2026-12-05-customer-registration-production-activation.md` |
 | Barang masuk | `AIOS_GOODS_RECEIPT_ENABLED=1`, `AIOS_GOODS_RECEIPT_DATABASE_URL` | `Goods receipt: enabled` | `Barang masuk: aktif` | `2026-12-05-goods-receipt-production-activation.md` |
-| Baca foto | `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1`; cepat lewat AI Router bila ada `AIOS_AI_ROUTER_API_KEY` (opsional `AIOS_AI_ROUTER_MODEL`, `AIOS_AI_ROUTER_DAILY_LIMIT`) | `Goods photo reading: enabled (AI Router first, local fallback)` atau `(local AI only)` | `Baca foto   : aktif (AI Router, cadangan AI lokal)` atau `aktif` | sama, dan `docs/business/goods_receipt_telegram_v1.md` |
+| Baca foto | `AIOS_GOODS_RECEIPT_PHOTO_ENABLED=1`; cepat lewat Claude bila ada `AIOS_ANTHROPIC_API_KEY` (opsional `AIOS_ANTHROPIC_MODEL`, `AIOS_ANTHROPIC_DAILY_LIMIT`), kalau tidak lewat AI Router bila ada `AIOS_AI_ROUTER_API_KEY` (opsional `AIOS_AI_ROUTER_MODEL`, `AIOS_AI_ROUTER_DAILY_LIMIT`) | `Goods photo reading: enabled (Claude first, local fallback)`, `(AI Router first, local fallback)` atau `(local AI only)` | `Baca foto   : aktif (Claude, cadangan AI lokal)`, `aktif (AI Router, cadangan AI lokal)` atau `aktif` | sama, dan `docs/business/goods_receipt_telegram_v1.md` |
 | Admin / Karyawan | `AIOS_BUSINESS_MEMBERS_ENABLED=1` | `Business members: enabled` | `Pendaftaran : aktif` | `docs/business/sistem_peran.md` |
 | Daftar supplier | `AIOS_SUPPLIERS_ENABLED=1` | `Suppliers: enabled` | `Supplier    : aktif` | `docs/business/daftar_supplier.md` |
 | Sisa bahan | `AIOS_STOCK_COUNT_ENABLED=1` | `Stock count: enabled` | `Sisa bahan  : aktif` | `docs/business/sisa_bahan.md` |
@@ -37,7 +38,7 @@ Telegram `status` menampilkan `aktif`.
 | Batas stok (stok menipis) | `AIOS_STOCK_MINIMUMS_ENABLED=1` (juga dibaca rekap pagi, bila barang masuk aktif) | `Stock minimums: enabled` | `Batas stok  : aktif` | `docs/business/stok_menipis.md` |
 | PO pembelian (foto PO, daftar harga per supplier) | `AIOS_PURCHASE_ORDERS_ENABLED=1` (bila barang masuk aktif; baca foto memakai pengaturan Baca foto) | `Purchase orders: enabled` | `PO          : aktif` | `docs/business/laporan_pembelian.md` (8b) |
 | Produk dan resep bahan | `AIOS_PRODUCTS_ENABLED=1` (bila barang masuk aktif) | `Products: enabled` | `Produk      : aktif` | `docs/business/produk_resep.md` |
-| Otak Admin usaha (kalimat biasa) | `AIOS_BRAIN_ENABLED=1` (bila barang masuk aktif; opsional `AIOS_BRAIN_MODEL`, bawaan `qwen3.5:4b`, dan `AIOS_BRAIN_OLLAMA_URL`) | `Admin brain: enabled` | `Otak        : aktif (AI lokal)` | `docs/business/otak_admin.md` |
+| Otak Admin usaha (kalimat biasa) | `AIOS_BRAIN_ENABLED=1` (bila barang masuk aktif; opsional `AIOS_BRAIN_MODEL`, bawaan `qwen3.5:4b`, dan `AIOS_BRAIN_OLLAMA_URL`); Claude lebih dulu bila ada `AIOS_ANTHROPIC_API_KEY` | `Admin brain: enabled` | `Otak        : aktif (AI lokal)` atau `aktif (Claude, cadangan AI lokal)` | `docs/business/otak_admin.md` |
 
 Peringatan di pratinjau barang masuk (6a), riwayat harga (`harga`,
 `docs/business/riwayat_harga.md`; journal `Price history: enabled`),

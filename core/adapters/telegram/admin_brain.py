@@ -8,12 +8,13 @@ import asyncio
 import os
 
 from core.adapters.telegram.business_members import FAILURE, _deliver
-from core.app.admin_brain import RUN, THINKING, AdminBrain
+from core.app.admin_brain import RUN, THINKING, AdminBrain, ModelChain
 from core.app.customer_registration import Actor
 
 
 def configured_admin_brain():
-    # Needs the role tables (goods receipt) and the local Ollama container.
+    # Needs the role tables (goods receipt) and the local Ollama container
+    # (the fallback when an Anthropic key makes Claude answer first).
     if os.environ.get("AIOS_BRAIN_ENABLED") != "1" or os.environ.get("AIOS_GOODS_RECEIPT_ENABLED") != "1":
         return None
     from core.adapters.ollama_admin_brain import OllamaAdminBrainModel
@@ -21,6 +22,11 @@ def configured_admin_brain():
     model = OllamaAdminBrainModel(
         os.environ.get("AIOS_BRAIN_OLLAMA_URL") or os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_OLLAMA_URL"),
         os.environ.get("AIOS_BRAIN_MODEL"), keep_alive=os.environ.get("AIOS_BRAIN_KEEP_ALIVE"))
+    key = os.environ.get("AIOS_ANTHROPIC_API_KEY")
+    if key:
+        # Claude first (fast), the local model when Claude does not answer.
+        from core.adapters.claude import ClaudeAdminBrainModel
+        model = ModelChain(ClaudeAdminBrainModel(key, os.environ.get("AIOS_ANTHROPIC_MODEL")), model)
     return AdminBrain(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")), model)
 
 

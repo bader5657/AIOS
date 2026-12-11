@@ -35,7 +35,7 @@ import threading
 import time
 
 from core.app.business_members import DENIED, Reply, _private
-from core.app.goods_receipt import ROLE_NAMES, WIB, _access, operator_reference
+from core.app.goods_receipt import ROLE_NAMES, owner_chat, WIB, _access, operator_reference
 from core.app.goods_receipt_form import _date, _price, rupiah
 from core.app import sales_report as report
 from core.app.goods_export import Document
@@ -434,6 +434,10 @@ class Sales:
 
     # Baca foto nota penjualan (No 10b-3).
 
+
+    def owner_chat(self):
+        """The active Owner's Telegram ID, for paid-reader alerts on photos."""
+        return owner_chat(self._transactions)
     def authorized(self, actor):
         """Owner, Admin or Karyawan in a private chat; checked before reading a photo."""
         if not _private(actor):

@@ -6,6 +6,10 @@ Langkah pertama Otak AIOS. Keputusan Owner 2026-12-11:
   usaha dulu jangan melebar ke semua"). Setelah ini baru Keuangan.
 - AI **lokal dan gratis**: Qwen3.5 4B di container `aios-ollama` yang sudah
   ada. Kalimat tidak keluar dari server.
+- Tambahan Owner 2026-12-11 (hari yang sama, setelah membeli kunci API
+  Anthropic): **Claude Haiku 5.5** menjawab lebih dulu, Qwen lokal tetap jadi
+  cadangan otomatis. Dengan kunci ini **kalimat dikirim ke Anthropic**; isi
+  database tetap tidak dikirim. Lihat "Claude (kunci Anthropic)" di bawah.
 - Perintah yang **mengubah data** selalu menunggu tombol **[Jalankan]**.
   Perintah yang hanya melihat langsung dijalankan.
 - Hanya **Owner dan Admin**. Karyawan tetap memakai perintah biasa.
@@ -15,8 +19,8 @@ Langkah pertama Otak AIOS. Keputusan Owner 2026-12-11:
 1. Semua perintah yang sekarang tetap jalan seperti biasa. Otak hanya
    bekerja untuk kalimat yang **tidak dikenali** perintah mana pun (dulu
    dijawab "AIOS menerima input").
-2. AIOS menjawab "🧠 Sebentar, saya pahami dulu kalimatnya…", lalu AI lokal
-   memilih **satu** perintah dari daftar di bawah. AI hanya diberi kalimat,
+2. AIOS menjawab "🧠 Sebentar, saya pahami dulu kalimatnya…", lalu AI
+   (Claude bila ada kuncinya, kalau tidak AI lokal) memilih **satu** perintah dari daftar di bawah. AI hanya diberi kalimat,
    tanggal hari ini, dan daftar perintah. Isi database tidak dikirim ke AI.
 3. Perintah hasil AI diperiksa lagi oleh AIOS. Yang tidak ada di daftar
    ditolak dengan "Maaf, saya belum paham".
@@ -50,6 +54,28 @@ beberapa menit; Otak menunggu sampai 10 menit (2026-12-11: batas 3 menit
 terlalu pendek). Journal mencatat `Admin brain: answered in N s` atau
 `Admin brain: model failed (...)`, tanpa isi kalimat.
 
+## Claude (kunci Anthropic)
+
+Bila `runtime.env` berisi `AIOS_ANTHROPIC_API_KEY`:
+
+- Otak bertanya dulu ke Claude (`claude-haiku-5-5`, usaha berpikir rendah,
+  jawaban dipaksa JSON). Biasanya selesai dalam beberapa detik.
+- Bila Claude tidak menjawab (internet, kredit habis, kunci salah, lebih
+  dari 30 detik, atau jawaban tidak lengkap), kalimat yang sama otomatis
+  ditanyakan ke Qwen lokal. Journal: `Admin brain: Claude unavailable
+  (<kode>), trying the next model`, tanpa isi kalimat dan tanpa kunci.
+- Bila Claude menjawab tetapi jawabannya bukan perintah yang dikenal, AIOS
+  menjawab "belum paham" dan **tidak** bertanya lagi ke Qwen: Qwen lebih
+  lemah dan bisa butuh beberapa menit. Cadangan hanya untuk saat Claude
+  tidak bisa dihubungi.
+- Yang dikirim ke Anthropic hanya: aturan dan daftar perintah, tanggal hari
+  ini, dan kalimatnya. Isi database (stok, harga, pelanggan, alamat) tidak.
+- Perkiraan biaya: ± Rp 3–5 per kalimat (harga Claude Haiku 5.5: $0,10 per
+  juta token masuk, $0,50 per juta token keluar).
+- Pemeriksaan perintah dan tombol [Jalankan] tetap sama persis.
+- Kunci yang sama juga dipakai baca foto (lihat
+  `goods_receipt_telegram_v1.md`, "Claude langsung").
+
 ## Perintah yang dikenal
 
 Melihat: `stok`, `stok barang`, `piutang`, `pesanan`, `pesanan P-12`,
@@ -78,6 +104,13 @@ Pengaturan di `runtime.env` (backup dulu, tulis dengan `sudo tee -a`):
 Model diunduh sekali ke container yang sudah ada:
 `docker exec aios-ollama ollama pull qwen3.5:4b` (± 3 GB disk).
 
-Journal: `Admin brain: enabled`. Telegram `status`: `Otak        : aktif (AI lokal)`.
+Claude (opsional): `AIOS_ANTHROPIC_API_KEY` (kunci dari Claude Console;
+jangan pernah dikirim lewat chat atau difoto) dan opsional
+`AIOS_ANTHROPIC_MODEL` (bawaan `claude-haiku-5-5`). Pustaka `anthropic`
+dipasang dari `requirements.txt` ke venv `/opt/aios/runtime/venv`.
+
+Journal: `Admin brain: enabled`. Telegram `status`: `Otak        : aktif (AI lokal)`
+atau `Otak        : aktif (Claude, cadangan AI lokal)`. Mematikan Claude saja:
+hapus baris `AIOS_ANTHROPIC_API_KEY`, lalu restart `aios`.
 Mematikan: hapus baris `AIOS_BRAIN_ENABLED=1`, lalu restart `aios`; semua
 perintah biasa tetap jalan.

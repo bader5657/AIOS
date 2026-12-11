@@ -68,11 +68,17 @@ class TelegramPurchaseOrderTests(unittest.IsolatedAsyncioTestCase):
         service.authorized.return_value = True
         service.prepare_read.return_value = []
         fast, slow = Mock(), Mock()
+        service.owner_chat.return_value = 1
+        event.message.get_bot = Mock(return_value=Mock(send_message=AsyncMock()))
         fast.read.side_effect = RouterUnavailable("HTTP error", status=500)
         slow.read.return_value = READING
         self.assertTrue(await self.read(event, service, PhotoReaders(slow, fast)))
         self.assertEqual(slow.read.call_args.kwargs["schema"], PO_READING_SCHEMA)
         self.assertIn("2882", service.prepare_read.call_args.args[2])
+        # Like delivery notes, the Owner hears once a day that the paid reader refused.
+        owner, text = event.message.get_bot.return_value.send_message.await_args.args
+        self.assertEqual(owner, 1)
+        self.assertIn("menolak membaca foto (kode 500)", text)
 
     async def test_karyawan_and_strangers_never_trigger_a_download(self):
         event, _, photo = photo_event()

@@ -331,6 +331,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.admin_brain", "core.app.customer_registration"),
                 ("core.adapters.telegram.admin_brain", "core.adapters.telegram.business_members"),
                 ("core.adapters.telegram.admin_brain", "core.adapters.ollama_admin_brain"),
+                ("core.adapters.telegram.admin_brain", "core.adapters.claude"),
                 ("core.adapters.telegram.admin_brain", "core.adapters.postgres_goods_receipt"),
                 ("core.adapters.telegram.main", "core.adapters.telegram.material_usage"),
                 ("core.adapters.telegram.material_usage", "core.app.material_usage"),
@@ -396,6 +397,8 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                     "core.adapters.telegram.goods_receipt",
                     "core.adapters.ai_router_goods_reader",
                 ),
+                # Opt-in fast photo reading straight through Claude (Anthropic API).
+                ("core.adapters.telegram.goods_receipt", "core.adapters.claude"),
                 (
                     "core.adapters.telegram.goods_receipt",
                     "core.adapters.postgres_goods_receipt",
@@ -526,6 +529,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 *CUSTOMER_REGISTRATION_TELEGRAM_FILES,
             },
             "dotenv": {"core/adapters/telegram/main.py"},
+            "anthropic": {"core/adapters/claude.py"},
             "PIL": {"core/adapters/ollama_goods_reader.py", "core/storage/metadata_engine.py"},
             "psycopg": {
                 "core/registry/postgres_registry.py",

@@ -161,6 +161,33 @@ dikirim keluar server ke Hostinger dan Anthropic.
   Kunci, foto dan isi jawaban tidak pernah ditulis ke journal.
 - `status` menampilkan `Baca foto   : aktif (AI Router, cadangan AI lokal)`.
 
+### Claude langsung (kunci Anthropic, 2026-12-11)
+
+Owner 2026-12-11 membeli kunci API Anthropic dan memilih Claude Haiku 5.5
+untuk Otak dan baca foto.
+
+- Bila `runtime.env` berisi `AIOS_ANTHROPIC_API_KEY`, foto (surat jalan, PO,
+  nota penjualan) dibaca langsung oleh Claude lewat API Anthropic,
+  menggantikan tempat AI Router. Kunci AI Router boleh tetap ada, tetapi
+  tidak dipakai selama kunci Anthropic ada.
+- Cadangan tetap AI lokal (`qwen2.5vl:7b`), dengan aturan yang sama: gagal
+  atau ditolak → dibaca AI lokal; Owner diberi tahu sekali sehari bila Claude
+  menolak (kode, mis. kredit habis; isi ulang di Claude Console,
+  platform.claude.com) atau batas harian tercapai. Pemberitahuan ini juga
+  dikirim saat foto PO dan nota penjualan gagal dibaca Claude atau AI Router
+  (temuan Codex #418).
+- Pengaturan: `AIOS_ANTHROPIC_MODEL` (bawaan `claude-haiku-5-5`),
+  `AIOS_ANTHROPIC_DAILY_LIMIT` (bawaan 30 foto per hari; `0` berarti tidak
+  memakai Claude untuk foto).
+- Satu percobaan ulang otomatis bila koneksi putus, menunggu paling lama 2
+  menit per foto.
+- Journal: `Goods photo reading: enabled (Claude first, local fallback)`,
+  `Goods photo: read with Claude` atau `Goods photo: Claude unavailable
+  (<kode>), reading with local AI`. `status`: `Baca foto   : aktif (Claude,
+  cadangan AI lokal)`.
+- Foto keluar dari server ke Anthropic; nomor telepon, alamat dan rekening di
+  foto tetap tidak dibaca dan tidak disimpan.
+
 ### Tulisan kurang jelas (G1, 2026-12-09)
 
 Permintaan Owner: bila tulisan di foto kurang jelas, yang bertugas (Owner,

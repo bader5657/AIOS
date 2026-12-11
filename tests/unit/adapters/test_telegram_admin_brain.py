@@ -8,7 +8,8 @@ from test_telegram_business_members import members_update
 from core.adapters.ollama_admin_brain import OllamaAdminBrainModel
 from core.adapters.telegram.admin_brain import (configured_admin_brain, handle_admin_brain,
                                                 handle_admin_brain_callback)
-from core.app.admin_brain import THINKING, Outcome
+from core.adapters.claude import ClaudeAdminBrainModel
+from core.app.admin_brain import THINKING, ModelChain, Outcome
 from core.app.business_members import Reply
 
 
@@ -98,7 +99,20 @@ class TelegramAdminBrainTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(configured_admin_brain())
         with patch.dict(os.environ, {"AIOS_BRAIN_ENABLED": "1", "AIOS_GOODS_RECEIPT_ENABLED": "1",
                                      "AIOS_GOODS_RECEIPT_DATABASE_URL": "x"}, clear=True):
-            self.assertIsNotNone(configured_admin_brain())
+            self.assertIsInstance(configured_admin_brain()._model, OllamaAdminBrainModel)
+
+    def test_an_anthropic_key_puts_claude_first(self):
+        on = {"AIOS_BRAIN_ENABLED": "1", "AIOS_GOODS_RECEIPT_ENABLED": "1",
+              "AIOS_GOODS_RECEIPT_DATABASE_URL": "x", "AIOS_ANTHROPIC_API_KEY": "sk-ant-x"}
+        with patch.dict(os.environ, on, clear=True):
+            chain = configured_admin_brain()._model
+        self.assertIsInstance(chain, ModelChain)
+        claude, local = chain._models
+        self.assertIsInstance(claude, ClaudeAdminBrainModel)
+        self.assertIsInstance(local, OllamaAdminBrainModel)
+        self.assertEqual(claude._model, "claude-haiku-5-5")
+        with patch.dict(os.environ, dict(on, AIOS_ANTHROPIC_MODEL="claude-sonnet-5-5"), clear=True):
+            self.assertEqual(configured_admin_brain()._model._models[0]._model, "claude-sonnet-5-5")
 
 
 class OllamaAdminBrainModelTests(unittest.TestCase):

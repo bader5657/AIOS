@@ -1,8 +1,10 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from datetime import date
+import io
 import unittest
 
-from core.app.admin_brain import (BUSY, CANCELLED, FAILED, ONLY_DECIDERS, STALE, UNKNOWN, AdminBrain, by_name,
+from core.app.admin_brain import (BUSY, CANCELLED, FAILED, ONLY_DECIDERS, STALE, UNKNOWN, AdminBrain, ModelChain,
+                                  by_name,
                                   classify, command_from, instructions)
 from core.app.business_members import DENIED
 from core.app.customer_registration import Actor
@@ -173,6 +175,32 @@ class AdminBrainTests(unittest.TestCase):
         for _ in range(60):
             brain.think(OWNER, "batalkan P-1")
         self.assertLessEqual(len(brain._pending), 50)
+
+
+class ModelChainTests(unittest.TestCase):
+    def test_claude_first_and_the_local_model_only_when_it_fails(self):
+        claude, local = FakeModel({"perintah": "piutang"}), FakeModel({"perintah": "stok"})
+        self.assertEqual(ModelChain(claude, local).answer("a", "utang?", {}), {"perintah": "piutang"})
+        self.assertEqual(local.asked, [])
+        claude.result = TimeoutError("http://secret@example")
+        claude.name = "Claude"
+        log = io.StringIO()
+        with redirect_stdout(log):
+            self.assertEqual(ModelChain(claude, local).answer("a", "rahasia pelanggan", {}), {"perintah": "stok"})
+        self.assertEqual(local.asked, [("a", "rahasia pelanggan")])
+        self.assertIn("Admin brain: Claude unavailable (TimeoutError)", log.getvalue())
+        self.assertNotIn("rahasia", log.getvalue())
+        self.assertNotIn("secret", log.getvalue())
+
+    def test_when_every_model_fails_the_brain_says_so(self):
+        brain = AdminBrain(lambda: _tx(), ModelChain(FakeModel(OSError()), FakeModel(OSError())), today=lambda: TODAY)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(brain.think(OWNER, "utang?").replies[0].text, FAILED)
+
+
+@contextmanager
+def _tx():
+    yield FakeTx()
 
 
 if __name__ == "__main__":

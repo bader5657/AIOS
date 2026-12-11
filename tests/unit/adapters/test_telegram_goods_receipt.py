@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from test_telegram_customer_registration import callback, update
 from core.app.business_members import Reply
 from core.adapters.ai_router_goods_reader import RouterUnavailable
+from core.adapters.claude import ClaudeDeliveryNoteReader, ClaudeUnavailable
 from core.adapters.telegram.customer_registration import handle_customer_callback
 from core.adapters.telegram.goods_receipt import (
     CANCEL_DATA,
@@ -466,6 +467,29 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
                 readers = configured_goods_photo_reader()
                 self.assertEqual(readers.fast.daily_limit, limit)
                 self.assertIsNotNone(readers.slow)
+
+    def test_an_anthropic_key_puts_claude_in_the_fast_place(self):
+        base = {"AIOS_GOODS_RECEIPT_PHOTO_ENABLED": "1", "AIOS_AI_ROUTER_API_KEY": "router",
+                "AIOS_ANTHROPIC_API_KEY": "sk-ant-x", "AIOS_ANTHROPIC_DAILY_LIMIT": "", "AIOS_ANTHROPIC_MODEL": ""}
+        with patch.dict(os.environ, base):
+            readers = configured_goods_photo_reader()
+        self.assertIsInstance(readers.fast, ClaudeDeliveryNoteReader)
+        self.assertEqual((readers.fast.name, readers.fast.daily_limit), ("Claude", 30))
+        self.assertIsNotNone(readers.slow)
+        with patch.dict(os.environ, dict(base, AIOS_ANTHROPIC_DAILY_LIMIT="50")):
+            self.assertEqual(configured_goods_photo_reader().fast.daily_limit, 50)
+        with patch.dict(os.environ, dict(base, AIOS_ANTHROPIC_API_KEY="")):
+            self.assertEqual(configured_goods_photo_reader().fast.name, "AI Router")
+
+    async def test_claude_refusal_alert_names_claude_and_its_console(self):
+        event, service, readers, fast, slow = self.router_case(ClaudeUnavailable("HTTP error", status=402))
+        fast.name, fast.topup = "Claude", "Claude Console (platform.claude.com)"
+        self.assertTrue(await self.handle_photo(event, service, readers))
+        slow.read.assert_called_once_with(b"jpeg")
+        text = event.message.get_bot.return_value.send_message.call_args.args[1]
+        self.assertIn("Claude menolak membaca foto (kode 402)", text)
+        self.assertIn("platform.claude.com", text)
+        self.assertNotIn("AI Router", text)
 
     def test_configuration_requires_explicit_enable(self):
         with patch.dict(os.environ, {"AIOS_GOODS_RECEIPT_ENABLED": "0"}):

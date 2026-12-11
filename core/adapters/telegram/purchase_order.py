@@ -1,8 +1,8 @@
 """Thin opt-in Telegram transport for PO pembelian (rencana 8b).
 
 A photo captioned `catat po` (or replied to with it) is read in the
-background by the same readers as delivery-note photos: AI Router first,
-the local AI as fallback. The reading becomes the typed PO form; the person
+background by the same readers as delivery-note photos: Claude or AI Router
+first, the local AI as fallback. The reading becomes the typed PO form; the person
 checks the preview and presses Simpan.
 """
 import asyncio
@@ -11,7 +11,7 @@ import os
 from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.adapters.telegram.goods_receipt import (
     FAST_EXECUTOR, PHOTO_EXECUTOR, PHOTO_TASKS, PHOTO_TOO_LARGE, PHOTO_UNSUPPORTED, PhotoReaders,
-    _has_picture, _picture,
+    _alert_owner, _has_picture, _picture, reader_name,
 )
 from core.app.customer_registration import Actor
 from core.app.goods_receipt_form import MAX_ITEMS
@@ -130,15 +130,16 @@ async def _read_photo_steps(message, source, actor, orders, reader):
         if fast is not None:
             try:
                 form, notes = form_from_po_reading(await loop.run_in_executor(FAST_EXECUTOR, read_with, fast))
-                print("PO photo: read with AI Router", flush=True)
+                print(f"PO photo: read with {reader_name(fast)}", flush=True)
             except TooManyItems:
                 raise
             except Exception as error:
                 form = None
                 status = getattr(error, "status", None)
                 # Journal only: never the key, the photo or the answer text.
-                print(f"PO photo: AI Router unavailable ({status or type(error).__name__}), "
+                print(f"PO photo: {reader_name(fast)} unavailable ({status or type(error).__name__}), "
                       "reading with local AI", flush=True)
+                await _alert_owner(message, orders, readers, status, fast)
         if form is None:
             form, notes = form_from_po_reading(await loop.run_in_executor(PHOTO_EXECUTOR, read_with, slow))
     except TooManyItems as error:

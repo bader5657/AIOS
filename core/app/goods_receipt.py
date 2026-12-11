@@ -132,6 +132,13 @@ def operator_reference(telegram_user_id):
     return "operator:" + str(UUID(bytes=digest[:16], version=4))
 
 
+def owner_chat(transactions):
+    """The active Owner's Telegram ID for system notices, else None."""
+    with transactions() as tx:
+        owner = tx.owner()
+    return owner[0] if owner is not None and owner[1] is True else None
+
+
 class GoodsReceipt:
     def __init__(self, transactions, suppliers=False, minimums=False, orders=False):
         self._transactions = transactions
@@ -176,9 +183,7 @@ class GoodsReceipt:
 
     def owner_chat(self):
         """The active Owner's Telegram ID for system notices, else None."""
-        with self._transactions() as tx:
-            owner = tx.owner()
-        return owner[0] if owner is not None and owner[1] is True else None
+        return owner_chat(self._transactions)
 
     def invalidate_edit(self, actor, message_id, quiet=False):
         """Cancel a draft whose form message was edited.
