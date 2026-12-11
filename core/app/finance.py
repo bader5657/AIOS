@@ -1,11 +1,11 @@
 """Keuangan: dompet dan catatan uang (rencana K1-a, docs/business/keuangan.md).
 
-Owner decisions 2026-12-11:
-- Business and personal money are kept apart, even in one account: a
-  wallet is usaha, pribadi or campuran (a mixed bank account), and every
-  entry is usaha or pribadi through its category.
-- Only the Owner and Admins: Admins see and record business wallets and
-  business categories only; personal and mixed wallets are the Owner's.
+Owner decisions 2026-12-11 (business only; personal finance is not built):
+- A wallet is usaha or campuran (a mixed bank account, used for business
+  and personal money for now; the two are split later). Every entry is a
+  business entry with a usaha category.
+- Only the Owner and Admins: Admins see and record usaha wallets only;
+  mixed wallets are the Owner's.
 - Entries are add-only (cancel, then type again). A wallet's balance is
   worked out when read: opening balance, entries, and sales payments
   (tunai / transfer) going to the wallet chosen for that method.
@@ -26,8 +26,8 @@ from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
 from core.app.goods_receipt_form import _date, rupiah as _rupiah
 
 WIB = timezone(timedelta(hours=7))
-KINDS = ("usaha", "pribadi", "campuran")
-SIDES = ("usaha", "pribadi")
+KINDS = ("usaha", "campuran")
+SIDES = ("usaha",)
 METHODS = ("tunai", "transfer")
 MAX_AMOUNT = Decimal("10000000000")  # Rp10 miliar per entry
 MAX_WALLETS = 20
@@ -40,15 +40,14 @@ NOT_READY = "Keuangan belum dipasang di server (migrasi 0028)."
 OWNER_ONLY = "Hanya Owner yang bisa melakukan ini."
 HOW = ("Keuangan (dompet dan catatan uang):\n"
        "- dompet: saldo semua dompet dan ringkasan bulan ini\n"
-       "- buat dompet <nama> <usaha|pribadi|campuran> <saldo awal>, mis. \"buat dompet Kas Toko usaha 1,5jt\" "
-       "(rekening yang dipakai usaha dan pribadi: campuran)\n"
+       "- buat dompet <nama> <usaha|campuran> <saldo awal>, mis. \"buat dompet Kas Toko usaha 1,5jt\" "
+       "(rekening BCA yang dipakai campur: campuran)\n"
        "- keluar <jumlah> <keterangan> dari <dompet>, mis. \"keluar 850rb listrik dari Kas Toko\"\n"
        "- masuk <jumlah> <keterangan> ke <dompet>, mis. \"masuk 2jt modal ke BCA\"\n"
        "- pindah <jumlah> dari <dompet> ke <dompet>, mis. \"pindah 5jt dari BCA ke Kas Toko\"\n"
        "- tanggal lain: tambahkan \"tgl 05-12-2026\"\n"
        "- jumlah boleh 850rb, 1,5jt, 2 juta atau 2.000.000\n"
-       "- kategori (bahan baku, gaji, listrik, makan, ...) dibaca dari keterangan; ketik kategori untuk daftarnya. "
-       "Tulis \"pribadi\" di keterangan bila untuk keperluan pribadi.\n"
+       "- kategori (bahan baku, gaji, listrik, ...) dibaca dari keterangan; ketik kategori untuk daftarnya.\n"
        "- catatan uang: 15 catatan terakhir; salah catat: batal uang K-12 lalu ketik ulang\n"
        "- pembayaran pesanan masuk sendiri ke dompet: dompet tunai <nama> dan dompet transfer <nama>")
 
@@ -58,10 +57,10 @@ _ENTRY = re.compile(r"(?P<verb>masuk|keluar)\s+(?P<amount>" + _AMOUNT + r")(?P<r
 _MOVE = re.compile(r"pindah\s+(?P<amount>" + _AMOUNT + r")\s+dari\s+(?P<from>.+?)\s+ke\s+(?P<to>.+)",
                    re.IGNORECASE)
 _DAY = re.compile(r"\s*\b(?:tgl|tanggal)\.?\s*(?P<day>[0-9]{1,2}[-/.][0-9]{1,2}[-/.][0-9]{4})\b", re.IGNORECASE)
-_NEW_WALLET = re.compile(r"buat dompet\s+(?P<name>.+?)\s+(?P<kind>usaha|pribadi|campuran)"
+_NEW_WALLET = re.compile(r"buat dompet\s+(?P<name>.+?)\s+(?P<kind>usaha|campuran)"
                          r"(?:\s+(?:saldo(?:\s+awal)?\s+)?(?P<amount>" + _AMOUNT + r"))?", re.IGNORECASE)
 _SALES_WALLET = re.compile(r"dompet\s+(?P<method>tunai|transfer)\s+(?P<name>.+)", re.IGNORECASE)
-_NEW_CATEGORY = re.compile(r"tambah kategori\s+(?P<side>usaha|pribadi)\s+(?P<name>.+)", re.IGNORECASE)
+_NEW_CATEGORY = re.compile(r"tambah kategori\s+(?P<side>usaha)\s+(?P<name>.+)", re.IGNORECASE)
 _CANCEL = re.compile(r"batal uang\s+k-?(?P<number>[0-9]{1,9})", re.IGNORECASE)
 _NUMBER = re.compile(r"(?:rp\.?\s*)?(?P<num>[0-9][0-9.,]*)\s*(?P<unit>rb|ribu|k|jt|juta|m|miliar)?", re.IGNORECASE)
 _SCALE = {"rb": 1000, "ribu": 1000, "k": 1000, "jt": 1_000_000, "juta": 1_000_000,
@@ -271,7 +270,7 @@ class Finance:
         ids = {wallet.wallet_id for wallet in wallets}
         sums = {}
         for wallet_id, side, entry_kind, amount in tx.finance_totals(start, end):
-            if wallet_id in ids and (owner or side == "usaha"):
+            if wallet_id in ids:
                 sums[(side, entry_kind)] = sums.get((side, entry_kind), Decimal(0)) + Decimal(amount)
         sales = Decimal(0)
         for method, amount in tx.finance_sales_totals(start, end):
@@ -281,9 +280,6 @@ class Finance:
         lines.append(f"- Usaha masuk {rupiah(sums.get(('usaha', 'IN'), 0) + sales)}"
                      + (f" (pembayaran pesanan {rupiah(sales)})" if sales else "")
                      + f", keluar {rupiah(sums.get(('usaha', 'OUT'), 0))}")
-        if owner:
-            lines.append(f"- Pribadi masuk {rupiah(sums.get(('pribadi', 'IN'), 0))}, "
-                         f"keluar {rupiah(sums.get(('pribadi', 'OUT'), 0))}")
         missing = [method for method in METHODS if not any(w.sales_method == method for w in wallets)]
         if owner and missing:
             lines.append("\nPembayaran pesanan " + " dan ".join(missing) + " belum masuk dompet mana pun: "
@@ -295,28 +291,25 @@ class Finance:
     def _categories(tx, owner):
         rows = tx.finance_categories()
         lines = ["Kategori (ditulis di keterangan, mis. \"keluar 850rb listrik dari Kas Toko\"):"]
-        for side in SIDES if owner else ("usaha",):
-            names = [name for _, name, row_side in rows if row_side == side]
-            lines.append(f"- {side.capitalize()}: " + ", ".join(names))
+        lines.append("- Usaha: " + ", ".join(name for _, name, _side in rows))
         if owner:
-            lines.append("Tambah: tambah kategori usaha <nama> atau tambah kategori pribadi <nama>.")
+            lines.append("Tambah: tambah kategori usaha <nama>.")
         return "\n".join(lines)
 
     @staticmethod
     def _recent(tx, wallets, owner):
         ids = [wallet.wallet_id for wallet in wallets]
         names = {wallet.wallet_id: wallet.name for wallet in wallets}
-        rows = tx.finance_entries(ids, RECENT, business_only=not owner)
+        rows = tx.finance_entries(ids, RECENT)
         if not rows:
             return "Belum ada catatan uang. Ketik keuangan untuk caranya."
         lines = [f"Catatan uang terakhir ({len(rows)}):"]
-        for number, entry_kind, amount, day, wallet_id, to_wallet_id, side, category, note in rows:
+        for number, entry_kind, amount, day, wallet_id, to_wallet_id, _side, category, note in rows:
             where = names.get(wallet_id, "?")
             if entry_kind == "TRANSFER":
                 what = f"pindah {rupiah(amount)} {where} → {names.get(to_wallet_id, '?')}"
             else:
-                what = (f"{'masuk' if entry_kind == 'IN' else 'keluar'} {rupiah(amount)} · {category}"
-                        + (" (pribadi)" if side == "pribadi" and owner else "") + f" · {where}")
+                what = f"{'masuk' if entry_kind == 'IN' else 'keluar'} {rupiah(amount)} · {category} · {where}"
             lines.append(f"K-{number} · {day:%d-%m} · {what}" + (f" · {note}" if note else ""))
         lines.append("Salah catat: batal uang K-<nomor>, lalu ketik ulang.")
         return "\n".join(lines)
@@ -327,7 +320,7 @@ class Finance:
         rest, day = _take_day(_SPACES.sub(" ", text.strip()), self._today())
         match = _NEW_WALLET.fullmatch(_SPACES.sub(" ", rest.strip()))
         if not match:
-            raise FinanceError("tulis buat dompet <nama> <usaha|pribadi|campuran> <saldo awal>, "
+            raise FinanceError("tulis buat dompet <nama> <usaha|campuran> <saldo awal>, "
                                "mis. \"buat dompet Kas Toko usaha 1,5jt\"")
         name, kind = match["name"].strip(), match["kind"].casefold()
         if len(name) > NAME_LIMIT:
@@ -352,8 +345,7 @@ class Finance:
         if wallet is None:
             raise FinanceError(f"dompet \"{match['name'].strip()}\" tidak ada; dompet: {_names(wallets)}")
         tx.set_finance_sales_wallet(method, wallet.wallet_id)
-        warn = ("\n⚠️ Ini dompet pribadi: uang penjualan biasanya masuk dompet usaha atau campuran."
-                if wallet.kind == "pribadi" else "")
+        warn = ""
         return (f"✅ Pembayaran pesanan {method} masuk ke dompet {wallet.name}, mulai {wallet.opened_on:%d-%m-%Y} "
                 "(hari dompet dibuat). Tidak perlu dicatat lagi dengan masuk." + warn)
 
@@ -361,7 +353,7 @@ class Finance:
     def _new_category(tx, text):
         match = _NEW_CATEGORY.fullmatch(_SPACES.sub(" ", text.strip()))
         if not match:
-            raise FinanceError("tulis tambah kategori usaha <nama> atau tambah kategori pribadi <nama>")
+            raise FinanceError("tulis tambah kategori usaha <nama>")
         side, name = match["side"].casefold(), _SPACES.sub(" ", match["name"].strip()).casefold()
         if len(name) > NAME_LIMIT:
             raise FinanceError(f"nama kategori paling panjang {NAME_LIMIT} huruf")
@@ -405,21 +397,12 @@ class Finance:
         warnings = []
         if len(note) > NOTE_LIMIT:
             note, _ = note[:NOTE_LIMIT].rstrip(), warnings.append(f"Keterangan dipotong {NOTE_LIMIT} huruf.")
-        side = {"usaha": "usaha", "pribadi": "pribadi", "campuran": "usaha"}[wallet.kind]
-        if owner and re.search(r"\bpribadi\b", note, re.IGNORECASE):
-            side = "pribadi"
-        sides = (side, "pribadi" if side == "usaha" else "usaha") if owner else ("usaha",)
-        if owner and re.search(r"\bpribadi\b", note, re.IGNORECASE):
-            sides = ("pribadi",)  # written as personal: never a business category
+        side = "usaha"
         categories = tx.finance_categories()
-        category = _category(categories, note, sides)
+        category = _category(categories, note, (side,))
         if category is None:
-            category = next(c for c in categories if c[1].casefold() == OTHER and c[2] == side)
-            if wallet.kind == "campuran" and side == "usaha":
-                warnings.append("Kategori tidak dikenali: dicatat usaha lain-lain. Bila untuk pribadi, "
-                                "batalkan lalu tulis \"pribadi\" di keterangan.")
-            else:
-                warnings.append(f"Kategori tidak dikenali: dicatat {side} lain-lain. Ketik kategori untuk daftarnya.")
+            category = next(c for c in categories if c[1].casefold() == OTHER)
+            warnings.append("Kategori tidak dikenali: dicatat usaha lain-lain. Ketik kategori untuk daftarnya.")
         if verb == "masuk" and category[1].casefold() == "penjualan" and wallet.sales_method:
             warnings.append("Pembayaran pesanan sudah masuk sendiri ke dompet ini dari catat bayar; "
                             "jangan dicatat dua kali.")
@@ -456,9 +439,7 @@ class Finance:
         number = tx.add_finance_entry("TRANSFER", amount, day, source.wallet_id, target.wallet_id, None, None,
                                       operator_reference(actor.user_id))
         balances = tx.finance_balances()
-        meaning = {("usaha", "pribadi"): " (ambil pribadi dari usaha)",
-                   ("pribadi", "usaha"): " (tambah modal usaha)"}.get((source.kind, target.kind), "")
-        body = f"Pindah {rupiah(amount)} dari {source.name} ke {target.name}{meaning} · {day:%d-%m-%Y}"
+        body = f"Pindah {rupiah(amount)} dari {source.name} ke {target.name} · {day:%d-%m-%Y}"
         warnings = []
         if Decimal(balances.get(source.wallet_id, 0)) < 0:
             warnings.append(f"Saldo {source.name} jadi minus: periksa saldo awal atau catatan yang terlewat.")
@@ -478,7 +459,7 @@ class Finance:
         ids = {wallet.wallet_id for wallet in wallets}
         if (entry is None or entry["wallet_id"] not in ids
                 or (entry["to_wallet_id"] is not None and entry["to_wallet_id"] not in ids)
-                or (access[0] != "owner" and entry["side"] not in (None, "usaha"))):
+                ):
             raise FinanceError(f"catatan K-{number} tidak ada")
         if entry["cancelled"]:
             raise FinanceError(f"K-{number} sudah dibatalkan")

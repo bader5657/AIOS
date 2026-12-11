@@ -10,8 +10,10 @@ Semua data keuangan **tersimpan dan dihitung di server sendiri**.
   - K1: dompet dan catatan uang; impor mutasi BCA.
   - K2: laporan laba rugi, arus kas, neraca, dan rekap pagi.
   - K3: dashboard.
-  - K4: keuangan pribadi (anggaran, dana darurat, tujuan).
+  - K4: keuangan pribadi. **Dihapus dari rencana** (Owner 2026-12-11).
   - K5: penasihat. Angka dihitung oleh kode AIOS; AI lokal hanya menjelaskan dan diajak diskusi.
+- Fokus **bisnis saja** (Owner 2026-12-11). Dompet pribadi dan kategori
+  pribadi dihapus dari kode (K1-a). Dompet pribadi tidak bisa dibuat lagi.
 - Akses untuk sementara hanya Owner dan Admin.
   - Admin hanya melihat dan mencatat dompet **usaha**.
   - Dompet pribadi dan campuran hanya untuk Owner.
@@ -96,3 +98,25 @@ perintahnya langsung.
 
 Tidak ada perubahan `runtime.env`: keuangan ikut aktif bersama barang masuk,
 dan menjawab "belum dipasang" sampai migrasi 0028 dijalankan.
+
+## Keputusan Owner 2026-12-11 (lanjutan)
+
+- **Business only.** Dompet bertipe usaha atau campuran. Kategori hanya
+  kategori usaha. Dompet dan kategori pribadi dihapus dari kode (lihat
+  `CHANGELOG`). Data pribadi yang sudah ada di database (bila ada) tidak
+  disentuh.
+- **Rekening BCA campuran.** Saat ini belum dipisah. Transaksi pribadi di
+  mutasi BCA dicatat apa adanya, sebagai data latih. Pemisahan usaha dan
+  pribadi dikerjakan nanti.
+- **Impor PDF e-Statement BCA (K1-b).**
+  - Semua mutasi dicatat apa adanya; tidak ada yang dilewati.
+  - PDF gambar atau hasil scan **diterima**, tidak ditolak. Dibaca dengan
+    Tesseract OCR di server, PDF teks dibaca langsung.
+  - Pemeriksaan wajib: saldo awal + total masuk − total keluar = saldo akhir,
+    total masuk dan keluar cocok dengan ringkasan, dan saldo tiap baris
+    berurutan. Bila tidak cocok, tidak ada yang disimpan; bot menampilkan
+    selisihnya dan baris pertama yang tidak cocok.
+  - Pratinjau dengan tombol Simpan dan Batal. Owner memeriksa sebelum
+    disimpan.
+  - Pemasangan Tesseract: `sudo apt-get install -y tesseract-ocr tesseract-ocr-eng poppler-utils`, lalu
+    pip di venv aplikasi (lihat langkah pemasangan K1-b).
