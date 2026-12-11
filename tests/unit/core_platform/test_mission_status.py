@@ -62,6 +62,7 @@ class MissionStatusTests(unittest.TestCase):
             "Batas stok  : nonaktif\n"
             "PO          : nonaktif\n"
             "Produk      : nonaktif\n"
+            "Keuangan    : nonaktif\n"
             "Otak        : nonaktif\n\n"
             "Time        : 2026-08-03 14:05:06",
         )
@@ -115,6 +116,14 @@ class MissionStatusTests(unittest.TestCase):
         for extra in (goods, {"AIOS_PRODUCTS_ENABLED": "1"}):
             with patch.dict(os.environ, {**base, **extra}, clear=True):
                 self.assertIn("Produk      : nonaktif", status.mission_status())
+
+    def test_finance_line_follows_goods_receipt(self):
+        base = {k: v for k, v in os.environ.items() if not k.startswith("AIOS_GOODS_RECEIPT_")}
+        goods = {"AIOS_GOODS_RECEIPT_ENABLED": "1", "AIOS_GOODS_RECEIPT_DATABASE_URL": "host=db"}
+        with patch.dict(os.environ, {**base, **goods}, clear=True):
+            self.assertIn("Keuangan    : aktif (data di server sendiri)", status.mission_status())
+        with patch.dict(os.environ, base, clear=True):
+            self.assertIn("Keuangan    : nonaktif", status.mission_status())
 
     def test_brain_line_needs_goods_receipt(self):
         base = {k: v for k, v in os.environ.items()

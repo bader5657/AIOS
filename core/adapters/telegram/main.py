@@ -50,6 +50,7 @@ from core.adapters.telegram.stock_count import (
     handle_stock_count_edit,
 )
 from core.adapters.telegram.stock_minimums import configured_stock_minimums, handle_stock_minimums
+from core.adapters.telegram.finance import configured_finance, handle_finance
 from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
 from core.adapters.telegram.products import configured_products, handle_products
 from core.adapters.telegram.sales import configured_sales, handle_sales, handle_sales_callback
@@ -101,6 +102,8 @@ async def route_business(update, context):
         return True
     # Before sisa bahan and goods receipt: the form has a "Bahan:" line.
     if await handle_products(update, getattr(context, "bot_data", {}).get("products")):
+        return True
+    if await handle_finance(update, getattr(context, "bot_data", {}).get("finance")):
         return True
     if await handle_product_stock(update, getattr(context, "bot_data", {}).get("product_stock")):
         return True
@@ -265,6 +268,7 @@ def main():
     app.bot_data["stock_count"] = configured_stock_count()
     app.bot_data["receipt_correction"] = configured_receipt_correction()
     app.bot_data["purchase_report"] = configured_purchase_report()
+    app.bot_data["finance"] = configured_finance()
     app.bot_data["material_usage"] = configured_material_usage()
     app.bot_data["goods_export"] = configured_goods_export()
     app.bot_data["price_history"] = configured_price_history()

@@ -1,0 +1,496 @@
+"""Keuangan: dompet dan catatan uang (rencana K1-a, docs/business/keuangan.md).
+
+Owner decisions 2026-12-11:
+- Business and personal money are kept apart, even in one account: a
+  wallet is usaha, pribadi or campuran (a mixed bank account), and every
+  entry is usaha or pribadi through its category.
+- Only the Owner and Admins: Admins see and record business wallets and
+  business categories only; personal and mixed wallets are the Owner's.
+- Entries are add-only (cancel, then type again). A wallet's balance is
+  worked out when read: opening balance, entries, and sales payments
+  (tunai / transfer) going to the wallet chosen for that method.
+- Finance stays on this server: sentences that look like money talk are
+  never sent to an outside AI (see `private_sentence`).
+
+Commands: keuangan, dompet, buat dompet, dompet tunai / transfer <nama>,
+masuk, keluar, pindah, kategori, tambah kategori, catatan uang,
+batal uang K-<n>.
+"""
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+import re
+
+from core.app.business_members import DENIED, Reply, _private
+from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
+from core.app.goods_receipt_form import _date, rupiah as _rupiah
+
+WIB = timezone(timedelta(hours=7))
+KINDS = ("usaha", "pribadi", "campuran")
+SIDES = ("usaha", "pribadi")
+METHODS = ("tunai", "transfer")
+MAX_AMOUNT = Decimal("10000000000")  # Rp10 miliar per entry
+MAX_WALLETS = 20
+MAX_CATEGORIES = 60
+NAME_LIMIT = 40
+NOTE_LIMIT = 200
+RECENT = 15
+OTHER = "lain-lain"
+NOT_READY = "Keuangan belum dipasang di server (migrasi 0028)."
+OWNER_ONLY = "Hanya Owner yang bisa melakukan ini."
+HOW = ("Keuangan (dompet dan catatan uang):\n"
+       "- dompet: saldo semua dompet dan ringkasan bulan ini\n"
+       "- buat dompet <nama> <usaha|pribadi|campuran> <saldo awal>, mis. \"buat dompet Kas Toko usaha 1,5jt\" "
+       "(rekening yang dipakai usaha dan pribadi: campuran)\n"
+       "- keluar <jumlah> <keterangan> dari <dompet>, mis. \"keluar 850rb listrik dari Kas Toko\"\n"
+       "- masuk <jumlah> <keterangan> ke <dompet>, mis. \"masuk 2jt modal ke BCA\"\n"
+       "- pindah <jumlah> dari <dompet> ke <dompet>, mis. \"pindah 5jt dari BCA ke Kas Toko\"\n"
+       "- tanggal lain: tambahkan \"tgl 05-12-2026\"\n"
+       "- jumlah boleh 850rb, 1,5jt, 2 juta atau 2.000.000\n"
+       "- kategori (bahan baku, gaji, listrik, makan, ...) dibaca dari keterangan; ketik kategori untuk daftarnya. "
+       "Tulis \"pribadi\" di keterangan bila untuk keperluan pribadi.\n"
+       "- catatan uang: 15 catatan terakhir; salah catat: batal uang K-12 lalu ketik ulang\n"
+       "- pembayaran pesanan masuk sendiri ke dompet: dompet tunai <nama> dan dompet transfer <nama>")
+
+_SPACES = re.compile(r"\s+")
+_AMOUNT = (r"(?:rp\.?\s*)?[0-9][0-9.,]*(?:\s*(?:rb|ribu|k|jt|juta|m|miliar)\b)?")
+_ENTRY = re.compile(r"(?P<verb>masuk|keluar)\s+(?P<amount>" + _AMOUNT + r")(?P<rest>.*)", re.IGNORECASE)
+_MOVE = re.compile(r"pindah\s+(?P<amount>" + _AMOUNT + r")\s+dari\s+(?P<from>.+?)\s+ke\s+(?P<to>.+)",
+                   re.IGNORECASE)
+_DAY = re.compile(r"\s*\b(?:tgl|tanggal)\.?\s*(?P<day>[0-9]{1,2}[-/.][0-9]{1,2}[-/.][0-9]{4})\b", re.IGNORECASE)
+_NEW_WALLET = re.compile(r"buat dompet\s+(?P<name>.+?)\s+(?P<kind>usaha|pribadi|campuran)"
+                         r"(?:\s+(?:saldo(?:\s+awal)?\s+)?(?P<amount>" + _AMOUNT + r"))?", re.IGNORECASE)
+_SALES_WALLET = re.compile(r"dompet\s+(?P<method>tunai|transfer)\s+(?P<name>.+)", re.IGNORECASE)
+_NEW_CATEGORY = re.compile(r"tambah kategori\s+(?P<side>usaha|pribadi)\s+(?P<name>.+)", re.IGNORECASE)
+_CANCEL = re.compile(r"batal uang\s+k-?(?P<number>[0-9]{1,9})", re.IGNORECASE)
+_NUMBER = re.compile(r"(?:rp\.?\s*)?(?P<num>[0-9][0-9.,]*)\s*(?P<unit>rb|ribu|k|jt|juta|m|miliar)?", re.IGNORECASE)
+_SCALE = {"rb": 1000, "ribu": 1000, "k": 1000, "jt": 1_000_000, "juta": 1_000_000,
+          "m": 1_000_000_000, "miliar": 1_000_000_000}
+# Money talk: such a sentence goes to the local AI only (finance stays here).
+_PRIVATE = re.compile(
+    r"\b(?:uang|duit|dompet|saldo|rekening|bank|bca|mutasi|keuangan|gaji|utang|hutang|cicilan|tabungan|"
+    r"pribadi|pengeluaran|pemasukan|modal|prive|kas|transfer|tf|keluar|masuk|pindah|kategori|listrik|sewa|"
+    r"pajak|pinjam|pinjaman|investasi|aset|laba|rugi|untung|biaya|bayar|membayar|dibayar|bayaran|beli|"
+    r"membeli|belanja|tagihan|lunas|tunai|cash|ongkir|harga|ribu|juta|rupiah)\b"
+    # amounts: 850rb, 1,5jt, 2 juta, Rp2.000.000, 15k
+    r"|\b[0-9][0-9.,]*\s*(?:rb|ribu|k|jt|juta|m|miliar)\b|\brp\.?\s*[0-9]", re.IGNORECASE)
+
+
+def rupiah(value):
+    """Rp1.500.000; a negative balance as -Rp1.500.000."""
+    value = Decimal(value)
+    return ("-" if value < 0 else "") + _rupiah(abs(value))
+
+
+class FinanceError(ValueError):
+    """A sentence that cannot be read; the text says why."""
+
+
+def _key(text):
+    return _SPACES.sub(" ", str(text)).strip().casefold()
+
+
+def private_sentence(text):
+    """Whether a free sentence talks about money: it must stay on this server."""
+    return type(text) is str and _PRIVATE.search(text) is not None
+
+
+def command_kind(text):
+    """The command's kind, or None when the text is not a finance command."""
+    if type(text) is not str or "\n" in text.strip():
+        return None
+    key = _key(text)
+    if key in ("keuangan", "dompet", "kategori", "catatan uang"):
+        return {"keuangan": "help", "dompet": "wallets", "kategori": "categories",
+                "catatan uang": "recent"}[key]
+    if key.startswith("buat dompet ") or key == "buat dompet":
+        return "new_wallet"
+    if _SALES_WALLET.fullmatch(key):
+        return "sales_wallet"
+    if key.startswith("tambah kategori"):
+        return "new_category"
+    if key.startswith("batal uang"):
+        return "cancel"
+    if re.match(r"(?:masuk|keluar|pindah)\s+(?:rp\.?\s*)?[0-9]", key):
+        return "move" if key.startswith("pindah") else "entry"
+    return None
+
+
+def parse_amount(raw):
+    """Whole rupiah from 850rb, 1,5jt, 2 juta, Rp2.000.000 or 850000."""
+    match = _NUMBER.fullmatch(_SPACES.sub(" ", raw.strip()))
+    if not match:
+        raise FinanceError(f"jumlah \"{raw.strip()}\" tidak terbaca")
+    number, unit = match["num"].rstrip(".,"), (match["unit"] or "").casefold()
+    try:
+        if unit:
+            # 1,5jt / 1.5jt: a decimal; 2.500rb: groups of three.
+            if re.fullmatch(r"[0-9]+[.,][0-9]{1,2}", number):
+                value = Decimal(number.replace(",", "."))
+            elif re.fullmatch(r"[0-9]{1,3}(?:[.,][0-9]{3})*|[0-9]+", number):
+                value = Decimal(re.sub(r"[.,]", "", number))
+            else:
+                raise InvalidOperation
+            value *= _SCALE[unit]
+        elif re.fullmatch(r"[0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+", number):
+            value = Decimal(re.sub(r"[.,]", "", number))
+        else:
+            raise InvalidOperation
+    except InvalidOperation:
+        raise FinanceError(f"jumlah \"{raw.strip()}\" tidak terbaca") from None
+    if value != value.to_integral_value() or not 0 < value <= MAX_AMOUNT:
+        raise FinanceError(f"jumlah \"{raw.strip()}\" tidak terbaca (rupiah utuh, lebih dari 0)")
+    return value
+
+
+def _take_day(text, today):
+    """(text without the day, the day) from \"tgl 05-12-2026\"; today when none."""
+    match = _DAY.search(text)
+    if not match:
+        return text, today
+    try:
+        day = _date(match["day"])
+    except ValueError:
+        raise FinanceError(f"tanggal \"{match['day']}\" tidak terbaca, tulis tgl 05-12-2026") from None
+    return (text[:match.start()] + " " + text[match.end():]), day
+
+
+@dataclass(frozen=True)
+class Wallet:
+    wallet_id: int
+    name: str
+    kind: str
+    opening: Decimal
+    opened_on: date
+    sales_method: str = None
+
+
+def _wallet(wallets, name):
+    """The wallet a name means: exact, else the only one it starts, else None."""
+    key = _key(name)
+    if not key:
+        return None
+    for wallet in wallets:
+        if _key(wallet.name) == key:
+            return wallet
+    found = [wallet for wallet in wallets if _key(wallet.name).startswith(key)]
+    if len(found) == 1:
+        return found[0]
+    found = [wallet for wallet in wallets if all(word in _key(wallet.name).split() for word in key.split())]
+    return found[0] if len(found) == 1 else None
+
+
+def _names(wallets):
+    return ", ".join(wallet.name for wallet in wallets) or "(belum ada)"
+
+
+def _category(categories, note, sides):
+    """The longest category named in the note, from the allowed sides; None if none."""
+    # Punctuation separates words: "listrik, bayar tagihan" names listrik.
+    words = f" {_key(re.sub(r'[^\w/-]+', ' ', note))} "
+    found = [c for c in categories if c[2] in sides and c[1].casefold() != OTHER and f" {_key(c[1])} " in words]
+    return max(found, key=lambda c: (len(c[1]), c[2] == sides[0]), default=None)
+
+
+def _month(day):
+    start = day.replace(day=1)
+    return start, (start.replace(year=start.year + 1, month=1) if start.month == 12
+                   else start.replace(month=start.month + 1))
+
+
+MONTHS = ("Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September",
+          "Oktober", "November", "Desember")
+
+
+class Finance:
+    def __init__(self, transactions, today=None):
+        self._transactions = transactions
+        self._today = today or (lambda: datetime.now(WIB).date())
+
+    def handle(self, actor, text):
+        """Replies for a finance command; None for any other text."""
+        kind = command_kind(text)
+        if kind is None:
+            return None
+        if not _private(actor):
+            chat = getattr(actor, "chat_id", None)
+            return [Reply(chat, DENIED)] if type(chat) is int else []
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)
+            if access is None or access[0] not in ("owner", "admin"):
+                return [Reply(actor.chat_id, DENIED)]
+            if not tx.finance_ready():
+                return [Reply(actor.chat_id, NOT_READY)]
+            owner = access[0] == "owner"
+            wallets = [Wallet(*row) for row in tx.finance_wallets()]
+            if not owner:
+                wallets = [wallet for wallet in wallets if wallet.kind == "usaha"]
+            try:
+                if kind == "help":
+                    return [Reply(actor.chat_id, HOW)]
+                if kind == "wallets":
+                    return [Reply(actor.chat_id, self._wallets(tx, wallets, owner))]
+                if kind == "categories":
+                    return [Reply(actor.chat_id, self._categories(tx, owner))]
+                if kind == "recent":
+                    return [Reply(actor.chat_id, self._recent(tx, wallets, owner))]
+                if kind in ("new_wallet", "sales_wallet", "new_category") and not owner:
+                    return [Reply(actor.chat_id, OWNER_ONLY)]
+                if kind == "new_wallet":
+                    return [Reply(actor.chat_id, self._new_wallet(tx, actor, text, wallets))]
+                if kind == "sales_wallet":
+                    return [Reply(actor.chat_id, self._sales_wallet(tx, text, wallets))]
+                if kind == "new_category":
+                    return [Reply(actor.chat_id, self._new_category(tx, text))]
+                if kind == "cancel":
+                    return self._cancel(tx, actor, text, wallets, access)
+                if kind == "move":
+                    return self._move(tx, actor, text, wallets, access)
+                return self._entry(tx, actor, text, wallets, access)
+            except FinanceError as error:
+                return [Reply(actor.chat_id, f"Tidak bisa dicatat: {error}.\nKetik keuangan untuk caranya.")]
+
+    # Reading.
+
+    def _wallets(self, tx, wallets, owner):
+        if not wallets:
+            return ("Belum ada dompet." + (" Buat dulu, mis. \"buat dompet Kas Toko usaha 1,5jt\"."
+                                           if owner else " Owner yang membuat dompet.") + "\n\n" + HOW)
+        balances = tx.finance_balances()
+        lines = ["Saldo dompet:"]
+        total = Decimal(0)
+        for wallet in wallets:
+            balance = Decimal(balances.get(wallet.wallet_id, wallet.opening))
+            total += balance
+            extra = f" · terima bayar {wallet.sales_method}" if wallet.sales_method else ""
+            lines.append(f"- {wallet.name} ({wallet.kind}): {rupiah(balance)}{extra}")
+        if len(wallets) > 1:
+            lines.append(f"Jumlah: {rupiah(total)}")
+        today = self._today()
+        start, end = _month(today)
+        ids = {wallet.wallet_id for wallet in wallets}
+        sums = {}
+        for wallet_id, side, entry_kind, amount in tx.finance_totals(start, end):
+            if wallet_id in ids and (owner or side == "usaha"):
+                sums[(side, entry_kind)] = sums.get((side, entry_kind), Decimal(0)) + Decimal(amount)
+        sales = Decimal(0)
+        for method, amount in tx.finance_sales_totals(start, end):
+            if any(wallet.sales_method == method for wallet in wallets):
+                sales += Decimal(amount)
+        lines.append(f"\nBulan ini ({MONTHS[start.month - 1]} {start.year}):")
+        lines.append(f"- Usaha masuk {rupiah(sums.get(('usaha', 'IN'), 0) + sales)}"
+                     + (f" (pembayaran pesanan {rupiah(sales)})" if sales else "")
+                     + f", keluar {rupiah(sums.get(('usaha', 'OUT'), 0))}")
+        if owner:
+            lines.append(f"- Pribadi masuk {rupiah(sums.get(('pribadi', 'IN'), 0))}, "
+                         f"keluar {rupiah(sums.get(('pribadi', 'OUT'), 0))}")
+        missing = [method for method in METHODS if not any(w.sales_method == method for w in wallets)]
+        if owner and missing:
+            lines.append("\nPembayaran pesanan " + " dan ".join(missing) + " belum masuk dompet mana pun: "
+                         + " / ".join(f"dompet {method} <nama>" for method in missing) + ".")
+        lines.append("Catatan terakhir: catatan uang. Cara mencatat: keuangan.")
+        return "\n".join(lines)
+
+    @staticmethod
+    def _categories(tx, owner):
+        rows = tx.finance_categories()
+        lines = ["Kategori (ditulis di keterangan, mis. \"keluar 850rb listrik dari Kas Toko\"):"]
+        for side in SIDES if owner else ("usaha",):
+            names = [name for _, name, row_side in rows if row_side == side]
+            lines.append(f"- {side.capitalize()}: " + ", ".join(names))
+        if owner:
+            lines.append("Tambah: tambah kategori usaha <nama> atau tambah kategori pribadi <nama>.")
+        return "\n".join(lines)
+
+    @staticmethod
+    def _recent(tx, wallets, owner):
+        ids = [wallet.wallet_id for wallet in wallets]
+        names = {wallet.wallet_id: wallet.name for wallet in wallets}
+        rows = tx.finance_entries(ids, RECENT, business_only=not owner)
+        if not rows:
+            return "Belum ada catatan uang. Ketik keuangan untuk caranya."
+        lines = [f"Catatan uang terakhir ({len(rows)}):"]
+        for number, entry_kind, amount, day, wallet_id, to_wallet_id, side, category, note in rows:
+            where = names.get(wallet_id, "?")
+            if entry_kind == "TRANSFER":
+                what = f"pindah {rupiah(amount)} {where} → {names.get(to_wallet_id, '?')}"
+            else:
+                what = (f"{'masuk' if entry_kind == 'IN' else 'keluar'} {rupiah(amount)} · {category}"
+                        + (" (pribadi)" if side == "pribadi" and owner else "") + f" · {where}")
+            lines.append(f"K-{number} · {day:%d-%m} · {what}" + (f" · {note}" if note else ""))
+        lines.append("Salah catat: batal uang K-<nomor>, lalu ketik ulang.")
+        return "\n".join(lines)
+
+    # Owner settings.
+
+    def _new_wallet(self, tx, actor, text, wallets):
+        rest, day = _take_day(_SPACES.sub(" ", text.strip()), self._today())
+        match = _NEW_WALLET.fullmatch(_SPACES.sub(" ", rest.strip()))
+        if not match:
+            raise FinanceError("tulis buat dompet <nama> <usaha|pribadi|campuran> <saldo awal>, "
+                               "mis. \"buat dompet Kas Toko usaha 1,5jt\"")
+        name, kind = match["name"].strip(), match["kind"].casefold()
+        if len(name) > NAME_LIMIT:
+            raise FinanceError(f"nama dompet paling panjang {NAME_LIMIT} huruf")
+        if any(_key(wallet.name) == _key(name) for wallet in wallets):
+            raise FinanceError(f"dompet {name} sudah ada")
+        if len(wallets) >= MAX_WALLETS:
+            raise FinanceError(f"paling banyak {MAX_WALLETS} dompet")
+        zero = not match["amount"] or re.fullmatch(r"(?:rp\.?\s*)?0+", match["amount"].strip(), re.IGNORECASE)
+        opening = Decimal(0) if zero else parse_amount(match["amount"])
+        tx.add_finance_wallet(name, kind, opening, day, operator_reference(actor.user_id))
+        return (f"✅ Dompet {name} ({kind}) dibuat, saldo awal {rupiah(opening)} per {day:%d-%m-%Y}.\n"
+                + ("Hanya Owner yang melihat dompet ini.\n" if kind != "usaha" else
+                   "Admin ikut melihat dan mencatat di dompet ini.\n")
+                + "Ketik dompet untuk melihat saldo.")
+
+    @staticmethod
+    def _sales_wallet(tx, text, wallets):
+        match = _SALES_WALLET.fullmatch(_SPACES.sub(" ", text.strip()))
+        method = match["method"].casefold()
+        wallet = _wallet(wallets, match["name"])
+        if wallet is None:
+            raise FinanceError(f"dompet \"{match['name'].strip()}\" tidak ada; dompet: {_names(wallets)}")
+        tx.set_finance_sales_wallet(method, wallet.wallet_id)
+        warn = ("\n⚠️ Ini dompet pribadi: uang penjualan biasanya masuk dompet usaha atau campuran."
+                if wallet.kind == "pribadi" else "")
+        return (f"✅ Pembayaran pesanan {method} masuk ke dompet {wallet.name}, mulai {wallet.opened_on:%d-%m-%Y} "
+                "(hari dompet dibuat). Tidak perlu dicatat lagi dengan masuk." + warn)
+
+    @staticmethod
+    def _new_category(tx, text):
+        match = _NEW_CATEGORY.fullmatch(_SPACES.sub(" ", text.strip()))
+        if not match:
+            raise FinanceError("tulis tambah kategori usaha <nama> atau tambah kategori pribadi <nama>")
+        side, name = match["side"].casefold(), _SPACES.sub(" ", match["name"].strip()).casefold()
+        if len(name) > NAME_LIMIT:
+            raise FinanceError(f"nama kategori paling panjang {NAME_LIMIT} huruf")
+        rows = tx.finance_categories()
+        if any(row[1].casefold() == name and row[2] == side for row in rows):
+            raise FinanceError(f"kategori {name} ({side}) sudah ada")
+        if len(rows) >= MAX_CATEGORIES:
+            raise FinanceError(f"paling banyak {MAX_CATEGORIES} kategori")
+        tx.add_finance_category(name, side)
+        return f"✅ Kategori {name} ({side}) ditambahkan. Tulis kata itu di keterangan agar terbaca."
+
+    # Recording.
+
+    def _entry(self, tx, actor, text, wallets, access):
+        owner = access[0] == "owner"
+        rest, day = _take_day(_SPACES.sub(" ", text.strip()), self._today())
+        match = _ENTRY.fullmatch(_SPACES.sub(" ", rest.strip()))
+        if not match:
+            raise FinanceError("tulis keluar 850rb listrik dari Kas Toko")
+        verb, amount = match["verb"].casefold(), parse_amount(match["amount"])
+        note = match["rest"].strip()
+        word = " dari " if verb == "keluar" else " ke "
+        wallet = None
+        cut = f" {note}".casefold().rfind(word)
+        if cut >= 0:
+            named = f" {note}"[cut + len(word):]
+            wallet = _wallet(wallets, named)
+            if wallet is not None:
+                note = f" {note}"[:cut].strip()
+            elif wallets:
+                # A wallet named but not found is never put on another one.
+                raise FinanceError(f"dompet \"{named.strip()}\" tidak ada; dompet: {_names(wallets)}. "
+                                   f"Bila itu keterangan, tulis dompetnya di akhir: {word.strip()} <dompet>")
+        if wallet is None:
+            if not wallets:
+                raise FinanceError("belum ada dompet" + ("; buat dulu: buat dompet <nama> usaha <saldo awal>"
+                                                         if owner else "; Owner yang membuat dompet"))
+            if len(wallets) > 1:
+                raise FinanceError(f"tulis dompetnya di akhir: {word.strip()} <dompet>; dompet: {_names(wallets)}")
+            wallet = wallets[0]
+        warnings = []
+        if len(note) > NOTE_LIMIT:
+            note, _ = note[:NOTE_LIMIT].rstrip(), warnings.append(f"Keterangan dipotong {NOTE_LIMIT} huruf.")
+        side = {"usaha": "usaha", "pribadi": "pribadi", "campuran": "usaha"}[wallet.kind]
+        if owner and re.search(r"\bpribadi\b", note, re.IGNORECASE):
+            side = "pribadi"
+        sides = (side, "pribadi" if side == "usaha" else "usaha") if owner else ("usaha",)
+        if owner and re.search(r"\bpribadi\b", note, re.IGNORECASE):
+            sides = ("pribadi",)  # written as personal: never a business category
+        categories = tx.finance_categories()
+        category = _category(categories, note, sides)
+        if category is None:
+            category = next(c for c in categories if c[1].casefold() == OTHER and c[2] == side)
+            if wallet.kind == "campuran" and side == "usaha":
+                warnings.append("Kategori tidak dikenali: dicatat usaha lain-lain. Bila untuk pribadi, "
+                                "batalkan lalu tulis \"pribadi\" di keterangan.")
+            else:
+                warnings.append(f"Kategori tidak dikenali: dicatat {side} lain-lain. Ketik kategori untuk daftarnya.")
+        if verb == "masuk" and category[1].casefold() == "penjualan" and wallet.sales_method:
+            warnings.append("Pembayaran pesanan sudah masuk sendiri ke dompet ini dari catat bayar; "
+                            "jangan dicatat dua kali.")
+        if day < wallet.opened_on:
+            warnings.append(f"Tanggal sebelum dompet dibuka ({wallet.opened_on:%d-%m-%Y}); tetap ikut saldo.")
+        if day > self._today():
+            warnings.append("Tanggalnya di masa depan; periksa lagi.")
+        kind = "IN" if verb == "masuk" else "OUT"
+        number = tx.add_finance_entry(kind, amount, day, wallet.wallet_id, None, category[0], note or None,
+                                      operator_reference(actor.user_id))
+        balance = Decimal(tx.finance_balances().get(wallet.wallet_id, 0))
+        if balance < 0:
+            warnings.append("Saldo dompet jadi minus: periksa saldo awal atau catatan yang terlewat.")
+        title = "Uang masuk" if kind == "IN" else "Uang keluar"
+        body = (f"{title} {rupiah(amount)} · {category[1]} ({category[2]}) · {wallet.name} · {day:%d-%m-%Y}"
+                + (f"\nKeterangan: {note}" if note else ""))
+        reply = (f"✅ K-{number} tercatat: {body}\nSaldo {wallet.name}: {rupiah(balance)}"
+                 + "".join(f"\n⚠️ {warning}" for warning in warnings)
+                 + f"\nSalah catat: batal uang K-{number}.")
+        return self._with_notice(actor, access, reply, f"K-{number} {body}")
+
+    def _move(self, tx, actor, text, wallets, access):
+        rest, day = _take_day(_SPACES.sub(" ", text.strip()), self._today())
+        match = _MOVE.fullmatch(_SPACES.sub(" ", rest.strip()))
+        if not match:
+            raise FinanceError("tulis pindah 5jt dari BCA ke Kas Toko")
+        amount = parse_amount(match["amount"])
+        source, target = _wallet(wallets, match["from"]), _wallet(wallets, match["to"])
+        for wallet, raw in ((source, match["from"]), (target, match["to"])):
+            if wallet is None:
+                raise FinanceError(f"dompet \"{raw.strip()}\" tidak ada; dompet: {_names(wallets)}")
+        if source.wallet_id == target.wallet_id:
+            raise FinanceError("dompet asal dan tujuan sama")
+        number = tx.add_finance_entry("TRANSFER", amount, day, source.wallet_id, target.wallet_id, None, None,
+                                      operator_reference(actor.user_id))
+        balances = tx.finance_balances()
+        meaning = {("usaha", "pribadi"): " (ambil pribadi dari usaha)",
+                   ("pribadi", "usaha"): " (tambah modal usaha)"}.get((source.kind, target.kind), "")
+        body = f"Pindah {rupiah(amount)} dari {source.name} ke {target.name}{meaning} · {day:%d-%m-%Y}"
+        warnings = []
+        if Decimal(balances.get(source.wallet_id, 0)) < 0:
+            warnings.append(f"Saldo {source.name} jadi minus: periksa saldo awal atau catatan yang terlewat.")
+        reply = (f"✅ K-{number} tercatat: {body}\n"
+                 f"Saldo {source.name}: {rupiah(balances.get(source.wallet_id, 0))}, "
+                 f"{target.name}: {rupiah(balances.get(target.wallet_id, 0))}"
+                 + "".join(f"\n⚠️ {warning}" for warning in warnings)
+                 + f"\nSalah catat: batal uang K-{number}.")
+        return self._with_notice(actor, access, reply, f"K-{number} {body}")
+
+    def _cancel(self, tx, actor, text, wallets, access):
+        match = _CANCEL.fullmatch(_SPACES.sub(" ", text.strip()))
+        if not match:
+            raise FinanceError("tulis batal uang K-12 (nomornya ada di catatan uang)")
+        number = int(match["number"])
+        entry = tx.finance_entry(number)
+        ids = {wallet.wallet_id for wallet in wallets}
+        if (entry is None or entry["wallet_id"] not in ids
+                or (entry["to_wallet_id"] is not None and entry["to_wallet_id"] not in ids)
+                or (access[0] != "owner" and entry["side"] not in (None, "usaha"))):
+            raise FinanceError(f"catatan K-{number} tidak ada")
+        if entry["cancelled"]:
+            raise FinanceError(f"K-{number} sudah dibatalkan")
+        tx.cancel_finance_entry(entry["entry_id"], operator_reference(actor.user_id))
+        body = f"K-{number} ({rupiah(entry['amount'])}, {entry['entry_date']:%d-%m-%Y}) dibatalkan"
+        return self._with_notice(actor, access, f"✅ {body}. Saldo sudah dihitung ulang; ketik ulang bila perlu.",
+                                 body)
+
+    @staticmethod
+    def _with_notice(actor, access, reply, body):
+        role, member, owner_id = access
+        replies = [Reply(actor.chat_id, reply)]
+        if role != "owner":
+            replies.append(Reply(owner_id, f"ℹ️ {member} ({ROLE_NAMES[role]}) keuangan: {body}"))
+        return replies

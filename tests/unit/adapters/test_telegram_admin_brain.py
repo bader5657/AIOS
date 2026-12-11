@@ -111,6 +111,7 @@ class TelegramAdminBrainTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(claude, ClaudeAdminBrainModel)
         self.assertIsInstance(local, OllamaAdminBrainModel)
         self.assertEqual(claude._model, "claude-haiku-5-5")
+        self.assertTrue(chain._keep_local("saldo dompet BCA berapa"))  # money talk stays here
         with patch.dict(os.environ, dict(on, AIOS_ANTHROPIC_MODEL="claude-sonnet-5-5"), clear=True):
             self.assertEqual(configured_admin_brain()._model._models[0]._model, "claude-sonnet-5-5")
 

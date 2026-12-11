@@ -94,6 +94,7 @@ def mission_status() -> str:
     minimums = "aktif" if stock_minimums_configured() else "nonaktif"
     orders = "aktif" if purchase_orders_configured() else "nonaktif"
     products = "aktif" if products_configured() else "nonaktif"
+    finance = "aktif (data di server sendiri)" if goods_receipt_configured() else "nonaktif"
     brain = "nonaktif"
     if admin_brain_configured():
         brain = "aktif (Claude, cadangan AI lokal)" if claude_configured() else "aktif (AI lokal)"
@@ -122,6 +123,7 @@ def mission_status() -> str:
         f"Batas stok  : {minimums}\n"
         f"PO          : {orders}\n"
         f"Produk      : {products}\n"
+        f"Keuangan    : {finance}\n"
         f"Otak        : {brain}\n\n"
         f"Time        : {now}"
     )
