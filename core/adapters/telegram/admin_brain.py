@@ -20,7 +20,7 @@ def configured_admin_brain():
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
     model = OllamaAdminBrainModel(
         os.environ.get("AIOS_BRAIN_OLLAMA_URL") or os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_OLLAMA_URL"),
-        os.environ.get("AIOS_BRAIN_MODEL"))
+        os.environ.get("AIOS_BRAIN_MODEL"), keep_alive=os.environ.get("AIOS_BRAIN_KEEP_ALIVE"))
     return AdminBrain(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")), model)
 
 
