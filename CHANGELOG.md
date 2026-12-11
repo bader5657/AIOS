@@ -22,6 +22,15 @@ Added
   worked out when read, sales payments (tunai / transfer) going to the wallet chosen for each method; Owner and
   Admins, Admins business wallets only; `status` shows `Keuangan`. Money talk sent to the Otak goes to the local
   model only, never to Claude
+- Keuangan K1-b (`docs/business/keuangan.md`, migration 0029, Owner only): BCA e-Statement PDFs (`impor bca`, then
+  the PDFs within 30 minutes, or a PDF captioned `impor bca`) read on the server, never stored or sent to an AI;
+  text PDFs read with `pypdf`, scanned PDFs with Tesseract OCR (pages rendered in memory and removed); nothing is
+  saved unless the statement adds up (row balances, CR / DB totals and counts, opening + in − out = closing; the
+  difference and first wrong row are shown); every line recorded as it is; a preview per month with categories
+  (bank fees, listrik, suppliers → bahan baku, customers → penjualan) and [Simpan] / [Batal]; the first one
+  creates the mixed wallet BCA from the January opening balance; one live import per wallet and month,
+  `daftar impor`, `batal impor 01-2026`. New dependency `pypdf`; optional system packages `tesseract-ocr`,
+  `poppler-utils`
 
 ## 0.2.0 — 2026-12-11 (AIOS v1 – Admin usaha)
 

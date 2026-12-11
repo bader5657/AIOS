@@ -82,6 +82,7 @@ Dijalankan sekali, masing-masing dalam satu transaksi:
 | 0019 | Koreksi PO | `purchase_order_cancellations_runtime_role.sql` |
 | 0020–0027 | PO, produk, HPP, stok barang jadi, penjualan (lihat dokumen bisnis masing-masing) | file `*_runtime_role.sql` sesuai dokumennya |
 | 0028 | Keuangan: dompet dan catatan uang (`docs/business/keuangan.md`) | `finance_runtime_role.sql` |
+| 0029 | Keuangan: impor PDF e-Statement BCA (`docs/business/keuangan.md`) | `finance_import_runtime_role.sql` |
 
 Setiap migrasi punya file `.down.sql`. Jangan dijalankan tanpa dipandu:
 sebagian ikut menghapus data. `0015` dan `0016` menolak berjalan bila sudah
