@@ -34,7 +34,7 @@ from uuid import UUID
 
 from core.app import order_receipts
 from core.app.business_members import DENIED, Reply, _private
-from core.app.goods_receipt import ROLE_NAMES, _access, _positive_id, operator_reference
+from core.app.goods_receipt import ROLE_NAMES, owner_chat, _access, _positive_id, operator_reference
 from core.app.goods_receipt_form import (
     FormError, MAX_ITEMS, _clean, _date, _price, _q, _quantity, quantity_text, rupiah,
 )
@@ -317,6 +317,10 @@ class PurchaseOrder:
     def __init__(self, transactions):
         self._transactions = transactions
 
+
+    def owner_chat(self):
+        """The active Owner's Telegram ID, for paid-reader alerts on photos."""
+        return owner_chat(self._transactions)
     def authorized(self, actor):
         """Owner or Admin; checked before reading a photo."""
         if not _private(actor):

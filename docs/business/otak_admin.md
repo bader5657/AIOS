@@ -64,6 +64,10 @@ Bila `runtime.env` berisi `AIOS_ANTHROPIC_API_KEY`:
   dari 30 detik, atau jawaban tidak lengkap), kalimat yang sama otomatis
   ditanyakan ke Qwen lokal. Journal: `Admin brain: Claude unavailable
   (<kode>), trying the next model`, tanpa isi kalimat dan tanpa kunci.
+- Bila Claude menjawab tetapi jawabannya bukan perintah yang dikenal, AIOS
+  menjawab "belum paham" dan **tidak** bertanya lagi ke Qwen: Qwen lebih
+  lemah dan bisa butuh beberapa menit. Cadangan hanya untuk saat Claude
+  tidak bisa dihubungi.
 - Yang dikirim ke Anthropic hanya: aturan dan daftar perintah, tanggal hari
   ini, dan kalimatnya. Isi database (stok, harga, pelanggan, alamat) tidak.
 - Perkiraan biaya: ± Rp 3–5 per kalimat (harga Claude Haiku 5.5: $0,10 per

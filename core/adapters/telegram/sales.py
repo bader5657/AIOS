@@ -13,7 +13,7 @@ import os
 from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.adapters.telegram.goods_receipt import (
     FAST_EXECUTOR, PHOTO_EXECUTOR, PHOTO_TASKS, PHOTO_TOO_LARGE, PHOTO_UNSUPPORTED, PhotoReaders,
-    _has_picture, _picture, reader_name,
+    _alert_owner, _has_picture, _picture, reader_name,
 )
 from core.adapters.telegram.products import DISABLED, products_enabled
 from core.app.customer_registration import Actor
@@ -155,6 +155,7 @@ async def _read_photo_steps(message, source, actor, sales, reader):
                 # Journal only: never the key, the photo or the answer text.
                 print(f"Sales photo: {reader_name(fast)} unavailable ({status or type(error).__name__}), "
                       "reading with local AI", flush=True)
+                await _alert_owner(message, sales, readers, status, fast)
         if result is None:
             result = form_from_sales_reading(await loop.run_in_executor(PHOTO_EXECUTOR, read_with, slow), direct,
                                              today=_today())

@@ -173,7 +173,9 @@ untuk Otak dan baca foto.
 - Cadangan tetap AI lokal (`qwen2.5vl:7b`), dengan aturan yang sama: gagal
   atau ditolak → dibaca AI lokal; Owner diberi tahu sekali sehari bila Claude
   menolak (kode, mis. kredit habis; isi ulang di Claude Console,
-  platform.claude.com) atau batas harian tercapai.
+  platform.claude.com) atau batas harian tercapai. Pemberitahuan ini juga
+  dikirim saat foto PO dan nota penjualan gagal dibaca Claude atau AI Router
+  (temuan Codex #418).
 - Pengaturan: `AIOS_ANTHROPIC_MODEL` (bawaan `claude-haiku-5-5`),
   `AIOS_ANTHROPIC_DAILY_LIMIT` (bawaan 30 foto per hari; `0` berarti tidak
   memakai Claude untuk foto).

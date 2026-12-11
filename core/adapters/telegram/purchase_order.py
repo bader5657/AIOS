@@ -11,7 +11,7 @@ import os
 from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.adapters.telegram.goods_receipt import (
     FAST_EXECUTOR, PHOTO_EXECUTOR, PHOTO_TASKS, PHOTO_TOO_LARGE, PHOTO_UNSUPPORTED, PhotoReaders,
-    _has_picture, _picture, reader_name,
+    _alert_owner, _has_picture, _picture, reader_name,
 )
 from core.app.customer_registration import Actor
 from core.app.goods_receipt_form import MAX_ITEMS
@@ -139,6 +139,7 @@ async def _read_photo_steps(message, source, actor, orders, reader):
                 # Journal only: never the key, the photo or the answer text.
                 print(f"PO photo: {reader_name(fast)} unavailable ({status or type(error).__name__}), "
                       "reading with local AI", flush=True)
+                await _alert_owner(message, orders, readers, status, fast)
         if form is None:
             form, notes = form_from_po_reading(await loop.run_in_executor(PHOTO_EXECUTOR, read_with, slow))
     except TooManyItems as error:
