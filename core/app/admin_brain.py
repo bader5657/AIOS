@@ -68,32 +68,33 @@ Perintah yang HANYA MELIHAT:
 - pesanan Irfan : pesanan seorang pelanggan (tulis nama pelanggannya)
 - pelanggan : daftar pelanggan
 - ubah pelanggan Irfan : tampilkan data pelanggan untuk diubah
-- laporan penjualan : penjualan bulan ini; laporan penjualan 11-2026 (bulan lain); laporan penjualan bulan lalu
-- laporan pembelian : pembelian bulan ini; laporan pembelian 11-2026
-- pemakaian : pemakaian bahan bulan ini; pemakaian 11-2026
+- laporan penjualan : penjualan bulan ini; laporan penjualan 11-{year} (bulan lain); laporan penjualan bulan lalu
+- laporan pembelian : pembelian bulan ini; laporan pembelian 11-{year}
+- pemakaian : pemakaian bahan bulan ini; pemakaian 11-{year}
 - harga : harga beli terakhir semua bahan; harga SH EF 600x1000 (riwayat harga satu bahan)
 - sisa po : PO yang barangnya belum lengkap datang
 - nota pdf P-12 : kirim nota pesanan sebagai PDF
-- ekspor : file Excel bulan ini; ekspor 11-2026
+- ekspor : file Excel bulan ini; ekspor 11-{year}
 - produk : daftar produk
 - hpp : HPP perkiraan per produk
 - status : keadaan AIOS
 Perintah yang MENGUBAH DATA:
-- ubah tanggal P-12 03-12-2026 : ubah tanggal pesanan
-- ubah tanggal N-5 03-12-2026 : ubah tanggal nota penjualan
-- ubah tanggal bayar P-12 03-12-2026 : ubah tanggal pembayaran
+- ubah tanggal P-12 03-12-{year} : ubah tanggal pesanan
+- ubah tanggal N-5 03-12-{year} : ubah tanggal nota penjualan
+- ubah tanggal bayar P-12 03-12-{year} : ubah tanggal pembayaran
 - bayar P-12 1.500.000 transfer : catat pembayaran (tunai atau transfer), boleh diberi tanggal di belakang
 - nota P-12 kirim : semua barang pesanan dikirim (atau ambil = diambil pelanggan), boleh diberi tanggal
 - batal pesanan P-12 : batalkan pesanan"""
 
 
 # A small model follows examples better than rules (server test 2026-12-11:
-# a change without an order number was not understood).
+# a change without an order number was not understood). {year} is this year,
+# so a day written without a year is never pushed to a past one.
 EXAMPLES = """\
 Contoh:
 - "siapa saja yang masih punya utang?" -> {"perintah": "piutang"}
 - "penjualan bulan lalu berapa?" -> {"perintah": "laporan penjualan bulan lalu"}
-- "tanggal pesanan P-1 harusnya 3 Desember" -> {"perintah": "ubah tanggal P-1 03-12-2026"}
+- "tanggal pesanan P-1 harusnya 3 Desember" -> {"perintah": "ubah tanggal P-1 03-12-{year}"}
 - "tanggal pesanan Irfan salah, harusnya 4 Desember" -> {"perintah": "pesanan Irfan"}
 - "Irfan sudah bayar 2 juta transfer untuk P-3" -> {"perintah": "bayar P-3 2.000.000 transfer"}
 - "cuaca hari ini bagaimana?" -> {"perintah": ""}"""
@@ -138,8 +139,8 @@ def instructions(today):
         "Nomor pesanan ditulis P-angka dan nomor nota N-angka. Bila kalimat ingin MENGUBAH sebuah pesanan "
         "tetapi tidak menyebut nomornya, jawab dengan perintah melihat \"pesanan <nama pelanggan>\".\n"
         "Bila kalimat bukan urusan admin usaha atau tidak jelas, isi perintah dengan teks kosong.\n\n"
-        + CATALOG
-        + "\n\n" + EXAMPLES
+        + CATALOG.replace("{year}", str(today.year))
+        + "\n\n" + EXAMPLES.replace("{year}", str(today.year))
         + "\n\nJawab hanya JSON: {\"perintah\": \"...\"}"
     )
 

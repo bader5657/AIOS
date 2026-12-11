@@ -116,6 +116,11 @@ class AdminBrainTests(unittest.TestCase):
     def test_examples_teach_the_name_case(self):
         self.assertIn('"tanggal pesanan Irfan salah, harusnya 4 Desember" -> {"perintah": "pesanan Irfan"}',
                       instructions(TODAY))
+        self.assertIn("ubah tanggal P-1 03-12-2026", instructions(TODAY))
+        later = instructions(date(2027, 3, 1))
+        self.assertIn("ubah tanggal P-1 03-12-2027", later)
+        self.assertNotIn("2026", later)
+        self.assertNotIn("{year}", later)
 
     def test_one_sentence_at_a_time(self):
         brain, _ = self.brain({"perintah": "piutang"})
