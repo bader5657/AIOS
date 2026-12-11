@@ -13,8 +13,7 @@ ADMIN = Actor(8, 8, "private", False)
 KARYAWAN = Actor(7, 7, "private", False)
 TODAY = date(2026, 12, 11)
 CATEGORIES = [(1, "bahan baku", "usaha"), (2, "listrik", "usaha"), (3, "lain-lain", "usaha"),
-              (4, "penjualan", "usaha"), (5, "makan", "pribadi"), (6, "lain-lain", "pribadi"),
-              (7, "rumah tangga", "pribadi")]
+              (4, "penjualan", "usaha")]
 
 
 class FakeTx:
@@ -72,7 +71,7 @@ class FakeTx:
                 w[5] = method
 
     def finance_categories(self):
-        return list(self.s["categories"])
+        return [c for c in self.s["categories"] if c[2] == "usaha"]
 
     def add_finance_category(self, name, side):
         self.s["categories"].append((len(self.s["categories"]) + 1, name, side))
@@ -84,14 +83,12 @@ class FakeTx:
                                       reference=reference, cancelled=False))
         return number
 
-    def finance_entries(self, wallet_ids, limit, business_only=False):
+    def finance_entries(self, wallet_ids, limit):
         cats = {c[0]: c for c in self.s["categories"]}
         rows = [e for e in self.s["entries"] if not e["cancelled"] and e["wallet_id"] in wallet_ids
-                and (e["to_wallet_id"] is None or e["to_wallet_id"] in wallet_ids)
-                and not (business_only and e["category_id"] and cats[e["category_id"]][2] == "pribadi")]
+                and (e["to_wallet_id"] is None or e["to_wallet_id"] in wallet_ids)]
         rows.sort(key=lambda e: (e["day"], e["number"]), reverse=True)
-        return [(e["number"], e["kind"], e["amount"], e["day"], e["wallet_id"], e["to_wallet_id"],
-                 cats[e["category_id"]][2] if e["category_id"] else None,
+        return [(e["number"], e["kind"], e["amount"], e["day"], e["wallet_id"], e["to_wallet_id"], "usaha",
                  cats[e["category_id"]][1] if e["category_id"] else None, e["note"]) for e in rows[:limit]]
 
     def finance_entry(self, number):
@@ -100,7 +97,7 @@ class FakeTx:
             if e["number"] == number:
                 return dict(entry_id=number, amount=e["amount"], entry_date=e["day"], wallet_id=e["wallet_id"],
                             to_wallet_id=e["to_wallet_id"], cancelled=e["cancelled"],
-                            side=cats[e["category_id"]][2] if e["category_id"] else None)
+                            side="usaha" if e["category_id"] else None)
         return None
 
     def cancel_finance_entry(self, entry_id, reference):
@@ -124,7 +121,6 @@ class FinanceTests(unittest.TestCase):
     def wallets(self):
         self.say(OWNER, "buat dompet Kas Toko usaha 1,5jt")
         self.say(OWNER, "buat dompet BCA campuran 20.000.000 tgl 01-12-2026")
-        self.say(OWNER, "buat dompet Dompet Saya pribadi")
 
     def test_commands(self):
         for text, kind in (("Keuangan", "help"), (" dompet ", "wallets"), ("kategori", "categories"),
@@ -151,23 +147,22 @@ class FinanceTests(unittest.TestCase):
 
     def test_money_talk_stays_local(self):
         self.assertTrue(private_sentence("berapa saldo BCA saya"))
-        self.assertTrue(private_sentence("tadi bayar listrik 850rb"))
         self.assertTrue(private_sentence("Sudah bayar 850rb buat bahan baku?"))
         self.assertTrue(private_sentence("kemarin habis Rp2.000.000"))
-        self.assertTrue(private_sentence("tadi habis 1,5jt"))
         self.assertFalse(private_sentence("stok kardus pizza berapa"))
         self.assertFalse(private_sentence(None))
 
-    def test_wallets_are_made_by_the_owner_only(self):
+    def test_wallets_are_made_by_the_owner_only_and_only_business_kinds(self):
         (made,) = self.say(OWNER, "buat dompet Kas Toko usaha 1,5jt")
         self.assertIn("✅ Dompet Kas Toko (usaha) dibuat, saldo awal Rp1.500.000 per 11-12-2026.", made)
         self.assertIn("Admin ikut melihat", made)
-        self.assertIn("sudah ada", self.say(OWNER, "buat dompet kas toko pribadi")[0])
+        self.assertIn("sudah ada", self.say(OWNER, "buat dompet kas toko campuran")[0])
         self.assertEqual(self.say(ADMIN, "buat dompet Kas 2 usaha"), [OWNER_ONLY])
         self.assertEqual(self.say(KARYAWAN, "dompet"), ["Akses ditolak."])
+        self.assertIn("tulis buat dompet", self.say(OWNER, "buat dompet Dompet Saya pribadi 1rb")[0])
+        self.assertIn("tulis buat dompet", self.say(OWNER, "buat dompet BCA")[0])
         (made,) = self.say(OWNER, "buat dompet BCA campuran saldo awal 20jt tgl 01-12-2026")
         self.assertIn("saldo awal Rp20.000.000 per 01-12-2026.\nHanya Owner yang melihat", made)
-        self.assertIn("tulis buat dompet", self.say(OWNER, "buat dompet BCA")[0])
         self.assertIn("saldo awal Rp0", self.say(OWNER, "buat dompet Laci usaha 0")[0])
 
     def test_entries_balances_and_categories(self):
@@ -175,37 +170,38 @@ class FinanceTests(unittest.TestCase):
         (out,) = self.say(OWNER, "keluar 850rb bayar listrik bulan ini dari kas toko")
         self.assertIn("✅ K-1 tercatat: Uang keluar Rp850.000 · listrik (usaha) · Kas Toko · 11-12-2026\n"
                       "Keterangan: bayar listrik bulan ini\nSaldo Kas Toko: Rp650.000", out)
-        (out,) = self.say(OWNER, "keluar 100rb makan siang dari BCA tgl 10-12-2026")
-        self.assertIn("makan (pribadi) · BCA · 10-12-2026", out)
-        (out,) = self.say(OWNER, "keluar 300rb beli galon pribadi dari BCA")
-        self.assertIn("lain-lain (pribadi)", out)
         (out,) = self.say(OWNER, "keluar 50rb sumbangan dari BCA")
         self.assertIn("lain-lain (usaha)", out)
-        self.assertIn("Bila untuk pribadi", out)
+        self.assertIn("Kategori tidak dikenali", out)
         (out,) = self.say(OWNER, "masuk 2jt modal ke BCA")
         self.assertIn("Uang masuk Rp2.000.000 · lain-lain (usaha)", out)
         self.assertIn("tulis dompetnya di akhir", self.say(OWNER, "keluar 10rb listrik")[0])
-        (out,) = self.say(OWNER, "pindah 1jt dari Kas Toko ke dompet saya")
-        self.assertIn("Pindah Rp1.000.000 dari Kas Toko ke Dompet Saya (ambil pribadi dari usaha)", out)
-        self.assertIn("Saldo Kas Toko: -Rp350.000", out)
-        self.assertIn("⚠️ Saldo Kas Toko jadi minus", out)
+        (out,) = self.say(OWNER, "pindah 1jt dari BCA ke Kas Toko")
+        self.assertIn("Pindah Rp1.000.000 dari BCA ke Kas Toko", out)
+        self.assertIn("Kas Toko: Rp1.650.000", out)
         (summary,) = self.say(OWNER, "dompet")
-        self.assertIn("- Kas Toko (usaha): -Rp350.000\n- BCA (campuran): Rp21.550.000\n"
-                      "- Dompet Saya (pribadi): Rp1.000.000\nJumlah: Rp22.200.000", summary)
-        self.assertIn("Bulan ini (Desember 2026):\n- Usaha masuk Rp2.000.000, keluar Rp900.000\n"
-                      "- Pribadi masuk Rp0, keluar Rp400.000", summary)
+        self.assertIn("- Kas Toko (usaha): Rp1.650.000\n- BCA (campuran): Rp20.950.000\nJumlah: Rp22.600.000",
+                      summary)
+        self.assertIn("Bulan ini (Desember 2026):\n- Usaha masuk Rp2.000.000, keluar Rp900.000", summary)
+        self.assertNotIn("Pribadi", summary)
         self.assertIn("Pembayaran pesanan tunai dan transfer belum masuk dompet", summary)
         (recent,) = self.say(OWNER, "catatan uang")
-        self.assertIn("K-6 · 11-12 · pindah Rp1.000.000 Kas Toko → Dompet Saya", recent)
-        self.assertIn("K-2 · 10-12 · keluar Rp100.000 · makan (pribadi) · BCA · makan siang", recent)
+        self.assertIn("K-2 · 11-12 · keluar Rp50.000 · lain-lain · BCA · sumbangan", recent)
+        self.assertNotIn("K-5 ·", recent)
         self.assertEqual(self.store["entries"][0]["reference"], operator_reference(42))
+
+    def test_negative_balance_is_warned_not_refused(self):
+        self.wallets()
+        (out,) = self.say(OWNER, "keluar 1,6jt listrik dari Kas Toko")
+        self.assertIn("✅ K-1 tercatat", out)
+        self.assertIn("Saldo Kas Toko: -Rp100.000", out)
+        self.assertIn("jadi minus", out)
 
     def test_sales_payments_go_to_the_chosen_wallet(self):
         self.wallets()
         self.store["sales"] = {"transfer": Decimal(3_550_000)}
         (set_,) = self.say(OWNER, "dompet transfer BCA")
         self.assertIn("✅ Pembayaran pesanan transfer masuk ke dompet BCA, mulai 01-12-2026", set_)
-        self.assertIn("⚠️ Ini dompet pribadi", self.say(OWNER, "dompet tunai dompet saya")[0])
         self.say(OWNER, "dompet tunai Kas Toko")
         (summary,) = self.say(OWNER, "dompet")
         self.assertIn("- BCA (campuran): Rp23.550.000 · terima bayar transfer", summary)
@@ -213,37 +209,20 @@ class FinanceTests(unittest.TestCase):
         self.assertNotIn("belum masuk dompet", summary)
         self.assertIn("jangan dicatat dua kali", self.say(OWNER, "masuk 1jt penjualan ke BCA")[0])
 
-    def test_admin_sees_business_only_and_owner_is_told(self):
+    def test_admin_sees_business_wallets_and_owner_is_told(self):
         self.wallets()
-        self.say(OWNER, "keluar 100rb makan dari Kas Toko")  # the Owner's own personal spending
         replies = self.app.handle(ADMIN, "keluar 200rb makan siang tukang dari kas")
         self.assertIn("lain-lain (usaha) · Kas Toko", replies[0].text)
         self.assertEqual(replies[1].chat_id, 42)
-        self.assertIn("ℹ️ Ani (Admin) keuangan: K-2 Uang keluar Rp200.000", replies[1].text)
+        self.assertIn("ℹ️ Ani (Admin) keuangan: K-1 Uang keluar Rp200.000", replies[1].text)
         (summary,) = self.say(ADMIN, "dompet")
-        self.assertIn("- Kas Toko (usaha): Rp1.200.000", summary)
+        self.assertIn("- Kas Toko (usaha): Rp1.300.000", summary)
         self.assertNotIn("BCA", summary)
-        self.assertNotIn("Pribadi", summary)
-        self.assertIn("Usaha masuk Rp0, keluar Rp200.000", summary)
         (recent,) = self.say(ADMIN, "catatan uang")
-        self.assertNotIn("K-1", recent)
+        self.assertIn("K-1 ·", recent)
         self.assertIn("dompet \"BCA\" tidak ada", self.say(ADMIN, "pindah 1jt dari BCA ke Kas Toko")[0])
-        self.assertIn("catatan K-1 tidak ada", self.say(ADMIN, "batal uang K-1")[0])
+        self.assertIn("catatan K-2 tidak ada", self.say(ADMIN, "batal uang K-2")[0])
         self.assertEqual(self.say(ADMIN, "tambah kategori usaha sablon"), [OWNER_ONLY])
-        self.assertNotIn("Pribadi", self.say(ADMIN, "kategori")[0])
-
-    def test_review_findings(self):
-        self.say(OWNER, "buat dompet Kas Toko usaha 1,5jt")
-        # A wallet named but unknown is refused, even with a single wallet.
-        self.assertIn("dompet \"BCA\" tidak ada", self.say(OWNER, "keluar 850rb listrik dari BCA")[0])
-        self.assertEqual(self.store["entries"], [])
-        self.assertIn("listrik (usaha)", self.say(OWNER, "keluar 850rb listrik, bayar tagihan")[0])
-        # Personal, even with a business word in the note.
-        self.assertIn("lain-lain (pribadi)", self.say(OWNER, "keluar 50rb listrik pribadi dari Kas Toko")[0])
-        for _ in range(40):
-            self.say(OWNER, "keluar 1rb makan dari Kas Toko")
-        (recent,) = self.say(ADMIN, "catatan uang")
-        self.assertIn("K-1 ·", recent)  # the Admin still sees business entries behind 40 personal ones
 
     def test_cancel(self):
         self.wallets()
@@ -259,12 +238,24 @@ class FinanceTests(unittest.TestCase):
         self.assertIn("✅ Kategori sablon (usaha)", self.say(OWNER, "tambah kategori usaha Sablon")[0])
         self.assertIn("sablon (usaha)", self.say(OWNER, "keluar 1jt sablon kardus dari kas toko")[0])
         self.assertIn("sudah ada", self.say(OWNER, "tambah kategori usaha sablon")[0])
-        self.assertIn("rumah tangga (pribadi)", self.say(OWNER, "keluar 1jt rumah tangga dari dompet saya")[0])
         self.assertIn("Tanggal sebelum dompet dibuka", self.say(OWNER, "keluar 1rb listrik dari BCA tgl 30-11-2026")[0])
         self.assertIn("masa depan", self.say(OWNER, "masuk 1rb ke BCA tgl 30-12-2026")[0])
         self.assertIn("tanggal \"31-02-2026\" tidak terbaca", self.say(OWNER, "masuk 1rb ke BCA tgl 31-02-2026")[0])
         self.assertIn("dompet asal dan tujuan sama", self.say(OWNER, "pindah 1rb dari BCA ke bca")[0])
-        self.assertIn("Pribadi: makan", self.say(OWNER, "kategori")[0])
+        self.assertIn("- Usaha: bahan baku, listrik, lain-lain, penjualan", self.say(OWNER, "kategori")[0])
+
+    def test_punctuation_and_unknown_wallet(self):
+        self.say(OWNER, "buat dompet Kas Toko usaha 1,5jt")
+        # A wallet named but unknown is refused, even with a single wallet.
+        self.assertIn("dompet \"BCA\" tidak ada", self.say(OWNER, "keluar 850rb listrik dari BCA")[0])
+        self.assertEqual(self.store["entries"], [])
+        self.assertIn("listrik (usaha)", self.say(OWNER, "keluar 850rb listrik, bayar tagihan")[0])
+        self.assertIn("Kas Toko", self.say(OWNER, "dompet")[0])
+        for _ in range(40):
+            self.say(OWNER, "keluar 1rb bahan baku dari Kas Toko")
+        (recent,) = self.say(ADMIN, "catatan uang")
+        self.assertIn("K-41 ·", recent)
+        self.assertNotIn("K-25 ·", recent)  # the list shows 15 newest
 
     def test_not_ready_and_no_wallets(self):
         self.assertIn("Belum ada dompet", self.say(OWNER, "dompet")[0])

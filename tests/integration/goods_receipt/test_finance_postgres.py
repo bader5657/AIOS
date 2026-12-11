@@ -50,31 +50,25 @@ class FinancePostgresTests(SalesCorrectionsPostgresTests):
         self.assertIn("Saldo Kas Toko: Rp650.000", out)
         self.assertIn("ℹ️ Budi (Admin) keuangan: K-1", notice)
         self.money(OWNER, "keluar 100rb makan siang dari BCA")
-        self.assertIn("(ambil pribadi", self.money(OWNER, "buat dompet Saya pribadi")[0] + self.money(
-            OWNER, "pindah 1jt dari kas toko ke saya")[0])
+        self.assertIn("Pindah Rp1.000.000 dari BCA ke Kas Toko", self.money(OWNER, "pindah 1jt dari BCA ke kas toko")[0])
         (summary,) = self.money(OWNER, "dompet")
-        self.assertIn("- Kas Toko (usaha): -Rp350.000\n- BCA (campuran): Rp23.450.000 · terima bayar transfer\n"
-                      "- Saya (pribadi): Rp1.000.000", summary)
-        self.assertIn("Usaha masuk Rp3.550.000 (pembayaran pesanan Rp3.550.000), keluar Rp850.000", summary)
-        self.assertIn("Pribadi masuk Rp0, keluar Rp100.000", summary)
+        self.assertIn("- Kas Toko (usaha): Rp1.650.000\n- BCA (campuran): Rp22.450.000 · terima bayar transfer",
+                      summary)
+        self.assertIn("Usaha masuk Rp3.550.000 (pembayaran pesanan Rp3.550.000), keluar Rp950.000", summary)
         (admin_view,) = self.money(ADMIN, "dompet")
-        self.assertIn("- Kas Toko (usaha): -Rp350.000", admin_view)
+        self.assertIn("- Kas Toko (usaha): Rp1.650.000", admin_view)
         self.assertNotIn("BCA", admin_view)
-        self.money(OWNER, "keluar 20rb makan pribadi dari Kas Toko")  # K-4, personal in a business wallet
-        (admin_recent,) = self.money(ADMIN, "catatan uang")
-        self.assertIn("K-1 ·", admin_recent)
-        self.assertNotIn("K-4", admin_recent)
         self.assertIn("✅ K-2", self.money(OWNER, "batal uang K-2")[0])
         self.assertEqual(self.query("SELECT entry_number, kind, cancelled_by_actor_reference, entry_date "
                                     "FROM finance_entries ORDER BY 1"),
                          [(1, "OUT", None, today), (2, "OUT", operator_reference(42), today),
-                          (3, "TRANSFER", None, today), (4, "OUT", None, today)])
+                          (3, "TRANSFER", None, today)])
         (recent,) = self.money(OWNER, "catatan uang")
         self.assertNotIn("K-2 ", recent)
         self.assertIn("K-3 ·", recent)
         with self.admin() as connection:  # a cancelled order's payment leaves the wallet
             connection.execute("UPDATE sales_orders SET cancelled_at = now(), cancelled_by_actor_reference = 'x'")
-        self.assertIn("- BCA (campuran): Rp20.000.000", self.money(OWNER, "dompet")[0])
+        self.assertIn("- BCA (campuran): Rp19.000.000", self.money(OWNER, "dompet")[0])
 
     def test_payments_before_the_wallet_opened_stay_out(self):
         self.order()
@@ -83,9 +77,26 @@ class FinancePostgresTests(SalesCorrectionsPostgresTests):
         self.money(OWNER, "dompet tunai kas")
         self.assertIn("- Kas (usaha): Rp0", self.money(OWNER, "dompet")[0])
 
+    def test_entries_with_a_personal_category_from_before_stay_hidden(self):
+        self.add_member(8, "admin")
+        self.money(OWNER, "buat dompet Kas Toko usaha 1,5jt")
+        self.money(OWNER, "keluar 1rb listrik dari Kas Toko")  # K-1, business
+        with self.admin() as connection:  # a personal entry made before the decision ('makan' is seeded)
+            connection.execute("INSERT INTO finance_entries (entry_id, kind, amount, entry_date, wallet_id, "
+                               "category_id, created_at, created_by_actor_reference) SELECT gen_random_uuid(), "
+                               "'OUT', 50000, CURRENT_DATE, 1, category_id, now(), 'operator:x' FROM "
+                               "finance_categories WHERE name = 'makan'")
+        self.assertIn("- Kas Toko (usaha): Rp1.449.000", self.money(OWNER, "dompet")[0])  # the personal one counts
+        (recent,) = self.money(ADMIN, "catatan uang")
+        self.assertIn("K-1 ·", recent)
+        self.assertNotIn("makan", recent)
+        self.assertIn("catatan K-2 tidak ada", self.money(OWNER, "batal uang K-2")[0])
+        self.assertNotIn("makan", self.money(OWNER, "catatan uang")[0])
+
     def test_categories_and_not_ready(self):
         self.assertIn("✅ Kategori sablon (usaha)", self.money(OWNER, "tambah kategori usaha sablon")[0])
-        self.assertIn("Pribadi: cicilan, hiburan", self.money(OWNER, "kategori")[0])
+        self.assertIn("- Usaha: air, bahan baku", self.money(OWNER, "kategori")[0])
+        self.assertNotIn("Pribadi", self.money(OWNER, "kategori")[0])
         with self.admin() as connection:
             connection.execute((MIGRATIONS / "0028_finance.down.sql").read_text())
         self.assertEqual(self.money(OWNER, "dompet"), [NOT_READY])

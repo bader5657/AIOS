@@ -1640,10 +1640,11 @@ class _Transaction:
         return self.connection.execute("SELECT to_regclass('finance_entries') IS NOT NULL").fetchone()[0]
 
     def finance_wallets(self):
-        """(wallet_id, name, kind, opening balance, opened on, sales method), in the order made."""
+        """(wallet_id, name, kind, opening balance, opened on, sales method), in the order made.
+        Personal wallets (kind pribadi, never made by the bot since the business-only decision) are left out."""
         return self.connection.execute(
             "SELECT wallet_id, name, kind, opening_balance, opened_on, sales_method FROM finance_wallets "
-            "ORDER BY wallet_id").fetchall()
+            "WHERE kind IN ('usaha', 'campuran') ORDER BY wallet_id").fetchall()
 
     def finance_balances(self):
         """{wallet_id: balance}: opening, live entries, and sales payments of live orders going to
@@ -1692,9 +1693,10 @@ class _Transaction:
                                 (method, wallet_id))
 
     def finance_categories(self):
-        """(category_id, name, side), by side and name."""
+        """(category_id, name, side) of the business categories, by name."""
         return self.connection.execute(
-            "SELECT category_id, name, side FROM finance_categories ORDER BY side DESC, lower(name)").fetchall()
+            "SELECT category_id, name, side FROM finance_categories WHERE side = 'usaha' "
+            "ORDER BY lower(name)").fetchall()
 
     def add_finance_category(self, name, side):
         return self.connection.execute(
@@ -1711,27 +1713,28 @@ class _Transaction:
             (uuid4(), kind, amount, entry_date, wallet_id, to_wallet_id, category_id, note, source,
              actor_reference)).fetchone()[0]
 
-    def finance_entries(self, wallet_ids, limit, business_only=False):
+    def finance_entries(self, wallet_ids, limit):
         """Live entries touching these wallets, newest first: (number, kind, amount, date, wallet_id,
-        to_wallet_id, side, category, note); business_only leaves personal-category entries out
-        before the limit."""
+        to_wallet_id, side, category, note)."""
         return self.connection.execute(
             """SELECT e.entry_number, e.kind, e.amount, e.entry_date, e.wallet_id, e.to_wallet_id, c.side,
                       c.name, e.note
                FROM finance_entries e LEFT JOIN finance_categories c USING (category_id)
                WHERE e.cancelled_at IS NULL AND e.wallet_id = ANY(%s)
                  AND (e.to_wallet_id IS NULL OR e.to_wallet_id = ANY(%s))
-                 AND (NOT %s OR c.side IS NULL OR c.side = 'usaha')
+                 AND (c.side IS NULL OR c.side = 'usaha')
                ORDER BY e.entry_date DESC, e.entry_number DESC LIMIT %s""",
-            (list(wallet_ids), list(wallet_ids), business_only, limit)).fetchall()
+            (list(wallet_ids), list(wallet_ids), limit)).fetchall()
 
     def finance_entry(self, number):
-        """An entry by its number, locked (dict), else None."""
+        """A business entry by its number, locked (dict), else None. Entries with a personal category
+        (kept from before the business-only decision) are not business entries: they read as None."""
         return self._one(
             """SELECT e.entry_id, e.amount, e.entry_date, e.wallet_id, e.to_wallet_id, c.side,
                       e.cancelled_at IS NOT NULL AS cancelled
                FROM finance_entries e LEFT JOIN finance_categories c USING (category_id)
-               WHERE e.entry_number = %s FOR UPDATE OF e""", (number,))
+               WHERE e.entry_number = %s AND (c.side IS NULL OR c.side = 'usaha')
+               FOR UPDATE OF e""", (number,))
 
     def cancel_finance_entry(self, entry_id, actor_reference):
         self.connection.execute(
