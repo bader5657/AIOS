@@ -2,8 +2,8 @@ from contextlib import contextmanager
 from datetime import date
 import unittest
 
-from core.app.admin_brain import (BUSY, CANCELLED, FAILED, ONLY_DECIDERS, STALE, UNKNOWN, AdminBrain, classify,
-                                  command_from, instructions)
+from core.app.admin_brain import (BUSY, CANCELLED, FAILED, ONLY_DECIDERS, STALE, UNKNOWN, AdminBrain, by_name,
+                                  classify, command_from, instructions)
 from core.app.business_members import DENIED
 from core.app.customer_registration import Actor
 
@@ -98,6 +98,29 @@ class AdminBrainTests(unittest.TestCase):
         brain, model = self.brain({"perintah": "piutang"})
         self.assertEqual(brain.think(OWNER, "   ").replies[0].text, UNKNOWN)
         self.assertEqual(model.asked, [])
+
+    def test_a_change_by_customer_name_shows_the_orders(self):
+        for command in ("ubah tanggal Irfan 04-12-2026", "ubah tanggal pesanan Irfan 4-12-2026",
+                        "ubah tanggal bayar Irfan 07-12-2026", "bayar Irfan 2.000.000 transfer",
+                        "nota Irfan kirim", "batal pesanan Irfan"):
+            self.assertEqual(by_name(command), "pesanan Irfan", command)
+        for command in ("ubah tanggal P-1 04-12-2026", "piutang", "bayar 2.000.000", None, "batal pesanan p3",
+                        "ubah tanggal " + "x" * 80 + " 04-12-2026"):
+            self.assertIsNone(by_name(command), command)
+        brain, _ = self.brain({"perintah": "ubah tanggal Irfan 04-12-2026"})
+        outcome = brain.think(OWNER, "tanggal pesanan Irfan salah, harusnya 4 Desember")
+        self.assertEqual(outcome.run, "pesanan Irfan")
+        self.assertIn("Kirim lagi kalimatnya dengan nomor pesanan", outcome.replies[0].text)
+        self.assertEqual(brain._pending, {})
+
+    def test_examples_teach_the_name_case(self):
+        self.assertIn('"tanggal pesanan Irfan salah, harusnya 4 Desember" -> {"perintah": "pesanan Irfan"}',
+                      instructions(TODAY))
+        self.assertIn("ubah tanggal P-1 03-12-2026", instructions(TODAY))
+        later = instructions(date(2027, 3, 1))
+        self.assertIn("ubah tanggal P-1 03-12-2027", later)
+        self.assertNotIn("2026", later)
+        self.assertNotIn("{year}", later)
 
     def test_one_sentence_at_a_time(self):
         brain, _ = self.brain({"perintah": "piutang"})

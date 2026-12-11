@@ -68,23 +68,66 @@ Perintah yang HANYA MELIHAT:
 - pesanan Irfan : pesanan seorang pelanggan (tulis nama pelanggannya)
 - pelanggan : daftar pelanggan
 - ubah pelanggan Irfan : tampilkan data pelanggan untuk diubah
-- laporan penjualan : penjualan bulan ini; laporan penjualan 11-2026 (bulan lain); laporan penjualan bulan lalu
-- laporan pembelian : pembelian bulan ini; laporan pembelian 11-2026
-- pemakaian : pemakaian bahan bulan ini; pemakaian 11-2026
+- laporan penjualan : penjualan bulan ini; laporan penjualan 11-{year} (bulan lain); laporan penjualan bulan lalu
+- laporan pembelian : pembelian bulan ini; laporan pembelian 11-{year}
+- pemakaian : pemakaian bahan bulan ini; pemakaian 11-{year}
 - harga : harga beli terakhir semua bahan; harga SH EF 600x1000 (riwayat harga satu bahan)
 - sisa po : PO yang barangnya belum lengkap datang
 - nota pdf P-12 : kirim nota pesanan sebagai PDF
-- ekspor : file Excel bulan ini; ekspor 11-2026
+- ekspor : file Excel bulan ini; ekspor 11-{year}
 - produk : daftar produk
 - hpp : HPP perkiraan per produk
 - status : keadaan AIOS
 Perintah yang MENGUBAH DATA:
-- ubah tanggal P-12 03-12-2026 : ubah tanggal pesanan
-- ubah tanggal N-5 03-12-2026 : ubah tanggal nota penjualan
-- ubah tanggal bayar P-12 03-12-2026 : ubah tanggal pembayaran
+- ubah tanggal P-12 03-12-{year} : ubah tanggal pesanan
+- ubah tanggal N-5 03-12-{year} : ubah tanggal nota penjualan
+- ubah tanggal bayar P-12 03-12-{year} : ubah tanggal pembayaran
 - bayar P-12 1.500.000 transfer : catat pembayaran (tunai atau transfer), boleh diberi tanggal di belakang
 - nota P-12 kirim : semua barang pesanan dikirim (atau ambil = diambil pelanggan), boleh diberi tanggal
 - batal pesanan P-12 : batalkan pesanan"""
+
+
+# A small model follows examples better than rules (server test 2026-12-11:
+# a change without an order number was not understood). {year} is this year,
+# so a day written without a year is never pushed to a past one.
+EXAMPLES = """\
+Contoh:
+- "siapa saja yang masih punya utang?" -> {"perintah": "piutang"}
+- "penjualan bulan lalu berapa?" -> {"perintah": "laporan penjualan bulan lalu"}
+- "tanggal pesanan P-1 harusnya 3 Desember" -> {"perintah": "ubah tanggal P-1 03-12-{year}"}
+- "tanggal pesanan Irfan salah, harusnya 4 Desember" -> {"perintah": "pesanan Irfan"}
+- "Irfan sudah bayar 2 juta transfer untuk P-3" -> {"perintah": "bayar P-3 2.000.000 transfer"}
+- "cuaca hari ini bagaimana?" -> {"perintah": ""}"""
+
+# A change aimed at a customer name instead of an order number: show that
+# customer's orders, so the number can be picked (never guess one).
+_BY_NAME = (
+    re.compile(r"ubah tanggal (?:pesanan |nota |bayar |pembayaran )?(?P<name>[^\d].*?) [0-9]{1,2}[-/.][0-9]{1,2}"
+               r"[-/.][0-9]{4}", re.IGNORECASE),
+    re.compile(r"bayar (?P<name>[^\d].*?) (?:rp\.? ?)?[0-9][0-9.,]*(?: .*)?", re.IGNORECASE),
+    re.compile(r"nota (?P<name>[^\d].*?) (?:kirim|dikirim|ambil|diambil)(?: .*)?", re.IGNORECASE),
+    re.compile(r"batal(?:kan)? pesanan (?P<name>[^\d].*)", re.IGNORECASE),
+)
+_CODE = re.compile(r"[pn]-?\s*[0-9]+", re.IGNORECASE)
+WHICH_ORDER = ("Nomor pesanannya belum disebut, jadi saya tampilkan pesanan {name} dulu. "
+               "Kirim lagi kalimatnya dengan nomor pesanan, mis. P-1.")
+
+
+def by_name(command):
+    """'pesanan <name>' for a change written with a customer name instead of P-n, else None."""
+    if type(command) is not str:
+        return None
+    command = _plain(command)
+    for pattern in _BY_NAME:
+        match = pattern.fullmatch(command)
+        if match is None:
+            continue
+        name = match.group("name").strip(" ,.")
+        if not name or _CODE.fullmatch(name) or len(name) > 60:
+            return None
+        shown = f"pesanan {name}"
+        return shown if sales.command_kind(shown) == ("customer", name) else None
+    return None
 
 
 def instructions(today):
@@ -96,7 +139,8 @@ def instructions(today):
         "Nomor pesanan ditulis P-angka dan nomor nota N-angka. Bila kalimat ingin MENGUBAH sebuah pesanan "
         "tetapi tidak menyebut nomornya, jawab dengan perintah melihat \"pesanan <nama pelanggan>\".\n"
         "Bila kalimat bukan urusan admin usaha atau tidak jelas, isi perintah dengan teks kosong.\n\n"
-        + CATALOG
+        + CATALOG.replace("{year}", str(today.year))
+        + "\n\n" + EXAMPLES.replace("{year}", str(today.year))
         + "\n\nJawab hanya JSON: {\"perintah\": \"...\"}"
     )
 
@@ -131,20 +175,21 @@ def classify(command):
     return None
 
 
-def command_from(answer):
-    """The checked one-line command from the model's answer, or None."""
+def _raw(answer):
     if isinstance(answer, str):
         try:
             answer = json.loads(answer)
         except ValueError:
             return None
-    if not isinstance(answer, dict):
+    if not isinstance(answer, dict) or type(answer.get("perintah")) is not str:
         return None
-    command = answer.get("perintah")
-    if type(command) is not str:
-        return None
-    command = _plain(command.strip().strip("`\"'"))
-    return command if classify(command) else None
+    return _plain(answer["perintah"].strip().strip("`\"'"))
+
+
+def command_from(answer):
+    """The checked one-line command from the model's answer, or None."""
+    command = _raw(answer)
+    return command if command is not None and classify(command) else None
 
 
 @dataclass(frozen=True)
@@ -197,7 +242,12 @@ class AdminBrain:
         print(f"Admin brain: answered in {self._clock() - started:.0f} s", flush=True)
         command = command_from(answer)
         if command is None:
-            return Outcome((Reply(actor.chat_id, UNKNOWN),))
+            shown = by_name(_raw(answer))
+            if shown is None:
+                return Outcome((Reply(actor.chat_id, UNKNOWN),))
+            name = shown[len("pesanan "):]
+            return Outcome((Reply(actor.chat_id, f"🧠 Saya jalankan: {shown}\n"
+                                                 + WHICH_ORDER.format(name=name)),), run=shown)
         if classify(command) == "read":
             return Outcome((Reply(actor.chat_id, f"🧠 Saya jalankan: {command}"),), run=command)
         token = self._keep(actor, command)

@@ -36,6 +36,10 @@ Langkah pertama Otak AIOS. Keputusan Owner 2026-12-11:
 Bila kalimat ingin mengubah pesanan tetapi tidak menyebut nomornya
 ("tanggal pesanan Irfan salah"), Otak menjalankan `pesanan Irfan` supaya
 nomornya terlihat. Setelah itu kirim kalimatnya lagi dengan nomor pesanan.
+Bila AI tetap menulis perintah ubah dengan nama pelanggan (mis. `ubah tanggal
+Irfan 04-12-2026`), AIOS mengubahnya menjadi `pesanan Irfan` dan tidak menebak
+nomor pesanan. AI juga diberi beberapa contoh kalimat (uji 2026-12-11: kasus
+tanpa nomor belum dipahami).
 
 Satu kalimat diproses satu per satu. Diukur di server 2026-12-11: memuat
 model pertama kali ± 1,5 menit, menjawab setelah model siap < 2 detik
