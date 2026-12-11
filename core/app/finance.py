@@ -49,7 +49,8 @@ HOW = ("Keuangan (dompet dan catatan uang):\n"
        "- jumlah boleh 850rb, 1,5jt, 2 juta atau 2.000.000\n"
        "- kategori (bahan baku, gaji, listrik, ...) dibaca dari keterangan; ketik kategori untuk daftarnya.\n"
        "- catatan uang: 15 catatan terakhir; salah catat: batal uang K-12 lalu ketik ulang\n"
-       "- pembayaran pesanan masuk sendiri ke dompet: dompet tunai <nama> dan dompet transfer <nama>")
+       "- pembayaran pesanan masuk sendiri ke dompet: dompet tunai <nama> dan dompet transfer <nama>\n"
+       "- riwayat rekening BCA dari PDF e-Statement (Owner): ketik impor")
 
 _SPACES = re.compile(r"\s+")
 _AMOUNT = (r"(?:rp\.?\s*)?[0-9][0-9.,]*(?:\s*(?:rb|ribu|k|jt|juta|m|miliar)\b)?")

@@ -51,6 +51,11 @@ from core.adapters.telegram.stock_count import (
 )
 from core.adapters.telegram.stock_minimums import configured_stock_minimums, handle_stock_minimums
 from core.adapters.telegram.finance import configured_finance, handle_finance
+from core.adapters.telegram.finance_import import (
+    configured_finance_import,
+    handle_finance_import,
+    handle_finance_import_callback,
+)
 from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
 from core.adapters.telegram.products import configured_products, handle_products
 from core.adapters.telegram.sales import configured_sales, handle_sales, handle_sales_callback
@@ -102,6 +107,9 @@ async def route_business(update, context):
         return True
     # Before sisa bahan and goods receipt: the form has a "Bahan:" line.
     if await handle_products(update, getattr(context, "bot_data", {}).get("products")):
+        return True
+    # Before every photo/file reader: an e-Statement PDF stays here (never archived, never to an AI).
+    if await handle_finance_import(update, getattr(context, "bot_data", {}).get("finance_import")):
         return True
     if await handle_finance(update, getattr(context, "bot_data", {}).get("finance")):
         return True
@@ -212,6 +220,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await handle_members_callback(update, getattr(context, "bot_data", {}).get("business_members")):
         return
+    if await handle_finance_import_callback(update, getattr(context, "bot_data", {}).get("finance_import")):
+        return
     if await handle_suppliers_callback(update, getattr(context, "bot_data", {}).get("suppliers")):
         return
     if await handle_sales_callback(update, getattr(context, "bot_data", {}).get("sales")):
@@ -269,6 +279,7 @@ def main():
     app.bot_data["receipt_correction"] = configured_receipt_correction()
     app.bot_data["purchase_report"] = configured_purchase_report()
     app.bot_data["finance"] = configured_finance()
+    app.bot_data["finance_import"] = configured_finance_import()
     app.bot_data["material_usage"] = configured_material_usage()
     app.bot_data["goods_export"] = configured_goods_export()
     app.bot_data["price_history"] = configured_price_history()

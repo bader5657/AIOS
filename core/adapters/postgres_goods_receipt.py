@@ -183,6 +183,14 @@ class PostgresGoodsReceiptTransactions:
                                    AND NOT a.attisdropped
                                    AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference')
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      -- Impor e-Statement (0029): imports are add-only, only marked cancelled.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('finance_imports'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('finance_imports') AND a.attnum > 0
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference')
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -1740,3 +1748,83 @@ class _Transaction:
         self.connection.execute(
             """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
                WHERE entry_id = %s AND cancelled_at IS NULL""", (actor_reference, entry_id))
+
+    # Keuangan: impor e-Statement BCA (rencana K1-b, migration 0029).
+
+    def finance_import_ready(self):
+        """Whether migration 0029 (impor e-Statement) is applied."""
+        return self.connection.execute("SELECT to_regclass('finance_imports') IS NOT NULL").fetchone()[0]
+
+    def finance_imports(self):
+        """Live imports: (wallet_id, period, account tail, entry count, closing balance), by period."""
+        return self.connection.execute(
+            """SELECT wallet_id, period, account_tail, entry_count, closing_balance FROM finance_imports
+               WHERE cancelled_at IS NULL ORDER BY period, wallet_id""").fetchall()
+
+    def finance_balance_before(self, wallet_id, day):
+        """The wallet's balance at the end of the day before `day`: opening, live entries dated
+        before it, and sales payments counted for the wallet paid before it."""
+        return self.connection.execute(
+            """SELECT w.opening_balance
+                 + COALESCE((SELECT sum(CASE WHEN e.kind = 'IN' THEN e.amount ELSE -e.amount END)
+                             FROM finance_entries e
+                             WHERE e.wallet_id = w.wallet_id AND e.cancelled_at IS NULL
+                               AND e.entry_date < %(day)s), 0)
+                 + COALESCE((SELECT sum(e.amount) FROM finance_entries e
+                             WHERE e.to_wallet_id = w.wallet_id AND e.cancelled_at IS NULL
+                               AND e.entry_date < %(day)s), 0)
+                 + COALESCE((SELECT sum(p.amount) FROM sales_payments p JOIN sales_orders o USING (order_id)
+                             WHERE p.method = w.sales_method AND o.cancelled_at IS NULL
+                               AND p.paid_on >= w.opened_on AND p.paid_on < %(day)s), 0)
+               FROM finance_wallets w WHERE w.wallet_id = %(wallet)s""",
+            {"day": day, "wallet": wallet_id}).fetchone()[0]
+
+    def finance_typed_count(self, wallet_id, start, end):
+        """How many live typed (not imported) entries touch the wallet in [start, end)."""
+        return self.connection.execute(
+            """SELECT count(*) FROM finance_entries
+               WHERE cancelled_at IS NULL AND source = 'manual' AND (wallet_id = %s OR to_wallet_id = %s)
+                 AND entry_date >= %s AND entry_date < %s""", (wallet_id, wallet_id, start, end)).fetchone()[0]
+
+    def finance_sales_payments(self, start, end):
+        """(paid on, amount, method) of sales payments of live orders paid in [start, end)."""
+        return self.connection.execute(
+            """SELECT p.paid_on, p.amount, p.method FROM sales_payments p JOIN sales_orders o USING (order_id)
+               WHERE o.cancelled_at IS NULL AND p.paid_on >= %s AND p.paid_on < %s
+               ORDER BY p.paid_on""", (start, end)).fetchall()
+
+    def add_finance_import(self, wallet_id, period, account_tail, opening, closing, credit, debit, count,
+                           actor_reference):
+        return self.connection.execute(
+            """INSERT INTO finance_imports (wallet_id, period, account_tail, opening_balance, closing_balance,
+                   credit_total, debit_total, entry_count, created_at, created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING import_id""",
+            (wallet_id, period, account_tail, opening, closing, credit, debit, count,
+             actor_reference)).fetchone()[0]
+
+    def add_finance_import_entries(self, import_id, wallet_id, entries, actor_reference):
+        """The import's entries ((kind, amount, day, category_id, note), in statement order);
+        returns their numbers."""
+        numbers = []
+        for kind, amount, day, category_id, note in entries:
+            numbers.append(self.connection.execute(
+                """INSERT INTO finance_entries (entry_id, kind, amount, entry_date, wallet_id, category_id,
+                       note, source, import_id, created_at, created_by_actor_reference)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, 'import', %s, clock_timestamp(), %s)
+                   RETURNING entry_number""",
+                (uuid4(), kind, amount, day, wallet_id, category_id, note, import_id,
+                 actor_reference)).fetchone()[0])
+        return numbers
+
+    def cancel_finance_import(self, wallet_id, period, actor_reference):
+        """Marks the live import of this wallet and month, and its live entries, cancelled; returns
+        how many entries."""
+        row = self.connection.execute(
+            """UPDATE finance_imports SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
+               WHERE wallet_id = %s AND period = %s AND cancelled_at IS NULL RETURNING import_id""",
+            (actor_reference, wallet_id, period)).fetchone()
+        if row is None:
+            return 0
+        return self.connection.execute(
+            """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
+               WHERE import_id = %s AND cancelled_at IS NULL""", (actor_reference, row[0])).rowcount

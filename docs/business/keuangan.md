@@ -80,10 +80,76 @@ Catatan hanya bisa ditambah dan dibatalkan, tidak diubah atau dihapus. Hak
 database bot membatasi hal ini, dan bot menolak berjalan bila haknya
 berlebih.
 
-Belum termasuk K1-a (tahap berikutnya): impor PDF e-Statement BCA (K1-b),
-laporan (K2), dashboard (K3), anggaran dan tujuan pribadi (K4), dan
-penasihat (K5). Otak belum mengenal perintah keuangan, jadi ketik
-perintahnya langsung.
+Belum termasuk K1 (tahap berikutnya): laporan (K2), dashboard (K3), dan
+penasihat (K5). Otak belum mengenal
+perintah keuangan, jadi ketik perintahnya langsung.
+
+## K1-b: impor PDF e-Statement BCA (migrasi 0029)
+
+Riwayat rekening BCA Januari–November 2026 diambil dari PDF e-Statement
+bulanan, sesuai keputusan Owner di atas. Hanya Owner (rekening ini dompet
+campuran).
+
+| Perintah | Isi |
+|---|---|
+| `impor` | cara pakai |
+| `impor bca` | 30 menit berikutnya, PDF yang dikirim Owner dibaca sebagai e-Statement (boleh beberapa sekaligus) |
+| PDF dengan keterangan `impor bca` | langsung dibaca; atau balas PDF-nya dengan `impor bca` |
+| `impor bca ke <dompet>` | bila ada lebih dari satu dompet campuran |
+| `daftar impor` | bulan yang sudah diimpor, saldo akhirnya, dan bulan yang belum |
+| `batal impor 01-2026` | batalkan satu bulan (impor dan semua catatannya), lalu kirim ulang PDF-nya |
+
+Cara kerja:
+
+- **Dibaca di server sendiri.** PDF dibaca di memori, tidak disimpan
+  sebagai file, tidak masuk arsip file umum, dan tidak dikirim ke AI mana
+  pun. Dari nomor rekening hanya 4 angka terakhir yang disimpan.
+- **PDF teks dan PDF scan.** PDF teks (unduhan biasa dari BCA) dibaca
+  langsung. PDF gambar atau hasil scan dibaca dengan Tesseract OCR di
+  server; gambar halamannya dibuat sementara di memori (`/dev/shm`) lalu
+  langsung dihapus. Hasil OCR melewati pemeriksaan yang sama.
+- **Harus cocok dulu.** Bot memeriksa e-Statement dengan angkanya sendiri:
+  saldo di setiap baris, jumlah dan banyaknya mutasi masuk (CR) dan keluar
+  (DB), dan saldo awal + masuk − keluar = saldo akhir. Bila ada yang tidak
+  cocok, tidak ada yang dicatat; bot menyebut selisihnya dan baris pertama
+  yang tidak cocok. PDF berkata sandi ditolak.
+- **Pratinjau, lalu Simpan.** Setiap bulan mendapat pratinjau: saldo awal,
+  masuk, keluar, saldo akhir, jumlah per kategori, dan peringatan. Tidak ada
+  yang dicatat sebelum Simpan. Pratinjau berlaku 1 jam (dan hilang bila bot
+  dimulai ulang; kirim lagi PDF-nya).
+- **Dompet.** Bila belum ada dompet campuran, Simpan pertama membuat dompet
+  **BCA** (campuran) dengan saldo awal dari e-Statement, per tanggal 1 bulan
+  itu. Karena itu kirim mulai dari **Januari**: bulan sebelum dompet dibuka
+  ditolak (sudah termasuk saldo awal, jadi akan tercatat dua kali). Bila
+  sudah ada satu dompet campuran, itu yang dipakai.
+- **Satu bulan satu kali.** Bulan yang sudah diimpor ke dompet yang sama
+  ditolak. Untuk mengulang: `batal impor 01-2026`, lalu kirim lagi.
+- **Kategori** dibaca dari keterangan bank:
+  - biaya administrasi, pajak bunga, materai: biaya bank (kategori baru);
+  - PLN / listrik: listrik; PDAM: air;
+  - transfer keluar ke nama supplier di daftar supplier: bahan baku;
+  - transfer masuk dari nama pelanggan di daftar pelanggan: penjualan;
+  - kata kategori lain di keterangan (mis. gaji, sewa);
+  - selebihnya lain-lain, dengan peringatan jumlahnya.
+- **Semua mutasi dicatat apa adanya**, termasuk yang pribadi (data latih;
+  pemisahan usaha dan pribadi dikerjakan nanti). Tidak ada yang dilewati.
+- **Rupiah utuh.** Bank mencetak sen; catatan dibulatkan ke rupiah terdekat.
+  Mutasi di bawah Rp1 dicatat Rp1 (disebut di pratinjau).
+- **Tidak tercatat dua kali.**
+  - Uang masuk yang sama tanggal dan jumlahnya dengan pembayaran pesanan
+    yang sudah masuk dompet ini (dompet transfer) tetap dicatat, tetapi
+    disebut di pratinjau; bila memang sama, batalkan salah satu.
+  - Bila di bulan itu sudah ada catatan ketikan di dompet ini, pratinjau
+    memberi peringatan.
+  - Bila saldo dompet menurut bot sebelum bulan itu berbeda dengan saldo
+    awal e-Statement, pratinjau memberi peringatan (mis. bulan sebelumnya
+    belum diimpor).
+- Catatan hasil impor bernomor K-… seperti catatan ketikan, tampil di
+  `catatan uang`, dan bisa dibatalkan satu per satu dengan `batal uang K-12`.
+
+Belum termasuk (usulan berikutnya, menunggu keputusan Owner): mengubah
+kategori catatan hasil impor tanpa membatalkannya, mengenali tarik tunai
+ATM sebagai pindah ke dompet tunai, dan memisahkan usaha dan pribadi.
 
 ## Pemasangan K1-a
 
@@ -117,3 +183,21 @@ dan menjawab "belum dipasang" sampai migrasi 0028 dijalankan.
     disimpan.
   - Pemasangan Tesseract: `sudo apt-get install -y tesseract-ocr tesseract-ocr-eng poppler-utils`, lalu
     pip di venv aplikasi (lihat langkah pemasangan K1-b).
+
+## Pemasangan K1-b
+
+Sesudah K1-a terpasang:
+
+1. Backup.
+2. Tarik kode.
+3. Pasang pustaka baru `pypdf` dari `requirements.txt` ke venv
+   `/opt/aios/runtime/venv`.
+4. Untuk PDF scan: `sudo apt-get install -y tesseract-ocr tesseract-ocr-eng poppler-utils`
+   (tanpa ini PDF teks tetap bisa; PDF scan dijawab "Tesseract OCR belum
+   dipasang").
+5. Jalankan migrasi `0029_finance_import.up.sql`.
+6. Jalankan hak akses `scripts/admin/finance_import_runtime_role.sql`.
+7. Restart `aios`.
+
+Tidak ada perubahan `runtime.env`. Uji: `impor bca`, kirim e-Statement
+Januari, periksa pratinjau, Simpan; lalu `daftar impor` dan `dompet`.
