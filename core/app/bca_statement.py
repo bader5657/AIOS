@@ -158,7 +158,8 @@ def parse_statement(lines):
         expected, count = summary[label]
         if total != expected:
             raise StatementError(f"jumlah {label} hasil baca ({_show(total)}) tidak sama dengan ringkasan "
-                                 f"({_show(expected)}, selisih {_show(expected - total)})")
+                                 f"({_show(expected)}, selisih {_show(expected - total)})"
+                                 + _hint(rows, kind, abs(expected - total)))
         if count is not None and int(count) != sum(1 for row in rows if row["kind"] == kind):
             raise StatementError(f"banyaknya transaksi {label} hasil baca tidak sama dengan ringkasan")
     if opening + credit - debit != closing:
@@ -180,6 +181,16 @@ def parse_statement(lines):
                      tuple(Row(row["day"], row["kind"], row["cents"],
                                (POCKET_TAG if row["pocket"] else "") + " ".join(" ".join(row["text"]).split()),
                                row["balance"], row["pocket"]) for row in rows))
+
+
+def _hint(rows, kind, difference):
+    """Rows whose amount equals the difference, so a double count can be spotted. Digits are masked."""
+    same = [row for row in rows if row["kind"] == kind and row["cents"] == difference]
+    if not same:
+        return ""
+    shown = "; ".join(f"{row['day']:%d-%m} {'Poket' if row['pocket'] else 'utama'}: "
+                      f"{re.sub(r'\\d', '#', ' '.join(' '.join(row['text']).split()))[:40]}" for row in same[:3])
+    return f". Baris dengan nilai sama dengan selisih: {shown}"
 
 
 def _show(cents):

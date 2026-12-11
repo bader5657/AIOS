@@ -134,6 +134,13 @@ class PocketTests(unittest.TestCase):
         with self.assertRaisesRegex(StatementError, "saldo awal di tabel dan di ringkasan berbeda"):
             parse_statement(pocket_lines(summary=summary))
 
+    def test_a_double_counted_row_is_named_without_its_digits(self):
+        part = POCKET_PART + ["10/04 TRSF DARI REKENING UTAMA 1,000,000.00 CR"]
+        with self.assertRaisesRegex(StatementError, r"selisih -Rp1\.000\.000\)\. Baris dengan nilai sama dengan "
+                                                    r"selisih: 10-04 Poket: TRSF DARI REKENING UTAMA") as caught:
+            parse_statement(pocket_lines(part=part))
+        self.assertNotIn("1,000,000", str(caught.exception))
+
     def test_a_statement_without_a_pocket_is_read_as_before(self):
         statement = parse_statement(POCKET_HEAD + POCKET_MAIN[:1] + [POCKET_MAIN[1]] + [
             "SALDO AWAL : 10,000,000.00", "MUTASI CR : 0.00", "MUTASI DB : 1,000,000.00 1",
