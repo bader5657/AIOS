@@ -1722,16 +1722,19 @@ class _Transaction:
                FROM finance_entries e LEFT JOIN finance_categories c USING (category_id)
                WHERE e.cancelled_at IS NULL AND e.wallet_id = ANY(%s)
                  AND (e.to_wallet_id IS NULL OR e.to_wallet_id = ANY(%s))
+                 AND (c.side IS NULL OR c.side = 'usaha')
                ORDER BY e.entry_date DESC, e.entry_number DESC LIMIT %s""",
             (list(wallet_ids), list(wallet_ids), limit)).fetchall()
 
     def finance_entry(self, number):
-        """An entry by its number, locked (dict), else None."""
+        """A business entry by its number, locked (dict), else None. Entries with a personal category
+        (kept from before the business-only decision) are not business entries: they read as None."""
         return self._one(
             """SELECT e.entry_id, e.amount, e.entry_date, e.wallet_id, e.to_wallet_id, c.side,
                       e.cancelled_at IS NOT NULL AS cancelled
                FROM finance_entries e LEFT JOIN finance_categories c USING (category_id)
-               WHERE e.entry_number = %s FOR UPDATE OF e""", (number,))
+               WHERE e.entry_number = %s AND (c.side IS NULL OR c.side = 'usaha')
+               FOR UPDATE OF e""", (number,))
 
     def cancel_finance_entry(self, entry_id, actor_reference):
         self.connection.execute(

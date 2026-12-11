@@ -13,7 +13,9 @@ Semua data keuangan **tersimpan dan dihitung di server sendiri**.
   - K4: keuangan pribadi. **Dihapus dari rencana** (Owner 2026-12-11).
   - K5: penasihat. Angka dihitung oleh kode AIOS; AI lokal hanya menjelaskan dan diajak diskusi.
 - Fokus **bisnis saja** (Owner 2026-12-11). Dompet pribadi dan kategori
-  pribadi dihapus dari kode (K1-a). Dompet pribadi tidak bisa dibuat lagi.
+  pribadi dihapus dari kode (K1-a): tidak bisa dibuat, tidak ditampilkan, dan
+  catatan dengan kategori pribadi dari sebelum keputusan ini tidak muncul di
+  `catatan uang` dan tidak bisa dibatalkan lewat bot.
 - Akses untuk sementara hanya Owner dan Admin.
   - Admin hanya melihat dan mencatat dompet **usaha**.
   - Dompet pribadi dan campuran hanya untuk Owner.
@@ -32,12 +34,12 @@ Semua data keuangan **tersimpan dan dihitung di server sendiri**.
 | Perintah | Siapa | Isi |
 |---|---|---|
 | `keuangan` | Owner, Admin | cara pakai |
-| `dompet` | Owner, Admin | saldo tiap dompet, jumlahnya, ringkasan bulan ini (usaha; pribadi hanya Owner) |
-| `buat dompet Kas Toko usaha 1,5jt` | Owner | dompet baru: usaha / pribadi / campuran, saldo awal, boleh `tgl 01-12-2026` |
+| `dompet` | Owner, Admin | saldo tiap dompet, jumlahnya, ringkasan bulan ini (Admin: dompet usaha saja) |
+| `buat dompet Kas Toko usaha 1,5jt` | Owner | dompet baru: usaha / campuran (campuran = rekening yang dipakai campur), saldo awal, boleh `tgl 01-12-2026` |
 | `dompet tunai Kas Toko`, `dompet transfer BCA` | Owner | pembayaran pesanan (catat bayar) tunai / transfer otomatis masuk dompet ini |
 | `keluar 850rb listrik dari Kas Toko` | Owner, Admin | uang keluar |
 | `masuk 2jt modal ke BCA` | Owner, Admin | uang masuk |
-| `pindah 5jt dari BCA ke Kas Toko` | Owner, Admin | pindah antar dompet (usaha → pribadi ditulis "ambil pribadi") |
+| `pindah 5jt dari BCA ke Kas Toko` | Owner, Admin | pindah antar dompet |
 | `kategori`, `tambah kategori usaha sablon` | Owner (Admin lihat usaha) | daftar dan tambah kategori |
 | `catatan uang` | Owner, Admin | 15 catatan terakhir dengan nomor K-… |
 | `batal uang K-12` | Owner, Admin | batalkan catatan, lalu ketik ulang bila perlu |
@@ -51,15 +53,10 @@ Cara membaca:
 - **Dompet.** Ditulis di akhir: `dari <dompet>` untuk keluar, `ke <dompet>`
   untuk masuk. Nama boleh ditulis sebagian (`kas` untuk Kas Toko). Bila
   hanya ada satu dompet, nama dompet boleh tidak ditulis.
-- **Kategori.** Dibaca dari keterangan. Bawaannya:
-  - usaha: bahan baku, gaji, listrik, air, sewa, ongkir, transport,
-    perawatan, penjualan, modal, lain-lain;
-  - pribadi: makan, rumah tangga, pendidikan, kesehatan, cicilan, hiburan,
-    lain-lain.
-
-  Kata `pribadi` di keterangan membuat catatan itu pribadi. Bila tidak ada
-  kategori yang dikenali, catatan dicatat sebagai lain-lain dengan
-  peringatan; untuk dompet campuran, lain-lain usaha.
+- **Kategori.** Dibaca dari keterangan. Bawaannya (usaha): bahan baku, gaji,
+  listrik, air, sewa, ongkir, transport, perawatan, penjualan, modal,
+  lain-lain. Bila tidak ada kategori yang dikenali, catatan dicatat sebagai
+  lain-lain dengan peringatan.
 - **Peringatan, bukan penolakan.** Bot memberi peringatan, tetapi tetap
   mencatat, bila:
   - saldo menjadi minus;

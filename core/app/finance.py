@@ -458,8 +458,7 @@ class Finance:
         entry = tx.finance_entry(number)
         ids = {wallet.wallet_id for wallet in wallets}
         if (entry is None or entry["wallet_id"] not in ids
-                or (entry["to_wallet_id"] is not None and entry["to_wallet_id"] not in ids)
-                ):
+                or (entry["to_wallet_id"] is not None and entry["to_wallet_id"] not in ids)):
             raise FinanceError(f"catatan K-{number} tidak ada")
         if entry["cancelled"]:
             raise FinanceError(f"K-{number} sudah dibatalkan")

@@ -77,6 +77,22 @@ class FinancePostgresTests(SalesCorrectionsPostgresTests):
         self.money(OWNER, "dompet tunai kas")
         self.assertIn("- Kas (usaha): Rp0", self.money(OWNER, "dompet")[0])
 
+    def test_entries_with_a_personal_category_from_before_stay_hidden(self):
+        self.add_member(8, "admin")
+        self.money(OWNER, "buat dompet Kas Toko usaha 1,5jt")
+        self.money(OWNER, "keluar 1rb listrik dari Kas Toko")  # K-1, business
+        with self.admin() as connection:  # a personal entry made before the decision ('makan' is seeded)
+            connection.execute("INSERT INTO finance_entries (entry_id, kind, amount, entry_date, wallet_id, "
+                               "category_id, created_at, created_by_actor_reference) SELECT gen_random_uuid(), "
+                               "'OUT', 50000, CURRENT_DATE, 1, category_id, now(), 'operator:x' FROM "
+                               "finance_categories WHERE name = 'makan'")
+        self.assertIn("- Kas Toko (usaha): Rp1.449.000", self.money(OWNER, "dompet")[0])  # the personal one counts
+        (recent,) = self.money(ADMIN, "catatan uang")
+        self.assertIn("K-1 ·", recent)
+        self.assertNotIn("makan", recent)
+        self.assertIn("catatan K-2 tidak ada", self.money(OWNER, "batal uang K-2")[0])
+        self.assertNotIn("makan", self.money(OWNER, "catatan uang")[0])
+
     def test_categories_and_not_ready(self):
         self.assertIn("✅ Kategori sablon (usaha)", self.money(OWNER, "tambah kategori usaha sablon")[0])
         self.assertIn("- Usaha: air, bahan baku", self.money(OWNER, "kategori")[0])
