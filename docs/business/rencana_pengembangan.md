@@ -350,7 +350,9 @@ keluar usaha; modal dan lain-lain ditampilkan terpisah, mutasi bank hanya pemban
 Transfer ke supplier yang tidak punya barang masuk (Owner pilih B, 2026-12-12) ditampilkan sebagai baris "perlu dicek"
 di laporan; tidak masuk laba, tetapi sudah dikurangkan di arus kas bersih (uang memang sudah keluar). Nilainya
 perkiraan: transfer bahan baku dikurangi barang masuk yang ada harganya.
-Berikutnya dalam K2: laporan laba rugi formal, neraca (perlu saldo aset dan kewajiban yang belum ada di sistem),
+K2 laba rugi per tahun (`laba rugi 2026`): pendapatan, harga pokok, laba kotor, biaya per kategori, dan laba
+bersih. Angka laba bersih sama dengan laporan keuangan. Owner only.
+Berikutnya dalam K2: neraca (perlu saldo aset dan kewajiban yang belum ada di sistem),
 dan rekap pagi keuangan.
 
 Masih terbuka untuk Owner: stok minus Inner EF Pelangi dan Inner EF Lea
