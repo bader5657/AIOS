@@ -32,6 +32,18 @@ class FakeTx:
     def finance_wallets(self):
         return [tuple(w) for w in self.s["wallets"]]
 
+    def sales_payments_between(self, start, end):
+        return self.s.get("report", {}).get("sales", [])
+
+    def purchase_total(self, start, end):
+        return self.s.get("report", {}).get("receipts", 0)
+
+    def product_purchases_between(self, start, end):
+        return self.s.get("report", {}).get("products", 0)
+
+    def finance_expenses_between(self, start, end):
+        return self.s.get("report", {}).get("expenses", 0)
+
     def finance_balances(self):
         out = {}
         for wallet_id, _, _, opening, _, method in self.s["wallets"]:
@@ -47,6 +59,8 @@ class FakeTx:
         return out
 
     def finance_totals(self, start, end):
+        if "bank" in self.s.get("report", {}):
+            return self.s["report"]["bank"]
         sides = {c[0]: c[2] for c in self.s["categories"]}
         sums = {}
         for e in self.s["entries"]:
@@ -264,6 +278,40 @@ class FinanceTests(unittest.TestCase):
         self.assertEqual(self.say(OWNER, "dompet"), [NOT_READY])
         self.assertEqual(self.say(Actor(42, -5, "group", False), "dompet"), ["Akses ditolak."])
         self.assertIsNone(self.app.handle(OWNER, "stok"))
+
+
+class ReportTests(unittest.TestCase):
+    def setUp(self):
+        self.store = {"owner": (42, True), "ready": True,
+                      "members": {8: ("admin", "Ani")},
+                      "wallets": [(1, "BCA", "campuran", 0, date(2026, 1, 1), None)],
+                      "categories": list(CATEGORIES), "entries": [], "sales": {},
+                      "report": {"sales": [("tunai", 3_000_000, 2), ("transfer", 7_000_000, 3)],
+                                 "receipts": 4_000_000, "products": 1_000_000, "expenses": 2_500_000,
+                                 "bank": [(1, "usaha", "IN", 12_000_000), (1, "usaha", "OUT", 9_000_000)]}}
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        self.app = Finance(transactions, today=lambda: TODAY)
+
+    def test_the_report_is_a_yearly_estimate_counting_each_sale_and_purchase_once(self):
+        self.assertEqual(command_kind("laporan keuangan 2026"), "report")
+        text = self.app.handle(OWNER, "laporan keuangan 2026")[0].text
+        self.assertIn("Laporan usaha 2026", text)
+        self.assertIn("Penjualan (pembayaran pesanan): Rp10.000.000", text)
+        self.assertIn("Pembelian bahan (barang masuk): Rp4.000.000", text)
+        self.assertIn("Pembelian produk jadi: Rp1.000.000", text)
+        self.assertIn("Biaya usaha (tanpa bahan baku dan modal): Rp2.500.000", text)
+        self.assertIn("Laba perkiraan: Rp2.500.000", text)
+        self.assertIn("masuk Rp12.000.000, keluar Rp9.000.000", text)
+
+    def test_the_report_is_owner_only(self):
+        self.assertEqual([reply.text for reply in self.app.handle(ADMIN, "laporan keuangan 2026")], [OWNER_ONLY])
+
+    def test_the_year_defaults_to_this_year(self):
+        self.assertIn("Laporan usaha 2026", self.app.handle(OWNER, "laporan keuangan")[0].text)
 
 
 if __name__ == "__main__":

@@ -1669,6 +1669,28 @@ class _Transaction:
                                AND p.paid_on >= w.opened_on), 0)
                FROM finance_wallets w""").fetchall())
 
+    def finance_expenses_between(self, start, end):
+        """Sum of live OUT entries of usaha categories except bahan baku (bought through purchases) and
+        modal, dated [start, end)."""
+        return self.connection.execute(
+            """SELECT COALESCE(sum(e.amount), 0) FROM finance_entries e
+               JOIN finance_categories c USING (category_id)
+               WHERE e.cancelled_at IS NULL AND e.kind = 'OUT' AND c.side = 'usaha'
+                 AND c.name NOT IN ('bahan baku', 'modal')
+                 AND e.entry_date >= %s AND e.entry_date < %s""",
+            (start, end),
+        ).fetchone()[0]
+
+    def product_purchases_between(self, start, end):
+        """Cost of ready-made products bought (stock movements of kind PURCHASE), WIB days [start, end)."""
+        return self.connection.execute(
+            """SELECT COALESCE(sum(m.quantity_delta * m.unit_price), 0) FROM product_stock_movements m
+               WHERE m.kind = 'PURCHASE' AND m.unit_price IS NOT NULL
+                 AND m.occurred_at >= (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
+                 AND m.occurred_at < (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'""",
+            (start, end),
+        ).fetchone()[0]
+
     def finance_totals(self, start, end):
         """(wallet_id, side, kind, sum) of live IN / OUT entries dated in [start, end)."""
         return self.connection.execute(
