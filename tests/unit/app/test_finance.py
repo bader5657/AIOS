@@ -44,6 +44,9 @@ class FakeTx:
     def finance_expenses_between(self, start, end):
         return self.s.get("report", {}).get("expenses", 0)
 
+    def finance_uncategorized_between(self, start, end):
+        return self.s.get("report", {}).get("uncategorized", 0)
+
     def finance_balances(self):
         out = {}
         for wallet_id, _, _, opening, _, method in self.s["wallets"]:
@@ -287,7 +290,7 @@ class ReportTests(unittest.TestCase):
                       "wallets": [(1, "BCA", "campuran", 0, date(2026, 1, 1), None)],
                       "categories": list(CATEGORIES), "entries": [], "sales": {},
                       "report": {"sales": [("tunai", 3_000_000, 2), ("transfer", 7_000_000, 3)],
-                                 "receipts": 4_000_000, "products": 1_000_000, "expenses": 2_500_000,
+                                 "receipts": 4_000_000, "products": 1_000_000, "expenses": 2_500_000, "uncategorized": 700_000,
                                  "bank": [(1, "usaha", "IN", 12_000_000), (1, "usaha", "OUT", 9_000_000)]}}
 
         @contextmanager
@@ -303,7 +306,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Penjualan (pembayaran pesanan): Rp10.000.000", text)
         self.assertIn("Pembelian bahan (barang masuk): Rp4.000.000", text)
         self.assertIn("Pembelian produk jadi: Rp1.000.000", text)
-        self.assertIn("Biaya usaha (tanpa bahan baku dan modal): Rp2.500.000", text)
+        self.assertIn("Biaya usaha (tanpa bahan baku, modal, dan lain-lain): Rp2.500.000", text)
+        self.assertIn("Belum dikategorikan (lain-lain, tercatat, tidak masuk laba): Rp700.000", text)
         self.assertIn("Laba perkiraan: Rp2.500.000", text)
         self.assertIn("masuk Rp12.000.000, keluar Rp9.000.000", text)
 
