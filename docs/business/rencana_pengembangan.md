@@ -345,8 +345,8 @@ dan catatan uang selesai. K1-b impor PDF e-Statement BCA selesai (Owner, 2026-12
 April 2026 diimpor ke dompet BCA lewat bot. Dengan keputusan Owner, bagian Poket Rupiah Menabung tidak dibaca
 bot; rekap yang dipakai adalah rekap rekening utama yang pertama (branch `k1b-rekap-pertama`, PR #428).
 K2 laporan keuangan per tahun selesai (`laporan keuangan 2026`, PR #431; lain-lain di luar laba, PR #432).
-K2 arus kas per tahun (`arus kas 2026`): uang masuk dan keluar usaha; modal dan lain-lain ditampilkan terpisah,
-mutasi bank hanya pembanding.
+K2 arus kas per tahun (`arus kas 2026`, PR #433, digabung dan aktif di server 2026-12-12): uang masuk dan
+keluar usaha; modal dan lain-lain ditampilkan terpisah, mutasi bank hanya pembanding.
 Berikutnya dalam K2: laporan laba rugi formal, neraca (perlu saldo aset dan kewajiban yang belum ada di sistem),
 dan rekap pagi keuangan.
 
