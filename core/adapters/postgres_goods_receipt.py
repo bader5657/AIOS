@@ -1676,7 +1676,18 @@ class _Transaction:
             """SELECT COALESCE(sum(e.amount), 0) FROM finance_entries e
                JOIN finance_categories c USING (category_id)
                WHERE e.cancelled_at IS NULL AND e.kind = 'OUT' AND c.side = 'usaha'
-                 AND c.name NOT IN ('bahan baku', 'modal')
+                 AND c.name NOT IN ('bahan baku', 'modal', 'lain-lain')
+                 AND e.entry_date >= %s AND e.entry_date < %s""",
+            (start, end),
+        ).fetchone()[0]
+
+    def finance_uncategorized_between(self, start, end):
+        """Sum of live OUT entries of usaha category lain-lain: kept on record, not counted in profit."""
+        return self.connection.execute(
+            """SELECT COALESCE(sum(e.amount), 0) FROM finance_entries e
+               JOIN finance_categories c USING (category_id)
+               WHERE e.cancelled_at IS NULL AND e.kind = 'OUT' AND c.side = 'usaha'
+                 AND c.name = 'lain-lain'
                  AND e.entry_date >= %s AND e.entry_date < %s""",
             (start, end),
         ).fetchone()[0]

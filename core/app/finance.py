@@ -383,6 +383,7 @@ class Finance:
         receipts = Decimal(tx.purchase_total(start, end) or 0)
         products = Decimal(tx.product_purchases_between(start, end) or 0)
         expenses = Decimal(tx.finance_expenses_between(start, end) or 0)
+        uncategorized = Decimal(tx.finance_uncategorized_between(start, end) or 0)
         bank = {w.wallet_id for w in wallets if w.kind == "campuran"}
         totals = tx.finance_totals(start, end)
         bank_in = sum((Decimal(total) for wallet_id, _, kind, total in totals
@@ -394,8 +395,9 @@ class Finance:
                 f"Penjualan (pembayaran pesanan): {rupiah(sales)}\n"
                 f"Pembelian bahan (barang masuk): {rupiah(receipts)}\n"
                 f"Pembelian produk jadi: {rupiah(products)}\n"
-                f"Biaya usaha (tanpa bahan baku dan modal): {rupiah(expenses)}\n"
+                f"Biaya usaha (tanpa bahan baku, modal, dan lain-lain): {rupiah(expenses)}\n"
                 f"Laba perkiraan: {rupiah(profit)}\n"
+                f"Belum dikategorikan (lain-lain, tercatat, tidak masuk laba): {rupiah(uncategorized)}\n"
                 f"Pembanding mutasi BCA (tidak dihitung ke laba): masuk {rupiah(bank_in)}, "
                 f"keluar {rupiah(bank_out)}.\n"
                 "Transfer pelanggan dan supplier di mutasi bank tidak dihitung lagi, karena sudah ada di "
