@@ -407,9 +407,9 @@ class FinanceImport:
                 + f"Saldo {wallet.name} akhir {name} menurut bot: {rupiah(before_next)}; menurut e-Statement: "
                   f"{rupiah(closing)}."
                 + ("" if abs(before_next - closing) <= len(statement.rows) else
-                   "\n⚠️ Berbeda: periksa bulan sebelumnya atau catatan ketikan di bulan ini.")
-                + f"\nSaldo {wallet.name} sekarang: {rupiah(balance)}."
-                + f"\nSalah impor: batal impor {statement.start:%m-%Y}. Bulan yang sudah diimpor: daftar impor.")
+                   "\n⚠️ Berbeda cukup besar: periksa bulan sebelumnya atau catatan ketikan di bulan ini. "
+                   f"Bila tidak ketemu, batal impor {statement.start:%m-%Y} lalu cek ulang.")
+                + f"\nSaldo {wallet.name} sekarang: {rupiah(balance)}.")
         return [Reply(actor.chat_id, text)]
 
     # Owner commands.
