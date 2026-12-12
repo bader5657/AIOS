@@ -392,6 +392,8 @@ class Finance:
         products = Decimal(tx.product_purchases_between(start, end) or 0)
         expenses = Decimal(tx.finance_expenses_between(start, end) or 0)
         uncategorized = Decimal(tx.finance_uncategorized_between(start, end) or 0)
+        usaha = {(name, kind): Decimal(total) for name, kind, total in tx.finance_usaha_totals(start, end)}
+        supplier_gap = max(Decimal(0), usaha.get(("bahan baku", "OUT"), Decimal(0)) - receipts)
         bank = {w.wallet_id for w in wallets if w.kind == "campuran"}
         totals = tx.finance_totals(start, end)
         bank_in = sum((Decimal(total) for wallet_id, _, kind, total in totals
@@ -406,6 +408,8 @@ class Finance:
                 f"Biaya usaha (tanpa bahan baku, modal, dan lain-lain): {rupiah(expenses)}\n"
                 f"Laba perkiraan: {rupiah(profit)}\n"
                 f"Belum dikategorikan (lain-lain, tercatat, tidak masuk laba): {rupiah(uncategorized)}\n"
+                f"Transfer ke supplier tanpa barang masuk (perkiraan, perlu dicek, tidak masuk laba): "
+                f"{rupiah(supplier_gap)}\n"
                 f"Pembanding mutasi BCA (tidak dihitung ke laba): masuk {rupiah(bank_in)}, "
                 f"keluar {rupiah(bank_out)}.\n"
                 "Transfer pelanggan dan supplier di mutasi bank tidak dihitung lagi, karena sudah ada di "
@@ -429,7 +433,8 @@ class Finance:
         uncategorized_in = usaha.get((OTHER, "IN"), Decimal(0))
         capital_in = usaha.get(("modal", "IN"), Decimal(0))
         capital_out = usaha.get(("modal", "OUT"), Decimal(0))
-        net = sales + other_in - receipts - products - expenses
+        supplier_gap = max(Decimal(0), usaha.get(("bahan baku", "OUT"), Decimal(0)) - receipts)
+        net = sales + other_in - receipts - products - expenses - supplier_gap
         bank = {w.wallet_id for w in wallets if w.kind == "campuran"}
         bank_in = bank_out = Decimal(0)
         for wallet_id, _, kind, total in tx.finance_totals(start, end):
@@ -443,8 +448,9 @@ class Finance:
                 f"Keluar untuk pembelian bahan (barang masuk): {rupiah(receipts)}\n"
                 f"Keluar untuk pembelian produk jadi: {rupiah(products)}\n"
                 f"Keluar untuk biaya usaha: {rupiah(expenses)}\n"
-                f"Arus kas usaha bersih: {rupiah(net)}\n"
+                f"Arus kas usaha bersih (sudah termasuk transfer supplier yang perlu dicek): {rupiah(net)}\n"
                 f"Modal masuk {rupiah(capital_in)}, modal keluar {rupiah(capital_out)} (bukan laba).\n"
+                f"Transfer ke supplier tanpa barang masuk (perkiraan, perlu dicek): {rupiah(supplier_gap)}\n"
                 f"Belum dikategorikan: masuk {rupiah(uncategorized_in)}, keluar {rupiah(uncategorized_out)} "
                 "(tercatat, tidak masuk arus kas usaha).\n"
                 f"Pembanding mutasi BCA: masuk {rupiah(bank_in)}, keluar {rupiah(bank_out)} "
