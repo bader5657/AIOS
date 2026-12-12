@@ -1711,6 +1711,15 @@ class _Transaction:
                  AND e.entry_date >= %s AND e.entry_date < %s
                GROUP BY 1, 2, 3""", (start, end)).fetchall()
 
+    def finance_usaha_totals(self, start, end):
+        """(category, kind, sum) of live usaha IN / OUT entries dated in [start, end)."""
+        return self.connection.execute(
+            """SELECT c.name, e.kind, sum(e.amount) FROM finance_entries e
+               JOIN finance_categories c USING (category_id)
+               WHERE e.cancelled_at IS NULL AND e.kind IN ('IN', 'OUT') AND c.side = 'usaha'
+                 AND e.entry_date >= %s AND e.entry_date < %s
+               GROUP BY 1, 2""", (start, end)).fetchall()
+
     def finance_sales_totals(self, start, end):
         """(method, sum) of sales payments of live orders paid in [start, end) and on or after the
         day the wallet taking that method was opened."""
