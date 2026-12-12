@@ -56,6 +56,18 @@ LOW = """,
     WHERE m.is_active AND m.stock_qty <= n.min_qty), '[]'::json)"""
 
 
+FINANCE = """,
+  'finance', (SELECT json_build_object(
+      'in_count', COUNT(*) FILTER (WHERE e.kind = 'IN'),
+      'in_total', COALESCE(SUM(e.amount) FILTER (WHERE e.kind = 'IN'), 0),
+      'out_count', COUNT(*) FILTER (WHERE e.kind = 'OUT'),
+      'out_total', COALESCE(SUM(e.amount) FILTER (WHERE e.kind = 'OUT'), 0))
+    FROM finance_entries e JOIN finance_categories c USING (category_id)
+    WHERE e.cancelled_at IS NULL AND e.kind IN ('IN', 'OUT') AND c.side = 'usaha'
+      AND e.created_at >= {lo} AND e.created_at < {hi}),
+  'uncategorized', (SELECT json_build_object('count', COUNT(*))
+    FROM finance_entries e JOIN finance_categories c USING (category_id)
+    WHERE e.cancelled_at IS NULL AND e.source = 'import' AND c.side = 'usaha' AND c.name = 'lain-lain')"""
 SALES = """,
   'orders', COALESCE((SELECT json_agg(json_build_object('number', o.order_number, 'customer', c.name,
                                                         'city', c.city, 'direct', o.direct,
@@ -84,11 +96,12 @@ SALES = """,
     WHERE b.total > b.paid AND b.due <= {today} + {soon}), '[]'::json)"""
 
 
-def recap_sql(day, minimums=False, sales=False):
+def recap_sql(day, minimums=False, sales=False, finance=False):
     """One read-only query returning the day's recap as a JSON object.
 
     minimums: also read the stock at or below its minimum (needs migration 0017).
     sales: also read orders, payments and due bills (needs migrations 0025 and 0026).
+    finance: also read yesterday's business entries and the imports still uncategorized (needs 0028, 0029).
     """
     if type(day) is not date:
         raise TypeError("day must be a date")
@@ -167,7 +180,7 @@ SELECT json_build_object(
     FROM customers c LEFT JOIN customer_registration_audit a ON a.customer_id = c.customer_id
     WHERE c.created_at >= {lo} AND c.created_at < {hi}), '[]'::json){LOW if minimums is True else ""}{
     SALES.format(lo=lo, hi=hi, today=f"DATE '{(day + timedelta(days=1)).isoformat()}'", soon=DUE_SOON)
-    if sales is True else ""}
+    if sales is True else ""}{FINANCE.format(lo=lo, hi=hi) if finance is True else ""}
 )"""
 
 
@@ -180,12 +193,12 @@ def run(*command):
     return done.returncode, done.stdout.strip()
 
 
-def fetch(day, runner=run, minimums=False, sales=False):
+def fetch(day, runner=run, minimums=False, sales=False, finance=False):
     """The day's recap data, or None when the database could not answer."""
     code, out = runner(
         "docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", "aios-postgres",
         "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -v ON_ERROR_STOP=1 -c "$1"',
-        "sh", recap_sql(day, minimums, sales))
+        "sh", recap_sql(day, minimums, sales, finance))
     if code != 0 or not out:
         return None
     return parse(out)
@@ -333,6 +346,9 @@ def build(day, data):
         for item in low:
             stock.append(f"- {item['name']}: stok {quantity_text(item['stock'], item['unit'])} "
                          f"(batas {quantity_text(item['minimum'], item['unit'])})")
+    stock += _finance_lines(data)
+    if data.get("finance_failed"):
+        stock.append("\n💰 Bagian keuangan gagal dibaca hari ini; cek catatan di server.")
     if not body:
         return _pack([title + "\nTidak ada catatan kemarin."] + stock)
     summary = (f"{len(receipts)} barang masuk, {len(cancellations)} dibatalkan, "
@@ -345,6 +361,21 @@ def build(day, data):
     if low:
         summary += f"\n📉 {len(low)} bahan stoknya menipis."
     return _pack([title, summary] + body + stock)
+
+
+def _finance_lines(data):
+    """Business money yesterday and the imports still in lain-lain. Only counts and totals of the business side."""
+    lines = []
+    finance = data.get("finance")
+    if finance and (finance["in_count"] or finance["out_count"]):
+        lines.append("\n💰 Keuangan usaha kemarin (dicatat)")
+        lines.append(f"- masuk: {finance['in_count']} catatan, {rupiah(finance['in_total'])}")
+        lines.append(f"- keluar: {finance['out_count']} catatan, {rupiah(finance['out_total'])}")
+    uncategorized = data.get("uncategorized") or {}
+    if uncategorized.get("count"):
+        lines.append(f"\n🏷 Belum dikategorikan: {uncategorized['count']} catatan impor BCA "
+                     "(ketik belum dikategorikan di bot).")
+    return lines
 
 
 def _pack(lines):
@@ -388,7 +419,13 @@ def main():
         return 2
     day = datetime.now(ZONE).date() - timedelta(days=1)
     minimums, sales = minimums_enabled(os.environ), sales_enabled(os.environ)
-    data = fetch(day, minimums=minimums, sales=sales)
+    data = fetch(day, minimums=minimums, sales=sales, finance=True)
+    if data is None:
+        # Keuangan could not be read (not migrated, or a database error): the rest still goes out.
+        data = fetch(day, minimums=minimums, sales=sales)
+        if data is not None:
+            data["finance_failed"] = True
+            print("RECAP WARNING: finance section could not be read", file=sys.stderr)
     if data is None and sales:
         # Penjualan could not be read (not migrated, or a database error): the rest of the recap still
         # goes out, saying so.

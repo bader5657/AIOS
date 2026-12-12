@@ -160,6 +160,30 @@ class DailyRecapTests(unittest.TestCase):
         self.assertTrue(recap.sales_enabled({"AIOS_PRODUCTS_ENABLED": "1", "AIOS_GOODS_RECEIPT_ENABLED": "1"}))
         self.assertFalse(recap.sales_enabled({"AIOS_PRODUCTS_ENABLED": "1"}))
 
+    def test_finance_yesterday_and_the_uncategorized_imports(self):
+        finance = {"in_count": 2, "in_total": Decimal("3550000"), "out_count": 1, "out_total": Decimal("850000")}
+        text = "\n".join(recap.build(DAY, data(finance=finance, uncategorized={"count": 385})))
+        self.assertIn("💰 Keuangan usaha kemarin (dicatat)", text)
+        self.assertIn("- masuk: 2 catatan, Rp3.550.000", text)
+        self.assertIn("- keluar: 1 catatan, Rp850.000", text)
+        self.assertIn("🏷 Belum dikategorikan: 385 catatan impor BCA", text)
+
+    def test_a_quiet_day_still_names_the_uncategorized_imports(self):
+        (text,) = recap.build(DAY, data(finance={"in_count": 0, "in_total": 0, "out_count": 0, "out_total": 0},
+                                        uncategorized={"count": 3}))
+        self.assertIn("Tidak ada catatan kemarin.", text)
+        self.assertIn("Belum dikategorikan: 3 catatan impor", text)
+        self.assertNotIn("Keuangan usaha kemarin", text)
+
+    def test_a_finance_section_that_could_not_be_read_is_said(self):
+        self.assertIn("Bagian keuangan gagal dibaca", "\n".join(recap.build(DAY, data(finance_failed=True))))
+
+    def test_finance_is_read_only_when_asked_for(self):
+        self.assertNotIn("finance_entries", recap.recap_sql(DAY))
+        query = recap.recap_sql(DAY, finance=True)
+        self.assertIn("finance_entries", query)
+        self.assertIn("e.created_at >= ((DATE '2026-12-05')", query)
+
     def test_people_match_the_bot_references(self):
         from core.app.goods_receipt import operator_reference
         self.assertEqual(recap.operator_reference(123456), operator_reference(123456))

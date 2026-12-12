@@ -33,6 +33,12 @@ Satu pesan Telegram ke Owner (dibagi beberapa pesan kalau terlalu panjang):
 - **💳 Tagihan jatuh tempo** (penjualan aktif): pesanan belum lunas yang
   jatuh temponya sudah lewat, hari ini, atau dalam 3 hari. Juga dikirim pada
   hari tanpa kegiatan.
+- **💰 Keuangan usaha kemarin** (bila ada catatan): jumlah dan total masuk
+  dan keluar usaha yang dicatat kemarin. Transfer antar dompet, modal, dan
+  catatan yang sudah dibatalkan tidak dihitung.
+- **🏷 Belum dikategorikan** (bila ada): jumlah catatan impor BCA yang masih
+  lain-lain. Juga ditampilkan pada hari tanpa kegiatan. Ketik
+  `belum dikategorikan` di bot untuk daftarnya.
 - Hari tanpa kegiatan: "Tidak ada catatan kemarin."
 
 Contoh:

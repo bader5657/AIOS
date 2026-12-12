@@ -357,8 +357,8 @@ langsung tanpa membatalkan catatan; dijaga trigger di database (migrasi 0030). C
 kategorinya (batal lalu catat ulang).
 Perintah `belum dikategorikan` (Owner saja): daftar catatan impor BCA yang masih lain-lain, dengan nomor K-,
 supaya nomornya mudah dicari untuk `ubah kategori`. Menampilkan 30 terbaru.
-Berikutnya dalam K2: neraca (perlu saldo aset dan kewajiban yang belum ada di sistem),
-dan rekap pagi keuangan.
+Rekap pagi keuangan (`rekap_harian.md`): bagian keuangan usaha kemarin dan jumlah yang belum dikategorikan.
+Berikutnya dalam K2: neraca (perlu saldo aset dan kewajiban yang belum ada di sistem).
 
 Masih terbuka untuk Owner: stok minus Inner EF Pelangi dan Inner EF Lea
 (`update stok`), N3 kop usaha (pilihan), uji tombol Ganti PO (menunggu PO
