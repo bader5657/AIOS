@@ -364,5 +364,41 @@ class CashFlowTests(unittest.TestCase):
         self.assertIn("Arus kas usaha 2026", self.app.handle(OWNER, "arus kas")[0].text)
 
 
+class ProfitLossTests(unittest.TestCase):
+    def setUp(self):
+        self.store = {"owner": (42, True), "ready": True,
+                      "members": {8: ("admin", "Ani")},
+                      "wallets": [(1, "BCA", "campuran", 0, date(2026, 1, 1), None)],
+                      "categories": list(CATEGORIES), "entries": [], "sales": {},
+                      "report": {"sales": [("tunai", 3_000_000, 2), ("transfer", 7_000_000, 3)],
+                                 "receipts": 4_000_000, "products": 1_000_000,
+                                 "usaha": [("penjualan", "IN", 9_000_000), ("listrik", "OUT", 1_000_000),
+                                           ("gaji", "OUT", 1_500_000), ("modal", "OUT", 800_000),
+                                           ("lain-lain", "OUT", 700_000), ("bahan baku", "OUT", 6_500_000)]}}
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        self.app = Finance(transactions, today=lambda: TODAY)
+
+    def test_profit_and_loss_lists_each_expense_category_and_keeps_the_same_profit(self):
+        self.assertEqual(command_kind("laba rugi 2026"), "profit_loss")
+        text = self.app.handle(OWNER, "laba rugi 2026")[0].text
+        self.assertIn("Laba rugi usaha 2026 (per tahun)", text)
+        self.assertIn("Pendapatan penjualan (pembayaran pesanan): Rp10.000.000", text)
+        self.assertIn("Laba kotor: Rp5.000.000", text)
+        self.assertLess(text.index("  gaji: Rp1.500.000"), text.index("  listrik: Rp1.000.000"))
+        self.assertNotIn("modal:", text)
+        self.assertIn("Jumlah biaya usaha: Rp2.500.000", text)
+        self.assertIn("Laba bersih perkiraan: Rp2.500.000", text)
+        self.assertIn("belum dikategorikan Rp700.000", text)
+        self.assertIn("transfer ke supplier tanpa barang masuk (perkiraan) Rp2.500.000", text)
+
+    def test_profit_and_loss_is_owner_only_and_the_year_defaults_to_this_year(self):
+        self.assertEqual([reply.text for reply in self.app.handle(ADMIN, "laba rugi 2026")], [OWNER_ONLY])
+        self.assertIn("Laba rugi usaha 2026", self.app.handle(OWNER, "laba rugi")[0].text)
+
+
 if __name__ == "__main__":
     unittest.main()

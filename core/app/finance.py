@@ -51,11 +51,13 @@ HOW = ("Keuangan (dompet dan catatan uang):\n"
        "- catatan uang: 15 catatan terakhir; salah catat: batal uang K-12 lalu ketik ulang\n"
        "- pembayaran pesanan masuk sendiri ke dompet: dompet tunai <nama> dan dompet transfer <nama>\n"
        "- laporan keuangan 2026 (laba per tahun); arus kas 2026 (uang masuk dan keluar per tahun)\n"
+       "- laba rugi 2026 (rincian biaya per kategori)\n"
        "- riwayat rekening BCA dari PDF e-Statement (Owner): ketik impor")
 
 _SPACES = re.compile(r"\s+")
 _YEAR = re.compile(r"laporan keuangan\s+(?P<year>20[0-9]{2})")
 _CASH_YEAR = re.compile(r"arus kas\s+(?P<year>20[0-9]{2})")
+_PL_YEAR = re.compile(r"laba rugi\s+(?P<year>20[0-9]{2})")
 _AMOUNT = (r"(?:rp\.?\s*)?[0-9][0-9.,]*(?:\s*(?:rb|ribu|k|jt|juta|m|miliar)\b)?")
 _ENTRY = re.compile(r"(?P<verb>masuk|keluar)\s+(?P<amount>" + _AMOUNT + r")(?P<rest>.*)", re.IGNORECASE)
 _MOVE = re.compile(r"pindah\s+(?P<amount>" + _AMOUNT + r")\s+dari\s+(?P<from>.+?)\s+ke\s+(?P<to>.+)",
@@ -118,6 +120,8 @@ def command_kind(text):
         return "report"
     if key.startswith("arus kas"):
         return "cashflow"
+    if key.startswith("laba rugi"):
+        return "profit_loss"
     if re.match(r"(?:masuk|keluar|pindah)\s+(?:rp\.?\s*)?[0-9]", key):
         return "move" if key.startswith("pindah") else "entry"
     return None
@@ -245,6 +249,10 @@ class Finance:
                     return [Reply(actor.chat_id, OWNER_ONLY)]
                 if kind == "report":
                     return [Reply(actor.chat_id, self._report(tx, text, wallets))]
+                if kind == "profit_loss" and not owner:
+                    return [Reply(actor.chat_id, OWNER_ONLY)]
+                if kind == "profit_loss":
+                    return [Reply(actor.chat_id, self._profit_loss(tx, text, wallets))]
                 if kind == "cashflow" and not owner:
                     return [Reply(actor.chat_id, OWNER_ONLY)]
                 if kind == "cashflow":
@@ -455,6 +463,40 @@ class Finance:
                 "(tercatat, tidak masuk arus kas usaha).\n"
                 f"Pembanding mutasi BCA: masuk {rupiah(bank_in)}, keluar {rupiah(bank_out)} "
                 "(tidak dihitung ke arus kas).")
+
+    def _profit_loss(self, tx, text, wallets):
+        """Yearly profit and loss with each expense category. Same rules as the profit estimate: sales and
+        purchases counted once, lain-lain and modal outside the profit."""
+        match = _PL_YEAR.search(_key(text))
+        year = int(match["year"]) if match else self._today().year
+        start, end = date(year, 1, 1), date(year + 1, 1, 1)
+        sales = sum((Decimal(total or 0) for _, total, _ in tx.sales_payments_between(start, end)), Decimal(0))
+        receipts = Decimal(tx.purchase_total(start, end) or 0)
+        products = Decimal(tx.product_purchases_between(start, end) or 0)
+        usaha = [(name, kind, Decimal(total)) for name, kind, total in tx.finance_usaha_totals(start, end)]
+        expenses = sorted(((name, total) for name, kind, total in usaha
+                           if kind == "OUT" and name not in ("bahan baku", "modal", OTHER)),
+                          key=lambda item: (-item[1], item[0]))
+        expense_total = sum((total for _, total in expenses), Decimal(0))
+        uncategorized = sum((total for name, kind, total in usaha if kind == "OUT" and name == OTHER), Decimal(0))
+        supplier_out = sum((total for name, kind, total in usaha if kind == "OUT" and name == "bahan baku"),
+                           Decimal(0))
+        supplier_gap = max(Decimal(0), supplier_out - receipts)
+        gross = sales - receipts - products
+        net = gross - expense_total
+        lines = [f"Laba rugi usaha {year} (per tahun)",
+                 f"Pendapatan penjualan (pembayaran pesanan): {rupiah(sales)}",
+                 "Harga pokok:",
+                 f"  Bahan baku (barang masuk): {rupiah(receipts)}",
+                 f"  Produk jadi: {rupiah(products)}",
+                 f"Laba kotor: {rupiah(gross)}",
+                 "Biaya usaha:"]
+        lines += [f"  {name}: {rupiah(total)}" for name, total in expenses] or ["  (belum ada)"]
+        lines += [f"Jumlah biaya usaha: {rupiah(expense_total)}",
+                  f"Laba bersih perkiraan: {rupiah(net)}",
+                  f"Di luar laba: belum dikategorikan {rupiah(uncategorized)}; transfer ke supplier tanpa "
+                  f"barang masuk (perkiraan) {rupiah(supplier_gap)}; modal dan pindah dompet bukan laba."]
+        return "\n".join(lines)
 
     # Recording.
 
