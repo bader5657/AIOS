@@ -16,6 +16,14 @@ CATEGORIES = [(1, "bahan baku", "usaha"), (2, "listrik", "usaha"), (3, "lain-lai
               (4, "penjualan", "usaha")]
 
 
+def category_id(name):
+    return next(row[0] for row in CATEGORIES if row[1] == name)
+
+
+def lain_lain_id():
+    return category_id("lain-lain")
+
+
 class FakeTx:
     def __init__(self, s):
         self.s = s
@@ -117,11 +125,20 @@ class FakeTx:
             if e["number"] == number:
                 return dict(entry_id=number, amount=e["amount"], entry_date=e["day"], wallet_id=e["wallet_id"],
                             to_wallet_id=e["to_wallet_id"], cancelled=e["cancelled"],
+                            source=e.get("source", "manual"),
                             side="usaha" if e["category_id"] else None)
         return None
 
     def cancel_finance_entry(self, entry_id, reference):
         self.s["entries"][entry_id - 1]["cancelled"] = True
+
+    def set_finance_entry_category(self, number, category_id, reference):
+        entry = self.s["entries"][number - 1]
+        if entry["cancelled"] or entry.get("source") != "import":
+            return False
+        entry["category_id"] = category_id
+        entry["category_reference"] = reference
+        return True
 
 
 class FinanceTests(unittest.TestCase):
@@ -398,6 +415,45 @@ class ProfitLossTests(unittest.TestCase):
     def test_profit_and_loss_is_owner_only_and_the_year_defaults_to_this_year(self):
         self.assertEqual([reply.text for reply in self.app.handle(ADMIN, "laba rugi 2026")], [OWNER_ONLY])
         self.assertIn("Laba rugi usaha 2026", self.app.handle(OWNER, "laba rugi")[0].text)
+
+
+class RecategorizeTests(unittest.TestCase):
+    def setUp(self):
+        self.store = {"owner": (42, True), "ready": True, "members": {8: ("admin", "Ani")},
+                      "wallets": [(1, "BCA", "campuran", 0, date(2026, 1, 1), None)],
+                      "categories": list(CATEGORIES), "sales": {},
+                      "entries": [dict(number=1, kind="OUT", amount=850_000, day=TODAY, wallet_id=1,
+                                       to_wallet_id=None, category_id=lain_lain_id(), note="PLN",
+                                       reference="imp", cancelled=False, source="import"),
+                                  dict(number=2, kind="OUT", amount=100_000, day=TODAY, wallet_id=1,
+                                       to_wallet_id=None, category_id=lain_lain_id(), note="ketikan",
+                                       reference="x", cancelled=False, source="manual")]}
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        self.app = Finance(transactions, today=lambda: TODAY)
+
+    def test_an_imported_entry_changes_category_in_place_and_keeps_its_number(self):
+        self.assertEqual(command_kind("ubah kategori K-1 listrik"), "recategorize")
+        text = self.app.handle(OWNER, "ubah kategori K-1 listrik")[0].text
+        self.assertIn("pindah ke kategori listrik", text)
+        self.assertIn("Nomornya tetap K-1", text)
+        self.assertFalse(self.store["entries"][0]["cancelled"])
+        self.assertEqual(self.store["entries"][0]["category_id"], category_id("listrik"))
+        self.assertEqual(self.store["entries"][0]["note"], "PLN")
+        self.assertEqual(len(self.store["entries"]), 2)
+
+    def test_manual_entries_and_unknown_category_or_entry_are_refused(self):
+        self.assertIn("K-2 bukan catatan impor", self.app.handle(OWNER, "ubah kategori K-2 listrik")[0].text)
+        self.assertEqual(self.store["entries"][1]["category_id"], lain_lain_id())
+        self.assertIn("kategori xyz (usaha) tidak ada", self.app.handle(OWNER, "ubah kategori K-1 xyz")[0].text)
+        self.assertIn("catatan K-9 tidak ada", self.app.handle(OWNER, "ubah kategori K-9 listrik")[0].text)
+
+    def test_only_the_owner_can_change_a_category(self):
+        self.assertEqual([reply.text for reply in self.app.handle(ADMIN, "ubah kategori K-1 listrik")], [OWNER_ONLY])
+        self.assertEqual(self.store["entries"][0]["category_id"], lain_lain_id())
 
 
 if __name__ == "__main__":

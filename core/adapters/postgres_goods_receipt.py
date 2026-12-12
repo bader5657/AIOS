@@ -181,7 +181,9 @@ class PostgresGoodsReceiptTransactions:
                       OR EXISTS (SELECT 1 FROM pg_attribute a
                                  WHERE a.attrelid = to_regclass('finance_entries') AND a.attnum > 0
                                    AND NOT a.attisdropped
-                                   AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference')
+                                   AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference',
+                                                         'category_id', 'category_changed_at',
+                                                         'category_changed_by_actor_reference')
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       -- Impor e-Statement (0029): imports are add-only, only marked cancelled.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('finance_imports'),
@@ -1780,11 +1782,20 @@ class _Transaction:
         """A business entry by its number, locked (dict), else None. Entries with a personal category
         (kept from before the business-only decision) are not business entries: they read as None."""
         return self._one(
-            """SELECT e.entry_id, e.amount, e.entry_date, e.wallet_id, e.to_wallet_id, c.side,
+            """SELECT e.entry_id, e.amount, e.entry_date, e.wallet_id, e.to_wallet_id, e.source, c.side,
                       e.cancelled_at IS NOT NULL AS cancelled
                FROM finance_entries e LEFT JOIN finance_categories c USING (category_id)
                WHERE e.entry_number = %s AND (c.side IS NULL OR c.side = 'usaha')
                FOR UPDATE OF e""", (number,))
+
+    def set_finance_entry_category(self, number, category_id, actor_reference):
+        """Owner 2026-12-12: the category of a live imported entry changes in place. The database trigger
+        (0030) allows nothing else to change. True when the entry was changed."""
+        return self.connection.execute(
+            """UPDATE finance_entries SET category_id = %s, category_changed_at = clock_timestamp(),
+                   category_changed_by_actor_reference = %s
+               WHERE entry_number = %s AND cancelled_at IS NULL AND source = 'import'""",
+            (category_id, actor_reference, number)).rowcount == 1
 
     def cancel_finance_entry(self, entry_id, actor_reference):
         self.connection.execute(
