@@ -16,6 +16,14 @@ CATEGORIES = [(1, "bahan baku", "usaha"), (2, "listrik", "usaha"), (3, "lain-lai
               (4, "penjualan", "usaha")]
 
 
+def category_id(name):
+    return next(row[0] for row in CATEGORIES if row[1] == name)
+
+
+def lain_lain_id():
+    return category_id("lain-lain")
+
+
 class FakeTx:
     def __init__(self, s):
         self.s = s
@@ -122,6 +130,15 @@ class FakeTx:
 
     def cancel_finance_entry(self, entry_id, reference):
         self.s["entries"][entry_id - 1]["cancelled"] = True
+
+    def recategorize_finance_entry(self, number, category_id, reference):
+        old = self.s["entries"][number - 1]
+        if old["cancelled"]:
+            return None
+        old["cancelled"] = True
+        self.s["entries"].append(dict(old, category_id=category_id, reference=reference, cancelled=False,
+                                      number=len(self.s["entries"]) + 1))
+        return len(self.s["entries"])
 
 
 class FinanceTests(unittest.TestCase):
@@ -398,6 +415,38 @@ class ProfitLossTests(unittest.TestCase):
     def test_profit_and_loss_is_owner_only_and_the_year_defaults_to_this_year(self):
         self.assertEqual([reply.text for reply in self.app.handle(ADMIN, "laba rugi 2026")], [OWNER_ONLY])
         self.assertIn("Laba rugi usaha 2026", self.app.handle(OWNER, "laba rugi")[0].text)
+
+
+class RecategorizeTests(unittest.TestCase):
+    def setUp(self):
+        self.store = {"owner": (42, True), "ready": True, "members": {8: ("admin", "Ani")},
+                      "wallets": [(1, "BCA", "campuran", 0, date(2026, 1, 1), None)],
+                      "categories": list(CATEGORIES), "sales": {},
+                      "entries": [dict(number=1, kind="OUT", amount=850_000, day=TODAY, wallet_id=1,
+                                       to_wallet_id=None, category_id=lain_lain_id(), note="PLN",
+                                       reference="imp", cancelled=False)]}
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        self.app = Finance(transactions, today=lambda: TODAY)
+
+    def test_an_entry_moves_to_another_category_by_cancelling_and_recording_it_again(self):
+        self.assertEqual(command_kind("ubah kategori K-1 listrik"), "recategorize")
+        text = self.app.handle(OWNER, "ubah kategori K-1 listrik")[0].text
+        self.assertIn("K-1", text)
+        self.assertIn("pindah ke kategori listrik", text)
+        self.assertIn("catatan baru K-2", text)
+        self.assertTrue(self.store["entries"][0]["cancelled"])
+        self.assertEqual(self.store["entries"][1]["category_id"], category_id("listrik"))
+        self.assertEqual(self.store["entries"][1]["note"], "PLN")
+
+    def test_unknown_category_or_entry_and_admin_are_refused(self):
+        self.assertIn("kategori xyz (usaha) tidak ada", self.app.handle(OWNER, "ubah kategori K-1 xyz")[0].text)
+        self.assertIn("catatan K-9 tidak ada", self.app.handle(OWNER, "ubah kategori K-9 listrik")[0].text)
+        self.assertEqual([reply.text for reply in self.app.handle(ADMIN, "ubah kategori K-1 listrik")], [OWNER_ONLY])
+        self.assertFalse(self.store["entries"][0]["cancelled"])
 
 
 if __name__ == "__main__":

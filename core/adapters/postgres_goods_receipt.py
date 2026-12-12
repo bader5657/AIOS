@@ -1786,6 +1786,25 @@ class _Transaction:
                WHERE e.entry_number = %s AND (c.side IS NULL OR c.side = 'usaha')
                FOR UPDATE OF e""", (number,))
 
+    def recategorize_finance_entry(self, number, category_id, actor_reference):
+        """Cancels a live business entry and records it again with another category, keeping its amount,
+        date, wallet, note, source and import. Returns the new number, or None when there is no such live entry.
+        Entries are never edited: only cancelled and added (the runtime role has no UPDATE on them)."""
+        old = self._one(
+            """SELECT entry_id, kind, amount, entry_date, wallet_id, to_wallet_id, note, source, import_id
+               FROM finance_entries WHERE entry_number = %s AND cancelled_at IS NULL FOR UPDATE""", (number,))
+        if old is None:
+            return None
+        self.connection.execute(
+            """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
+               WHERE entry_id = %s AND cancelled_at IS NULL""", (actor_reference, old["entry_id"]))
+        return self.connection.execute(
+            """INSERT INTO finance_entries (entry_id, kind, amount, entry_date, wallet_id, to_wallet_id,
+                   category_id, note, source, import_id, created_at, created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING entry_number""",
+            (uuid4(), old["kind"], old["amount"], old["entry_date"], old["wallet_id"], old["to_wallet_id"],
+             category_id, old["note"], old["source"], old["import_id"], actor_reference)).fetchone()[0]
+
     def cancel_finance_entry(self, entry_id, actor_reference):
         self.connection.execute(
             """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s

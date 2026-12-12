@@ -52,6 +52,7 @@ HOW = ("Keuangan (dompet dan catatan uang):\n"
        "- pembayaran pesanan masuk sendiri ke dompet: dompet tunai <nama> dan dompet transfer <nama>\n"
        "- laporan keuangan 2026 (laba per tahun); arus kas 2026 (uang masuk dan keluar per tahun)\n"
        "- laba rugi 2026 (rincian biaya per kategori)\n"
+       "- ubah kategori K-12 listrik (catatan lama dibatalkan, catatan baru dibuat; untuk catatan impor)\n"
        "- riwayat rekening BCA dari PDF e-Statement (Owner): ketik impor")
 
 _SPACES = re.compile(r"\s+")
@@ -68,6 +69,7 @@ _NEW_WALLET = re.compile(r"buat dompet\s+(?P<name>.+?)\s+(?P<kind>usaha|campuran
 _SALES_WALLET = re.compile(r"dompet\s+(?P<method>tunai|transfer)\s+(?P<name>.+)", re.IGNORECASE)
 _NEW_CATEGORY = re.compile(r"tambah kategori\s+(?P<side>usaha)\s+(?P<name>.+)", re.IGNORECASE)
 _CANCEL = re.compile(r"batal uang\s+k-?(?P<number>[0-9]{1,9})", re.IGNORECASE)
+_RECATEGORIZE = re.compile(r"ubah kategori\s+k-?(?P<number>[0-9]{1,9})\s+(?P<category>.+)", re.IGNORECASE)
 _NUMBER = re.compile(r"(?:rp\.?\s*)?(?P<num>[0-9][0-9.,]*)\s*(?P<unit>rb|ribu|k|jt|juta|m|miliar)?", re.IGNORECASE)
 _SCALE = {"rb": 1000, "ribu": 1000, "k": 1000, "jt": 1_000_000, "juta": 1_000_000,
           "m": 1_000_000_000, "miliar": 1_000_000_000}
@@ -116,6 +118,8 @@ def command_kind(text):
         return "new_category"
     if key.startswith("batal uang"):
         return "cancel"
+    if key.startswith("ubah kategori k"):
+        return "recategorize"
     if key.startswith("laporan keuangan"):
         return "report"
     if key.startswith("arus kas"):
@@ -265,6 +269,10 @@ class Finance:
                     return [Reply(actor.chat_id, self._sales_wallet(tx, text, wallets))]
                 if kind == "new_category":
                     return [Reply(actor.chat_id, self._new_category(tx, text))]
+                if kind == "recategorize" and not owner:
+                    return [Reply(actor.chat_id, OWNER_ONLY)]
+                if kind == "recategorize":
+                    return [Reply(actor.chat_id, self._recategorize(tx, actor, text))]
                 if kind == "cancel":
                     return self._cancel(tx, actor, text, wallets, access)
                 if kind == "move":
@@ -599,6 +607,29 @@ class Finance:
         body = f"K-{number} ({rupiah(entry['amount'])}, {entry['entry_date']:%d-%m-%Y}) dibatalkan"
         return self._with_notice(actor, access, f"✅ {body}. Saldo sudah dihitung ulang; ketik ulang bila perlu.",
                                  body)
+
+    def _recategorize(self, tx, actor, text):
+        """Moves a business entry to another category: the old entry is cancelled and recorded again with the
+        new category, so the amount, date, wallet and import stay the same. Owner only."""
+        match = _RECATEGORIZE.fullmatch(_SPACES.sub(" ", text.strip()))
+        if not match:
+            raise FinanceError("tulis ubah kategori K-12 listrik (nomornya ada di catatan uang)")
+        number = int(match["number"])
+        name = _SPACES.sub(" ", match["category"].strip()).casefold()
+        entry = tx.finance_entry(number)
+        if entry is None:
+            raise FinanceError(f"catatan K-{number} tidak ada")
+        if entry["cancelled"]:
+            raise FinanceError(f"K-{number} sudah dibatalkan")
+        if entry["to_wallet_id"] is not None:
+            raise FinanceError(f"K-{number} adalah pindah dompet, tidak punya kategori")
+        category = next((row[0] for row in tx.finance_categories()
+                         if row[1].casefold() == name and row[2] == "usaha"), None)
+        if category is None:
+            raise FinanceError(f"kategori {name} (usaha) tidak ada; ketik kategori untuk daftarnya")
+        new_number = tx.recategorize_finance_entry(number, category, operator_reference(actor.user_id))
+        return (f"✅ K-{number} ({rupiah(entry['amount'])}, {entry['entry_date']:%d-%m-%Y}) pindah ke kategori "
+                f"{name}. Catatan lama dibatalkan, catatan baru K-{new_number}. Saldo tidak berubah.")
 
     @staticmethod
     def _with_notice(actor, access, reply, body):
