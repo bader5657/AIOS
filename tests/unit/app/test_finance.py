@@ -294,6 +294,7 @@ class ReportTests(unittest.TestCase):
                       "categories": list(CATEGORIES), "entries": [], "sales": {},
                       "report": {"sales": [("tunai", 3_000_000, 2), ("transfer", 7_000_000, 3)],
                                  "receipts": 4_000_000, "products": 1_000_000, "expenses": 2_500_000, "uncategorized": 700_000,
+                                 "usaha": [("bahan baku", "OUT", 6_500_000)],
                                  "bank": [(1, "usaha", "IN", 12_000_000), (1, "usaha", "OUT", 9_000_000)]}}
 
         @contextmanager
@@ -312,6 +313,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Biaya usaha (tanpa bahan baku, modal, dan lain-lain): Rp2.500.000", text)
         self.assertIn("Belum dikategorikan (lain-lain, tercatat, tidak masuk laba): Rp700.000", text)
         self.assertIn("Laba perkiraan: Rp2.500.000", text)
+        self.assertIn("Transfer ke supplier tanpa barang masuk (perkiraan, perlu dicek, tidak masuk laba): "
+                      "Rp2.500.000", text)
         self.assertIn("masuk Rp12.000.000, keluar Rp9.000.000", text)
 
     def test_the_report_is_owner_only(self):
@@ -331,8 +334,9 @@ class CashFlowTests(unittest.TestCase):
                                  "receipts": 4_000_000, "products": 1_000_000, "expenses": 2_500_000,
                                  "uncategorized": 700_000,
                                  "usaha": [("penjualan", "IN", 9_000_000), ("modal", "IN", 5_000_000),
+                                           ("bahan baku", "OUT", 6_500_000),
                                            ("modal", "OUT", 1_000_000), ("lain-lain", "IN", 300_000),
-                                           ("lain-lain", "OUT", 700_000), ("bahan baku", "OUT", 4_000_000),
+                                           ("lain-lain", "OUT", 700_000),
                                            ("sewa", "IN", 200_000)],
                                  "bank": [(1, "usaha", "IN", 12_000_000), (1, "usaha", "OUT", 9_000_000)]}}
 
@@ -349,9 +353,10 @@ class CashFlowTests(unittest.TestCase):
         self.assertIn("Masuk dari penjualan (pembayaran pesanan): Rp10.000.000", text)
         self.assertIn("Masuk lain usaha: Rp200.000", text)
         self.assertIn("Keluar untuk pembelian bahan (barang masuk): Rp4.000.000", text)
-        self.assertIn("Arus kas usaha bersih: Rp2.700.000", text)
+        self.assertIn("Arus kas usaha bersih (sudah termasuk transfer supplier yang perlu dicek): Rp200.000", text)
         self.assertIn("Modal masuk Rp5.000.000, modal keluar Rp1.000.000", text)
         self.assertIn("Belum dikategorikan: masuk Rp300.000, keluar Rp700.000", text)
+        self.assertIn("Transfer ke supplier tanpa barang masuk (perkiraan, perlu dicek): Rp2.500.000", text)
         self.assertIn("masuk Rp12.000.000, keluar Rp9.000.000", text)
 
     def test_cash_flow_is_owner_only_and_the_year_defaults_to_this_year(self):
