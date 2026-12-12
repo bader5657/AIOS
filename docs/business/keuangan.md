@@ -78,7 +78,11 @@ dibatalkan. Akibatnya:
 
 Catatan hanya bisa ditambah dan dibatalkan, tidak diubah atau dihapus. Hak
 database bot membatasi hal ini, dan bot menolak berjalan bila haknya
-berlebih.
+berlebih. Satu pengecualian (Owner 2026-12-12, pilihan B): kategori catatan
+hasil impor BCA bisa diubah (`ubah kategori K-12 listrik`) tanpa membatalkan
+catatan. Jumlah, tanggal, dompet, dan keterangan tidak bisa diubah. Siapa dan
+kapan kategorinya diubah dicatat di catatan itu (migrasi 0030, trigger di
+database yang menjaga aturan ini).
 
 Belum termasuk K1 (tahap berikutnya): laporan (K2), dashboard (K3), dan
 penasihat (K5). Otak belum mengenal
@@ -150,8 +154,7 @@ Cara kerja:
 - Catatan hasil impor bernomor K-… seperti catatan ketikan, tampil di
   `catatan uang`, dan bisa dibatalkan satu per satu dengan `batal uang K-12`.
 
-Belum termasuk (usulan berikutnya, menunggu keputusan Owner): mengubah
-kategori catatan hasil impor tanpa membatalkannya, mengenali tarik tunai
+Belum termasuk (usulan berikutnya, menunggu keputusan Owner): mengenali tarik tunai
 ATM sebagai pindah ke dompet tunai, dan memisahkan usaha dan pribadi.
 
 ## Pemasangan K1-a
