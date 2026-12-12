@@ -50,10 +50,12 @@ HOW = ("Keuangan (dompet dan catatan uang):\n"
        "- kategori (bahan baku, gaji, listrik, ...) dibaca dari keterangan; ketik kategori untuk daftarnya.\n"
        "- catatan uang: 15 catatan terakhir; salah catat: batal uang K-12 lalu ketik ulang\n"
        "- pembayaran pesanan masuk sendiri ke dompet: dompet tunai <nama> dan dompet transfer <nama>\n"
+       "- laporan keuangan 2026 (laba per tahun); arus kas 2026 (uang masuk dan keluar per tahun)\n"
        "- riwayat rekening BCA dari PDF e-Statement (Owner): ketik impor")
 
 _SPACES = re.compile(r"\s+")
 _YEAR = re.compile(r"laporan keuangan\s+(?P<year>20[0-9]{2})")
+_CASH_YEAR = re.compile(r"arus kas\s+(?P<year>20[0-9]{2})")
 _AMOUNT = (r"(?:rp\.?\s*)?[0-9][0-9.,]*(?:\s*(?:rb|ribu|k|jt|juta|m|miliar)\b)?")
 _ENTRY = re.compile(r"(?P<verb>masuk|keluar)\s+(?P<amount>" + _AMOUNT + r")(?P<rest>.*)", re.IGNORECASE)
 _MOVE = re.compile(r"pindah\s+(?P<amount>" + _AMOUNT + r")\s+dari\s+(?P<from>.+?)\s+ke\s+(?P<to>.+)",
@@ -114,6 +116,8 @@ def command_kind(text):
         return "cancel"
     if key.startswith("laporan keuangan"):
         return "report"
+    if key.startswith("arus kas"):
+        return "cashflow"
     if re.match(r"(?:masuk|keluar|pindah)\s+(?:rp\.?\s*)?[0-9]", key):
         return "move" if key.startswith("pindah") else "entry"
     return None
@@ -241,6 +245,10 @@ class Finance:
                     return [Reply(actor.chat_id, OWNER_ONLY)]
                 if kind == "report":
                     return [Reply(actor.chat_id, self._report(tx, text, wallets))]
+                if kind == "cashflow" and not owner:
+                    return [Reply(actor.chat_id, OWNER_ONLY)]
+                if kind == "cashflow":
+                    return [Reply(actor.chat_id, self._cashflow(tx, text, wallets))]
                 if kind in ("new_wallet", "sales_wallet", "new_category") and not owner:
                     return [Reply(actor.chat_id, OWNER_ONLY)]
                 if kind == "new_wallet":
@@ -402,6 +410,45 @@ class Finance:
                 f"keluar {rupiah(bank_out)}.\n"
                 "Transfer pelanggan dan supplier di mutasi bank tidak dihitung lagi, karena sudah ada di "
                 "penjualan dan pembelian. Modal dan pindah dompet bukan laba.")
+
+    def _cashflow(self, tx, text, wallets):
+        """Yearly cash flow of the business: money that really came in and went out, per year. Capital and
+        uncategorized entries are shown apart and are not part of the business net. Pindah dompet is not in
+        it, because it never leaves the business."""
+        match = _CASH_YEAR.search(_key(text))
+        year = int(match["year"]) if match else self._today().year
+        start, end = date(year, 1, 1), date(year + 1, 1, 1)
+        sales = sum((Decimal(total or 0) for _, total, _ in tx.sales_payments_between(start, end)), Decimal(0))
+        receipts = Decimal(tx.purchase_total(start, end) or 0)
+        products = Decimal(tx.product_purchases_between(start, end) or 0)
+        expenses = Decimal(tx.finance_expenses_between(start, end) or 0)
+        uncategorized_out = Decimal(tx.finance_uncategorized_between(start, end) or 0)
+        usaha = {(name, kind): Decimal(total) for name, kind, total in tx.finance_usaha_totals(start, end)}
+        other_in = sum((total for (name, kind), total in usaha.items()
+                        if kind == "IN" and name not in ("penjualan", "modal", OTHER)), Decimal(0))
+        uncategorized_in = usaha.get((OTHER, "IN"), Decimal(0))
+        capital_in = usaha.get(("modal", "IN"), Decimal(0))
+        capital_out = usaha.get(("modal", "OUT"), Decimal(0))
+        net = sales + other_in - receipts - products - expenses
+        bank = {w.wallet_id for w in wallets if w.kind == "campuran"}
+        bank_in = bank_out = Decimal(0)
+        for wallet_id, _, kind, total in tx.finance_totals(start, end):
+            if wallet_id in bank and kind == "IN":
+                bank_in += Decimal(total)
+            if wallet_id in bank and kind == "OUT":
+                bank_out += Decimal(total)
+        return (f"Arus kas usaha {year} (per tahun)\n"
+                f"Masuk dari penjualan (pembayaran pesanan): {rupiah(sales)}\n"
+                f"Masuk lain usaha: {rupiah(other_in)}\n"
+                f"Keluar untuk pembelian bahan (barang masuk): {rupiah(receipts)}\n"
+                f"Keluar untuk pembelian produk jadi: {rupiah(products)}\n"
+                f"Keluar untuk biaya usaha: {rupiah(expenses)}\n"
+                f"Arus kas usaha bersih: {rupiah(net)}\n"
+                f"Modal masuk {rupiah(capital_in)}, modal keluar {rupiah(capital_out)} (bukan laba).\n"
+                f"Belum dikategorikan: masuk {rupiah(uncategorized_in)}, keluar {rupiah(uncategorized_out)} "
+                "(tercatat, tidak masuk arus kas usaha).\n"
+                f"Pembanding mutasi BCA: masuk {rupiah(bank_in)}, keluar {rupiah(bank_out)} "
+                "(tidak dihitung ke arus kas).")
 
     # Recording.
 

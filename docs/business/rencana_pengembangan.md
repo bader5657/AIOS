@@ -344,8 +344,11 @@ O1 dan O1c selesai 2026-12-11. Langkah berikut sesuai keputusan Owner:
 dan catatan uang selesai. K1-b impor PDF e-Statement BCA selesai (Owner, 2026-12-12): Januari, Maret, dan
 April 2026 diimpor ke dompet BCA lewat bot. Dengan keputusan Owner, bagian Poket Rupiah Menabung tidak dibaca
 bot; rekap yang dipakai adalah rekap rekening utama yang pertama (branch `k1b-rekap-pertama`, PR #428).
-Berikutnya: K2 (laporan keuangan per tahun, dibaca dari penjualan, pembelian, dan biaya; mutasi bank sebagai
-bukti pendukung).
+K2 laporan keuangan per tahun selesai (`laporan keuangan 2026`, PR #431; lain-lain di luar laba, PR #432).
+K2 arus kas per tahun (`arus kas 2026`): uang masuk dan keluar usaha; modal dan lain-lain ditampilkan terpisah,
+mutasi bank hanya pembanding.
+Berikutnya dalam K2: laporan laba rugi formal, neraca (perlu saldo aset dan kewajiban yang belum ada di sistem),
+dan rekap pagi keuangan.
 
 Masih terbuka untuk Owner: stok minus Inner EF Pelangi dan Inner EF Lea
 (`update stok`), N3 kop usaha (pilihan), uji tombol Ganti PO (menunggu PO
