@@ -53,6 +53,7 @@ HOW = ("Keuangan (dompet dan catatan uang):\n"
        "- riwayat rekening BCA dari PDF e-Statement (Owner): ketik impor")
 
 _SPACES = re.compile(r"\s+")
+_YEAR = re.compile(r"laporan keuangan\s+(?P<year>20[0-9]{2})")
 _AMOUNT = (r"(?:rp\.?\s*)?[0-9][0-9.,]*(?:\s*(?:rb|ribu|k|jt|juta|m|miliar)\b)?")
 _ENTRY = re.compile(r"(?P<verb>masuk|keluar)\s+(?P<amount>" + _AMOUNT + r")(?P<rest>.*)", re.IGNORECASE)
 _MOVE = re.compile(r"pindah\s+(?P<amount>" + _AMOUNT + r")\s+dari\s+(?P<from>.+?)\s+ke\s+(?P<to>.+)",
@@ -111,6 +112,8 @@ def command_kind(text):
         return "new_category"
     if key.startswith("batal uang"):
         return "cancel"
+    if key.startswith("laporan keuangan"):
+        return "report"
     if re.match(r"(?:masuk|keluar|pindah)\s+(?:rp\.?\s*)?[0-9]", key):
         return "move" if key.startswith("pindah") else "entry"
     return None
@@ -234,6 +237,10 @@ class Finance:
                     return [Reply(actor.chat_id, self._categories(tx, owner))]
                 if kind == "recent":
                     return [Reply(actor.chat_id, self._recent(tx, wallets, owner))]
+                if kind == "report" and not owner:
+                    return [Reply(actor.chat_id, OWNER_ONLY)]
+                if kind == "report":
+                    return [Reply(actor.chat_id, self._report(tx, text, wallets))]
                 if kind in ("new_wallet", "sales_wallet", "new_category") and not owner:
                     return [Reply(actor.chat_id, OWNER_ONLY)]
                 if kind == "new_wallet":
@@ -365,6 +372,34 @@ class Finance:
             raise FinanceError(f"paling banyak {MAX_CATEGORIES} kategori")
         tx.add_finance_category(name, side)
         return f"✅ Kategori {name} ({side}) ditambahkan. Tulis kata itu di keterangan agar terbaca."
+
+    def _report(self, tx, text, wallets):
+        """Yearly profit estimate: sales, purchases and expenses, each counted once. Bank rows are only a
+        comparison, because transfers from customers and to suppliers are already in sales and purchases."""
+        match = _YEAR.search(_key(text))
+        year = int(match["year"]) if match else self._today().year
+        start, end = date(year, 1, 1), date(year + 1, 1, 1)
+        sales = sum((Decimal(total or 0) for _, total, _ in tx.sales_payments_between(start, end)), Decimal(0))
+        receipts = Decimal(tx.purchase_total(start, end) or 0)
+        products = Decimal(tx.product_purchases_between(start, end) or 0)
+        expenses = Decimal(tx.finance_expenses_between(start, end) or 0)
+        bank = {w.wallet_id for w in wallets if w.kind == "campuran"}
+        totals = tx.finance_totals(start, end)
+        bank_in = sum((Decimal(total) for wallet_id, _, kind, total in totals
+                       if wallet_id in bank and kind == "IN"), Decimal(0))
+        bank_out = sum((Decimal(total) for wallet_id, _, kind, total in totals
+                        if wallet_id in bank and kind == "OUT"), Decimal(0))
+        profit = sales - receipts - products - expenses
+        return (f"Laporan usaha {year} (per tahun, perkiraan laba)\n"
+                f"Penjualan (pembayaran pesanan): {rupiah(sales)}\n"
+                f"Pembelian bahan (barang masuk): {rupiah(receipts)}\n"
+                f"Pembelian produk jadi: {rupiah(products)}\n"
+                f"Biaya usaha (tanpa bahan baku dan modal): {rupiah(expenses)}\n"
+                f"Laba perkiraan: {rupiah(profit)}\n"
+                f"Pembanding mutasi BCA (tidak dihitung ke laba): masuk {rupiah(bank_in)}, "
+                f"keluar {rupiah(bank_out)}.\n"
+                "Transfer pelanggan dan supplier di mutasi bank tidak dihitung lagi, karena sudah ada di "
+                "penjualan dan pembelian. Modal dan pindah dompet bukan laba.")
 
     # Recording.
 
