@@ -352,6 +352,8 @@ di laporan; tidak masuk laba, tetapi sudah dikurangkan di arus kas bersih (uang 
 perkiraan: transfer bahan baku dikurangi barang masuk yang ada harganya.
 K2 laba rugi per tahun (`laba rugi 2026`): pendapatan, harga pokok, laba kotor, biaya per kategori, dan laba
 bersih. Angka laba bersih sama dengan laporan keuangan. Owner only.
+Ubah kategori catatan (`ubah kategori K-12 listrik`, Owner saja): catatan lama dibatalkan dan dicatat ulang dengan
+kategori baru, tanpa mengubah catatan yang ada. Dipakai untuk merapikan "belum dikategorikan" dari impor BCA.
 Berikutnya dalam K2: neraca (perlu saldo aset dan kewajiban yang belum ada di sistem),
 dan rekap pagi keuangan.
 
