@@ -1788,6 +1788,14 @@ class _Transaction:
                WHERE e.entry_number = %s AND (c.side IS NULL OR c.side = 'usaha')
                FOR UPDATE OF e""", (number,))
 
+    def finance_uncategorized_imports(self, limit):
+        """Live imported entries still in lain-lain, newest first: (number, kind, amount, date, note, total)."""
+        return self.connection.execute(
+            """SELECT e.entry_number, e.kind, e.amount, e.entry_date, e.note, count(*) OVER ()
+               FROM finance_entries e JOIN finance_categories c USING (category_id)
+               WHERE e.cancelled_at IS NULL AND e.source = 'import' AND c.side = 'usaha' AND c.name = 'lain-lain'
+               ORDER BY e.entry_date DESC, e.entry_number DESC LIMIT %s""", (limit,)).fetchall()
+
     def set_finance_entry_category(self, number, category_id, actor_reference):
         """Owner 2026-12-12: the category of a live imported entry changes in place. The database trigger
         (0030) allows nothing else to change. True when the entry was changed."""

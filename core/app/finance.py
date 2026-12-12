@@ -36,6 +36,7 @@ NAME_LIMIT = 40
 NOTE_LIMIT = 200
 RECENT = 15
 OTHER = "lain-lain"
+UNCATEGORIZED_SHOWN = 30
 NOT_READY = "Keuangan belum dipasang di server (migrasi 0028)."
 OWNER_ONLY = "Hanya Owner yang bisa melakukan ini."
 HOW = ("Keuangan (dompet dan catatan uang):\n"
@@ -53,6 +54,7 @@ HOW = ("Keuangan (dompet dan catatan uang):\n"
        "- laporan keuangan 2026 (laba per tahun); arus kas 2026 (uang masuk dan keluar per tahun)\n"
        "- laba rugi 2026 (rincian biaya per kategori)\n"
        "- ubah kategori K-12 listrik (hanya untuk catatan impor BCA)\n"
+       "- belum dikategorikan: catatan impor BCA yang masih lain-lain, dengan nomornya\n"
        "- riwayat rekening BCA dari PDF e-Statement (Owner): ketik impor")
 
 _SPACES = re.compile(r"\s+")
@@ -120,6 +122,8 @@ def command_kind(text):
         return "cancel"
     if key.startswith("ubah kategori k"):
         return "recategorize"
+    if key == "belum dikategorikan":
+        return "uncategorized"
     if key.startswith("laporan keuangan"):
         return "report"
     if key.startswith("arus kas"):
@@ -269,6 +273,10 @@ class Finance:
                     return [Reply(actor.chat_id, self._sales_wallet(tx, text, wallets))]
                 if kind == "new_category":
                     return [Reply(actor.chat_id, self._new_category(tx, text))]
+                if kind == "uncategorized" and not owner:
+                    return [Reply(actor.chat_id, OWNER_ONLY)]
+                if kind == "uncategorized":
+                    return [Reply(actor.chat_id, self._uncategorized(tx))]
                 if kind == "recategorize" and not owner:
                     return [Reply(actor.chat_id, OWNER_ONLY)]
                 if kind == "recategorize":
@@ -607,6 +615,20 @@ class Finance:
         body = f"K-{number} ({rupiah(entry['amount'])}, {entry['entry_date']:%d-%m-%Y}) dibatalkan"
         return self._with_notice(actor, access, f"✅ {body}. Saldo sudah dihitung ulang; ketik ulang bila perlu.",
                                  body)
+
+    def _uncategorized(self, tx):
+        """Imported entries still in lain-lain, newest first, with their numbers for ubah kategori."""
+        rows = tx.finance_uncategorized_imports(UNCATEGORIZED_SHOWN)
+        if not rows:
+            return "Tidak ada catatan impor yang belum dikategorikan."
+        total = rows[0][5]
+        lines = [f"Belum dikategorikan: {total} catatan impor" + (f" (menampilkan {len(rows)} terbaru)." if total > len(rows) else ".")]
+        for number, kind, amount, day, note, _ in rows:
+            label = "masuk" if kind == "IN" else "keluar"
+            text = " ".join((note or "").split())[:40] or "-"
+            lines.append(f"K-{number} {day:%d-%m-%Y} {label} {rupiah(amount)} {text}")
+        lines.append("Ubah kategorinya dengan: ubah kategori K-<nomor> <kategori>, mis. ubah kategori K-12 listrik.")
+        return "\n".join(lines)
 
     def _recategorize(self, tx, actor, text):
         """Changes the category of an imported business entry in place (Owner 2026-12-12). Amount, date,
