@@ -355,6 +355,8 @@ bersih. Angka laba bersih sama dengan laporan keuangan. Owner only.
 Ubah kategori catatan impor BCA (`ubah kategori K-12 listrik`, Owner saja, pilihan B 2026-12-12): kategori diubah
 langsung tanpa membatalkan catatan; dijaga trigger di database (migrasi 0030). Catatan ketikan biasa tidak bisa diubah
 kategorinya (batal lalu catat ulang).
+Perintah `belum dikategorikan` (Owner saja): daftar catatan impor BCA yang masih lain-lain, dengan nomor K-,
+supaya nomornya mudah dicari untuk `ubah kategori`. Menampilkan 30 terbaru.
 Berikutnya dalam K2: neraca (perlu saldo aset dan kewajiban yang belum ada di sistem),
 dan rekap pagi keuangan.
 

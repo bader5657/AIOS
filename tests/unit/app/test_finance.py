@@ -132,6 +132,13 @@ class FakeTx:
     def cancel_finance_entry(self, entry_id, reference):
         self.s["entries"][entry_id - 1]["cancelled"] = True
 
+    def finance_uncategorized_imports(self, limit):
+        cats = {c[0]: c for c in self.s["categories"]}
+        rows = [e for e in self.s["entries"] if not e["cancelled"] and e.get("source") == "import"
+                and cats[e["category_id"]][1] == "lain-lain"]
+        rows.sort(key=lambda e: (e["day"], e["number"]), reverse=True)
+        return [(e["number"], e["kind"], e["amount"], e["day"], e["note"], len(rows)) for e in rows[:limit]]
+
     def set_finance_entry_category(self, number, category_id, reference):
         entry = self.s["entries"][number - 1]
         if entry["cancelled"] or entry.get("source") != "import":
@@ -454,6 +461,43 @@ class RecategorizeTests(unittest.TestCase):
     def test_only_the_owner_can_change_a_category(self):
         self.assertEqual([reply.text for reply in self.app.handle(ADMIN, "ubah kategori K-1 listrik")], [OWNER_ONLY])
         self.assertEqual(self.store["entries"][0]["category_id"], lain_lain_id())
+
+
+class UncategorizedTests(unittest.TestCase):
+    def setUp(self):
+        self.store = {"owner": (42, True), "ready": True, "members": {8: ("admin", "Ani")},
+                      "wallets": [(1, "BCA", "campuran", 0, date(2026, 1, 1), None)],
+                      "categories": list(CATEGORIES), "sales": {},
+                      "entries": [dict(number=1, kind="OUT", amount=850_000, day=date(2026, 1, 5), wallet_id=1,
+                                       to_wallet_id=None, category_id=lain_lain_id(), note="PLN MOBILE",
+                                       reference="imp", cancelled=False, source="import"),
+                                  dict(number=2, kind="OUT", amount=100_000, day=TODAY, wallet_id=1,
+                                       to_wallet_id=None, category_id=lain_lain_id(), note="ketikan",
+                                       reference="x", cancelled=False, source="manual"),
+                                  dict(number=3, kind="OUT", amount=400_000, day=date(2026, 2, 3), wallet_id=1,
+                                       to_wallet_id=None, category_id=category_id("listrik"), note="sudah",
+                                       reference="imp", cancelled=False, source="import")]}
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        self.app = Finance(transactions, today=lambda: TODAY)
+
+    def test_lists_uncategorized_imports_with_their_numbers(self):
+        self.assertEqual(command_kind("belum dikategorikan"), "uncategorized")
+        text = self.app.handle(OWNER, "belum dikategorikan")[0].text
+        self.assertIn("Belum dikategorikan: 1 catatan impor.", text)
+        self.assertIn("K-1 05-01-2026 keluar Rp850.000 PLN MOBILE", text)
+        self.assertNotIn("K-2", text)
+        self.assertNotIn("K-3", text)
+        self.assertIn("ubah kategori K-<nomor> <kategori>", text)
+
+    def test_listing_is_owner_only_and_empty_is_said(self):
+        self.assertEqual([reply.text for reply in self.app.handle(ADMIN, "belum dikategorikan")], [OWNER_ONLY])
+        self.store["entries"][0]["category_id"] = category_id("listrik")
+        self.assertEqual(self.app.handle(OWNER, "belum dikategorikan")[0].text,
+                         "Tidak ada catatan impor yang belum dikategorikan.")
 
 
 if __name__ == "__main__":
