@@ -4,6 +4,12 @@
 
 Added
 
+- Bukti transfer dari foto (`docs/business/keuangan.md`, no migration, on with keuangan): a photo captioned
+  `bukti transfer` (or a reply to a photo) is read by the LOCAL AI only (Ollama; never Claude or AI Router);
+  the bot recommends pemasukan (payment of a matched customer's open order) or pengeluaran (bahan baku for a
+  matched supplier) with [Ya] / [Ubah] / [Batal], and asks with choices when nothing matches; a press runs the
+  existing `masuk` / `keluar` / `bayar P-…` command; nothing is saved before a press; Owner and Admins only;
+  optional `AIOS_FINANCE_OWN_NAMES` in runtime.env
 - Baca produk (`docs/business/baca_produk.md`, no migration, on with produk and photo reading, Owner 2026-12-14): a
   photo of a handwritten product list captioned `baca produk` (or a reply to a photo) is read by the same photo
   readers; one row becomes one product (name, box size, sheet and out); each sheet is matched by AIOS to one

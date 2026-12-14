@@ -321,6 +321,11 @@ dulu"), selesai (PR #411), aktif di server 2026-12-11 (uji `ubah tanggal P-1
 
 Keputusan Owner 2026-12-15: kode keuangan (bukti transfer dan mutasi) dikerjakan di proyek AIOS – Keuangan di Duet, bukan di sesi Claude Code. Tanpa data asli di Duet; pembacaan foto keuangan tetap AI lokal di server (`keuangan.md`, bagian "Tempat kerja kode keuangan").
 
+Bukti transfer dari foto (`keuangan.md`, bagian "Bukti transfer dari foto"; tanpa migrasi): foto berketerangan
+`bukti transfer` dibaca AI lokal saja, usulan pemasukan / pengeluaran dengan tombol Ya / Ubah. Dibuat di PR
+(menunggu Owner), belum diuji di server. Berikutnya: Q1a/Q1b (pengenal jenis foto, AI lokal untuk foto tanpa
+keterangan), lalu Q1c (bukti transfer dari pengenal diteruskan ke pembaca ini).
+
 ## AIOS v1 – Admin usaha selesai (2026-12-11)
 
 Owner 2026-12-10: "kita selesaikan aios v1 dulu saja". Admin usaha (barang

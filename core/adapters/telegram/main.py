@@ -56,6 +56,11 @@ from core.adapters.telegram.finance_import import (
     handle_finance_import,
     handle_finance_import_callback,
 )
+from core.adapters.telegram.transfer_proof import (
+    configured_transfer_proof,
+    handle_transfer_proof,
+    handle_transfer_proof_callback,
+)
 from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
 from core.adapters.telegram.products import configured_products, handle_products, handle_products_callback
 from core.adapters.telegram.sales import configured_sales, handle_sales, handle_sales_callback
@@ -110,6 +115,9 @@ async def route_business(update, context):
         return True
     # Before every photo/file reader: an e-Statement PDF stays here (never archived, never to an AI).
     if await handle_finance_import(update, getattr(context, "bot_data", {}).get("finance_import")):
+        return True
+    # Before every other photo reader: a transfer receipt is read by the local AI only.
+    if await handle_transfer_proof(update, getattr(context, "bot_data", {}).get("transfer_proof"), reader):
         return True
     if await handle_finance(update, getattr(context, "bot_data", {}).get("finance")):
         return True
@@ -222,6 +230,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await handle_finance_import_callback(update, getattr(context, "bot_data", {}).get("finance_import")):
         return
+    if await handle_transfer_proof_callback(update, getattr(context, "bot_data", {}).get("transfer_proof")):
+        return
     if await handle_suppliers_callback(update, getattr(context, "bot_data", {}).get("suppliers")):
         return
     if await handle_sales_callback(update, getattr(context, "bot_data", {}).get("sales")):
@@ -291,6 +301,7 @@ def main():
     app.bot_data["product_stock"] = configured_product_stock()
     app.bot_data["sales"] = configured_sales()
     app.bot_data["admin_brain"] = configured_admin_brain()
+    app.bot_data["transfer_proof"] = configured_transfer_proof(app.bot_data["finance"], app.bot_data["sales"])
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -344,6 +355,13 @@ def main():
     )
     print(
         "Material usage: " + ("enabled" if app.bot_data["material_usage"] is not None else "DISABLED"),
+        flush=True,
+    )
+    print(
+        "Transfer proof photos: "
+        + ("DISABLED" if app.bot_data["transfer_proof"] is None
+           else "enabled (local AI only)" if app.bot_data["goods_photo_reader"] is not None
+           else "enabled (photo reading off)"),
         flush=True,
     )
     print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)
