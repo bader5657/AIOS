@@ -133,7 +133,8 @@ async def _read_photo_steps(message, source, actor, service, reader):
         del image
         # Journal only that it happened: never the photo, names or amounts.
         print("Transfer proof: read with local AI", flush=True)
-        replies = await asyncio.to_thread(service.prepare, actor, reading)
+        caption = getattr(source, "caption", None) if source is message else getattr(message, "text", None)
+        replies = await asyncio.to_thread(service.prepare, actor, reading, caption)
     except Exception:
         await message.reply_text(PHOTO_FAILURE, parse_mode=None)
         return

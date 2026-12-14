@@ -4,6 +4,9 @@
 
 Added
 
+- Bukti transfer: captions `pemasukan` / `pengeluaran` fix the direction (Owner 2026-12-14); a possible double
+  (same direction, amount and date in finance entries, order payments, or a photo still waiting) is shown as
+  "Mungkin dobel" and never gets a one-tap Ya
 - Pengenal jenis foto Q1a–Q1c (`docs/business/pengenal_jenis_foto.md`, no migration, off unless
   `AIOS_PHOTO_CLASSIFIER_ENABLED=1`): a photo without a caption from the Owner or an active member is looked at
   by the LOCAL AI only (`qwen3.5:4b` by default, `AIOS_PHOTO_CLASSIFIER_MODEL`); the guess (surat jalan, nota,

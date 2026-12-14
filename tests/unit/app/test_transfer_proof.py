@@ -8,7 +8,7 @@ from unittest.mock import Mock
 from core.app.business_members import Reply
 from core.app.customer_registration import Actor
 from core.app.transfer_proof import (
-    HOW, NOT_READY, ONLY_DECIDERS, TransferProofs, command_kind, is_callback, is_photo_request, money,
+    HOW, NOT_READY, ONLY_DECIDERS, TransferProofs, caption_direction, command_kind, is_callback, is_photo_request, money,
     proof_from_reading, same_name,
 )
 
@@ -52,6 +52,12 @@ class FakeTx:
     def customers(self):
         return [("c1", "Toko Contoh Satu", "Kota Uji"), ("c2", "Pelanggan Dua", "Kota Uji")] + self.s.get("more", [])
 
+    def finance_same_entries(self, kind, amount, day):
+        return [n for n, k, a, d in self.s.get("entries", []) if (k, a, d) == (kind, amount, day)]
+
+    def finance_sales_payments(self, start, end):
+        return [(d, a, m) for d, a, m in self.s.get("payments", []) if start <= d < end]
+
     def suppliers(self):
         return [(1, "CV Karton Uji"), (2, "PT Kertas Contoh")]
 
@@ -69,8 +75,10 @@ WALLETS = [(1, "Kas Toko", "usaha", Decimal(0), date(2026, 1, 1), "tunai"),
            (2, "BCA", "campuran", Decimal(0), date(2026, 1, 1), "transfer")]
 
 
-def service(orders=(), wallets=WALLETS, own=(), ready=True, sales=True, more=()):
-    state = {"wallets": list(wallets), "orders": list(orders), "ready": ready, "more": list(more)}
+def service(orders=(), wallets=WALLETS, own=(), ready=True, sales=True, more=(), entries=(), payments=(),
+            clock=lambda: 0.0):
+    state = {"wallets": list(wallets), "orders": list(orders), "ready": ready, "more": list(more),
+             "entries": list(entries), "payments": list(payments)}
 
     @contextmanager
     def transactions():
@@ -80,7 +88,7 @@ def service(orders=(), wallets=WALLETS, own=(), ready=True, sales=True, more=())
     finance.handle.return_value = [Reply(42, "✅ K-1 tercatat")]
     sales_service.handle.return_value = [Reply(42, "✅ Pembayaran tercatat.")]
     found = TransferProofs(transactions, finance, sales_service if sales else None, own_names=own,
-                           today=lambda: TODAY, clock=lambda: 0.0)
+                           today=lambda: TODAY, clock=clock)
     return found, finance, sales_service
 
 
@@ -133,6 +141,12 @@ class ParsingTests(unittest.TestCase):
             self.assertEqual(command_kind(text), "help")
         for text in ("transfer", "masuk 1jt modal", None, "bukti transfer 1jt"):
             self.assertFalse(is_photo_request(text))
+        for text, direction in (("pemasukan", "IN"), (" Pengeluaran ", "OUT"), ("bukti transfer", None)):
+            self.assertTrue(is_photo_request(text))
+            self.assertEqual(caption_direction(text), direction)
+        # Typed alone they are not this command: they stay with the other handlers.
+        self.assertIsNone(command_kind("pemasukan"))
+        self.assertIsNone(command_kind("pengeluaran"))
         self.assertTrue(is_callback("fbt:0123456789ab:y"))
         self.assertTrue(is_callback("fbt:0123456789ab:12"))
         self.assertFalse(is_callback("fbt:0123456789ab:x"))
@@ -237,6 +251,66 @@ class RecommendationTests(unittest.TestCase):
         # The preview stays usable: another choice still works.
         sales.handle.return_value = [Reply(42, "✅ Pembayaran tercatat.")]
         self.assertTrue(found.press(OWNER, f"fbt:{token}:y")[0].text.startswith("Dicatat"))
+
+    def test_the_caption_sets_the_direction(self):
+        found, finance, _ = service()
+        # Nothing on the paper says the direction; the caption does.
+        [reply] = found.prepare(OWNER, reading(recipient_name="CV KARTON UJI"), "pengeluaran")
+        self.assertIn("Usulan: PENGELUARAN · bahan baku", reply.text)
+        # The caption wins over a direction word read from the paper.
+        found, _, _ = service()
+        [reply] = found.prepare(OWNER, reading(direction_text="masuk", recipient_name="CV KARTON UJI"),
+                                "Pengeluaran")
+        self.assertIn("Usulan: PENGELUARAN · bahan baku", reply.text)
+        found, _, sales = service(orders=[order(7)])
+        [reply] = found.prepare(OWNER, reading(sender_name="TOKO CONTOH SATU"), "pemasukan")
+        self.assertIn("Usulan: PEMASUKAN · pembayaran pesanan P-0007", reply.text)
+        # Money in from someone unknown: still a question, income choices first.
+        found, _, _ = service(orders=[order(7)])
+        [reply] = found.prepare(OWNER, reading(sender_name="ORANG LAIN UJI"), "pemasukan")
+        self.assertIn("pengirim tidak cocok dengan pelanggan terdaftar", reply.text)
+        self.assertTrue(labels(reply)[0].startswith("⬇️"))
+        # A supplier name in a pemasukan is not taken as money out.
+        found, _, _ = service()
+        [reply] = found.prepare(OWNER, reading(sender_name="CV KARTON UJI"), "pemasukan")
+        self.assertNotIn("✅ Ya", labels(reply))
+
+    def test_a_possible_double_is_shown_and_never_one_tap(self):
+        found, finance, _ = service(entries=[(12, "OUT", Decimal(123456), date(2026, 12, 12))])
+        [reply] = found.prepare(OWNER, reading(direction_text="keluar", recipient_name="CV KARTON UJI"))
+        self.assertIn("Mungkin dobel: sudah ada catatan K-12 (keluar, jumlah dan tanggal sama).", reply.text)
+        self.assertIn("mungkin sudah tercatat, periksa dulu", reply.text)
+        self.assertNotIn("✅ Ya", labels(reply))
+        # Another day or direction is no double.
+        found, _, _ = service(entries=[(12, "IN", Decimal(123456), date(2026, 12, 12)),
+                                       (13, "OUT", Decimal(123456), date(2026, 12, 11))])
+        [reply] = found.prepare(OWNER, reading(direction_text="keluar", recipient_name="CV KARTON UJI"))
+        self.assertNotIn("dobel", reply.text)
+        self.assertIn("✅ Ya", labels(reply))
+
+    def test_doubles_with_order_payments_and_waiting_photos(self):
+        found, _, _ = service(orders=[order(7)], payments=[(date(2026, 12, 12), Decimal(123456), "transfer")])
+        [reply] = found.prepare(OWNER, reading(direction_text="masuk", sender_name="TOKO CONTOH SATU"))
+        self.assertIn("sudah ada 1 pembayaran pesanan dengan jumlah dan tanggal sama", reply.text)
+        self.assertNotIn("✅ Ya", labels(reply))
+        now = [0.0]
+        found, _, _ = service(clock=lambda: now[0])
+        found.prepare(OWNER, reading(direction_text="keluar", recipient_name="CV KARTON UJI"))
+        now[0] = 180.0
+        [reply] = found.prepare(OWNER, reading(direction_text="keluar", recipient_name="CV KARTON UJI"))
+        self.assertIn("foto dengan jumlah dan tanggal yang sama sedang menunggu jawaban (dikirim 3 menit lalu)",
+                      reply.text)
+        # From another person, and with an unreadable date that means today.
+        now[0] = 0.0
+        found, _, _ = service(clock=lambda: now[0])
+        found.prepare(ADMIN, reading(direction_text="keluar", recipient_name="CV KARTON UJI", date_text="14/12/2026"))
+        [reply] = found.prepare(OWNER, reading(direction_text="keluar", recipient_name="CV KARTON UJI", date_text=""))
+        self.assertIn("sedang menunggu jawaban", reply.text)
+        self.assertNotIn("✅ Ya", labels(reply))
+        # Unknown direction: both directions are checked.
+        found, _, _ = service(entries=[(12, "IN", Decimal(123456), date(2026, 12, 12))])
+        [reply] = found.prepare(OWNER, reading())
+        self.assertIn("K-12 (masuk", reply.text)
 
     def test_ubah_wallet_and_batal(self):
         found, finance, _ = service()

@@ -167,7 +167,8 @@ dompet usaha).
 | Perintah | Isi |
 |---|---|
 | foto dengan keterangan `bukti transfer` (atau `bukti tf`, `catat transfer`) | foto dibaca, lalu usulan dengan tombol Ya / Ubah / Batal |
-| balas foto yang sudah terkirim dengan `bukti transfer` | sama |
+| foto dengan keterangan `pemasukan` atau `pengeluaran` (Owner 2026-12-14) | sama, tetapi arahnya mengikuti kata itu; bot tidak menebak arah |
+| balas foto yang sudah terkirim dengan `bukti transfer`, `pemasukan`, atau `pengeluaran` | sama |
 | `bukti transfer` tanpa foto | cara pakai |
 
 Cara kerja:
@@ -196,6 +197,15 @@ Cara kerja:
   dari nama pemilik rekening Owner (opsional, `AIOS_FINANCE_OWN_NAMES` di
   `runtime.env`, dipisah koma), dan dari pelanggan / supplier yang cocok.
   Bila ketiganya tidak sama, bot bertanya.
+- **Kata Owner menang.** Dengan `pemasukan` hanya pelanggan yang dicocokkan,
+  dengan `pengeluaran` hanya supplier. Kata `pemasukan` / `pengeluaran` yang
+  diketik tanpa foto tidak diubah (tetap seperti sebelumnya).
+- **Cek dobel** (Owner 2026-12-14). Sebelum tombol muncul, bot mencari
+  catatan dengan arah, jumlah, dan tanggal yang sama: catatan uang (ketikan
+  atau impor PDF), pembayaran pesanan (untuk uang masuk), dan foto lain yang
+  masih menunggu jawaban. Bila ada, bot menulis "Mungkin dobel: …" dengan
+  nomor K-nya, dan tidak memberi tombol Ya sekali tekan: Owner memilih
+  sendiri dari daftar, atau Batal.
 - **Nama cocok** bila hurufnya sama tanpa PT / CV / UD / Toko / Bpk / Ibu,
   atau nama terdaftar muncul utuh di nama yang terbaca, atau nama yang
   terbaca terpotong bank (minimal dua kata dan awal nama terdaftar).
