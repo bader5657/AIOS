@@ -319,6 +319,8 @@ dikerjakan sebagai penutup AIOS v1 (Owner 2026-12-10: "kita selesaikan aios v1
 dulu"), selesai (PR #411), aktif di server 2026-12-11 (uji `ubah tanggal P-1
 31-02-2026` lulus: balasan memberi contoh perintah utuh).
 
+Keputusan Owner 2026-12-15: kode keuangan (bukti transfer dan mutasi) dikerjakan di proyek AIOS – Keuangan di Duet, bukan di sesi Claude Code. Tanpa data asli di Duet; pembacaan foto keuangan tetap AI lokal di server (`keuangan.md`, bagian "Tempat kerja kode keuangan").
+
 ## AIOS v1 – Admin usaha selesai (2026-12-11)
 
 Owner 2026-12-10: "kita selesaikan aios v1 dulu saja". Admin usaha (barang
