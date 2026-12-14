@@ -4,6 +4,12 @@
 
 Added
 
+- Pengenal jenis foto Q1a–Q1c (`docs/business/pengenal_jenis_foto.md`, no migration, off unless
+  `AIOS_PHOTO_CLASSIFIER_ENABLED=1`): a photo without a caption from the Owner or an active member is looked at
+  by the LOCAL AI only (`qwen3.5:4b` by default, `AIOS_PHOTO_CLASSIFIER_MODEL`); the guess (surat jalan, nota,
+  PO, bukti transfer, mutasi bank) comes with [Ya] / [Ubah] / [Batal], unsure answers become a question with
+  choices; Ya sends the photo to the existing reader as if captioned; a bank statement photo is never read.
+  The Ollama photo reader takes optional `max_side`, `think` and `keep_alive` (defaults unchanged)
 - Bukti transfer dari foto (`docs/business/keuangan.md`, no migration, on with keuangan): a photo captioned
   `bukti transfer` (or a reply to a photo) is read by the LOCAL AI only (Ollama; never Claude or AI Router);
   the bot recommends pemasukan (payment of a matched customer's open order) or pengeluaran (bahan baku for a
