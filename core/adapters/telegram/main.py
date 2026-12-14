@@ -57,7 +57,7 @@ from core.adapters.telegram.finance_import import (
     handle_finance_import_callback,
 )
 from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
-from core.adapters.telegram.products import configured_products, handle_products
+from core.adapters.telegram.products import configured_products, handle_products, handle_products_callback
 from core.adapters.telegram.sales import configured_sales, handle_sales, handle_sales_callback
 from core.adapters.telegram.suppliers import (
     configured_suppliers,
@@ -106,7 +106,7 @@ async def route_business(update, context):
     if await handle_suppliers(update, getattr(context, "bot_data", {}).get("suppliers")):
         return True
     # Before sisa bahan and goods receipt: the form has a "Bahan:" line.
-    if await handle_products(update, getattr(context, "bot_data", {}).get("products")):
+    if await handle_products(update, getattr(context, "bot_data", {}).get("products"), reader):
         return True
     # Before every photo/file reader: an e-Statement PDF stays here (never archived, never to an AI).
     if await handle_finance_import(update, getattr(context, "bot_data", {}).get("finance_import")):
@@ -225,6 +225,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_suppliers_callback(update, getattr(context, "bot_data", {}).get("suppliers")):
         return
     if await handle_sales_callback(update, getattr(context, "bot_data", {}).get("sales")):
+        return
+    if await handle_products_callback(update, getattr(context, "bot_data", {}).get("products")):
         return
     if await handle_purchase_order_callback(update, getattr(context, "bot_data", {}).get("purchase_order")):
         return

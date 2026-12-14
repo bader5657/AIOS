@@ -4,6 +4,13 @@
 
 Added
 
+- Baca produk (`docs/business/baca_produk.md`, no migration, on with produk and photo reading, Owner 2026-12-14): a
+  photo of a handwritten product list captioned `baca produk` (or a reply to a photo) is read by the same photo
+  readers; one row becomes one product (name, box size, sheet and out); each sheet is matched by AIOS to one
+  sheet in stock (size either way round, category and grammage when written); the preview marks each row ✅ or ⚠️
+  with the reason (sheet not in stock, several sheets of that size, size with a comma, no sheet on the row, out
+  unreadable, product already there) and sends the ⚠️ rows as forms to complete; [Simpan] / [Batal] (15 minutes,
+  once) saves only the ✅ rows, never changes an existing product; Owner and Admins only
 - Otak Admin usaha (`docs/business/otak_admin.md`, no migration, off unless `AIOS_BRAIN_ENABLED=1`): a sentence
   no command understood is turned by a local model (Qwen3.5 4B on the existing Ollama container) into one known
   Admin usaha command, checked by AIOS; a command that only reads runs at once and is named, one that changes
