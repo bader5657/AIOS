@@ -91,10 +91,8 @@ Pengenal tidak pernah memakai Claude atau AI Router, walaupun kuncinya ada di
 - Tidak yakin (AI bilang ragu, jawabannya tidak jelas, atau judul yang
   tercetak menunjuk jenis lain): bot langsung bertanya "Saya belum yakin ini
   foto apa. Pilih jenisnya:" dengan daftar enam jenis. Bot tidak menebak.
-- Setelah **Ya** atau memilih jenis, bot menyebut cara membacanya dengan
-  perintah yang sudah ada, mis. "balas (reply) foto itu dengan: barang
-  masuk". Bukti transfer dan mutasi: pembacanya belum ada, tidak ada yang
-  dicatat. Menyambungkan langsung ke pembaca adalah Q1b.
+- Setelah **Ya** atau memilih jenis, bot memberi rekomendasi (Q2, di bawah).
+  Bukti transfer dan mutasi: pembacanya belum ada, tidak ada yang dicatat.
 - Tombol berlaku 10 menit, sekali pakai, hanya untuk orang yang mengirim
   foto. Peran diperiksa lagi saat tombol ditekan.
 - AI hanya diminta judul kertas dan jenisnya, tidak menyalin angka, nama atau
@@ -102,6 +100,34 @@ Pengenal tidak pernah memakai Claude atau AI Router, walaupun kuncinya ada di
   `Photo kind: answered in N s` atau `Photo kind: local AI failed (...)`.
 - Satu foto dikenali satu per satu, antre bersama baca foto AI lokal (satu
   pekerjaan CPU sekaligus).
+
+### Q2: rekomendasi setelah jenis diketahui
+
+Setelah **Ya** atau memilih jenis dari daftar, bot memberi rekomendasi,
+seperti "Maksud Anda" di Otak (`otak_admin.md`):
+
+- **Maksud jelas** (satu perintah cocok): surat jalan → `barang masuk`,
+  PO → `catat po`.
+  ```
+  🧠 Maksud Anda:
+  barang masuk : baca foto ini sebagai surat jalan (barang masuk)
+  Hasil bacaan tetap lewat pratinjau dengan tombol Simpan / Batal.
+  [✅ Jalankan] [❌ Batal]
+  ```
+- **Maksud tidak jelas** (lebih dari satu perintah bisa dimaksud): bot
+  bertanya dengan **paling banyak 4 tombol**, termasuk Batal. Nota →
+  Pesanan (baca nota) / Nota tunai (jual langsung) / Batal. Tidak jelas →
+  Surat jalan / Nota pesanan / PO / Batal. Bot tidak menebak.
+- **Bukti transfer dan mutasi**: tidak ada tombol Jalankan, karena
+  pembacanya belum ada. Foto tidak dikirim ke AI luar dari sini.
+- **Jalankan** sama persis dengan membalas (reply) foto itu dengan
+  perintahnya. Pembaca yang sudah ada yang bekerja, dengan aturan dan
+  pratinjau Simpan / Batal miliknya. Perintah yang sudah ada tidak berubah.
+  Catatan: pembaca surat jalan, nota, dan PO boleh memakai Claude (aturan
+  lama). Jadi foto baru keluar server setelah Owner menekan Ya **dan**
+  Jalankan untuk jenis itu.
+- **Batal**: tidak ada yang dicatat. Tombol berlaku 10 menit, sekali pakai,
+  hanya untuk pengirim foto.
 
 Pengaturan di `runtime.env`:
 
@@ -115,7 +141,8 @@ Journal saat start: `Photo kind: enabled (local AI only)`. Telegram `status`:
 `AIOS_PHOTO_KIND_ENABLED=1`, lalu restart `aios`.
 
 Belum diuji di server: kecepatan dan ketepatan model lokal untuk menebak
-jenis (di CPU server, satu foto dengan `qwen2.5vl:7b` bisa beberapa menit).
+jenis (di CPU server, satu foto dengan `qwen2.5vl:7b` bisa beberapa menit),
+dan tombol Jalankan sampai pratinjau pembaca di Telegram sungguhan.
 
 ## Keputusan Owner (2026-12-15)
 

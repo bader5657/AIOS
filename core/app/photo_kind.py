@@ -4,8 +4,17 @@ A photo sent WITHOUT a caption is looked at to guess what paper it is:
 surat jalan, nota, PO, bukti transfer, mutasi, or tidak jelas. The guess is
 shown with [Ya] / [Ubah]; when the model is unsure the bot asks with the list
 of kinds instead of guessing. A guess never stores anything and never changes
-stock, money or orders. In Q1a the guess is not yet connected to the readers
-(Q1b): after [Ya] the bot says which caption reads the photo.
+stock, money or orders.
+
+Rekomendasi (rencana Q2): once the kind is confirmed ([Ya] or a choice from
+the list), the bot recommends what to do with the photo. When one existing
+command fits (surat jalan -> barang masuk, PO -> catat po) it is shown like
+the Otak's "Maksud Anda" with [Jalankan] / [Batal]; when more than one could
+be meant it asks with at most 4 choices (never guesses). [Jalankan] runs the
+existing command as a reply to the photo, so the existing reader answers with
+its own preview and [Simpan] / [Batal]: no command changes its behaviour.
+Bukti transfer and mutasi get no [Jalankan]: no reader exists for them, and
+the photo never goes to an outside AI from here.
 
 Hard rule (Owner 2026-12-15): the kind is not known before reading, and the
 photo may be a bukti transfer, so EVERY photo is looked at only by the local
@@ -17,6 +26,7 @@ import re
 import secrets
 import threading
 import time
+from typing import NamedTuple
 
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import _access
@@ -54,8 +64,24 @@ FAILED = ("🔎 Jenis foto belum bisa dikenali (AI lokal tidak menjawab). Foto t
 ASK = "🔎 Saya belum yakin ini foto apa. Pilih jenisnya:"
 STALE = "Tombol ini sudah tidak berlaku (lebih dari 10 menit atau sudah dipakai). Kirim fotonya lagi."
 NOTHING_SAVED = "Dari tebakan ini tidak ada yang disimpan."
+CANCELLED = "Dibatalkan. Foto tetap di arsip, tidak ada yang dicatat."
+PREVIEW_NOTE = "Hasil bacaan tetap lewat pratinjau dengan tombol Simpan / Batal."
+MAX_CHOICES = 4  # buttons in a question, Batal included (Owner brief Q2)
 
-DATA = re.compile(r"fj:(ya|ubah|pilih):([0-9a-f]{16})(?::([a-z_]{2,14}))?")
+# Rekomendasi (rencana Q2): existing commands that read a photo of each kind,
+# as (command, what it does). One entry: a clear recommendation. Several: ask.
+RECOMMEND = {
+    "surat_jalan": (("barang masuk", "baca foto ini sebagai surat jalan (barang masuk)"),),
+    "po": (("catat po", "baca foto ini sebagai PO"),),
+    "nota": (("baca nota", "Pesanan (baca nota)"), ("jual langsung", "Nota tunai (jual langsung)")),
+    "bukti_transfer": (),
+    "mutasi": (),
+    "tidak_jelas": (("barang masuk", "Surat jalan (barang masuk)"), ("baca nota", "Nota pesanan (baca nota)"),
+                    ("catat po", "PO (catat po)")),
+}
+COMMANDS = {command for options in RECOMMEND.values() for command, _ in options}
+
+DATA = re.compile(r"fj:(ya|ubah|pilih|jalan|batal):([0-9a-f]{16})(?::([a-z_]{2,14}|[0-9]))?")
 
 KIND_SCHEMA = {
     "type": "object",
@@ -126,9 +152,38 @@ def kind_buttons(token):
     return tuple(rows)
 
 
+def recommendation(kind, token):
+    """(text, buttons) after the kind is known: Maksud Anda, a question, or only a note."""
+    options = RECOMMEND[kind]
+    if not options:
+        return f"{LABELS[kind]}. {NEXT[kind]}", ()
+    if len(options) == 1:
+        command, meaning = options[0]
+        return (f"🧠 Maksud Anda:\n{command} : {meaning}\n\n{PREVIEW_NOTE} Tekan Jalankan bila benar, "
+                "atau Batal. (berlaku 10 menit)",
+                (("✅ Jalankan", f"fj:jalan:{token}:0"), ("❌ Batal", f"fj:batal:{token}")))
+    buttons = tuple(((meaning, f"fj:jalan:{token}:{number}"),) for number, (_, meaning) in enumerate(options))
+    buttons += ((("❌ Batal", f"fj:batal:{token}"),),)
+    assert len(buttons) <= MAX_CHOICES
+    return f"🧠 {LABELS[kind]}. Maksud Anda yang mana?\n{PREVIEW_NOTE}", buttons
+
+
+class _Kept(NamedTuple):
+    user_id: int
+    chat_id: int
+    kind: object  # None while the kind is not known (unsure guess)
+    until: float
+    photo: object
+    step: str = "guess"
+
+
 @dataclass(frozen=True)
 class Outcome:
+    """replies: send these; run: then put this command through the normal handlers
+    as a reply to `photo` (the photo message the adapter kept)."""
     replies: tuple = ()
+    run: str = None
+    photo: object = None
 
 
 class PhotoKinds:
@@ -152,8 +207,11 @@ class PhotoKinds:
             return DENIED
         return None
 
-    def recognize(self, actor, image):
-        """Outcome for an uncaptioned photo (call `allowed` first). Stores nothing."""
+    def recognize(self, actor, image, photo=None):
+        """Outcome for an uncaptioned photo (call `allowed` first). Stores nothing.
+
+        photo: the adapter's photo message, kept with the buttons (never read here).
+        """
         if not self._looking.acquire(blocking=False):
             return Outcome((Reply(actor.chat_id, BUSY),))
         started = self._clock()
@@ -168,7 +226,7 @@ class PhotoKinds:
             self._looking.release()
         print(f"Photo kind: answered in {self._clock() - started:.0f} s", flush=True)
         kind, sure = decide(reading)
-        token = self._keep(actor, kind if sure else None)
+        token = self._keep(actor, kind if sure else None, photo)
         if not sure:
             return Outcome((Reply(actor.chat_id, ASK, kind_buttons(token)),))
         return Outcome((Reply(
@@ -176,36 +234,55 @@ class PhotoKinds:
             f"🔎 Ini {LABELS[kind].lower()}. Benar?\n{NOTHING_SAVED}",
             (("✅ Ya", f"fj:ya:{token}"), ("✏️ Ubah", f"fj:ubah:{token}"))),))
 
-    def _keep(self, actor, kind):
+    def _keep(self, actor, kind, photo=None):
         now = self._clock()
         with self._lock:
-            for key in [k for k, v in self._pending.items() if v[3] <= now]:
+            for key in [k for k, v in self._pending.items() if v.until <= now]:
                 del self._pending[key]
             while len(self._pending) >= MAX_PENDING:
-                del self._pending[min(self._pending, key=lambda k: self._pending[k][3])]
+                del self._pending[min(self._pending, key=lambda k: self._pending[k].until)]
             token = secrets.token_hex(8)
-            self._pending[token] = (actor.user_id, actor.chat_id, kind, now + KEEP_SECONDS)
+            self._pending[token] = _Kept(actor.user_id, actor.chat_id, kind, now + KEEP_SECONDS, photo)
         return token
 
     def press(self, actor, data):
-        """Outcome for [Ya] / [Ubah] / a kind from the list; None for other buttons."""
+        """Outcome for [Ya] / [Ubah] / a kind from the list / [Jalankan] / [Batal]; None for other buttons."""
         match = DATA.fullmatch(data) if type(data) is str else None
         if match is None:
             return None
-        action, token, chosen = match.groups()
-        if (action == "pilih") != (chosen is not None) or (chosen is not None and chosen not in KINDS):
+        action, token, extra = match.groups()
+        if ((action == "pilih" and extra not in KINDS) or (action == "jalan" and not (extra or "").isdigit())
+                or (action not in ("pilih", "jalan") and extra is not None)):
             return None
+        # Which buttons each step shows: a guess (Ya / Ubah, or the list when unsure),
+        # the list after Ubah, then the recommendation (Jalankan / a choice / Batal).
+        allowed = {"guess": ("ya", "ubah", "pilih"), "recommend": ("jalan", "batal")}
         with self._lock:
             kept = self._pending.get(token)
-            if (kept is None or kept[3] <= self._clock() or kept[0] != actor.user_id
-                    or kept[1] != actor.chat_id or (action == "ya" and kept[2] is None)):
+            if (kept is None or kept.until <= self._clock() or kept.user_id != actor.user_id
+                    or kept.chat_id != actor.chat_id or action not in allowed[kept.step]
+                    or (action == "ya" and kept.kind is None)
+                    or (action == "jalan" and int(extra) >= len(RECOMMEND[kept.kind]))):
                 return Outcome((Reply(actor.chat_id, STALE),))
-            if action != "ubah":
+            if action in ("ya", "pilih", "jalan", "batal"):
                 del self._pending[token]  # Used once.
+        if action == "batal":
+            return Outcome((Reply(actor.chat_id, CANCELLED),))
         refusal = self.allowed(actor)
         if refusal is not None:
             return Outcome((Reply(actor.chat_id, refusal),))
         if action == "ubah":
             return Outcome((Reply(actor.chat_id, "Pilih jenis yang benar:", kind_buttons(token)),))
-        kind = kept[2] if action == "ya" else chosen
-        return Outcome((Reply(actor.chat_id, f"{LABELS[kind]}. {NEXT[kind]}"),))
+        if action == "jalan":
+            return Outcome(run=RECOMMEND[kept.kind][int(extra)][0], photo=kept.photo)
+        kind = kept.kind if action == "ya" else extra
+        next_token = self._keep(actor, kind, kept.photo)
+        text, buttons = recommendation(kind, next_token)
+        if not buttons:
+            with self._lock:
+                self._pending.pop(next_token, None)
+        else:
+            with self._lock:
+                if next_token in self._pending:
+                    self._pending[next_token] = self._pending[next_token]._replace(step="recommend")
+        return Outcome((Reply(actor.chat_id, text, buttons),))

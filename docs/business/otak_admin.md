@@ -54,6 +54,10 @@ beberapa menit; Otak menunggu sampai 10 menit (2026-12-11: batas 3 menit
 terlalu pendek). Journal mencatat `Admin brain: answered in N s` atau
 `Admin brain: model failed (...)`, tanpa isi kalimat.
 
+Foto tanpa keterangan memakai bentuk "Maksud Anda" yang sama setelah jenisnya
+dikenali (rencana Q2, `pengenal_jenis_foto.md`). Pengenal jenis foto hanya
+memakai AI lokal; Otak sendiri tetap tidak membaca foto.
+
 ## Claude (kunci Anthropic)
 
 Bila `runtime.env` berisi `AIOS_ANTHROPIC_API_KEY`:

@@ -6,8 +6,8 @@ import unittest
 
 from core.app.business_members import DENIED
 from core.app.customer_registration import Actor
-from core.app.photo_kind import (ASK, BUSY, FAILED, KINDS, NEXT, STALE, PhotoKinds, decide, kind_buttons,
-                                 title_kinds)
+from core.app.photo_kind import (ASK, BUSY, COMMANDS, FAILED, KINDS, MAX_CHOICES, NEXT, RECOMMEND, STALE,
+                                 PhotoKinds, decide, kind_buttons, title_kinds)
 
 OWNER = Actor(42, 42, "private", False)
 ADMIN = Actor(8, 8, "private", False)
@@ -155,3 +155,85 @@ class PhotoKindTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecommendationTests(unittest.TestCase):
+    """Rencana Q2: rekomendasi dari hasil baca."""
+
+    def setUp(self):
+        self.now = [1000.0]
+
+        @contextmanager
+        def transactions():
+            yield FakeTx()
+
+        self.kinds = lambda answer: PhotoKinds(transactions, FakeReader(answer), clock=lambda: self.now[0])
+
+    def guess(self, answer, photo="foto-uji"):
+        kinds = self.kinds(answer)
+        with redirect_stdout(io.StringIO()):
+            reply = kinds.recognize(OWNER, IMAGE, photo).replies[0]
+        return kinds, reply
+
+    def test_a_clear_kind_is_recommended_with_jalankan_and_batal(self):
+        for kind, command in (("surat_jalan", "barang masuk"), ("po", "catat po")):
+            kinds, reply = self.guess({"judul": "", "jenis": kind, "yakin": True})
+            ya, _ = tokens(reply)
+            shown = kinds.press(OWNER, ya).replies[0]
+            self.assertTrue(shown.text.startswith("🧠 Maksud Anda:\n" + command), shown.text)
+            self.assertIn("Simpan / Batal", shown.text)
+            self.assertEqual([label for label, _ in shown.buttons], ["✅ Jalankan", "❌ Batal"])
+            run, _ = tokens(shown)
+            outcome = kinds.press(OWNER, run)
+            self.assertEqual((outcome.run, outcome.photo, outcome.replies), (command, "foto-uji", ()))
+            self.assertEqual(kinds.press(OWNER, run).replies[0].text, STALE)  # used once
+
+    def test_batal_runs_nothing(self):
+        kinds, reply = self.guess({"judul": "", "jenis": "surat_jalan", "yakin": True})
+        shown = kinds.press(OWNER, tokens(reply)[0]).replies[0]
+        _, cancel = tokens(shown)
+        outcome = kinds.press(OWNER, cancel)
+        self.assertIsNone(outcome.run)
+        self.assertIn("tidak ada yang dicatat", outcome.replies[0].text)
+
+    def test_an_unclear_intent_asks_with_at_most_four_choices(self):
+        kinds, reply = self.guess({"judul": "NOTA", "jenis": "nota", "yakin": True})
+        shown = kinds.press(OWNER, tokens(reply)[0]).replies[0]
+        self.assertIn("Maksud Anda yang mana?", shown.text)
+        self.assertLessEqual(len(tokens(shown)), MAX_CHOICES)
+        self.assertEqual(tokens(shown)[-1].split(":")[1], "batal")
+        self.assertEqual(kinds.press(OWNER, tokens(shown)[1]).run, "jual langsung")
+        # Not sure what the photo is, then "tidak jelas" from the list: ask, never guess.
+        kinds, reply = self.guess({"judul": "", "jenis": "tidak_jelas", "yakin": False})
+        unclear = [data for data in tokens(reply) if data.endswith(":tidak_jelas")][0]
+        shown = kinds.press(OWNER, unclear).replies[0]
+        self.assertLessEqual(len(tokens(shown)), MAX_CHOICES)
+        self.assertEqual(kinds.press(OWNER, tokens(shown)[0]).run, "barang masuk")
+
+    def test_money_kinds_get_no_jalankan(self):
+        for kind in ("bukti_transfer", "mutasi"):
+            kinds, reply = self.guess({"judul": "", "jenis": kind, "yakin": True})
+            shown = kinds.press(OWNER, tokens(reply)[0]).replies[0]
+            self.assertEqual(shown.buttons, ())
+            self.assertIn("tidak ada yang dicatat", shown.text)
+
+    def test_jalankan_needs_ya_first_and_the_same_person(self):
+        kinds, reply = self.guess({"judul": "", "jenis": "po", "yakin": True})
+        token = tokens(reply)[0].split(":")[2]
+        self.assertEqual(kinds.press(OWNER, f"fj:jalan:{token}:0").replies[0].text, STALE)
+        shown = kinds.press(OWNER, tokens(reply)[0]).replies[0]
+        run, _ = tokens(shown)
+        self.assertEqual(kinds.press(ADMIN, run).replies[0].text, STALE)
+        self.assertEqual(kinds.press(OWNER, run.replace(":0", ":3")).replies[0].text, STALE)
+        self.now[0] += 601
+        self.assertEqual(kinds.press(OWNER, run).replies[0].text, STALE)
+
+    def test_only_existing_commands_are_recommended(self):
+        from core.app.goods_receipt_form import input_kind as goods_kind
+        from core.app.purchase_order import input_kind as po_kind
+        from core.app.sales import photo_kind as sales_kind
+        for command in COMMANDS:
+            self.assertTrue(goods_kind(command) == "start" or po_kind(command) == "start"
+                            or sales_kind(command) is not None, command)
+        for options in RECOMMEND.values():
+            self.assertLess(len(options), MAX_CHOICES)  # room for Batal

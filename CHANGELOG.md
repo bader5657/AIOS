@@ -10,6 +10,11 @@ Added
   (surat jalan, nota, PO, bukti transfer, mutasi, tidak jelas); a sure guess is shown with [Ya] / [Ubah], an
   unsure one is asked with the list of kinds; nothing is stored; after [Ya] the bot names the existing caption
   that reads the photo (connecting it is Q1b); `status` shows `Jenis foto`
+- Rekomendasi Q2 (`docs/business/pengenal_jenis_foto.md`, no migration, with the pengenal jenis foto): once the
+  kind is confirmed, a clear intent (surat jalan -> `barang masuk`, PO -> `catat po`) is shown as "Maksud Anda"
+  with [Jalankan] / [Batal]; an unclear one (nota, tidak jelas) asks with at most 4 buttons, Batal included;
+  bukti transfer and mutasi get no [Jalankan]; [Jalankan] is the same as replying to the photo with that existing
+  command, so the existing reader, its preview and [Simpan] / [Batal] answer unchanged
 - Baca produk (`docs/business/baca_produk.md`, no migration, on with produk and photo reading, Owner 2026-12-14): a
   photo of a handwritten product list captioned `baca produk` (or a reply to a photo) is read by the same photo
   readers; one row becomes one product (name, box size, sheet and out); each sheet is matched by AIOS to one
