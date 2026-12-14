@@ -56,6 +56,16 @@ from core.adapters.telegram.finance_import import (
     handle_finance_import,
     handle_finance_import_callback,
 )
+from core.adapters.telegram.photo_kind import (
+    configured_photo_kind,
+    handle_photo_kind,
+    handle_photo_kind_callback,
+)
+from core.adapters.telegram.transfer_proof import (
+    configured_transfer_proof,
+    handle_transfer_proof,
+    handle_transfer_proof_callback,
+)
 from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
 from core.adapters.telegram.products import configured_products, handle_products, handle_products_callback
 from core.adapters.telegram.sales import configured_sales, handle_sales, handle_sales_callback
@@ -74,7 +84,7 @@ from core.adapters.telegram.goods_receipt import (
 from core.adapters.telegram.photo_recommendation import (
     configured_photo_recommendation,
     handle_photo_recommendation_callback,
-    handle_unlabeled_photo,
+    handle_recommended_photo,
 )
 from core.adapters.telegram.customer_registration import (
     configured_registration,
@@ -116,6 +126,9 @@ async def route_business(update, context):
     # Before every photo/file reader: an e-Statement PDF stays here (never archived, never to an AI).
     if await handle_finance_import(update, getattr(context, "bot_data", {}).get("finance_import")):
         return True
+    # Before every other photo reader: a transfer receipt is read by the local AI only.
+    if await handle_transfer_proof(update, getattr(context, "bot_data", {}).get("transfer_proof"), reader):
+        return True
     if await handle_finance(update, getattr(context, "bot_data", {}).get("finance")):
         return True
     if await handle_product_stock(update, getattr(context, "bot_data", {}).get("product_stock")):
@@ -156,6 +169,15 @@ async def route_business(update, context):
     return False
 
 
+async def route_photo(update, context):
+    """A photo whose kind the person confirmed (rencana Q1, Ya): with rekomendasi
+    tindakan on (rencana Q2) a surat jalan, nota or PO gets its recommendation
+    with [Jalankan] [Batal]; otherwise, as in Q1, the business chain as if captioned."""
+    if await handle_recommended_photo(update, getattr(context, "bot_data", {})):
+        return True
+    return await route_business(update, context)
+
+
 async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     goods = getattr(context, "bot_data", {}).get("goods_receipt")
     reader = getattr(context, "bot_data", {}).get("goods_photo_reader")
@@ -182,16 +204,14 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if await route_business(update, context):
         return
+    # A photo without a caption: the local AI names its kind first (rencana Q1); off unless enabled.
+    if await handle_photo_kind(update, getattr(context, "bot_data", {}).get("photo_kind")):
+        return
     brain = getattr(context, "bot_data", {}).get("admin_brain")
     if await handle_admin_brain(update, brain, lambda command_update: route_business(command_update, context)):
         return
 
     ingestion = await ingest_telegram_message(update.message, context)
-    # Rekomendasi tindakan (rencana Q2): a photo without a caption is still
-    # archived and answered as before; the look at it runs afterwards.
-    # Only once the original is safely in the archive.
-    if getattr(ingestion, "stored_path", None):
-        handle_unlabeled_photo(update, getattr(context, "bot_data", {}))
 
     if not ingestion.register_handoff_ready:
         return
@@ -233,6 +253,11 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_members_callback(update, getattr(context, "bot_data", {}).get("business_members")):
         return
     if await handle_finance_import_callback(update, getattr(context, "bot_data", {}).get("finance_import")):
+        return
+    if await handle_transfer_proof_callback(update, getattr(context, "bot_data", {}).get("transfer_proof")):
+        return
+    if await handle_photo_kind_callback(update, getattr(context, "bot_data", {}).get("photo_kind"),
+                                        lambda photo_update: route_photo(photo_update, context)):
         return
     if await handle_suppliers_callback(update, getattr(context, "bot_data", {}).get("suppliers")):
         return
@@ -303,6 +328,8 @@ def main():
     app.bot_data["product_stock"] = configured_product_stock()
     app.bot_data["sales"] = configured_sales()
     app.bot_data["admin_brain"] = configured_admin_brain()
+    app.bot_data["transfer_proof"] = configured_transfer_proof(app.bot_data["finance"], app.bot_data["sales"])
+    app.bot_data["photo_kind"] = configured_photo_kind()
     app.bot_data["photo_recommendation"] = configured_photo_recommendation()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
@@ -359,6 +386,15 @@ def main():
         "Material usage: " + ("enabled" if app.bot_data["material_usage"] is not None else "DISABLED"),
         flush=True,
     )
+    print(
+        "Transfer proof photos: "
+        + ("DISABLED" if app.bot_data["transfer_proof"] is None
+           else "enabled (local AI only)" if app.bot_data["goods_photo_reader"] is not None
+           else "enabled (photo reading off)"),
+        flush=True,
+    )
+    print("Photo kind (uncaptioned photos): "
+          + ("enabled (local AI only)" if app.bot_data["photo_kind"] is not None else "DISABLED"), flush=True)
     print("Photo recommendation: "
           + ("enabled" if app.bot_data["photo_recommendation"] is not None else "DISABLED"), flush=True)
     print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)

@@ -13,13 +13,12 @@ came without a caption, the bot recommends what to do:
    memory, and Jalankan is the existing Simpan of that form's preview.
 4. When the name is on both lists (supplier and customer), or the list does
    not fit the kind of paper, the bot asks first.
-5. Existing commands keep their behaviour: only a photo without a caption
-   comes here, after it has been archived as before.
+5. Existing commands keep their behaviour: only a photo sent without a
+   caption comes here, after the pengenal jenis foto (rencana Q1) has named
+   it and the person confirmed it with Ya.
 
-The kind of paper is guessed by the local AI only (`classify`), so a bank
-transfer or a bank statement never leaves the server (keuangan, rencana K1;
-pengenal jenis foto Q1). Only a surat jalan, nota or PO is read further, by
-the readers that already read those papers.
+The kind comes from Q1, whose local AI only looks at the photo, so a bank
+paper is never sent to Claude to find out what it is.
 """
 from dataclasses import dataclass, field
 import difflib
@@ -36,9 +35,7 @@ from core.app.supplier_match import core_name, similar
 
 SURAT_JALAN, NOTA, PO = "surat_jalan", "nota", "po"
 PAPERS = (SURAT_JALAN, NOTA, PO)
-OTHER_KINDS = ("bukti_transfer", "mutasi_bank", "lainnya")
-KIND_TEXT = {SURAT_JALAN: "surat jalan", NOTA: "nota penjualan", PO: "PO pembelian",
-             "bukti_transfer": "bukti transfer", "mutasi_bank": "mutasi bank", "lainnya": "bukan dokumen usaha"}
+KIND_TEXT = {SURAT_JALAN: "surat jalan", NOTA: "nota penjualan", PO: "PO pembelian"}
 ACTION_TEXT = {SURAT_JALAN: "catat barang masuk (stok bahan bertambah)", NOTA: "catat pesanan dari nota",
                PO: "catat PO pembelian"}
 ACTION_BUTTON = {SURAT_JALAN: "📦 Barang masuk", NOTA: "🧾 Pesanan", PO: "📝 Catat PO"}
@@ -49,30 +46,8 @@ MAX_SIMILAR = 3
 ITEM_RATIO = 0.75
 RUN = re.compile(r"rk:([0-9a-f]{16}):([0-9]|x)")
 
-CLASSIFY_SCHEMA = {
-    "type": "object",
-    "properties": {"jenis": {"type": "string", "enum": list(PAPERS + OTHER_KINDS)}},
-    "required": ["jenis"],
-    "additionalProperties": False,
-}
-CLASSIFY_INSTRUCTIONS = (
-    "Lihat foto ini dan tentukan jenis kertasnya saja. Jangan menyalin isinya.\n"
-    "Pilih satu jenis:\n"
-    "- surat_jalan: surat jalan / delivery order dari pabrik atau supplier (barang datang ke kita)\n"
-    "- nota: nota penjualan atau faktur ke pelanggan, sering tulisan tangan\n"
-    "- po: purchase order / PO pembelian kita ke supplier\n"
-    "- bukti_transfer: bukti transfer bank atau struk pembayaran\n"
-    "- mutasi_bank: mutasi rekening atau e-Statement bank\n"
-    "- lainnya: selain itu, atau tidak jelas\n"
-    "Jawab JSON: {\"jenis\": \"...\"}."
-)
-CLASSIFY_REQUEST = "What kind of paper is this?"
-
 STALE = "Tombol ini sudah tidak berlaku (lebih dari 15 menit atau sudah dipakai). Kirim fotonya lagi."
 CANCELLED = "Dibatalkan. Tidak ada yang disimpan."
-NOT_A_PAPER = ("📷 Foto ini terbaca sebagai {kind}, jadi tidak ada rekomendasi. Foto sudah diarsipkan. "
-               "Bila ini surat jalan, nota, atau PO, kirim ulang dengan keterangan: barang masuk, baca nota, "
-               "atau catat po.")
 
 
 def _key(text):
@@ -245,13 +220,10 @@ class Recommender:
         with self._transactions() as tx:
             return _access(tx, actor.user_id) is not None
 
-    def not_a_paper(self, actor, kind):
-        return Step([Reply(actor.chat_id, NOT_A_PAPER.format(kind=KIND_TEXT.get(kind, KIND_TEXT["lainnya"])))])
-
     def start(self, actor, kind, form, extra=None, forced=False):
         """The next step for a paper read from a photo: a question, or a ready recommendation."""
         if kind not in PAPERS:
-            return self.not_a_paper(actor, kind)
+            raise ValueError("not a surat jalan, nota or PO")
         if not _private(actor):
             return Step([Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else [])
         self.forget(actor)  # a new photo ends any question still open for an older one

@@ -4,6 +4,21 @@
 
 Added
 
+- Bukti transfer: captions `pemasukan` / `pengeluaran` fix the direction (Owner 2026-12-14); a possible double
+  (same direction, amount and date in finance entries, order payments, or a photo still waiting) is shown as
+  "Mungkin dobel" and never gets a one-tap Ya
+- Pengenal jenis foto Q1a–Q1c (`docs/business/pengenal_jenis_foto.md`, no migration, off unless
+  `AIOS_PHOTO_CLASSIFIER_ENABLED=1`): a photo without a caption from the Owner or an active member is looked at
+  by the LOCAL AI only (`qwen3.5:4b` by default, `AIOS_PHOTO_CLASSIFIER_MODEL`); the guess (surat jalan, nota,
+  PO, bukti transfer, mutasi bank) comes with [Ya] / [Ubah] / [Batal], unsure answers become a question with
+  choices; Ya sends the photo to the existing reader as if captioned; a bank statement photo is never read.
+  The Ollama photo reader takes optional `max_side`, `think` and `keep_alive` (defaults unchanged)
+- Bukti transfer dari foto (`docs/business/keuangan.md`, no migration, on with keuangan): a photo captioned
+  `bukti transfer` (or a reply to a photo) is read by the LOCAL AI only (Ollama; never Claude or AI Router);
+  the bot recommends pemasukan (payment of a matched customer's open order) or pengeluaran (bahan baku for a
+  matched supplier) with [Ya] / [Ubah] / [Batal], and asks with choices when nothing matches; a press runs the
+  existing `masuk` / `keluar` / `bayar P-…` command; nothing is saved before a press; Owner and Admins only;
+  optional `AIOS_FINANCE_OWN_NAMES` in runtime.env
 - Baca produk (`docs/business/baca_produk.md`, no migration, on with produk and photo reading, Owner 2026-12-14): a
   photo of a handwritten product list captioned `baca produk` (or a reply to a photo) is read by the same photo
   readers; one row becomes one product (name, box size, sheet and out); each sheet is matched by AIOS to one

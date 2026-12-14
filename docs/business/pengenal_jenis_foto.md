@@ -1,7 +1,8 @@
 # Pengenal jenis foto (rencana Q1)
 
-Status: **disetujui Owner dengan tiga keputusan** (2026-12-15). Belum ada kode.
-Pengerjaan Q1a bisa mulai.
+Status: **disetujui Owner dengan tiga keputusan** (2026-12-15). Q1a, Q1b, dan Q1c
+dibuat dalam satu PR (menunggu Owner), mati sampai `AIOS_PHOTO_CLASSIFIER_ENABLED=1`.
+Lihat "Cara kerja (kode Q1a–Q1c)" di bawah.
 
 ## Masalahnya
 
@@ -84,6 +85,37 @@ menentukan tujuan, tetapi itu tahap berikutnya dan tidak termasuk Q1.
 Dengan keputusan 3, bot tidak mencatat hasil tebakan untuk memperbaiki diri
 sendiri. Pilihan Owner yang diambil tetap dicatat seperti catatan biasa.
 Pencatatan hasil tebakan untuk perbaikan belum disetujui dan tidak dikerjakan.
+
+## Cara kerja (kode Q1a–Q1c)
+
+- Hanya foto **tanpa keterangan** dari Owner atau anggota aktif, di chat
+  pribadi, setelah semua perintah lain tidak mengambilnya. Foto berketerangan
+  tetap seperti sekarang. Foto yang diteruskan (forward) dan foto orang lain
+  tetap diarsipkan seperti sekarang.
+- Dilihat oleh **AI lokal saja** (Ollama di server), tidak pernah Claude atau
+  AI Router. AI hanya menyebut jenisnya dan judul kertas; tidak diminta
+  menyalin nama, nominal, atau nomor rekening.
+- Model: `qwen3.5:4b` (Owner 2026-12-15: "sesuaikan sendiri mana yang paling
+  cepat"). Model ini sudah dipakai Otak dan biasanya sudah ada di memori, jadi
+  tidak perlu memuat model kedua; gambar diperkecil ke 768 piksel. Menyebut
+  jenis kertas tidak perlu menyalin angka, jadi model kecil cukup. Pembaca
+  yang menyalin isi (surat jalan, nota, PO, bukti transfer) tetap memakai
+  modelnya sendiri. Ganti dengan `AIOS_PHOTO_CLASSIFIER_MODEL` bila perlu.
+- Jawaban: "Foto ini sepertinya … Tekan Ya, Ubah, atau Batal." Bila AI tidak
+  yakin, menjawab "lainnya", atau gagal, bot bertanya dan memberi pilihan
+  (surat jalan, nota penjualan, PO, bukti transfer, mutasi bank, Batal).
+- Ya / pilihan: foto masuk ke pembaca yang sudah ada seperti foto dengan
+  keterangan `barang masuk`, `baca nota`, `catat po`, atau `bukti transfer`.
+  Pembacanya memeriksa akses lagi dan menampilkan pratinjau sendiri.
+- Bukti transfer (Q1c): dibaca pembaca bukti transfer, juga hanya AI lokal
+  (`keuangan.md`, "Bukti transfer dari foto"). Tes memastikan pembaca cepat
+  tidak dipanggil.
+- Mutasi bank: foto tidak dibaca; bot memberi cara impor PDF e-Statement.
+- Foto tanpa keterangan yang dilihat pengenal tidak lagi masuk arsip file
+  umum. Foto dan pilihannya disimpan di memori bot 1 jam (hilang bila bot
+  dimulai ulang). Tebakan tidak dicatat.
+- Belum termasuk: foto berketerangan yang bertentangan dengan isinya (butir 6
+  di atas); keterangan tetap diikuti seperti sekarang.
 
 ## Catatan
 

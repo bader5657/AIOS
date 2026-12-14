@@ -270,12 +270,10 @@ class RecommenderTests(unittest.TestCase):
         self.assertFalse(service.authorized(Actor(7, -100, "group", False)))
         self.assertIn("Akses ditolak", service.start(STRANGER, SURAT_JALAN, goods_form()).replies[0].text)
 
-    def test_bank_papers_get_no_recommendation(self):
+    def test_only_a_surat_jalan_nota_or_po_is_taken(self):
         service, _ = recommender()
-        step = service.not_a_paper(OWNER, "bukti_transfer")
-        self.assertIn("bukti transfer", step.replies[0].text)
-        self.assertIsNone(step.ready)
-
+        with self.assertRaises(ValueError):
+            service.start(OWNER, "bukti_transfer", goods_form())
 
 if __name__ == "__main__":
     unittest.main()

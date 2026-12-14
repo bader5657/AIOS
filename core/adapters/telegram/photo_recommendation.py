@@ -1,54 +1,57 @@
 """Thin opt-in Telegram transport for rekomendasi tindakan (rencana Q2).
 
-A photo sent without a caption is archived first, exactly as before. Then,
-only when AIOS_PHOTO_RECOMMENDATION_ENABLED=1, and only for the Owner, an
-Admin or a Karyawan, it is looked at in the background:
+Builds on the pengenal jenis foto (rencana Q1, `photo_kind`): a photo sent
+without a caption is looked at by the local AI, and the person confirms its
+kind with Ya (or picks one). For a surat jalan, nota or PO, Q1 then hands the
+photo on with the matching caption. With AIOS_PHOTO_RECOMMENDATION_ENABLED=1
+it comes here instead of straight to that reader:
 
-1. The local AI (never Claude) says what kind of paper it is, so a bank
-   transfer or statement never leaves the server.
-2. A surat jalan, nota or PO is read with that paper's own instructions, by
-   the local AI too: the kind is only a guess, so a bank paper guessed wrong
-   still never leaves the server (fail closed). A photo sent with a caption
-   keeps the fast reader, because the person named the paper.
-3. `Recommender` matches the names against the database lists and asks
-   when a name is not found or fits two lists.
-4. The recommendation is the existing preview of that paper, with its
-   Simpan button shown as Jalankan. Pressing it is the existing Simpan.
+1. The paper is read by the reader that already reads it, exactly as a photo
+   sent with that caption (Claude or AI Router first, the local AI as
+   fallback): the person has named the paper, as with a caption.
+2. `Recommender` matches the names against the database lists and asks when
+   a name is not found or fits two lists.
+3. The recommendation is the existing preview of that paper, with its Simpan
+   button shown as Jalankan. Pressing it is the existing Simpan.
+
+Off, Q1 goes on exactly as before. A photo sent with a caption never comes here.
 """
 import asyncio
 from datetime import datetime, timedelta, timezone
 import os
 
 from core.adapters.telegram.business_members import FAILURE, _deliver
-from core.adapters.telegram.goods_receipt import PHOTO_EXECUTOR, PHOTO_TASKS, PhotoReaders, _picture, outgoing
+from core.adapters.telegram.goods_receipt import (
+    FAST_EXECUTOR, PHOTO_EXECUTOR, PHOTO_TASKS, PhotoReaders, _alert_owner, _picture, outgoing, reader_name,
+)
 from core.app.business_members import Reply
 from core.app.customer_registration import Actor
 from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, TooManyItems, form_from_reading
-from core.app.photo_recommendation import (
-    CLASSIFY_INSTRUCTIONS, CLASSIFY_REQUEST, CLASSIFY_SCHEMA, NOTA, PAPERS, PO, RUN, SURAT_JALAN,
-    Recommender,
-)
+from core.app.photo_recommendation import NOTA, PO, RUN, SURAT_JALAN, Recommender
 from core.app.purchase_order_photo import PO_READING_INSTRUCTIONS, PO_READING_SCHEMA, form_from_po_reading
 from core.app.sales_photo import SALES_READING_INSTRUCTIONS, SALES_READING_SCHEMA, form_from_sales_reading
 
-LOOKING = ("📷 Foto tanpa keterangan sudah diarsipkan. Saya cek dulu jenisnya dengan AI di server; "
-           "bisa beberapa menit. Tunggu saja, tidak perlu kirim ulang.")
-READING = "Foto terbaca sebagai {kind}. Sekarang saya baca isinya dengan AI di server; bisa beberapa menit…"
-UNREADABLE = ("Jenis foto belum bisa dikenali. Foto tetap diarsipkan. Bila ini surat jalan, nota, atau PO, "
-              "kirim ulang dengan keterangan: barang masuk, baca nota, atau catat po.")
+# The captions Q1 hands on (core.app.photo_kind.KINDS) -> the paper.
+CAPTION_KINDS = {"barang masuk": SURAT_JALAN, "baca nota": NOTA, "catat po": PO}
+READING_FAST = "Membaca isi foto {kind}, biasanya kurang dari 1 menit. Tunggu saja, tidak perlu kirim ulang."
+READING_SLOW = "Membaca isi foto {kind}, bisa sampai 10 menit. Tunggu saja, tidak perlu kirim ulang."
+FALLBACK_NOTICE = ("Pembaca foto cepat sedang tidak tersedia, foto dibaca AI lokal; bisa sampai 10 menit. "
+                   "Tunggu saja, tidak perlu kirim ulang.")
 PAPER_FAILURE = ("Isi foto belum bisa dibaca. Coba foto ulang lebih terang dan lurus, atau kirim dengan "
                  "keterangan: barang masuk, baca nota, atau catat po.")
-ONLY_PO_DECIDERS = "Foto terbaca sebagai PO. PO hanya dicatat oleh Owner dan Admin, jadi tidak dibaca lebih lanjut."
+ONLY_PO_DECIDERS = "PO hanya dicatat oleh Owner dan Admin."
 TOO_MANY = ("Kertas ini berisi {count} barang, lebih dari batas satu catatan. Tidak ada yang dicatat. "
             "Ketik formnya dibagi dua.")
 NOT_ON = "Fitur untuk {kind} belum aktif di server, jadi belum ada rekomendasi."
+PHOTO_OFF = "Membaca foto belum diaktifkan."
 KIND_NAME = {SURAT_JALAN: "surat jalan", NOTA: "nota penjualan", PO: "PO pembelian"}
 SIMPAN, JALANKAN = "✅ Simpan", "▶️ Jalankan"
-REQUESTS = {SURAT_JALAN: None, NOTA: "Read this sales nota.", PO: "Read this purchase order."}
+REQUESTS = {NOTA: "Read this sales nota.", PO: "Read this purchase order."}
 
 
 def configured_photo_recommendation():
-    """On with AIOS_PHOTO_RECOMMENDATION_ENABLED=1; needs goods receipt (roles and lists)."""
+    """On with AIOS_PHOTO_RECOMMENDATION_ENABLED=1; needs goods receipt (roles and lists).
+    Photos reach it only through the pengenal jenis foto (AIOS_PHOTO_CLASSIFIER_ENABLED=1)."""
     if (os.environ.get("AIOS_PHOTO_RECOMMENDATION_ENABLED") != "1"
             or os.environ.get("AIOS_GOODS_RECEIPT_ENABLED") != "1"):
         return None
@@ -60,77 +63,52 @@ def _today():
     return datetime.now(timezone(timedelta(hours=7))).date()  # WIB, as the bot's days
 
 
-def unlabeled_photo(message):
-    """A photo (or image file) with no caption, sent by the person themselves."""
-    if message is None or _picture(message) is None:
-        return False
-    caption = getattr(message, "caption", None)
-    return ((caption is None or (type(caption) is str and not caption.strip()))
-            and getattr(message, "forward_origin", None) is None
-            and getattr(message, "sender_chat", None) is None
-            and getattr(message, "via_bot", None) is None)
+def _readers(reader):
+    return reader if isinstance(reader, PhotoReaders) or reader is None else PhotoReaders(reader)
 
 
-def handle_unlabeled_photo(update, services):
-    """Start the background look at a photo without a caption; True when started.
+async def handle_recommended_photo(update, services):
+    """A photo Q1 hands on after Ya; True when the recommendation takes it.
 
     services: the bot_data dict (photo_recommendation, goods_photo_reader,
     goods_receipt, sales, purchase_order).
     """
     message = getattr(update, "message", None)
     recommender = services.get("photo_recommendation")
-    reader = services.get("goods_photo_reader")
+    caption = getattr(message, "caption", None)
+    kind = CAPTION_KINDS.get(" ".join(caption.split()).casefold()) if type(caption) is str else None
     user, chat = getattr(update, "effective_user", None), getattr(update, "effective_chat", None)
-    if recommender is None or reader is None or user is None or chat is None or not unlabeled_photo(message):
+    if recommender is None or kind is None or user is None or chat is None or _picture(message) is None:
         return False
     actor = Actor(user.id, chat.id, chat.type, user.is_bot)
-    task = asyncio.get_running_loop().create_task(_look(message, actor, recommender, reader, services))
+    task = asyncio.get_running_loop().create_task(_start(message, actor, kind, recommender, services))
     PHOTO_TASKS.add(task)
     task.add_done_callback(PHOTO_TASKS.discard)
     return True
 
 
-async def _look(message, actor, recommender, reader, services):
+async def _start(message, actor, kind, recommender, services):
+    bot = message.get_bot()
     try:
-        await _look_steps(message, actor, recommender, reader, services)
-    except Exception:
-        pass  # Telegram delivery failed; nothing was saved without a button press.
-
-
-async def _look_steps(message, actor, recommender, reader, services):
-    try:
-        allowed = await asyncio.to_thread(recommender.authorized, actor)
-    except Exception:
-        return  # The archive reply already answered.
-    if not allowed:
-        return  # Others keep today's answer: archived only.
-    photo = _picture(message)
-    if (getattr(photo, "file_size", None) or 0) > MAX_PHOTO_BYTES:
-        return
-    readers = reader if isinstance(reader, PhotoReaders) else PhotoReaders(reader)
-    await message.reply_text(LOOKING, parse_mode=None)
-    loop = asyncio.get_running_loop()
-    try:
+        readers = _readers(services.get("goods_photo_reader"))
+        if readers is None:
+            await bot.send_message(actor.chat_id, PHOTO_OFF, parse_mode=None)
+            return
+        try:
+            allowed = await asyncio.to_thread(recommender.authorized, actor)
+        except Exception:
+            allowed = False
+        if not allowed:
+            await bot.send_message(actor.chat_id, "Akses ditolak.", parse_mode=None)
+            return
+        photo = _picture(message)
+        if (getattr(photo, "file_size", None) or 0) > MAX_PHOTO_BYTES:
+            return
         file = await photo.get_file()
         image = bytes(await file.download_as_bytearray())
-        kind = await loop.run_in_executor(PHOTO_EXECUTOR, classify, readers.slow, image)
+        await _read_and_start(bot, actor, recommender, readers, services, kind, image, message.message_id)
     except Exception:
-        await message.reply_text(UNREADABLE, parse_mode=None)
-        return
-    bot = message.get_bot()
-    if kind not in PAPERS:
-        await _deliver(bot, recommender.not_a_paper(actor, kind).replies)
-        return
-    await message.reply_text(READING.format(kind=KIND_NAME[kind]), parse_mode=None)
-    await _read_and_start(bot, actor, recommender, readers, services, kind, image, message.message_id)
-
-
-def classify(local, image):
-    """The kind of paper, by the local AI only: a bank paper never leaves the server."""
-    answer = local.read(image, instructions=CLASSIFY_INSTRUCTIONS, schema=CLASSIFY_SCHEMA,
-                        request=CLASSIFY_REQUEST)
-    kind = answer.get("jenis") if type(answer) is dict else None
-    return kind if type(kind) is str else "lainnya"
+        pass  # Telegram delivery failed; nothing was saved without a button press.
 
 
 def read_paper(kind, chosen, image):
@@ -159,10 +137,29 @@ async def _read_and_start(bot, actor, recommender, readers, services, kind, imag
             await bot.send_message(actor.chat_id, ONLY_PO_DECIDERS if orders is not None
                                    else NOT_ON.format(kind=KIND_NAME[PO]), parse_mode=None)
             return
+    fast, slow = readers.fast, readers.slow
+    await bot.send_message(actor.chat_id, (READING_SLOW if fast is None else READING_FAST)
+                           .format(kind=KIND_NAME[kind]), parse_mode=None)
     loop = asyncio.get_running_loop()
+    result = None
     try:
-        # Local AI only: the kind is a guess, so this photo may still be a bank paper.
-        result = await loop.run_in_executor(PHOTO_EXECUTOR, read_paper, kind, readers.slow, image)
+        if fast is not None:
+            try:
+                result = await loop.run_in_executor(FAST_EXECUTOR, read_paper, kind, fast, image)
+                print(f"Recommendation photo: read with {reader_name(fast)}", flush=True)
+            except TooManyItems:
+                raise
+            except Exception as error:
+                status = getattr(error, "status", None)
+                # Journal only: never the key, the photo or the answer text.
+                print(f"Recommendation photo: {reader_name(fast)} unavailable "
+                      f"({status or type(error).__name__}), reading with local AI", flush=True)
+                await bot.send_message(actor.chat_id, FALLBACK_NOTICE, parse_mode=None)
+                goods = services.get("goods_receipt")
+                if goods is not None:
+                    await _alert_owner(_Sender(bot), goods, readers, status, fast)
+        if result is None:
+            result = await loop.run_in_executor(PHOTO_EXECUTOR, read_paper, kind, slow, image)
     except TooManyItems as error:
         await bot.send_message(actor.chat_id, TOO_MANY.format(count=error.count), parse_mode=None)
         return
@@ -177,6 +174,16 @@ async def _read_and_start(bot, actor, recommender, readers, services, kind, imag
         await bot.send_message(actor.chat_id, FAILURE, parse_mode=None)
         return
     await _run(bot, actor, recommender, readers, services, step, message_id)
+
+
+class _Sender:
+    """What `_alert_owner` needs of a message: the bot."""
+
+    def __init__(self, bot):
+        self._bot = bot
+
+    def get_bot(self):
+        return self._bot
 
 
 async def _run(bot, actor, recommender, readers, services, step, message_id):
@@ -241,7 +248,7 @@ def jalankan(reply):
     if not reply.buttons:
         return Reply(reply.chat_id, _jalankan_text(reply.text), (), reply.force_reply)
     buttons = reply.buttons
-    if buttons and type(buttons[0][0]) is str:  # one row of (label, data)
+    if type(buttons[0][0]) is str:  # one row of (label, data)
         buttons = tuple((_label(label), data) for label, data in buttons)
     else:
         buttons = tuple(tuple((_label(label), data) for label, data in row) for row in buttons)
@@ -274,10 +281,9 @@ async def handle_photo_recommendation_callback(update, services):
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
         pass  # A stale keyboard is harmless: a token is used once.
-    reader = services.get("goods_photo_reader")
-    readers = reader if isinstance(reader, PhotoReaders) or reader is None else PhotoReaders(reader)
+    readers = _readers(services.get("goods_photo_reader"))
     if readers is None and step.reread is not None:
-        await bot.send_message(chat.id, "Membaca foto belum diaktifkan.", parse_mode=None)
+        await bot.send_message(chat.id, PHOTO_OFF, parse_mode=None)
         return True
     # The question's own message ID orders the preview's draft after the photo.
     task = asyncio.get_running_loop().create_task(
