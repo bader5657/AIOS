@@ -172,5 +172,63 @@ class MainOrderTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(main, "handle_photo_kind_callback", AsyncMock(return_value=True)) as pressed, \
                 patch.object(main, "handle_members_callback", AsyncMock()) as members:
             await main.handle_callback("update", context)
-        pressed.assert_awaited_once_with("update", "kinds")
+        self.assertEqual(pressed.await_args.args[:2], ("update", "kinds"))
+        self.assertTrue(callable(pressed.await_args.args[2]))  # main's business chain for [Jalankan]
         members.assert_not_awaited()
+
+
+class JalankanTests(unittest.IsolatedAsyncioTestCase):
+    """Rencana Q2: [Jalankan] = the person replying to the photo with an existing command."""
+
+    def setUp(self):
+        pace = patch("core.adapters.telegram.business_members.asyncio.sleep", AsyncMock())
+        pace.start()
+        self.addCleanup(pace.stop)
+
+    async def press(self, outcome):
+        bot = SimpleNamespace(send_message=AsyncMock())
+        query = SimpleNamespace(data="fj:jalan:0123456789abcdef:0", answer=AsyncMock(),
+                                message=SimpleNamespace(chat=SimpleNamespace(id=42, type="private"), message_id=9,
+                                                        text="🧠 Maksud Anda:", reply_text=AsyncMock()),
+                                from_user=SimpleNamespace(id=42, is_bot=False), get_bot=lambda: bot,
+                                edit_message_reply_markup=AsyncMock())
+        kinds = Mock()
+        kinds.press.return_value = outcome
+        routed = []
+
+        async def route(update):
+            routed.append(update)
+            return True
+
+        self.assertTrue(await handle_photo_kind_callback(SimpleNamespace(callback_query=query), kinds, route))
+        return routed
+
+    async def test_jalankan_routes_the_command_as_a_reply_to_the_photo(self):
+        photo, _ = photo_update()
+        routed = await self.press(Outcome(run="barang masuk", photo=photo.message))
+        self.assertEqual(len(routed), 1)
+        message = routed[0].message
+        self.assertEqual((message.text, message.caption, message.photo), ("barang masuk", None, None))
+        self.assertIs(message.reply_to_message, photo.message)
+        self.assertEqual(message.message_id, 9)
+        self.assertEqual(routed[0].effective_user.id, 42)
+
+    async def test_nothing_is_routed_without_jalankan(self):
+        self.assertEqual(await self.press(Outcome((Reply(42, "Dibatalkan."),))), [])
+
+    def test_the_existing_readers_take_it_unchanged(self):
+        from core.adapters.telegram import goods_receipt, purchase_order, sales
+        from core.adapters.telegram.photo_kind import ReplyToPhoto
+        from core.app.goods_receipt_form import input_kind
+        from core.app.purchase_order import input_kind as po_kind
+        photo, _ = photo_update()
+        pressed = SimpleNamespace(message_id=9)
+        user = SimpleNamespace(id=42)
+        message = ReplyToPhoto(pressed, "barang masuk", user, photo.message)
+        self.assertIs(goods_receipt._photo_source(message, input_kind(message.text)), photo.message)
+        message = ReplyToPhoto(pressed, "catat po", user, photo.message)
+        self.assertIs(purchase_order._photo_source(message, po_kind(message.text)), photo.message)
+        message = ReplyToPhoto(pressed, "jual langsung", user, photo.message)
+        self.assertEqual(sales._photo_source(message), (photo.message, True))
+        message = ReplyToPhoto(pressed, "baca nota", user, photo.message)
+        self.assertEqual(sales._photo_source(message), (photo.message, False))

@@ -226,7 +226,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     brain = getattr(context, "bot_data", {}).get("admin_brain")
     if await handle_admin_brain_callback(update, brain, lambda command_update: route_business(command_update, context)):
         return
-    if await handle_photo_kind_callback(update, getattr(context, "bot_data", {}).get("photo_kinds")):
+    if await handle_photo_kind_callback(update, getattr(context, "bot_data", {}).get("photo_kinds"),
+                                        lambda command_update: route_business(command_update, context)):
         return
     if await handle_members_callback(update, getattr(context, "bot_data", {}).get("business_members")):
         return

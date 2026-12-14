@@ -1,7 +1,10 @@
 """Thin Telegram transport for the pengenal jenis foto (rencana Q1a).
 
 A photo without a caption is still archived exactly as before; next to that,
-the Owner or an Admin gets a guess of its kind with [Ya] / [Ubah].
+the Owner or an Admin gets a guess of its kind with [Ya] / [Ubah], then a
+recommendation (rencana Q2). [Jalankan] puts an existing command through
+main's business chain as a reply to the photo, exactly as if the person had
+replied to the photo with that command.
 
 Hard rule (Owner 2026-12-15): the recognizer reads every photo ONLY with the
 local AI on this server (Ollama). This module never builds the Claude or the
@@ -91,13 +94,34 @@ async def _guess(message, actor, kinds):
         file = await photo.get_file()
         image = bytes(await file.download_as_bytearray())
         # The same single worker as the local photo reader: one CPU job at a time.
-        outcome = await asyncio.get_running_loop().run_in_executor(PHOTO_EXECUTOR, kinds.recognize, actor, image)
+        outcome = await asyncio.get_running_loop().run_in_executor(PHOTO_EXECUTOR, kinds.recognize, actor, image,
+                                                                   message)
         await _deliver(message.get_bot(), list(outcome.replies))
     except Exception:
         pass  # A guess is optional; the photo is archived and nothing was stored.
 
 
-async def handle_photo_kind_callback(update, kinds):
+class ReplyToPhoto:
+    """The pressed message with the chosen command as its text, replying to the kept photo."""
+
+    def __init__(self, message, text, user, photo):
+        self._message, self.text, self.from_user, self.reply_to_message = message, text, user, photo
+        self.caption = self.photo = self.document = None
+        self.forward_origin = self.sender_chat = self.via_bot = None
+
+    def __getattr__(self, name):
+        return getattr(self._message, name)
+
+
+class CommandUpdate:
+    def __init__(self, message, user, chat):
+        self.message, self.effective_user, self.effective_chat = message, user, chat
+        self.edited_message = self.callback_query = None
+        self.effective_message = message
+
+
+async def handle_photo_kind_callback(update, kinds, route=None):
+    """route(update): main's business chain, for the command a [Jalankan] chose."""
     query = getattr(update, "callback_query", None)
     data = getattr(query, "data", None)
     if type(data) is not str or not DATA.fullmatch(data):
@@ -123,4 +147,7 @@ async def handle_photo_kind_callback(update, kinds):
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
         pass  # A stale keyboard is harmless: a token is used once.
+    if outcome.run and outcome.photo is not None and route is not None:
+        # The existing command answers (reading, preview, Simpan / Batal) as if typed.
+        await route(CommandUpdate(ReplyToPhoto(message, outcome.run, user, outcome.photo), user, chat))
     return True
