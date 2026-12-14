@@ -1,6 +1,7 @@
 # Pengenal jenis foto (rencana Q1)
 
-Status: **menunggu persetujuan Owner** (dicatat 2026-12-15). Belum ada kode.
+Status: **disetujui Owner dengan tiga keputusan** (2026-12-15). Belum ada kode.
+Pengerjaan Q1a bisa mulai.
 
 ## Masalahnya
 
@@ -32,7 +33,9 @@ Owner ingin cukup mengirim foto, tanpa menjelaskan panjang. Alurnya:
 4. Setelah **Ya**, foto masuk ke pembaca yang sudah ada. Hasil bacaannya tetap
    lewat pratinjau dengan tombol Simpan dan Batal. Tidak ada yang tersimpan
    hanya karena tebakan.
-5. Bila tebakan tidak yakin, bot langsung meminta Owner memilih jenisnya.
+5. Bila tebakan tidak yakin, atau bot tidak paham maksud Owner, bot bertanya
+   dan memberi usulan pilihan (misalnya: update stok, catat barang masuk,
+   atau lainnya). Bot tidak menebak sendiri.
 6. Bila keterangan (caption) bertentangan dengan tebakan, bot bertanya dulu.
 
 Pengenal hanya memilih jalur. Ia tidak menyimpan apa pun dan tidak mengubah
@@ -68,13 +71,19 @@ menentukan tujuan, tetapi itu tahap berikutnya dan tidak termasuk Q1.
 | Q1c | Jalur keuangan: bukti transfer dan mutasi hanya AI lokal, dengan tes yang memastikan tidak ada panggilan ke Claude | Tes otomatis lulus; tidak ada data keuangan keluar server |
 | Q1d | Pemasangan di server oleh Owner, dengan langkah uji di Telegram | Owner mengirim empat jenis foto dan semua jalurnya benar |
 
-## Pertanyaan untuk Owner
+## Keputusan Owner (2026-12-15)
 
-1. Apakah tebakan selalu ditampilkan dulu dengan tombol **Ya / Ubah**, atau
-   ada jenis yang langsung diproses? Saran: selalu tampilkan dulu.
-2. Setujui bukti transfer dan mutasi bank hanya dibaca AI lokal?
-3. Setujui pencatatan hasil tebakan (jenis dan hasilnya saja) untuk memperbaiki
-   pengenal?
+1. **Ya.** Tebakan selalu ditampilkan dulu dengan tombol **Ya / Ubah**.
+2. **Ya, harus di server.** Bukti transfer dan mutasi bank hanya dibaca AI
+   lokal di server, tidak pernah ke Claude.
+3. **Bot bertanya dulu bila tidak paham maksud Owner.** Bot tidak menebak
+   sendiri. Ia menanyakan maksudnya, lalu memberi usulan pilihan yang bisa
+   dipilih Owner. Contoh: "Maksud Anda: update stok, catat barang masuk, atau
+   lainnya?" Pilihan Owner menjadi tindakan berikutnya.
+
+Dengan keputusan 3, bot tidak mencatat hasil tebakan untuk memperbaiki diri
+sendiri. Pilihan Owner yang diambil tetap dicatat seperti catatan biasa.
+Pencatatan hasil tebakan untuk perbaikan belum disetujui dan tidak dikerjakan.
 
 ## Catatan
 
