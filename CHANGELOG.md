@@ -4,6 +4,9 @@
 
 Added
 
+- Bukti transfer: captions `pemasukan` / `pengeluaran` fix the direction (Owner 2026-12-14); a possible double
+  (same direction, amount and date in finance entries, order payments, or a photo still waiting) is shown as
+  "Mungkin dobel" and never gets a one-tap Ya
 - Bukti transfer dari foto (`docs/business/keuangan.md`, no migration, on with keuangan): a photo captioned
   `bukti transfer` (or a reply to a photo) is read by the LOCAL AI only (Ollama; never Claude or AI Router);
   the bot recommends pemasukan (payment of a matched customer's open order) or pengeluaran (bahan baku for a

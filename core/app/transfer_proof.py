@@ -23,7 +23,7 @@ read from the photo stay on this server: they are shown to the person who
 sent the photo and never written to the journal.
 """
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 import re
 import secrets
@@ -45,6 +45,7 @@ NOTE = "bukti transfer"
 HOW = ("Bukti transfer dari foto:\n"
        "- Kirim foto bukti transfer (masuk atau keluar) dengan keterangan: bukti transfer\n"
        "  atau balas foto yang sudah terkirim dengan: bukti transfer\n"
+       "- Keterangan pemasukan atau pengeluaran: bot mengikuti arah itu, tidak menebak.\n"
        "- Foto dibaca AI lokal di server saja (tidak dikirim ke AI luar). Bisa sampai 10 menit.\n"
        "- Bot memberi usulan: pemasukan atau pengeluaran, dengan kategorinya.\n"
        "- Tekan Ya untuk mencatat, Ubah untuk memilih yang lain, atau Batal.\n"
@@ -52,6 +53,8 @@ HOW = ("Bukti transfer dari foto:\n"
 
 _CALLBACK = re.compile(r"fbt:(?P<token>[0-9a-f]{12}):(?P<action>y|u|w|b|[0-9]{1,2})")
 _REQUESTS = ("bukti transfer", "bukti tf", "catat transfer")
+# Owner 2026-12-14: the caption may say the direction itself; the bot then follows it and never guesses it.
+_DIRECTED = {"pemasukan": "IN", "pengeluaran": "OUT"}
 _COMPANY = re.compile(r"\b(?:pt|cv|ud|tb|toko|bpk|bapak|ibu|sdr|sdri)\b\.?", re.IGNORECASE)
 _IN_WORDS = ("masuk", "diterima", "terima", "kredit", "credit", "cr", "in")
 _OUT_WORDS = ("keluar", "dikirim", "kirim", "debit", "db", "out")
@@ -96,12 +99,18 @@ TRANSFER_READING_INSTRUCTIONS = (
 
 def is_photo_request(text):
     """Whether a caption (or a reply to a photo) asks to read a transfer receipt."""
-    return type(text) is str and _key(text) in _REQUESTS
+    return type(text) is str and (_key(text) in _REQUESTS or _key(text) in _DIRECTED)
+
+
+def caption_direction(text):
+    """"IN" for `pemasukan`, "OUT" for `pengeluaran`, None for any other caption."""
+    return _DIRECTED.get(_key(text)) if type(text) is str else None
 
 
 def command_kind(text):
-    """'help' for the bare command typed without a photo; None for other text."""
-    return "help" if is_photo_request(text) or (type(text) is str and _key(text) == "cara bukti transfer") \
+    """'help' for the bare command typed without a photo; None for other text. A bare `pemasukan` or
+    `pengeluaran` without a photo is left to the other handlers, as before."""
+    return "help" if (type(text) is str and (_key(text) in _REQUESTS or _key(text) == "cara bukti transfer")) \
         else None
 
 
@@ -208,6 +217,7 @@ class _Preview:
     options: list = field(default_factory=list)
     recommended: int = None  # index in options, None: the bot asks
     reason: str = ""
+    doubles: tuple = ()  # warnings: this transfer may already be recorded
 
 
 class TransferProofs:
@@ -248,8 +258,9 @@ class TransferProofs:
 
     # Reading -> recommendation.
 
-    def prepare(self, actor, reading):
-        """Replies for a reading: the recommendation with Ya / Ubah / Batal, or a question with choices."""
+    def prepare(self, actor, reading, caption=None):
+        """Replies for a reading: the recommendation with Ya / Ubah / Batal, or a question with choices.
+        caption `pemasukan` / `pengeluaran` fixes the direction (Owner 2026-12-14)."""
         refusal = self.authorized(actor)
         if refusal:
             return [Reply(actor.chat_id, refusal)]
@@ -268,14 +279,22 @@ class TransferProofs:
             sales = self._sales is not None and tx.sales_ready()
             customers = [(row[0], row[1], row[2]) for row in tx.customers()] if sales else []
             suppliers = [name for _, name in tx.suppliers()]
-            direction, reason, matched = self._direction(proof, customers, suppliers)
+            direction, reason, matched = self._direction(proof, customers, suppliers, caption_direction(caption))
             orders = []
             if matched and direction == "IN":
                 for customer_id, _, _ in matched:
                     orders += [s for s in tx.sales_summaries(customer_id) if owed(s) > 0]
                 orders.sort(key=lambda s: (s["order_date"], s["number"]))
+            doubles = self._doubles(tx, proof, direction)
         preview = _Preview(actor.user_id, self._clock(), proof, tuple(w.name for w in self._wallet_order(wallets)))
+        doubles += [f"foto dengan jumlah dan tanggal yang sama sedang menunggu jawaban (dikirim {how} menit lalu)"
+                    for how in self._waiting_same(actor.user_id, proof)]
+        preview.doubles = tuple(doubles)
         self._build(preview, direction, reason, matched, orders, categories, suppliers)
+        if preview.doubles and preview.recommended is not None:
+            # A possible double is never one tap away: the person picks it on purpose.
+            preview.recommended = None
+            preview.reason += "; mungkin sudah tercatat, periksa dulu"
         self._forget_old()
         if len(self._previews) >= MAX_PREVIEWS:
             oldest = min(self._previews, key=lambda t: self._previews[t].created)
@@ -284,8 +303,39 @@ class TransferProofs:
         self._previews[token] = preview
         return [self._render(actor, token, preview)]
 
-    def _direction(self, proof, customers, suppliers):
-        """(direction or None, why, matched customers or suppliers)."""
+    def _doubles(self, tx, proof, direction):
+        """Warnings for records with the same direction, amount and date (typed, imported or order payments)."""
+        day = proof.day or self._today()
+        found = []
+        for kind in ((direction,) if direction else ("IN", "OUT")):
+            numbers = tx.finance_same_entries(kind, proof.amount, day)
+            if numbers:
+                found.append("sudah ada catatan "
+                             + ", ".join(f"K-{n}" for n in numbers[:5])
+                             + f" ({'masuk' if kind == 'IN' else 'keluar'}, jumlah dan tanggal sama)")
+        if direction in (None, "IN") and self._sales is not None and tx.sales_ready():
+            same = [row for row in tx.finance_sales_payments(day, day + timedelta(days=1))
+                    if Decimal(row[1]) == proof.amount]
+            if same:
+                found.append(f"sudah ada {len(same)} pembayaran pesanan dengan jumlah dan tanggal sama")
+        return found
+
+    def _waiting_same(self, user_id, proof):
+        self._forget_old()
+        now = self._clock()
+        return [int((now - p.created) // 60) for p in self._previews.values()
+                if p.user_id == user_id and p.proof.amount == proof.amount and p.proof.day == proof.day]
+
+    def _direction(self, proof, customers, suppliers, forced=None):
+        """(direction or None, why, matched customers or suppliers). forced: the caption's direction."""
+        if forced is not None:
+            proof = Proof(proof.amount, proof.day, proof.sender, proof.recipient, proof.note, forced, proof.failed,
+                          proof.unclear)
+            customers = customers if forced == "IN" else []
+            suppliers = suppliers if forced == "OUT" else []
+            direction, reason, matched = self._direction(proof, customers, suppliers)
+            return forced, reason if direction == forced else self._unmatched(proof, forced), \
+                matched if direction == forced else []
         own_sender = any(same_name(proof.sender, name) for name in self._own)
         own_recipient = any(same_name(proof.recipient, name) for name in self._own)
         by_name = None
@@ -305,10 +355,14 @@ class TransferProofs:
                 f"{n} ({c})" if len(paying) > 1 else n for _, n, c in paying), paying
         if direction == "OUT" and paid:
             return direction, "penerima cocok dengan supplier " + ", ".join(n for _, n, _ in paid), paid
+        return direction, self._unmatched(proof, direction), []
+
+    @staticmethod
+    def _unmatched(proof, direction):
         who = proof.sender if direction == "IN" else proof.recipient
         role = "pelanggan" if direction == "IN" else "supplier"
-        return direction, (f"{'pengirim' if direction == 'IN' else 'penerima'} tidak cocok dengan {role} terdaftar"
-                           if who else f"nama {'pengirim' if direction == 'IN' else 'penerima'} tidak terbaca"), []
+        side = "pengirim" if direction == "IN" else "penerima"
+        return f"{side} tidak cocok dengan {role} terdaftar" if who else f"nama {side} tidak terbaca"
 
     @staticmethod
     def _wallet_order(wallets):
@@ -391,6 +445,7 @@ class TransferProofs:
             warnings.append("Status di foto: gagal / tertunda. Pastikan transfernya berhasil sebelum dicatat.")
         if proof.unclear:
             warnings.append("Kurang jelas di foto: " + "; ".join(proof.unclear) + ".")
+        warnings += [f"Mungkin dobel: {double}." for double in preview.doubles]
         if not preview.wallets:
             warnings.append("Belum ada dompet untuk mencatat masuk / keluar; Owner membuatnya dengan buat dompet.")
         lines += [f"⚠️ {warning}" for warning in warnings]

@@ -79,10 +79,27 @@ class TelegramTransferProofTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(url, "http://127.0.0.1:11434/api/chat")
         self.assertEqual(body["format"], TRANSFER_READING_SCHEMA)
         self.assertEqual(body["messages"][0]["content"], TRANSFER_READING_INSTRUCTIONS)
-        actor, reading = found.prepare.call_args.args
-        self.assertEqual((actor.user_id, reading), (7, READING))
+        actor, reading, caption = found.prepare.call_args.args
+        self.assertEqual((actor.user_id, reading, caption), (7, READING, "bukti transfer"))
         self.assertEqual(bot.send_message.await_args.args[1], "🧾 Bukti transfer")
         self.assertIn("AI lokal", event.message.reply_text.call_args_list[0].args[0])
+
+    async def test_pemasukan_and_pengeluaran_captions_are_passed_on(self):
+        for word in ("pemasukan", "Pengeluaran"):
+            event, _, _ = picture_event(word)
+            found = service()
+            self.assertTrue(await self.read(event, found, ollama()[0]))
+            self.assertEqual(found.prepare.call_args.args[2], word)
+        picture, _, _ = picture_event(None)
+        event, _ = members_update("pengeluaran")
+        event.message.reply_to_message = picture.message
+        found = service()
+        self.assertTrue(await self.read(event, found, ollama()[0]))
+        self.assertEqual(found.prepare.call_args.args[2], "pengeluaran")
+        # Typed alone, without a photo, the words stay with the other handlers.
+        for word in ("pemasukan", "pengeluaran"):
+            event, _ = members_update(word)
+            self.assertFalse(await handle_transfer_proof(event, service(), None))
 
     async def test_no_local_reader_means_no_reading_at_all(self):
         # Only a fast (outside) reader, or nothing: refuse instead of falling back to it.

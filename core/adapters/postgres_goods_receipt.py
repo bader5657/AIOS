@@ -1847,6 +1847,14 @@ class _Transaction:
                WHERE cancelled_at IS NULL AND source = 'manual' AND (wallet_id = %s OR to_wallet_id = %s)
                  AND entry_date >= %s AND entry_date < %s""", (wallet_id, wallet_id, start, end)).fetchone()[0]
 
+    def finance_same_entries(self, kind, amount, day):
+        """Numbers of live entries (typed or imported) with this kind, amount and date: a possible double
+        when a transfer receipt is recorded (bukti transfer, Owner 2026-12-14)."""
+        return [row[0] for row in self.connection.execute(
+            """SELECT entry_number FROM finance_entries
+               WHERE cancelled_at IS NULL AND kind = %s AND amount = %s AND entry_date = %s
+               ORDER BY entry_number""", (kind, amount, day)).fetchall()]
+
     def finance_sales_payments(self, start, end):
         """(paid on, amount, method) of sales payments of live orders paid in [start, end)."""
         return self.connection.execute(
