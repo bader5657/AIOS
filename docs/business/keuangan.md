@@ -157,6 +157,63 @@ Cara kerja:
 Belum termasuk (usulan berikutnya, menunggu keputusan Owner): mengenali tarik tunai
 ATM sebagai pindah ke dompet tunai, dan memisahkan usaha dan pribadi.
 
+## Bukti transfer dari foto (tanpa migrasi)
+
+Owner mengirim foto bukti transfer masuk atau keluar ke bot. Bot membaca
+fotonya dan mengusulkan: dicatat sebagai **pemasukan** atau **pengeluaran**.
+Owner tinggal menekan **Ya** atau **Ubah**. Owner dan Admin (Admin hanya
+dompet usaha).
+
+| Perintah | Isi |
+|---|---|
+| foto dengan keterangan `bukti transfer` (atau `bukti tf`, `catat transfer`) | foto dibaca, lalu usulan dengan tombol Ya / Ubah / Batal |
+| balas foto yang sudah terkirim dengan `bukti transfer` | sama |
+| `bukti transfer` tanpa foto | cara pakai |
+
+Cara kerja:
+
+- **Hanya AI lokal di server (Ollama).** Foto tidak pernah dikirim ke Claude,
+  AI Router, atau layanan luar lain, walaupun kunci Claude atau AI Router
+  ada di `runtime.env`. Bila AI lokal tidak aktif, bot menolak membaca dan
+  meminta Owner mengetik sendiri. Foto diunduh ke memori setelah pemeriksaan
+  akses, tidak masuk arsip file umum, dan tidak ditulis ke journal. AI tidak
+  diminta menyalin nomor rekening, nomor referensi, atau saldo.
+- **Usulan** (keputusan Owner):
+  - transfer **masuk** dari pengirim yang cocok dengan pelanggan terdaftar:
+    pembayaran pesanan pelanggan itu yang masih punya sisa bayar
+    (`bayar P-… <jumlah> transfer <tanggal>`). Bila ada beberapa pesanan,
+    bot menampilkan pilihannya; bila tidak ada, bot bertanya;
+  - transfer **keluar** ke penerima yang cocok dengan supplier terdaftar:
+    keluar, kategori bahan baku;
+  - transfer keluar lainnya: bot bertanya dengan pilihan kategori biaya dan
+    lain-lain (pilihan pengeluaran ditampilkan lebih dulu);
+  - tidak cocok dengan siapa pun, atau arah (masuk / keluar) tidak jelas:
+    bot bertanya dan memberi pilihan. Bot tidak menebak.
+- **Arah transfer** dibaca dari tulisan di foto (mis. "Dana Masuk", "DB"),
+  dari nama pemilik rekening Owner (opsional, `AIOS_FINANCE_OWN_NAMES` di
+  `runtime.env`, dipisah koma), dan dari pelanggan / supplier yang cocok.
+  Bila ketiganya tidak sama, bot bertanya.
+- **Nama cocok** bila hurufnya sama tanpa PT / CV / UD / Toko / Bpk / Ibu,
+  atau nama terdaftar muncul utuh di nama yang terbaca, atau nama yang
+  terbaca terpotong bank (minimal dua kata dan awal nama terdaftar).
+- **Tidak ada yang tersimpan sebelum tombol ditekan.** Ya atau pilihan di
+  Ubah menjalankan perintah yang sudah ada (`masuk`, `keluar`, atau
+  `bayar P-…`), jadi aturan, peringatan, pemberitahuan Admin ke Owner, dan
+  `batal uang K-…` sama dengan perintah ketikan. Perintah yang dijalankan
+  ditampilkan. Catatannya berketerangan "bukti transfer".
+- **Dompet**: dompet penerima pembayaran transfer, bila tidak ada dompet
+  campuran, bila tidak ada dompet pertama. Tombol **Dompet lain** di Ubah
+  menggantinya.
+- Tanggal yang tidak terbaca memakai hari ini (disebut di usulan). Status
+  gagal / tertunda dan tulisan yang kurang jelas diberi peringatan.
+- Usulan berlaku 1 jam, sekali pakai, hanya untuk pengirim foto, dan hilang
+  bila bot dimulai ulang.
+- PDF mutasi bank (K1-b) tetap untuk koreksi akhir bulan dan tidak diubah.
+  Catatan dari bukti transfer adalah catatan ketikan; pratinjau impor PDF
+  sudah memberi peringatan bila bulan itu punya catatan ketikan.
+- Belum termasuk: foto tanpa keterangan dikenali sebagai bukti transfer
+  (pengenal jenis foto Q1, `pengenal_jenis_foto.md`).
+
 ## Pemasangan K1-a
 
 1. Backup.
