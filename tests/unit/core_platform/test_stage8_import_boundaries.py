@@ -395,6 +395,17 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.purchase_order", "core.adapters.telegram.business_members"),
                 ("core.adapters.telegram.purchase_order", "core.adapters.telegram.goods_receipt"),
                 ("core.adapters.telegram.purchase_order", "core.adapters.postgres_goods_receipt"),
+                # Rekomendasi tindakan (rencana Q2): a photo without a caption, after the archive.
+                ("core.adapters.telegram.main", "core.adapters.telegram.photo_recommendation"),
+                ("core.adapters.telegram.photo_recommendation", "core.app.photo_recommendation"),
+                ("core.adapters.telegram.photo_recommendation", "core.app.business_members"),
+                ("core.adapters.telegram.photo_recommendation", "core.app.customer_registration"),
+                ("core.adapters.telegram.photo_recommendation", "core.app.goods_receipt_photo"),
+                ("core.adapters.telegram.photo_recommendation", "core.app.purchase_order_photo"),
+                ("core.adapters.telegram.photo_recommendation", "core.app.sales_photo"),
+                ("core.adapters.telegram.photo_recommendation", "core.adapters.telegram.business_members"),
+                ("core.adapters.telegram.photo_recommendation", "core.adapters.telegram.goods_receipt"),
+                ("core.adapters.telegram.photo_recommendation", "core.adapters.postgres_goods_receipt"),
                 # Goods notices reuse the paced sender.
                 ("core.adapters.telegram.goods_receipt", "core.adapters.telegram.business_members"),
                 # Opt-in goods receipt route.

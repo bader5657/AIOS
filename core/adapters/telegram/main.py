@@ -71,6 +71,11 @@ from core.adapters.telegram.goods_receipt import (
     handle_goods_receipt,
     reader_name,
 )
+from core.adapters.telegram.photo_recommendation import (
+    configured_photo_recommendation,
+    handle_photo_recommendation_callback,
+    handle_unlabeled_photo,
+)
 from core.adapters.telegram.customer_registration import (
     configured_registration,
     handle_customer_callback,
@@ -182,6 +187,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     ingestion = await ingest_telegram_message(update.message, context)
+    # Rekomendasi tindakan (rencana Q2): a photo without a caption is still
+    # archived and answered as before; the look at it runs afterwards.
+    handle_unlabeled_photo(update, getattr(context, "bot_data", {}))
 
     if not ingestion.register_handoff_ready:
         return
@@ -215,6 +223,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if await handle_photo_recommendation_callback(update, getattr(context, "bot_data", {})):
+        return
     brain = getattr(context, "bot_data", {}).get("admin_brain")
     if await handle_admin_brain_callback(update, brain, lambda command_update: route_business(command_update, context)):
         return
@@ -291,6 +301,7 @@ def main():
     app.bot_data["product_stock"] = configured_product_stock()
     app.bot_data["sales"] = configured_sales()
     app.bot_data["admin_brain"] = configured_admin_brain()
+    app.bot_data["photo_recommendation"] = configured_photo_recommendation()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -346,6 +357,8 @@ def main():
         "Material usage: " + ("enabled" if app.bot_data["material_usage"] is not None else "DISABLED"),
         flush=True,
     )
+    print("Photo recommendation: "
+          + ("enabled" if app.bot_data["photo_recommendation"] is not None else "DISABLED"), flush=True)
     print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)
     print(
         "Goods export: " + ("enabled" if app.bot_data["goods_export"] is not None else "DISABLED"),
