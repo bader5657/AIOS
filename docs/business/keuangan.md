@@ -182,7 +182,10 @@ Cara kerja:
   - transfer **masuk** dari pengirim yang cocok dengan pelanggan terdaftar:
     pembayaran pesanan pelanggan itu yang masih punya sisa bayar
     (`bayar P-… <jumlah> transfer <tanggal>`). Bila ada beberapa pesanan,
-    bot menampilkan pilihannya; bila tidak ada, bot bertanya;
+    bot menampilkan pilihannya (paling banyak 20 tombol; sisanya disebut
+    agar diketik sendiri); bila tidak ada, bot bertanya. Bila ada beberapa
+    pelanggan dengan nama itu (kota berbeda), bot selalu bertanya dan
+    menyebut kotanya;
   - transfer **keluar** ke penerima yang cocok dengan supplier terdaftar:
     keluar, kategori bahan baku;
   - transfer keluar lainnya: bot bertanya dengan pilihan kategori biaya dan
@@ -200,7 +203,9 @@ Cara kerja:
   Ubah menjalankan perintah yang sudah ada (`masuk`, `keluar`, atau
   `bayar P-…`), jadi aturan, peringatan, pemberitahuan Admin ke Owner, dan
   `batal uang K-…` sama dengan perintah ketikan. Perintah yang dijalankan
-  ditampilkan. Catatannya berketerangan "bukti transfer".
+  ditampilkan. Catatannya berketerangan "bukti transfer". Bila perintahnya
+  ditolak (mis. pesanan sudah dibatalkan), bot menulis "Belum tercatat" dan
+  pilihannya masih bisa dipakai.
 - **Dompet**: dompet penerima pembayaran transfer, bila tidak ada dompet
   campuran, bila tidak ada dompet pertama. Tombol **Dompet lain** di Ubah
   menggantinya.

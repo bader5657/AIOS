@@ -50,7 +50,7 @@ class FakeTx:
         return CATEGORIES
 
     def customers(self):
-        return [("c1", "Toko Contoh Satu", "Kota Uji"), ("c2", "Pelanggan Dua", "Kota Uji")]
+        return [("c1", "Toko Contoh Satu", "Kota Uji"), ("c2", "Pelanggan Dua", "Kota Uji")] + self.s.get("more", [])
 
     def suppliers(self):
         return [(1, "CV Karton Uji"), (2, "PT Kertas Contoh")]
@@ -59,9 +59,9 @@ class FakeTx:
         return [s for s in self.s.get("orders", []) if customer_id is None or s["customer_id"] == customer_id]
 
 
-def order(number, customer_id="c1", total=500_000, paid=0):
-    return {"number": number, "customer": "Toko Contoh Satu", "city": "Kota Uji", "customer_id": customer_id,
-            "order_date": date(2026, 12, number), "tempo_days": 0, "direct": False, "total": Decimal(total),
+def order(number, customer_id="c1", total=500_000, paid=0, city="Kota Uji"):
+    return {"number": number, "customer": "Toko Contoh Satu", "city": city, "customer_id": customer_id,
+            "order_date": date(2026, 12, min(number, 28)), "tempo_days": 0, "direct": False, "total": Decimal(total),
             "paid": Decimal(paid), "ordered": 1, "delivered": 1}
 
 
@@ -69,8 +69,8 @@ WALLETS = [(1, "Kas Toko", "usaha", Decimal(0), date(2026, 1, 1), "tunai"),
            (2, "BCA", "campuran", Decimal(0), date(2026, 1, 1), "transfer")]
 
 
-def service(orders=(), wallets=WALLETS, own=(), ready=True, sales=True):
-    state = {"wallets": list(wallets), "orders": list(orders), "ready": ready}
+def service(orders=(), wallets=WALLETS, own=(), ready=True, sales=True, more=()):
+    state = {"wallets": list(wallets), "orders": list(orders), "ready": ready, "more": list(more)}
 
     @contextmanager
     def transactions():
@@ -201,6 +201,42 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(labels(reply)[:2], ["⬇️ Bayar P-0007", "⬇️ Bayar P-0009"])
         found.press(OWNER, reply.buttons[0][1][1])
         sales.handle.assert_called_once_with(OWNER, "bayar P-0009 123456 transfer 12-12-2026")
+
+    def test_same_name_in_two_towns_stays_a_question(self):
+        found, _, sales = service(orders=[order(7), order(9, customer_id="c3", paid=500_000, city="Kota Lain")],
+                                  more=[("c3", "Toko Contoh Satu", "Kota Lain")])
+        [reply] = found.prepare(OWNER, reading(direction_text="masuk", sender_name="TOKO CONTOH SATU"))
+        self.assertNotIn("✅ Ya", labels(reply))
+        self.assertIn("ada 2 pelanggan dengan nama itu", reply.text)
+        self.assertIn("Toko Contoh Satu (Kota Lain)", reply.text)
+        found, _, _ = service(orders=[order(7), order(9, customer_id="c3", city="Kota Lain")],
+                              more=[("c3", "Toko Contoh Satu", "Kota Lain")])
+        [reply] = found.prepare(OWNER, reading(direction_text="masuk", sender_name="TOKO CONTOH SATU"))
+        self.assertEqual(labels(reply)[:2], ["⬇️ Bayar P-0007 Kota Uji", "⬇️ Bayar P-0009 Kota Lain"])
+
+    def test_every_open_order_is_reachable(self):
+        found, _, _ = service(orders=[order(n) for n in range(1, 24)])
+        [reply] = found.prepare(OWNER, reading(direction_text="masuk", sender_name="TOKO CONTOH SATU"))
+        names = labels(reply)
+        self.assertEqual(sum(name.startswith("⬇️ Bayar") for name in names), 20)
+        self.assertIn("3 pesanan lain tidak muncul sebagai tombol, ketik sendiri", reply.text)
+        found, _, _ = service(orders=[order(n) for n in range(1, 6)])
+        [reply] = found.prepare(OWNER, reading(direction_text="masuk", sender_name="TOKO CONTOH SATU"))
+        self.assertEqual(sum(name.startswith("⬇️ Bayar") for name in labels(reply)), 5)
+
+    def test_a_refused_command_is_not_called_recorded(self):
+        found, _, sales = service(orders=[order(7)])
+        sales.handle.return_value = [Reply(42, "P-0007 sudah dibatalkan.")]
+        [reply] = found.prepare(OWNER, reading(direction_text="masuk", sender_name="TOKO CONTOH SATU"))
+        token = token_of(reply)
+        replies = found.press(OWNER, f"fbt:{token}:y")
+        self.assertTrue(replies[0].text.startswith("Belum tercatat."))
+        self.assertNotIn("Dicatat", " ".join(r.text for r in replies))
+        self.assertEqual(replies[1].text, "P-0007 sudah dibatalkan.")
+        self.assertIn("Pilih yang benar:", replies[2].text)
+        # The preview stays usable: another choice still works.
+        sales.handle.return_value = [Reply(42, "✅ Pembayaran tercatat.")]
+        self.assertTrue(found.press(OWNER, f"fbt:{token}:y")[0].text.startswith("Dicatat"))
 
     def test_ubah_wallet_and_batal(self):
         found, finance, _ = service()

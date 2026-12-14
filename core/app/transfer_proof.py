@@ -40,7 +40,7 @@ NOT_READY = "Keuangan belum dipasang di server (migrasi 0028)."
 ONLY_DECIDERS = "Bukti transfer dicatat oleh Owner atau Admin."
 PREVIEW_SECONDS = 60 * 60
 MAX_PREVIEWS = 30
-MAX_ORDERS = 4  # open orders offered as buttons for one customer
+MAX_ORDERS = 20  # open orders offered as buttons; more are named so they can be typed
 NOTE = "bukti transfer"
 HOW = ("Bukti transfer dari foto:\n"
        "- Kirim foto bukti transfer (masuk atau keluar) dengan keterangan: bukti transfer\n"
@@ -266,12 +266,12 @@ class TransferProofs:
                 wallets = [w for w in wallets if w.kind == "usaha"]
             categories = [name for _, name, side in tx.finance_categories() if side == "usaha"]
             sales = self._sales is not None and tx.sales_ready()
-            customers = [(row[0], row[1]) for row in tx.customers()] if sales else []
+            customers = [(row[0], row[1], row[2]) for row in tx.customers()] if sales else []
             suppliers = [name for _, name in tx.suppliers()]
             direction, reason, matched = self._direction(proof, customers, suppliers)
             orders = []
             if matched and direction == "IN":
-                for customer_id, _ in matched:
+                for customer_id, _, _ in matched:
                     orders += [s for s in tx.sales_summaries(customer_id) if owed(s) > 0]
                 orders.sort(key=lambda s: (s["order_date"], s["number"]))
         preview = _Preview(actor.user_id, self._clock(), proof, tuple(w.name for w in self._wallet_order(wallets)))
@@ -291,8 +291,8 @@ class TransferProofs:
         by_name = None
         if own_sender != own_recipient:
             by_name = "OUT" if own_sender else "IN"
-        paying = [(cid, name) for cid, name in customers if same_name(proof.sender, name)]
-        paid = [(None, name) for name in suppliers if same_name(proof.recipient, name)]
+        paying = [(cid, name, city) for cid, name, city in customers if same_name(proof.sender, name)]
+        paid = [(None, name, None) for name in suppliers if same_name(proof.recipient, name)]
         by_match = "IN" if paying and not paid else "OUT" if paid and not paying else None
         votes = {v for v in (proof.direction, by_name, by_match) if v is not None}
         if len(votes) > 1:
@@ -301,9 +301,10 @@ class TransferProofs:
         if direction is None:
             return None, "arah transfer (masuk atau keluar) tidak terbaca", []
         if direction == "IN" and paying:
-            return direction, "pengirim cocok dengan pelanggan " + ", ".join(n for _, n in paying), paying
+            return direction, "pengirim cocok dengan pelanggan " + ", ".join(
+                f"{n} ({c})" if len(paying) > 1 else n for _, n, c in paying), paying
         if direction == "OUT" and paid:
-            return direction, "penerima cocok dengan supplier " + ", ".join(n for _, n in paid), paid
+            return direction, "penerima cocok dengan supplier " + ", ".join(n for _, n, _ in paid), paid
         who = proof.sender if direction == "IN" else proof.recipient
         role = "pelanggan" if direction == "IN" else "supplier"
         return direction, (f"{'pengirim' if direction == 'IN' else 'penerima'} tidak cocok dengan {role} terdaftar"
@@ -328,26 +329,35 @@ class TransferProofs:
         options = outgoing + incoming if direction == "OUT" else incoming + outgoing
         preview.options = [option for option in options if option is not None]
         preview.recommended = None
-        if direction == "IN" and matched and len(orders) == 1 and preview.options[0].service == "sales":
+        # Two customers with the same name (other towns) stay a question: the receipt does not say which.
+        if (direction == "IN" and len(matched) == 1 and len(orders) == 1
+                and preview.options and preview.options[0].service == "sales"):
             preview.recommended = 0
         elif direction == "OUT" and matched:
             preview.recommended = next((i for i, o in enumerate(preview.options)
                                         if o.kind == "OUT" and o.category == "bahan baku"), None)
             if preview.recommended is None:
                 preview.reason += "; kategori bahan baku belum ada atau belum ada dompet"
-        if direction == "IN" and matched and len(orders) != 1:
+        if direction == "IN" and len(matched) > 1:
+            preview.reason += f"; ada {len(matched)} pelanggan dengan nama itu, pilih pesanan yang benar"
+        elif direction == "IN" and matched and len(orders) != 1:
             preview.reason += ("; tidak ada pesanan yang masih punya sisa bayar" if not orders
                                else f"; ada {len(orders)} pesanan yang masih punya sisa bayar, pilih salah satu")
+        if len(orders) > MAX_ORDERS:
+            preview.reason += (f"; {len(orders) - MAX_ORDERS} pesanan lain tidak muncul sebagai tombol, ketik sendiri: "
+                               "bayar P-<nomor> <jumlah> transfer")
 
     def _order_options(self, preview, orders):
         if self._sales is None:
             return []
         day = preview.proof.day or self._today()
         options = []
+        towns = len({summary["customer_id"] for summary in orders}) > 1
         for summary in orders[:MAX_ORDERS]:
             code = order_code(summary["number"])
-            options.append(Option(f"Bayar {code}",
+            options.append(Option(f"Bayar {code}" + (f" {summary['city']}" if towns else ""),
                                   f"PEMASUKAN · pembayaran pesanan {code} {summary['customer']} "
+                                  + (f"({summary['city']}) " if towns else "") +
                                   f"(sisa {rupiah(owed(summary))})",
                                   f"bayar {code} {int(preview.proof.amount)} transfer {day:%d-%m-%Y}", "sales", "IN"))
         return options
@@ -452,11 +462,17 @@ class TransferProofs:
         del self._previews[token]
         service = self._sales if option.service == "sales" else self._finance
         try:
-            replies = service.handle(actor, option.command)
+            replies = list(service.handle(actor, option.command) or [])
         except Exception:
             self._previews[token] = preview  # nothing was saved: the buttons still work
             raise
-        return [Reply(actor.chat_id, f"Dicatat dengan perintah: {option.command}")] + list(replies or [])
+        # A typed command that saved answers with ✅ first; any other answer (a refusal, a cancelled order)
+        # saved nothing, so the choices stay usable and nothing is called recorded.
+        if replies and replies[0].text.startswith("✅"):
+            return [Reply(actor.chat_id, f"Dicatat dengan perintah: {option.command}")] + replies
+        self._previews[token] = preview
+        return [Reply(actor.chat_id, f"Belum tercatat. Perintah yang dicoba: {option.command}")] + replies + [
+            self._render(actor, token, preview, choosing=True)]
 
     def _rewallet(self, option, preview):
         if option.service != "finance":
