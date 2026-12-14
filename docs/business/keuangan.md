@@ -207,3 +207,16 @@ Sesudah K1-a terpasang:
 
 Tidak ada perubahan `runtime.env`. Uji: `impor bca`, kirim e-Statement
 Januari, periksa pratinjau, Simpan; lalu `daftar impor` dan `dompet`.
+
+## Tempat kerja kode keuangan (Owner 2026-12-15)
+
+Owner setuju kode keuangan (bukti transfer masuk atau keluar, dan mutasi bank)
+dikerjakan di proyek **AIOS – Keuangan** di Duet, bukan lagi di sesi Claude
+Code. Syaratnya:
+
+- Tidak ada data asli (nominal, nama orang, nomor rekening, alamat) yang
+  masuk ke Duet, baik di chat, kode, maupun tes. Tes memakai data uji.
+- Pembacaan foto bukti transfer dan PDF mutasi tetap hanya dengan AI lokal di
+  server. Claude tidak boleh membaca isi foto atau PDF keuangan.
+- Perubahan kode lewat branch, commit, push, dan PR. PR tidak digabung oleh
+  proyek; Owner yang menggabungkan.
