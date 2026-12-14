@@ -51,14 +51,14 @@ def _local_base_url(url):
     return url.rstrip("/")
 
 
-def _fit(image):
-    """Upright, at most MAX_SIDE pixels on the long side, as JPEG bytes."""
+def _fit(image, max_side=MAX_SIDE):
+    """Upright, at most max_side pixels on the long side, as JPEG bytes."""
     try:
         with Image.open(io.BytesIO(image)) as picture:
             if picture.width * picture.height > MAX_PIXELS:
                 raise ValueError("image too large")
             picture = ImageOps.exif_transpose(picture).convert("RGB")
-            picture.thumbnail((MAX_SIDE, MAX_SIDE))
+            picture.thumbnail((max_side, max_side))
             output = io.BytesIO()
             picture.save(output, format="JPEG", quality=90)
             return output.getvalue()
@@ -67,9 +67,14 @@ def _fit(image):
 
 
 class OllamaDeliveryNoteReader:
-    def __init__(self, base_url=None, model=None, client=None):
+    def __init__(self, base_url=None, model=None, client=None, max_side=None, think=None, keep_alive=None):
+        """max_side, think, keep_alive: optional, for a quick look with a small model (pengenal jenis foto,
+        rencana Q1); left out, the request is the same as before."""
         self._url = _local_base_url(base_url or DEFAULT_URL) + "/api/chat"
         self._model = model or DEFAULT_MODEL
+        self._max_side = max_side or MAX_SIDE
+        self._extra = {key: value for key, value in (("think", think), ("keep_alive", keep_alive))
+                       if value is not None}
         self._client = client or httpx.Client(timeout=TIMEOUT_SECONDS, trust_env=False)
         # One reading at a time: parallel requests on CPU would all run slower.
         self._lock = threading.Lock()
@@ -86,9 +91,10 @@ class OllamaDeliveryNoteReader:
             "messages": [{
                 "role": "user",
                 "content": instructions,
-                "images": [base64.standard_b64encode(_fit(image)).decode("ascii")],
+                "images": [base64.standard_b64encode(_fit(image, self._max_side)).decode("ascii")],
             }],
         }
+        body.update(self._extra)
         with self._lock:
             response = self._client.post(self._url, json=body)
         response.raise_for_status()

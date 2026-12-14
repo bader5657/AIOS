@@ -56,6 +56,11 @@ from core.adapters.telegram.finance_import import (
     handle_finance_import,
     handle_finance_import_callback,
 )
+from core.adapters.telegram.photo_kind import (
+    configured_photo_kind,
+    handle_photo_kind,
+    handle_photo_kind_callback,
+)
 from core.adapters.telegram.transfer_proof import (
     configured_transfer_proof,
     handle_transfer_proof,
@@ -185,6 +190,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if await route_business(update, context):
         return
+    # A photo without a caption: the local AI names its kind first (rencana Q1); off unless enabled.
+    if await handle_photo_kind(update, getattr(context, "bot_data", {}).get("photo_kind")):
+        return
     brain = getattr(context, "bot_data", {}).get("admin_brain")
     if await handle_admin_brain(update, brain, lambda command_update: route_business(command_update, context)):
         return
@@ -231,6 +239,9 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_finance_import_callback(update, getattr(context, "bot_data", {}).get("finance_import")):
         return
     if await handle_transfer_proof_callback(update, getattr(context, "bot_data", {}).get("transfer_proof")):
+        return
+    if await handle_photo_kind_callback(update, getattr(context, "bot_data", {}).get("photo_kind"),
+                                        lambda photo_update: route_business(photo_update, context)):
         return
     if await handle_suppliers_callback(update, getattr(context, "bot_data", {}).get("suppliers")):
         return
@@ -302,6 +313,7 @@ def main():
     app.bot_data["sales"] = configured_sales()
     app.bot_data["admin_brain"] = configured_admin_brain()
     app.bot_data["transfer_proof"] = configured_transfer_proof(app.bot_data["finance"], app.bot_data["sales"])
+    app.bot_data["photo_kind"] = configured_photo_kind()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -364,6 +376,8 @@ def main():
            else "enabled (photo reading off)"),
         flush=True,
     )
+    print("Photo kind (uncaptioned photos): "
+          + ("enabled (local AI only)" if app.bot_data["photo_kind"] is not None else "DISABLED"), flush=True)
     print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)
     print(
         "Goods export: " + ("enabled" if app.bot_data["goods_export"] is not None else "DISABLED"),
