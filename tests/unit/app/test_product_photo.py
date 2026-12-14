@@ -143,6 +143,40 @@ class ProductPhotoTests(unittest.TestCase):
         self.assertIn("Tidak disimpan: Estunice: bahan", done.text)
         self.assertEqual((notice.chat_id, notice.text), (42, "ℹ️ Ani (Admin) menambah produk dari foto: Pelangi."))
 
+    def test_a_long_list_keeps_the_preview_in_one_message_with_its_button(self):
+        long_name = "Box " + "x" * 70
+        reading = {"products": [{"name_text": f"{long_name} {n}", "size_text": "1" * 40,
+                                 "sheets": [sheet("510x920", "2")]} for n in range(30)],
+                   "loose_sheets": [], "unclear": []}
+        preview = self.app.prepare_photo(OWNER, rows_from_reading(reading))[-1]
+        self.assertLessEqual(len(preview.text), 4096)
+        self.assertIn("barang lain", preview.text)
+        self.assertIn("Simpan menyimpan 30 produk", preview.text)
+        self.assertIn("✅ 30 produk tersimpan", self.app.press(OWNER, preview.buttons[0][1])[0].text)
+
+    def test_a_failed_save_keeps_the_draft_for_another_press(self):
+        token = self.preview()[-1].buttons[0][1]
+        broken = [True]
+        save = FakeTx.save_product
+
+        def failing(tx, *args, **kwargs):
+            if broken[0]:
+                raise RuntimeError("database down")
+            return save(tx, *args, **kwargs)
+
+        FakeTx.save_product = failing
+        self.addCleanup(setattr, FakeTx, "save_product", save)
+        with self.assertRaises(RuntimeError):
+            self.app.press(OWNER, token)
+        broken[0] = False
+        self.assertIn("2 produk tersimpan", self.app.press(OWNER, token)[0].text)
+
+    def test_a_row_with_too_many_sheets_is_refused_not_cut(self):
+        reading = {"products": [{"name_text": "Besar", "size_text": "",
+                                 "sheets": [sheet("510x920", "1")] * 21}], "loose_sheets": [], "unclear": []}
+        (found,) = drafts(rows_from_reading(reading), FakeTx(self.store).active_materials(), set())
+        self.assertIn("lebih dari 20 lembar; tulis lewat form", found["problems"])
+
     def test_no_button_without_a_complete_product(self):
         reading = {"products": [{"name_text": "Jumbo 31", "size_text": "", "sheets": []}],
                    "loose_sheets": [], "unclear": []}

@@ -76,6 +76,7 @@ CONFIRM = re.compile(r"pf:([0-9a-f]{32})")
 CANCEL = re.compile(r"pfx:([0-9a-f]{32})")
 DRAFT_SECONDS = 15 * 60
 PHOTO_START = "baca produk"
+PREVIEW_BUDGET = 3900
 
 
 def _units(tx):
@@ -386,27 +387,37 @@ class Products:
             found = drafts(rows, tx.active_materials(), existing)
         ready = [draft for draft in found if not draft["problems"]]
         waiting = [draft for draft in found if draft["problems"]]
+        tail = []
+        loose = loose_text(rows.get("loose"))
+        if loose:
+            tail.append(loose)
+        if rows.get("unclear"):
+            tail.append("⚠️ Kurang jelas di foto: " + "; ".join(rows["unclear"]) + ". Cocokkan dengan kertasnya.")
+        if waiting:
+            tail.append(f"Yang ⚠️ ({len(waiting)}) tidak ikut disimpan. Formnya ada di pesan di atas: salin, "
+                        "lengkapi, lalu kirim satu per satu.")
+        if ready:
+            tail.append(f"✅ Simpan menyimpan {len(ready)} produk bertanda ✅ (harga jual kosong, bisa diisi nanti "
+                        "lewat form). Berlaku 15 menit.")
+        else:
+            tail.append("Belum ada produk yang lengkap, jadi tidak ada tombol Simpan.")
+        # One Telegram message holds 4096 characters; the rows give way, never the summary and the button.
+        budget = PREVIEW_BUDGET - sum(len(line) + 1 for line in tail)
         shown = [f"Periksa produk dari foto ({len(found)} barang):"]
-        for draft in found:
+        for number, draft in enumerate(found):
             parts = [draft["name"]] + ([draft["size"]] if draft["size"] else [])
             parts += [line.replace("; ", " ") for line in draft["lines"]]
             mark = "⚠️" if draft["problems"] else "✅"
-            shown.append(f"{mark} " + " · ".join(parts))
-            shown += [f"   - {problem}" for problem in draft["problems"]]
-        loose = loose_text(rows.get("loose"))
-        if loose:
-            shown.append(loose)
-        if rows.get("unclear"):
-            shown.append("⚠️ Kurang jelas di foto: " + "; ".join(rows["unclear"]) + ". Cocokkan dengan kertasnya.")
-        if waiting:
-            shown.append(f"Yang ⚠️ ({len(waiting)}) tidak ikut disimpan. Formnya ada di pesan di atas: salin, "
-                         "lengkapi, lalu kirim satu per satu.")
+            block = [f"{mark} " + " · ".join(parts)] + [f"   - {problem}" for problem in draft["problems"]]
+            size = sum(len(line) + 1 for line in shown + block)
+            if size > budget:
+                shown.append(f"... dan {len(found) - number} barang lain (ketik produk setelah Simpan).")
+                break
+            shown += block
+        shown += tail
         replies = [Reply(actor.chat_id, draft["form"]) for draft in waiting]
         if not ready:
-            shown.append("Belum ada produk yang lengkap, jadi tidak ada tombol Simpan.")
             return replies + [Reply(actor.chat_id, "\n".join(shown))]
-        shown.append(f"✅ Simpan menyimpan {len(ready)} produk bertanda ✅ (harga jual kosong, bisa diisi nanti "
-                     "lewat form). Berlaku 15 menit.")
         token = secrets.token_hex(16)
         with self._lock:
             now = self._clock()
@@ -430,11 +441,20 @@ class Products:
             draft = self._drafts.get(token)
             if draft is None or draft[:2] != (actor.user_id, actor.chat_id):
                 return [Reply(actor.chat_id, "Pratinjau ini sudah tidak berlaku. Kirim fotonya lagi bila perlu.")]
-            del self._drafts[token]  # pressed once: a double tap never saves twice
+            del self._drafts[token]  # taken while saving: a double tap never saves twice
         if cancel is not None:
             return [Reply(actor.chat_id, "Dibatalkan, tidak ada yang disimpan.")]
         if self._clock() >= draft[3]:
             return [Reply(actor.chat_id, "Pratinjau sudah lewat 15 menit. Kirim fotonya lagi.")]
+        try:
+            return self._save_drafts(actor, draft[2])
+        except Exception:
+            with self._lock:  # nothing was committed: the same Simpan can be pressed again
+                self._drafts.setdefault(token, draft)
+            raise
+
+    def _save_drafts(self, actor, forms):
+        """Save the complete products of a photo preview in one transaction."""
         with self._transactions() as tx:
             access = _access(tx, actor.user_id)
             if access is None:
@@ -442,7 +462,7 @@ class Products:
             if access[0] not in DECIDERS:
                 return [Reply(actor.chat_id, ONLY_DECIDERS)]
             saved, skipped = [], []
-            for form in draft[2]:
+            for form in forms:
                 try:
                     product = parse_product(form, tx.active_materials())
                 except FormError as error:  # the stock changed since the preview

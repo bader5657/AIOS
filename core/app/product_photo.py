@@ -16,7 +16,7 @@ from core.app.goods_receipt_photo import MAX_UNCLEAR, TooManyItems, _text
 from core.app.order_receipts import sheet_parts
 
 MAX_PRODUCTS = 30
-MAX_SHEETS = 5  # sheets read for one product
+MAX_SHEETS = 20  # sheets of one product, as many as a typed form takes
 MAX_LOOSE = 10
 MAX_OUT = 99
 _TEXT = {"type": "string"}
@@ -91,7 +91,8 @@ def rows_from_reading(reading):
         name = _text(item.get("name_text"), 80)
         if not name:
             continue  # an empty row on the paper
-        sheets = [_sheet(sheet) for sheet in item.get("sheets", [])[:MAX_SHEETS]]
+        # One more than the limit is kept, so such a row is refused rather than saved with a partial recipe.
+        sheets = [_sheet(sheet) for sheet in item.get("sheets", [])[:MAX_SHEETS + 1]]
         products.append({"name": name, "size": _text(item.get("size_text"), 40),
                          "sheets": [sheet for sheet in sheets if sheet["size"]]})
     if not products:
@@ -172,7 +173,9 @@ def drafts(rows, materials, existing):
         seen.add(key)
         if not row["sheets"]:
             problems.append("lembarnya tidak tertulis di baris ini")
-        for sheet in row["sheets"]:
+        if len(row["sheets"]) > MAX_SHEETS:
+            problems.append(f"lebih dari {MAX_SHEETS} lembar; tulis lewat form")
+        for sheet in row["sheets"][:MAX_SHEETS]:
             name, why = match_sheet(sheet, sheets)
             out = _out(sheet)
             if why:

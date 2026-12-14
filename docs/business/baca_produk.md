@@ -61,7 +61,9 @@ dipasangkan ke barang mana pun; bot menyebutnya di pratinjau.
   (`pf:` / `pfx:`). Draft di memori bot saja, satu per orang, 15 menit; bot
   di-restart = draft hilang, kirim fotonya lagi. Saat Simpan, setiap form
   diperiksa ulang dengan stok saat itu.
-- Paling banyak 30 barang per foto, 5 lembar per barang.
+- Paling banyak 30 barang per foto, 20 lembar per barang (lebih dari itu: barang ⚠️, tidak dipotong).
+- Pratinjau selalu muat dalam satu pesan Telegram; bila daftarnya sangat panjang, sebagian baris diringkas, tombol Simpan tetap ada.
+- Simpan gagal (mis. database sedang bermasalah): tidak ada yang tersimpan, tombol yang sama bisa ditekan lagi.
 - Pembaca foto sama dengan surat jalan (`AIOS_GOODS_RECEIPT_PHOTO_ENABLED`),
   dengan batas harian dan pemberitahuan Owner yang sama.
 - Tidak ada migrasi dan hak akses baru. Membutuhkan produk (0022,
