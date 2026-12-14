@@ -21,12 +21,16 @@ request, replies sent after it commits.
 """
 from decimal import Decimal
 import re
+import secrets
+import threading
+import time
 
 from core.app import product_costs as costs
 from core.app.business_members import DENIED, Reply, _private
-from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
+from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference, owner_chat
 from core.app.goods_receipt_form import UNITS, _price, _quantity, quantity_text, rupiah
 from core.app.order_receipts import sheet_key
+from core.app.product_photo import drafts, loose_text
 from core.app.product_units import MAX_BUNDLE, SINGLE, UnitError, per_piece, price_text, rounded, split_price_unit
 
 HEADINGS = ("produk:", "produk baru:")
@@ -63,9 +67,15 @@ HOW = ("Tambah atau ubah produk: kirim form seperti ini (nama yang sama = mengub
        "Harga boleh per kodi (20 lembar) atau per ikat/coli: \"Harga jual: 30.000 per kodi\"; "
        "untuk ikat tulis juga isinya: \"Isi ikat: 50\". "
        "Selain Nama, semua boleh dikosongkan.\n"
+       "Banyak produk sekaligus dari daftar tulisan tangan: kirim fotonya dengan keterangan baca produk.\n"
        "Hapus produk: hapus produk <nama>")
 INVALID = "Form produk tidak bisa dibaca"
 NOT_FOUND = "Produk \"{}\" tidak ada. Ketik produk untuk melihat daftar."
+# Baca produk (docs/business/baca_produk.md): Simpan / Batal on a photo preview.
+CONFIRM = re.compile(r"pf:([0-9a-f]{32})")
+CANCEL = re.compile(r"pfx:([0-9a-f]{32})")
+DRAFT_SECONDS = 15 * 60
+PHOTO_START = "baca produk"
 
 
 def _units(tx):
@@ -337,9 +347,121 @@ def detail(product, lines, show_price, work=(), units=None):
     return "\n".join(text)
 
 
+def photo_caption(text):
+    """Whether a photo caption (or a reply to a photo) asks to read a product list."""
+    return type(text) is str and _key(text) == PHOTO_START
+
+
 class Products:
-    def __init__(self, transactions):
+    def __init__(self, transactions, clock=time.monotonic):
         self._transactions = transactions
+        # Product lists read from a photo, waiting for Simpan: token -> (user, chat, [forms], deadline).
+        # Kept in memory only: a restart drops them and the photo is simply sent again.
+        self._drafts, self._lock, self._clock = {}, threading.Lock(), clock
+
+    def owner_chat(self):
+        """The active Owner's Telegram ID, for paid-reader alerts on photos."""
+        return owner_chat(self._transactions)
+
+    def authorized(self, actor):
+        """Owner or Admin in a private chat; checked before a product-list photo is downloaded."""
+        if not _private(actor):
+            return False
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)
+            return access is not None and access[0] in DECIDERS
+
+    def prepare_photo(self, actor, rows):
+        """The forms and the preview of a product list read from a photo (product_photo.rows_from_reading),
+        with Simpan / Batal when at least one product is complete."""
+        if not _private(actor):
+            return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)
+            if access is None:
+                return [Reply(actor.chat_id, DENIED)]
+            if access[0] not in DECIDERS:
+                return [Reply(actor.chat_id, ONLY_DECIDERS)]
+            existing = {_key(row[1]) for row in tx.products()}
+            found = drafts(rows, tx.active_materials(), existing)
+        ready = [draft for draft in found if not draft["problems"]]
+        waiting = [draft for draft in found if draft["problems"]]
+        shown = [f"Periksa produk dari foto ({len(found)} barang):"]
+        for draft in found:
+            parts = [draft["name"]] + ([draft["size"]] if draft["size"] else [])
+            parts += [line.replace("; ", " ") for line in draft["lines"]]
+            mark = "⚠️" if draft["problems"] else "✅"
+            shown.append(f"{mark} " + " · ".join(parts))
+            shown += [f"   - {problem}" for problem in draft["problems"]]
+        loose = loose_text(rows.get("loose"))
+        if loose:
+            shown.append(loose)
+        if rows.get("unclear"):
+            shown.append("⚠️ Kurang jelas di foto: " + "; ".join(rows["unclear"]) + ". Cocokkan dengan kertasnya.")
+        if waiting:
+            shown.append(f"Yang ⚠️ ({len(waiting)}) tidak ikut disimpan. Formnya ada di pesan di atas: salin, "
+                         "lengkapi, lalu kirim satu per satu.")
+        replies = [Reply(actor.chat_id, draft["form"]) for draft in waiting]
+        if not ready:
+            shown.append("Belum ada produk yang lengkap, jadi tidak ada tombol Simpan.")
+            return replies + [Reply(actor.chat_id, "\n".join(shown))]
+        shown.append(f"✅ Simpan menyimpan {len(ready)} produk bertanda ✅ (harga jual kosong, bisa diisi nanti "
+                     "lewat form). Berlaku 15 menit.")
+        token = secrets.token_hex(16)
+        with self._lock:
+            now = self._clock()
+            self._drafts = {key: draft for key, draft in self._drafts.items()
+                            if draft[3] > now and draft[0] != actor.user_id}  # one draft per person
+            self._drafts[token] = (actor.user_id, actor.chat_id, [draft["form"] for draft in ready],
+                                   now + DRAFT_SECONDS)
+        return replies + [Reply(actor.chat_id, "\n".join(shown),
+                                (("✅ Simpan", "pf:" + token), ("❌ Batal", "pfx:" + token)))]
+
+    def press(self, actor, data):
+        """Simpan / Batal on a product-list preview; None if the data is not ours."""
+        confirm = CONFIRM.fullmatch(data) if type(data) is str else None
+        cancel = CANCEL.fullmatch(data) if type(data) is str else None
+        if confirm is None and cancel is None:
+            return None
+        if not _private(actor):
+            return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
+        token = (confirm or cancel).group(1)
+        with self._lock:
+            draft = self._drafts.get(token)
+            if draft is None or draft[:2] != (actor.user_id, actor.chat_id):
+                return [Reply(actor.chat_id, "Pratinjau ini sudah tidak berlaku. Kirim fotonya lagi bila perlu.")]
+            del self._drafts[token]  # pressed once: a double tap never saves twice
+        if cancel is not None:
+            return [Reply(actor.chat_id, "Dibatalkan, tidak ada yang disimpan.")]
+        if self._clock() >= draft[3]:
+            return [Reply(actor.chat_id, "Pratinjau sudah lewat 15 menit. Kirim fotonya lagi.")]
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)
+            if access is None:
+                return [Reply(actor.chat_id, DENIED)]
+            if access[0] not in DECIDERS:
+                return [Reply(actor.chat_id, ONLY_DECIDERS)]
+            saved, skipped = [], []
+            for form in draft[2]:
+                try:
+                    product = parse_product(form, tx.active_materials())
+                except FormError as error:  # the stock changed since the preview
+                    skipped.append(f"{form.splitlines()[1][len('Nama: '):]}: {error}")
+                    continue
+                if tx.product_by_name(product["name"]) is not None:
+                    skipped.append(f"{product['name']}: sudah ada")
+                    continue
+                tx.save_product(None, product["name"], product["size"], None,
+                                [(material[0], out_count, qty) for material, out_count, qty in product["lines"]],
+                                operator_reference(actor.user_id))
+                saved.append(product["name"])
+        text = [f"✅ {len(saved)} produk tersimpan: " + ", ".join(saved) + "." if saved
+                else "Tidak ada produk yang tersimpan."]
+        if skipped:
+            text.append("Tidak disimpan: " + "; ".join(skipped) + ".")
+        text.append("Ketik produk untuk melihat daftar, produk <nama> untuk bahannya.")
+        notice = self._notice(access, "menambah produk dari foto: " + ", ".join(saved) + ".") if saved else []
+        return [Reply(actor.chat_id, "\n".join(text))] + notice
 
     def handle(self, actor, text):
         """Replies for the produk, biaya and hpp commands and the form; None for any other text."""

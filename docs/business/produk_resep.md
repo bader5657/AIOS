@@ -24,6 +24,7 @@ HPP di bawah resep: lihat `hpp.md`.
 | `produk Box Nasi` | Satu produk dengan bahannya per pcs | Semua |
 | Form `Produk:` (di bawah) | Produk baru tersimpan; nama yang sudah ada = diubah | Owner, Admin |
 | `hapus produk Box Nasi` | Produk dihapus dari daftar (tetap tersimpan sebagai riwayat) | Owner, Admin |
+| Foto daftar produk dengan keterangan `baca produk` | Banyak produk sekaligus dari tulisan tangan, dengan pratinjau dan Simpan (`baca_produk.md`) | Owner, Admin |
 
 Form:
 
