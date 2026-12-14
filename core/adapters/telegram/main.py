@@ -28,6 +28,11 @@ from core.adapters.telegram.admin_brain import (
     handle_admin_brain,
     handle_admin_brain_callback,
 )
+from core.adapters.telegram.photo_kind import (
+    configured_photo_kinds,
+    handle_photo_kind_callback,
+    start_photo_kind,
+)
 from core.adapters.telegram.purchase_report import configured_purchase_report, handle_purchase_report
 from core.adapters.telegram.goods_export import configured_goods_export, handle_goods_export
 from core.adapters.telegram.price_history import configured_price_history, handle_price_history
@@ -180,6 +185,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     brain = getattr(context, "bot_data", {}).get("admin_brain")
     if await handle_admin_brain(update, brain, lambda command_update: route_business(command_update, context)):
         return
+    # Pengenal jenis foto (rencana Q1a): an uncaptioned photo is still archived
+    # below as before; the guess with [Ya] / [Ubah] comes in the background.
+    start_photo_kind(update, getattr(context, "bot_data", {}).get("photo_kinds"))
 
     ingestion = await ingest_telegram_message(update.message, context)
 
@@ -217,6 +225,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     brain = getattr(context, "bot_data", {}).get("admin_brain")
     if await handle_admin_brain_callback(update, brain, lambda command_update: route_business(command_update, context)):
+        return
+    if await handle_photo_kind_callback(update, getattr(context, "bot_data", {}).get("photo_kinds")):
         return
     if await handle_members_callback(update, getattr(context, "bot_data", {}).get("business_members")):
         return
@@ -291,6 +301,7 @@ def main():
     app.bot_data["product_stock"] = configured_product_stock()
     app.bot_data["sales"] = configured_sales()
     app.bot_data["admin_brain"] = configured_admin_brain()
+    app.bot_data["photo_kinds"] = configured_photo_kinds()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -347,6 +358,8 @@ def main():
         flush=True,
     )
     print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)
+    print("Photo kind: " + ("enabled (local AI only)" if app.bot_data["photo_kinds"] is not None else "DISABLED"),
+          flush=True)
     print(
         "Goods export: " + ("enabled" if app.bot_data["goods_export"] is not None else "DISABLED"),
         flush=True,

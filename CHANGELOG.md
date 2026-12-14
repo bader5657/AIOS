@@ -4,6 +4,12 @@
 
 Added
 
+- Pengenal jenis foto Q1a (`docs/business/pengenal_jenis_foto.md`, no migration, off unless
+  `AIOS_PHOTO_KIND_ENABLED=1`): a photo sent without a caption by the Owner or an Admin is still archived as
+  before, then the LOCAL AI only (Ollama, never Claude or AI Router, whatever keys exist) guesses its kind
+  (surat jalan, nota, PO, bukti transfer, mutasi, tidak jelas); a sure guess is shown with [Ya] / [Ubah], an
+  unsure one is asked with the list of kinds; nothing is stored; after [Ya] the bot names the existing caption
+  that reads the photo (connecting it is Q1b); `status` shows `Jenis foto`
 - Baca produk (`docs/business/baca_produk.md`, no migration, on with produk and photo reading, Owner 2026-12-14): a
   photo of a handwritten product list captioned `baca produk` (or a reply to a photo) is read by the same photo
   readers; one row becomes one product (name, box size, sheet and out); each sheet is matched by AIOS to one

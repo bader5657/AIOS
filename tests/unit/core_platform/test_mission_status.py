@@ -63,7 +63,8 @@ class MissionStatusTests(unittest.TestCase):
             "PO          : nonaktif\n"
             "Produk      : nonaktif\n"
             "Keuangan    : nonaktif\n"
-            "Otak        : nonaktif\n\n"
+            "Otak        : nonaktif\n"
+            "Jenis foto  : nonaktif\n\n"
             "Time        : 2026-08-03 14:05:06",
         )
         self.assertNotIn("host=db", result)
@@ -134,6 +135,17 @@ class MissionStatusTests(unittest.TestCase):
         for extra in (goods, {"AIOS_BRAIN_ENABLED": "1"}):
             with patch.dict(os.environ, {**base, **extra}, clear=True):
                 self.assertIn("Otak        : nonaktif", status.mission_status())
+
+    def test_photo_kind_line_is_always_local_only(self):
+        base = {k: v for k, v in os.environ.items()
+                if not k.startswith("AIOS_GOODS_RECEIPT_") and k != "AIOS_PHOTO_KIND_ENABLED"}
+        goods = {"AIOS_GOODS_RECEIPT_ENABLED": "1", "AIOS_GOODS_RECEIPT_DATABASE_URL": "host=db"}
+        keys = {"AIOS_ANTHROPIC_API_KEY": "uji", "AIOS_AI_ROUTER_API_KEY": "uji"}
+        with patch.dict(os.environ, {**base, **goods, **keys, "AIOS_PHOTO_KIND_ENABLED": "1"}, clear=True):
+            self.assertIn("Jenis foto  : aktif (AI lokal saja)", status.mission_status())
+        for extra in (goods, {"AIOS_PHOTO_KIND_ENABLED": "1"}):
+            with patch.dict(os.environ, {**base, **extra}, clear=True):
+                self.assertIn("Jenis foto  : nonaktif", status.mission_status())
 
     def test_photo_reading_line_follows_the_flag(self):
         base = {k: v for k, v in os.environ.items() if not k.startswith("AIOS_GOODS_RECEIPT_")}

@@ -78,6 +78,11 @@ def admin_brain_configured() -> bool:
     return os.getenv("AIOS_BRAIN_ENABLED") == "1" and goods_receipt_configured()
 
 
+def photo_kind_configured() -> bool:
+    """Whether runtime.env turns the pengenal jenis foto (rencana Q1a) on (config, not health)."""
+    return os.getenv("AIOS_PHOTO_KIND_ENABLED") == "1" and goods_receipt_configured()
+
+
 def mission_status() -> str:
     environment = os.getenv("AIOS_ENV", "unknown")
     customers = "aktif" if customer_registration_configured() else "nonaktif"
@@ -98,6 +103,9 @@ def mission_status() -> str:
     brain = "nonaktif"
     if admin_brain_configured():
         brain = "aktif (Claude, cadangan AI lokal)" if claude_configured() else "aktif (AI lokal)"
+
+    # Always the local AI only, whatever keys exist (Owner 2026-12-15).
+    kinds = "aktif (AI lokal saja)" if photo_kind_configured() else "nonaktif"
 
     image_count = len(list(IMAGE_ROOT.glob("*")))
     manifest_count = len(list(MANIFEST_ROOT.glob("*.json")))
@@ -124,6 +132,7 @@ def mission_status() -> str:
         f"PO          : {orders}\n"
         f"Produk      : {products}\n"
         f"Keuangan    : {finance}\n"
-        f"Otak        : {brain}\n\n"
+        f"Otak        : {brain}\n"
+        f"Jenis foto  : {kinds}\n\n"
         f"Time        : {now}"
     )

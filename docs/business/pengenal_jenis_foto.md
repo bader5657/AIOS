@@ -1,7 +1,7 @@
 # Pengenal jenis foto (rencana Q1)
 
-Status: **disetujui Owner dengan tiga keputusan** (2026-12-15). Belum ada kode.
-Pengerjaan Q1a bisa mulai.
+Status: **disetujui Owner dengan tiga keputusan** (2026-12-15). Q1a selesai
+(kode), menunggu dipasang di server. Lihat "Q1a: yang sudah dibuat" di bawah.
 
 ## Masalahnya
 
@@ -70,6 +70,52 @@ menentukan tujuan, tetapi itu tahap berikutnya dan tidak termasuk Q1.
 | Q1b | Tebakan tersambung ke pembaca foto yang ada; tanpa keterangan, foto tidak lagi hanya diarsipkan | Foto tanpa keterangan dibaca setelah Ya |
 | Q1c | Jalur keuangan: bukti transfer dan mutasi hanya AI lokal, dengan tes yang memastikan tidak ada panggilan ke Claude | Tes otomatis lulus; tidak ada data keuangan keluar server |
 | Q1d | Pemasangan di server oleh Owner, dengan langkah uji di Telegram | Owner mengirim empat jenis foto dan semua jalurnya benar |
+
+## Q1a: yang sudah dibuat
+
+Aturan keras dari Owner (brief Q1a): **semua** foto dibaca pengenal hanya
+dengan AI lokal di server (Ollama), bukan hanya bukti transfer. Alasannya:
+jenis foto belum diketahui sebelum dibaca, jadi bisa saja bukti transfer.
+Pengenal tidak pernah memakai Claude atau AI Router, walaupun kuncinya ada di
+`runtime.env` (ada tes otomatis untuk ini).
+
+- Hanya foto **tanpa keterangan**, dikirim Owner atau Admin di chat pribadi.
+  Foto yang diteruskan (forward) dan foto dengan keterangan tidak ditebak.
+  Karyawan tetap seperti sekarang.
+- Foto tetap **diarsipkan seperti biasa**. Tebakan datang sesudahnya:
+  "🔎 Saya kenali dulu jenis fotonya (AI lokal di server, bisa sampai
+  10 menit)."
+- Yakin: "🔎 Ini surat jalan. Benar? Dari tebakan ini tidak ada yang
+  disimpan." dengan tombol **✅ Ya** dan **✏️ Ubah**. **Ubah** menampilkan
+  daftar enam jenis.
+- Tidak yakin (AI bilang ragu, jawabannya tidak jelas, atau judul yang
+  tercetak menunjuk jenis lain): bot langsung bertanya "Saya belum yakin ini
+  foto apa. Pilih jenisnya:" dengan daftar enam jenis. Bot tidak menebak.
+- Setelah **Ya** atau memilih jenis, bot menyebut cara membacanya dengan
+  perintah yang sudah ada, mis. "balas (reply) foto itu dengan: barang
+  masuk". Bukti transfer dan mutasi: pembacanya belum ada, tidak ada yang
+  dicatat. Menyambungkan langsung ke pembaca adalah Q1b.
+- Tombol berlaku 10 menit, sekali pakai, hanya untuk orang yang mengirim
+  foto. Peran diperiksa lagi saat tombol ditekan.
+- AI hanya diminta judul kertas dan jenisnya, tidak menyalin angka, nama atau
+  nomor rekening. Tebakan tidak dicatat di mana pun; journal hanya
+  `Photo kind: answered in N s` atau `Photo kind: local AI failed (...)`.
+- Satu foto dikenali satu per satu, antre bersama baca foto AI lokal (satu
+  pekerjaan CPU sekaligus).
+
+Pengaturan di `runtime.env`:
+
+- `AIOS_PHOTO_KIND_ENABLED=1` (perlu barang masuk aktif, untuk peran)
+- opsional `AIOS_PHOTO_KIND_MODEL` (bawaan sama dengan baca foto,
+  `qwen2.5vl:7b`) dan `AIOS_PHOTO_KIND_OLLAMA_URL` (bawaan sama dengan baca
+  foto, `http://127.0.0.1:11434`; alamat yang bukan lokal/privat ditolak)
+
+Journal saat start: `Photo kind: enabled (local AI only)`. Telegram `status`:
+`Jenis foto  : aktif (AI lokal saja)`. Mematikan: hapus baris
+`AIOS_PHOTO_KIND_ENABLED=1`, lalu restart `aios`.
+
+Belum diuji di server: kecepatan dan ketepatan model lokal untuk menebak
+jenis (di CPU server, satu foto dengan `qwen2.5vl:7b` bisa beberapa menit).
 
 ## Keputusan Owner (2026-12-15)
 
