@@ -321,10 +321,12 @@ class TransferProofs:
         return found
 
     def _waiting_same(self, user_id, proof):
+        """Minutes ago of previews still waiting with the same amount and date, from anyone (an Owner and an
+        Admin may send the same receipt). An unreadable date counts as today, as in the preview."""
         self._forget_old()
-        now = self._clock()
+        now, today = self._clock(), self._today()
         return [int((now - p.created) // 60) for p in self._previews.values()
-                if p.user_id == user_id and p.proof.amount == proof.amount and p.proof.day == proof.day]
+                if p.proof.amount == proof.amount and (p.proof.day or today) == (proof.day or today)]
 
     def _direction(self, proof, customers, suppliers, forced=None):
         """(direction or None, why, matched customers or suppliers). forced: the caption's direction."""

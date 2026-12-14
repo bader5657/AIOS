@@ -300,6 +300,13 @@ class RecommendationTests(unittest.TestCase):
         [reply] = found.prepare(OWNER, reading(direction_text="keluar", recipient_name="CV KARTON UJI"))
         self.assertIn("foto dengan jumlah dan tanggal yang sama sedang menunggu jawaban (dikirim 3 menit lalu)",
                       reply.text)
+        # From another person, and with an unreadable date that means today.
+        now[0] = 0.0
+        found, _, _ = service(clock=lambda: now[0])
+        found.prepare(ADMIN, reading(direction_text="keluar", recipient_name="CV KARTON UJI", date_text="14/12/2026"))
+        [reply] = found.prepare(OWNER, reading(direction_text="keluar", recipient_name="CV KARTON UJI", date_text=""))
+        self.assertIn("sedang menunggu jawaban", reply.text)
+        self.assertNotIn("✅ Ya", labels(reply))
         # Unknown direction: both directions are checked.
         found, _, _ = service(entries=[(12, "IN", Decimal(123456), date(2026, 12, 12))])
         [reply] = found.prepare(OWNER, reading())
