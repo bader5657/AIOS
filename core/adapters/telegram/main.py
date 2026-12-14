@@ -189,7 +189,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ingestion = await ingest_telegram_message(update.message, context)
     # Rekomendasi tindakan (rencana Q2): a photo without a caption is still
     # archived and answered as before; the look at it runs afterwards.
-    handle_unlabeled_photo(update, getattr(context, "bot_data", {}))
+    # Only once the original is safely in the archive.
+    if getattr(ingestion, "stored_path", None):
+        handle_unlabeled_photo(update, getattr(context, "bot_data", {}))
 
     if not ingestion.register_handoff_ready:
         return

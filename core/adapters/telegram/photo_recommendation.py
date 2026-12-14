@@ -6,8 +6,10 @@ Admin or a Karyawan, it is looked at in the background:
 
 1. The local AI (never Claude) says what kind of paper it is, so a bank
    transfer or statement never leaves the server.
-2. A surat jalan, nota or PO is read by the reader that already reads that
-   paper (Claude or AI Router first, the local AI as fallback).
+2. A surat jalan, nota or PO is read with that paper's own instructions, by
+   the local AI too: the kind is only a guess, so a bank paper guessed wrong
+   still never leaves the server (fail closed). A photo sent with a caption
+   keeps the fast reader, because the person named the paper.
 3. `Recommender` matches the names against the database lists and asks
    when a name is not found or fits two lists.
 4. The recommendation is the existing preview of that paper, with its
@@ -18,12 +20,10 @@ from datetime import datetime, timedelta, timezone
 import os
 
 from core.adapters.telegram.business_members import FAILURE, _deliver
-from core.adapters.telegram.goods_receipt import (
-    FAST_EXECUTOR, PHOTO_EXECUTOR, PHOTO_TASKS, PhotoReaders, _picture, outgoing, reader_name,
-)
+from core.adapters.telegram.goods_receipt import PHOTO_EXECUTOR, PHOTO_TASKS, PhotoReaders, _picture, outgoing
 from core.app.business_members import Reply
 from core.app.customer_registration import Actor
-from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, form_from_reading
+from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, TooManyItems, form_from_reading
 from core.app.photo_recommendation import (
     CLASSIFY_INSTRUCTIONS, CLASSIFY_REQUEST, CLASSIFY_SCHEMA, NOTA, PAPERS, PO, RUN, SURAT_JALAN,
     Recommender,
@@ -33,11 +33,14 @@ from core.app.sales_photo import SALES_READING_INSTRUCTIONS, SALES_READING_SCHEM
 
 LOOKING = ("📷 Foto tanpa keterangan sudah diarsipkan. Saya cek dulu jenisnya dengan AI di server; "
            "bisa beberapa menit. Tunggu saja, tidak perlu kirim ulang.")
-READING = "Foto terbaca sebagai {kind}. Sekarang saya baca isinya…"
+READING = "Foto terbaca sebagai {kind}. Sekarang saya baca isinya dengan AI di server; bisa beberapa menit…"
 UNREADABLE = ("Jenis foto belum bisa dikenali. Foto tetap diarsipkan. Bila ini surat jalan, nota, atau PO, "
               "kirim ulang dengan keterangan: barang masuk, baca nota, atau catat po.")
 PAPER_FAILURE = ("Isi foto belum bisa dibaca. Coba foto ulang lebih terang dan lurus, atau kirim dengan "
                  "keterangan: barang masuk, baca nota, atau catat po.")
+ONLY_PO_DECIDERS = "Foto terbaca sebagai PO. PO hanya dicatat oleh Owner dan Admin, jadi tidak dibaca lebih lanjut."
+TOO_MANY = ("Kertas ini berisi {count} barang, lebih dari batas satu catatan. Tidak ada yang dicatat. "
+            "Ketik formnya dibagi dua.")
 NOT_ON = "Fitur untuk {kind} belum aktif di server, jadi belum ada rekomendasi."
 KIND_NAME = {SURAT_JALAN: "surat jalan", NOTA: "nota penjualan", PO: "PO pembelian"}
 SIMPAN, JALANKAN = "✅ Simpan", "▶️ Jalankan"
@@ -146,20 +149,23 @@ def read_paper(kind, chosen, image):
 
 
 async def _read_and_start(bot, actor, recommender, readers, services, kind, image, message_id, forced=False):
+    if kind == PO:
+        orders = services.get("purchase_order")
+        try:
+            allowed = orders is not None and await asyncio.to_thread(orders.authorized, actor)
+        except Exception:
+            allowed = False
+        if not allowed:  # checked before reading, as for a PO photo with its caption
+            await bot.send_message(actor.chat_id, ONLY_PO_DECIDERS if orders is not None
+                                   else NOT_ON.format(kind=KIND_NAME[PO]), parse_mode=None)
+            return
     loop = asyncio.get_running_loop()
-    result = None
     try:
-        if readers.fast is not None:
-            try:
-                result = await loop.run_in_executor(FAST_EXECUTOR, read_paper, kind, readers.fast, image)
-                print(f"Recommendation photo: read with {reader_name(readers.fast)}", flush=True)
-            except Exception as error:
-                # Journal only: never the key, the photo or the answer text.
-                status = getattr(error, "status", None)
-                print(f"Recommendation photo: {reader_name(readers.fast)} unavailable "
-                      f"({status or type(error).__name__}), reading with local AI", flush=True)
-        if result is None:
-            result = await loop.run_in_executor(PHOTO_EXECUTOR, read_paper, kind, readers.slow, image)
+        # Local AI only: the kind is a guess, so this photo may still be a bank paper.
+        result = await loop.run_in_executor(PHOTO_EXECUTOR, read_paper, kind, readers.slow, image)
+    except TooManyItems as error:
+        await bot.send_message(actor.chat_id, TOO_MANY.format(count=error.count), parse_mode=None)
+        return
     except Exception:
         await bot.send_message(actor.chat_id, PAPER_FAILURE, parse_mode=None)
         return

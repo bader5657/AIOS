@@ -66,14 +66,10 @@ def readers(kind):
     def local(image, instructions=READING_INSTRUCTIONS, schema=None, request=None):
         if schema == CLASSIFY_SCHEMA:
             return {"jenis": kind}
-        return SJ_READING
-    slow.read.side_effect = local
-
-    def paid(image, instructions=READING_INSTRUCTIONS, schema=None, request=None):
-        if schema == CLASSIFY_SCHEMA:
-            raise AssertionError("the kind is never asked of the paid reader")
         return NOTA_READING if schema == SALES_READING_SCHEMA else SJ_READING
-    fast.read.side_effect = paid
+    slow.read.side_effect = local
+    # A photo without a caption may be a bank paper guessed wrong: never the paid reader.
+    fast.read.side_effect = AssertionError("an unlabeled photo never goes to the paid reader")
     return PhotoReaders(slow, fast), slow, fast
 
 
@@ -100,9 +96,10 @@ class TelegramPhotoRecommendationTests(unittest.IsolatedAsyncioTestCase):
         event, bot, _ = photo_event(caption=None)
         services, slow, fast, goods = self.services("surat_jalan")
         self.assertTrue(await self.look(event, services))
-        # The kind is asked of the local AI only; the paper is read by the paid reader.
-        self.assertEqual(slow.read.call_args.kwargs["schema"], CLASSIFY_SCHEMA)
-        self.assertEqual(fast.read.call_count, 1)
+        # The kind and the paper are both read by the local AI only.
+        self.assertEqual(slow.read.call_args_list[0].kwargs["schema"], CLASSIFY_SCHEMA)
+        self.assertEqual(slow.read.call_count, 2)
+        fast.read.assert_not_called()
         actor, message_id, form = goods.handle.call_args.args
         self.assertEqual((actor.user_id, message_id), (7, 10))
         self.assertIn("Supplier: PT. Contoh Kemas Uji", form)
@@ -139,7 +136,8 @@ class TelegramPhotoRecommendationTests(unittest.IsolatedAsyncioTestCase):
     async def test_unknown_name_asks_first_and_a_press_shows_the_preview(self):
         event, bot, _ = photo_event(caption=None)
         services, slow, fast, goods = self.services("surat_jalan")
-        fast.read.side_effect = lambda image, **kw: dict(SJ_READING, supplier="PT Contoh Kemas")
+        slow.read.side_effect = lambda image, **kw: ({"jenis": "surat_jalan"} if kw.get("schema") == CLASSIFY_SCHEMA
+                                                     else dict(SJ_READING, supplier="PT Contoh Kemas"))
         self.assertTrue(await self.look(event, services))
         goods.handle.assert_not_called()
         question = bot.send_message.await_args_list[-1]
@@ -173,6 +171,27 @@ class TelegramPhotoRecommendationTests(unittest.IsolatedAsyncioTestCase):
         event.message.reply_text.assert_not_called()
         bot.send_message.assert_not_called()
 
+    async def test_karyawan_po_is_not_read(self):
+        event, bot, _ = photo_event(caption=None)
+        orders = Mock()
+        orders.authorized.return_value = False
+        services, slow, fast, goods = self.services("po", purchase_order=orders)
+        self.assertTrue(await self.look(event, services))
+        self.assertEqual(slow.read.call_count, 1)  # the kind only
+        orders.prepare_read.assert_not_called()
+        self.assertIn("PO hanya dicatat oleh Owner dan Admin", bot.send_message.await_args.args[1])
+
+    async def test_too_many_items_gives_the_split_advice(self):
+        event, bot, _ = photo_event(caption=None)
+        services, slow, fast, goods = self.services("surat_jalan")
+        many = dict(SJ_READING, items=SJ_READING["items"] * 40)
+        slow.read.side_effect = lambda image, **kw: ({"jenis": "surat_jalan"} if kw.get("schema") == CLASSIFY_SCHEMA
+                                                     else many)
+        self.assertTrue(await self.look(event, services))
+        self.assertEqual(slow.read.call_count, 2)
+        self.assertIn("berisi 40 barang", bot.send_message.await_args.args[1])
+        goods.handle.assert_not_called()
+
     async def test_other_callbacks_are_not_ours(self):
         event, _, _ = callback("bm:" + "a" * 48)
         self.assertFalse(await handle_photo_recommendation_callback(event, {}))
@@ -195,6 +214,19 @@ class TelegramPhotoRecommendationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("AIOS menerima input", texts[0])
         self.assertEqual(texts[1], LOOKING)
         goods.handle.assert_called_once()
+
+    async def test_main_does_not_look_at_a_photo_that_was_not_archived(self):
+        from types import SimpleNamespace
+        from core.adapters.telegram import main
+        event, bot, _ = photo_event(caption=None)
+        services, slow, fast, goods = self.services("surat_jalan")
+        ingestion = SimpleNamespace(register_handoff_ready=False, stored_path=None)
+        with patch.object(main, "ingest_telegram_message", AsyncMock(return_value=ingestion)), \
+                patch.object(main, "route_business", AsyncMock(return_value=False)), \
+                patch.object(main.CAPTURE_DISPATCHER, "submit"):
+            await main.handle_update(event, SimpleNamespace(bot_data=services))
+            await asyncio.gather(*list(PHOTO_TASKS))
+        slow.read.assert_not_called()
 
     async def test_main_without_the_feature_answers_exactly_as_before(self):
         from types import SimpleNamespace

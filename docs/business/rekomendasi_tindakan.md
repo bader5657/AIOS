@@ -29,8 +29,13 @@ keterangan, bot merekomendasikan tindakan:
    tidak pernah keluar dari server.
 3. Bukan surat jalan, nota, atau PO → bot hanya memberi tahu jenisnya; tidak
    ada yang dibaca lagi.
-4. Surat jalan, nota, atau PO → isi foto dibaca oleh pembaca yang sudah ada
-   untuk kertas itu (Claude dulu, AI lokal sebagai cadangan).
+4. Surat jalan, nota, atau PO → isi foto dibaca dengan petunjuk baca yang
+   sudah ada untuk kertas itu, **juga oleh AI lokal**. Jenisnya hanya tebakan,
+   jadi bukti transfer yang salah tebak pun tidak keluar dari server. Akibatnya
+   lebih lambat (bisa beberapa menit). Foto dengan keterangan tetap dibaca
+   Claude seperti biasa. PO hanya dibaca bila pengirimnya Owner atau Admin.
+   Kertas dengan barang lebih dari batas satu catatan tidak dicatat; bot
+   menyarankan form dibagi dua.
 5. Nama dicocokkan dengan daftar:
    - **Supplier**: nama dan ejaan yang sudah dikenal (daftar supplier).
    - **Pelanggan**: nama, atau nama dengan kota bila ada dua pelanggan senama.
@@ -54,7 +59,8 @@ keterangan, bot merekomendasikan tindakan:
    dengan Simpan yang sudah ada (pemeriksaan, peringatan, dan hak akses sama).
 
 Pertanyaan dan tombolnya berlaku 15 menit, hanya untuk orang yang mengirim
-foto, dan hanya sekali tekan. Hak akses tetap seperti biasa: PO hanya Owner
+foto, dan hanya sekali tekan. Foto baru menutup pertanyaan foto sebelumnya.
+Foto yang gagal diarsipkan tidak diberi rekomendasi. Hak akses tetap seperti biasa: PO hanya Owner
 dan Admin.
 
 ## Yang tidak berubah
@@ -92,4 +98,5 @@ Syarat: barang masuk dan baca foto sudah aktif (`AIOS_GOODS_RECEIPT_ENABLED=1`,
 | R3 | Kirim foto nota pelanggan terdaftar, tanpa keterangan | Rekomendasi pesanan, pratinjau dengan Jalankan |
 | R4 | Foto dengan nama supplier yang ditulis berbeda | Bot bertanya dan menawarkan nama mirip |
 | R5 | Foto bukti transfer tanpa keterangan | Hanya "terbaca sebagai bukti transfer"; journal tidak menunjukkan `read with Claude` |
+| R7 | Catat lama baca AI lokal untuk satu surat jalan tanpa keterangan | Owner menilai apakah lamanya bisa diterima |
 | R6 | Foto dengan keterangan `barang masuk` | Sama persis seperti sebelumnya |

@@ -113,6 +113,11 @@ class FormHelperTests(unittest.TestCase):
         self.assertEqual(found.similar, ("Toko Dobel (Kota A)", "Toko Dobel (Kota B)"))
         self.assertEqual(match_customer("Toko Dobel (Kota B)", CUSTOMERS).exact, "Toko Dobel (Kota B)")
 
+    def test_a_typo_of_a_shared_name_offers_every_town(self):
+        found = match_customer("Toko Dobell", CUSTOMERS)
+        self.assertIsNone(found.exact)
+        self.assertEqual(found.similar[:2], ("Toko Dobel (Kota A)", "Toko Dobel (Kota B)"))
+
     def test_product_similar_names(self):
         self.assertEqual(match_product("inner uji merah", PRODUCTS).exact, "Inner Uji Merah")
         self.assertIn("Inner Uji Merah", match_product("Iner Uji Merah", PRODUCTS).similar)
@@ -239,6 +244,12 @@ class RecommenderTests(unittest.TestCase):
         service, _ = recommender()
         step = service.start(OWNER, SURAT_JALAN, goods_form("PT Contoh Kemas"))
         self.assertEqual(service.press(KARYAWAN, buttons(step)[0][1]).replies[0].text, STALE)
+
+    def test_a_new_photo_ends_the_older_question(self):
+        service, _ = recommender()
+        old = service.start(OWNER, SURAT_JALAN, goods_form("PT Contoh Kemas"))
+        self.assertIsNotNone(service.start(OWNER, SURAT_JALAN, goods_form()).ready)
+        self.assertEqual(service.press(OWNER, buttons(old)[0][1]).replies[0].text, STALE)
 
     def test_a_question_expires_after_15_minutes(self):
         clock = Clock()

@@ -155,7 +155,10 @@ def match_customer(name, customers):
         return Match(customer_label(exact[0]))
     if exact:  # same name in two towns: offer them
         return Match(None, tuple(customer_label(c) for c in exact[:MAX_SIMILAR]))
-    return Match(None, _close(written, {_key(c[1]): customer_label(c) for c in customers}, 0.6))
+    # Scored by name; every customer with a close name is offered, one per town.
+    close = _close(written, {_key(c[1]): _key(c[1]) for c in customers}, 0.6)
+    labels = [customer_label(c) for key in close for c in customers if _key(c[1]) == key]
+    return Match(None, tuple(labels[:MAX_SIMILAR]))
 
 
 def match_product(name, products):
@@ -251,9 +254,16 @@ class Recommender:
             return self.not_a_paper(actor, kind)
         if not _private(actor):
             return Step([Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else [])
+        self.forget(actor)  # a new photo ends any question still open for an older one
         state = dict(user=actor.user_id, chat=actor.chat_id, kind=kind, form=form, extra=extra,
                      forced=forced, kept=set(), options=[])
         return self._next(actor, state)
+
+    def forget(self, actor):
+        """Drop this person's open question, so an older photo's button no longer works."""
+        with self._lock:
+            self._pending = {key: value for key, value in self._pending.items()
+                             if value["user"] != getattr(actor, "user_id", None)}
 
     def press(self, actor, data):
         """A button on a question; None if the data is not ours."""
