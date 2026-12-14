@@ -1,4 +1,4 @@
-# Pengenal jenis foto (rencana P1)
+# Pengenal jenis foto (rencana Q1)
 
 Status: **menunggu persetujuan Owner** (dicatat 2026-12-15). Belum ada kode.
 
@@ -57,16 +57,16 @@ stok, keuangan, atau pesanan.
 Otak (`otak_admin.md`) hanya mengubah kalimat teks menjadi perintah. Otak
 **tidak** membaca foto. Pengenal jenis foto dibuat sebagai langkah sendiri di
 depan pembaca foto. Setelah jenisnya diketahui, Otak bisa dipakai untuk
-menentukan tujuan, tetapi itu tahap berikutnya dan tidak termasuk P1.
+menentukan tujuan, tetapi itu tahap berikutnya dan tidak termasuk Q1.
 
 ## Tahapan
 
 | Kode | Pekerjaan | Hasil yang diharapkan |
 |---|---|---|
-| P1a | Pengenal jenis foto dengan tombol Ya / Ubah, memakai AI yang sudah ada; belum tersambung ke pembaca | Uji dengan beberapa contoh surat jalan, nota, PO, dan bukti transfer (contoh uji disimpan di luar repo) |
-| P1b | Tebakan tersambung ke pembaca foto yang ada; tanpa keterangan, foto tidak lagi hanya diarsipkan | Foto tanpa keterangan dibaca setelah Ya |
-| P1c | Jalur keuangan: bukti transfer dan mutasi hanya AI lokal, dengan tes yang memastikan tidak ada panggilan ke Claude | Tes otomatis lulus; tidak ada data keuangan keluar server |
-| P1d | Pemasangan di server oleh Owner, dengan langkah uji di Telegram | Owner mengirim empat jenis foto dan semua jalurnya benar |
+| Q1a | Pengenal jenis foto dengan tombol Ya / Ubah, memakai AI yang sudah ada; belum tersambung ke pembaca | Uji dengan beberapa contoh surat jalan, nota, PO, dan bukti transfer (contoh uji disimpan di luar repo) |
+| Q1b | Tebakan tersambung ke pembaca foto yang ada; tanpa keterangan, foto tidak lagi hanya diarsipkan | Foto tanpa keterangan dibaca setelah Ya |
+| Q1c | Jalur keuangan: bukti transfer dan mutasi hanya AI lokal, dengan tes yang memastikan tidak ada panggilan ke Claude | Tes otomatis lulus; tidak ada data keuangan keluar server |
+| Q1d | Pemasangan di server oleh Owner, dengan langkah uji di Telegram | Owner mengirim empat jenis foto dan semua jalurnya benar |
 
 ## Pertanyaan untuk Owner
 
@@ -79,5 +79,5 @@ menentukan tujuan, tetapi itu tahap berikutnya dan tidak termasuk P1.
 ## Catatan
 
 - Contoh uji tidak disimpan di repo, karena berisi nama pelanggan dan nominal.
-- Dokumen ini dibuat sebelum kode. Pengerjaan P1a mulai setelah Owner menjawab
+- Dokumen ini dibuat sebelum kode. Pengerjaan Q1a mulai setelah Owner menjawab
   tiga pertanyaan di atas.
