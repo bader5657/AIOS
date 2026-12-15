@@ -166,6 +166,8 @@ CUSTOMER_REGISTRATION_TELEGRAM_FILES = {
     "core/adapters/telegram/business_members.py",
     "core/adapters/telegram/customer_registration.py",
     "core/adapters/telegram/goods_receipt.py",
+    # Menu tombol (docs/business/menu_tombol.md): inline and reply keyboards.
+    "core/adapters/telegram/menu.py",
 }
 CUSTOMER_REGISTRATION_PSYCOPG_FILES = {
     "core/adapters/postgres_business_members.py",
@@ -390,6 +392,9 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.transfer_proof", "core.adapters.postgres_goods_receipt"),
                 ("core.adapters.telegram.transfer_proof", "core.adapters.ollama_goods_reader"),
                 ("core.adapters.telegram.main", "core.adapters.telegram.photo_kind"),
+                # Menu tombol: a button runs its command as the Otak does.
+                ("core.adapters.telegram.main", "core.adapters.telegram.menu"),
+                ("core.adapters.telegram.menu", "core.adapters.telegram.admin_brain"),
                 ("core.adapters.telegram.photo_kind", "core.app.photo_kind"),
                 ("core.adapters.telegram.photo_kind", "core.app.goods_receipt_photo"),
                 ("core.adapters.telegram.photo_kind", "core.app.customer_registration"),
