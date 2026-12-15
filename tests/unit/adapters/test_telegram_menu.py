@@ -24,7 +24,7 @@ def message(text, chat_type="private"):
 
 
 def press(data):
-    bot = SimpleNamespace(send_message=AsyncMock())
+    bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=99, text="▶️")))
     query = SimpleNamespace(data=data, message=message("📋 Menu AIOS"), from_user=SimpleNamespace(id=11),
                             answer=AsyncMock(), edit_message_text=AsyncMock(), get_bot=lambda: bot)
     return SimpleNamespace(callback_query=query), query, bot
@@ -83,7 +83,9 @@ class MenuTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent.message.text, "stok barang")
         self.assertIs(sent.effective_user, query.from_user)
         self.assertIsNone(sent.message.photo)
-        bot.send_message.assert_not_awaited()
+        # The command rides on a fresh bot message, newer than anything the person sent.
+        self.assertEqual(bot.send_message.await_args.args, (7, "▶️ stok barang"))
+        self.assertEqual(sent.message.message_id, 99)
 
     async def test_command_nobody_answers_says_not_active(self):
         update, _, bot = press("mr:dompet")

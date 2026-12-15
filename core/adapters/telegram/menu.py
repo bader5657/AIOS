@@ -136,7 +136,10 @@ async def handle_menu_callback(update, route):
     if command is None:
         await query.get_bot().send_message(chat.id, INFO[key], parse_mode=None)
         return True
-    if not await route(CommandUpdate(CommandMessage(message, command, user), user, chat)):
+    # A fresh message carries the command: handlers that refuse a message older
+    # than the person's last one (catat pelanggan) see it as the newest, as when typed.
+    sent = await query.get_bot().send_message(chat.id, "▶️ " + command, parse_mode=None)
+    if not await route(CommandUpdate(CommandMessage(sent, command, user), user, chat)):
         await query.get_bot().send_message(chat.id, NOT_ACTIVE, parse_mode=None)
     return True
 

@@ -24,7 +24,7 @@ pengaturan baru di `runtime.env`.
 
 ## Aturan
 
-- Tombol menjalankan perintah **persis seperti bila diketik** oleh orang yang
+- Bot menulis perintahnya (mis. `▶️ stok`), lalu menjalankannya **persis seperti bila diketik** oleh orang yang
   menekan tombol. Hak akses (Owner / Admin / Karyawan) dan langkah
   Simpan / Batal tidak berubah. Menu sendiri tidak menyimpan apa pun.
 - Perintah yang perlu diisi (form produk, pesanan, barang masuk, update stok)
