@@ -86,6 +86,7 @@ from core.adapters.telegram.photo_recommendation import (
     handle_photo_recommendation_callback,
     handle_recommended_photo,
 )
+from core.adapters.telegram.menu import handle_menu, handle_menu_callback, show_menu
 from core.adapters.telegram.customer_registration import (
     configured_registration,
     handle_customer_callback,
@@ -106,6 +107,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "Version : 0.2.0\n"
         "Status  : Healthy"
     )
+    await show_menu(update.message, update.effective_chat)
+
+
+async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.message is None:
+        return
+    await show_menu(update.message, update.effective_chat)
 
 
 async def route_business(update, context):
@@ -202,6 +210,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # single nonblocking admission slot and never delays unrelated ingestion.
     CAPTURE_DISPATCHER.submit(update)
 
+    if await handle_menu(update):
+        return
     if await route_business(update, context):
         return
     # A photo without a caption: the local AI names its kind first (rencana Q1); off unless enabled.
@@ -245,6 +255,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if await handle_menu_callback(update, lambda command_update: route_business(command_update, context)):
+        return
     if await handle_photo_recommendation_callback(update, getattr(context, "bot_data", {})):
         return
     brain = getattr(context, "bot_data", {}).get("admin_brain")
@@ -303,11 +315,20 @@ async def handle_error(update, context: ContextTypes.DEFAULT_TYPE):
     traceback.print_tb(getattr(error, "__traceback__", None), file=sys.stderr)
 
 
+async def set_commands(app):
+    """The commands in Telegram's own Menu button next to the chat box."""
+    try:
+        await app.bot.set_my_commands([("menu", "Buka menu tombol"), ("start", "Cek bot dan buka menu")])
+    except Exception as error:
+        print(f"Bot commands not set ({type(error).__name__}); /menu still works.", flush=True)
+
+
 def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN belum diisi di runtime.env")
 
     app = Application.builder().token(TOKEN).build()
+    app.post_init = set_commands
 
     app.bot_data["customer_registration"] = configured_registration()
     app.bot_data["goods_receipt"] = configured_goods_receipt()
@@ -335,6 +356,7 @@ def main():
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("menu", menu))
     app.add_handler(MessageHandler(~filters.COMMAND, handle_update))
     app.add_error_handler(handle_error)
 
