@@ -7,6 +7,10 @@ never Claude or AI Router: it may be a bank transfer). The guess comes with
 Ya / Ubah / Batal; after Ya the photo goes through main's business chain as
 if it carried the matching caption (`route`), so the existing reader reads
 it and shows its own preview. The photo is not archived on this path.
+
+For a surat jalan, nota or PO, Ya first gives "Maksud Anda" (rencana Q2):
+the photo stays in WAITING until [Jalankan] hands back the caption, or
+[Batal] drops it.
 """
 import asyncio
 import os

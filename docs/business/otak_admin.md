@@ -37,6 +37,10 @@ Langkah pertama Otak AIOS. Keputusan Owner 2026-12-11:
 6. Perintah yang dipilih berjalan lewat jalur yang sama dengan perintah yang
    diketik, termasuk pemeriksaan hak akses dan peringatannya.
 
+Foto tanpa keterangan memakai bentuk "Maksud Anda" yang sama setelah jenisnya
+dipastikan (rencana Q2, `rekomendasi_tindakan.md`). Jenis foto dikenali AI
+lokal saja; Otak sendiri tetap tidak membaca foto.
+
 Bila kalimat ingin mengubah pesanan tetapi tidak menyebut nomornya
 ("tanggal pesanan Irfan salah"), Otak menjalankan `pesanan Irfan` supaya
 nomornya terlihat. Setelah itu kirim kalimatnya lagi dengan nomor pesanan.

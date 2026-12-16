@@ -12,10 +12,22 @@ Simpan / Batal. Nothing is saved because of a guess.
 When the model is not sure, or answers "other", the bot asks and offers the
 kinds as choices (Owner decision 3); it never guesses. Guesses are not
 recorded to improve the classifier (not approved).
+
+Maksud Anda (rencana Q2, docs/business/rekomendasi_tindakan.md): after Ya or
+a chosen kind, a surat jalan, nota or PO is not read at once. When one
+existing command fits (surat jalan -> barang masuk, PO -> catat po) the bot
+shows it as the Otak's "Maksud Anda" with [Jalankan] / [Batal]; when more
+than one could be meant (nota: pesanan or nota tunai) it asks with at most 4
+buttons, Batal included, and never guesses. Those buttons last 10 minutes,
+are used once, work only for the person who sent the photo, and the role is
+checked again when pressed. [Jalankan] hands back the existing caption, so
+the photo goes down the same path as before. Bukti transfer and mutasi bank
+get no [Jalankan]: they keep their Q1 path.
 """
 from dataclasses import dataclass
 import re
 import secrets
+import threading
 import time
 
 from core.app.business_members import DENIED, Reply, _private
@@ -38,6 +50,20 @@ _MODEL_KINDS = {"surat_jalan": "sj", "nota_penjualan": "nota", "po": "po", "bukt
 STATEMENT_ANSWER = ("Mutasi bank tidak dibaca dari foto. Untuk riwayat rekening: ketik impor bca, lalu kirim PDF "
                     "e-Statement-nya. Foto ini tidak disimpan dan tidak dicatat.")
 _CALLBACK = re.compile(r"fq:(?P<token>[0-9a-f]{12}):(?P<action>y|u|b|sj|nota|po|tf|mutasi)")
+
+# Maksud Anda (rencana Q2): kind -> ((caption of the existing command, what it does), ...).
+# One entry: a clear intent with Jalankan / Batal. Several: a question. Kinds not here
+# (bukti transfer, mutasi bank) get no Jalankan.
+INTENTS = {
+    "sj": (("barang masuk", "catat barang masuk dari surat jalan ini (stok bahan bertambah)"),),
+    "po": (("catat po", "catat PO pembelian dari foto ini"),),
+    "nota": (("baca nota", "🧾 Pesanan (baca nota)"), ("jual langsung", "💵 Nota tunai (jual langsung)")),
+}
+INTENT_SECONDS = 10 * 60
+MAX_CHOICES = 4  # buttons in a Maksud question, Batal included (Owner)
+_INTENT = re.compile(r"fm:(?P<token>[0-9a-f]{16}):(?P<choice>[0-9]|x)")
+INTENT_STALE = "Tombol ini sudah tidak berlaku (lebih dari 10 menit atau sudah dipakai). Kirim lagi fotonya."
+INTENT_CANCELLED = "Dibatalkan. Foto tidak dibaca dan tidak dicatat."
 
 PHOTO_KIND_SCHEMA = {
     "type": "object",
@@ -66,7 +92,24 @@ PHOTO_KIND_INSTRUCTIONS = (
 
 
 def is_callback(data):
-    return type(data) is str and _CALLBACK.fullmatch(data) is not None
+    return type(data) is str and (_CALLBACK.fullmatch(data) is not None or _INTENT.fullmatch(data) is not None)
+
+
+def intent_reply(chat_id, kind, token):
+    """The Maksud Anda message for a confirmed kind: Jalankan / Batal, or a question."""
+    options = INTENTS[kind]
+    if len(options) == 1:
+        caption, meaning = options[0]
+        text = (f"🧠 Maksud Anda:\n{caption}\n({meaning})\n\n"
+                "Tekan Jalankan bila benar, atau Batal. Hasil bacaan tampil dulu sebagai pratinjau; "
+                "belum ada yang dicatat. Tombol berlaku 10 menit.")
+        return Reply(chat_id, text, ((("✅ Jalankan", f"fm:{token}:0"), ("❌ Batal", f"fm:{token}:x")),))
+    rows = tuple(((meaning, f"fm:{token}:{number}"),)
+                 for number, (_, meaning) in enumerate(options[:MAX_CHOICES - 1]))
+    rows += ((("❌ Batal", f"fm:{token}:x"),),)
+    text = (f"🧠 Ini {KINDS[kind][0].split(' (')[0]}. Maksud Anda yang mana?\n"
+            "Belum ada yang dibaca atau dicatat. Tombol berlaku 10 menit.")
+    return Reply(chat_id, text, rows)
 
 
 @dataclass
@@ -76,11 +119,21 @@ class _Pending:
     guess: str  # a KINDS code, or None: the bot asks
 
 
+@dataclass(frozen=True)
+class _Intent:
+    user_id: int
+    chat_id: int
+    deadline: float
+    photo: str      # the Q1 token the adapter keeps the photo under
+    captions: tuple
+
+
 class PhotoKinds:
     def __init__(self, transactions, clock=time.monotonic):
         self._transactions = transactions
         self._clock = clock
         self._pending = {}
+        self._intents, self._lock = {}, threading.Lock()
 
     def authorized(self, actor):
         """Whether the person may have a photo looked at: the Owner or an active member, in a private chat.
@@ -119,6 +172,8 @@ class PhotoKinds:
         caption = KINDS[kind][1]
         if caption is None:
             return "Mutasi bank tidak dibaca dari foto; Ya memberi cara impor PDF-nya."
+        if kind in INTENTS:
+            return "Ya: bot menulis Maksud Anda dulu, lalu Anda memilih Jalankan atau Batal."
         return f"Ya: dibaca seperti foto dengan keterangan \"{caption}\", lalu ada pratinjau sebelum disimpan."
 
     @staticmethod
@@ -136,7 +191,12 @@ class PhotoKinds:
             del self._pending[token]
 
     def press(self, actor, data):
-        """(replies, token, caption to run or None). A caption means: read the stored photo with it."""
+        """(replies, token, caption to run or None). A caption means: read the stored photo with it.
+
+        token: the photo kept under it is no longer needed (or is used now); None keeps it.
+        """
+        if type(data) is str and _INTENT.fullmatch(data):
+            return self._press_intent(actor, _INTENT.fullmatch(data))
         match = _CALLBACK.fullmatch(data) if type(data) is str else None
         if match is None or not _private(actor):
             return ([Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []), None, None
@@ -157,4 +217,35 @@ class PhotoKinds:
         caption = KINDS[kind][1]
         if caption is None:
             return [Reply(actor.chat_id, STATEMENT_ANSWER)], token, None
+        if kind in INTENTS:
+            # The photo stays kept under this token until Jalankan or Batal.
+            return [intent_reply(actor.chat_id, kind, self._keep_intent(actor, kind, token))], None, None
         return [], token, caption
+
+    def _keep_intent(self, actor, kind, photo):
+        intent = secrets.token_hex(8)
+        with self._lock:
+            now = self._clock()
+            self._intents = {key: value for key, value in self._intents.items() if value.deadline > now}
+            while len(self._intents) >= MAX_PENDING:
+                del self._intents[min(self._intents, key=lambda key: self._intents[key].deadline)]
+            self._intents[intent] = _Intent(actor.user_id, actor.chat_id, now + INTENT_SECONDS, photo,
+                                            tuple(caption for caption, _ in INTENTS[kind][:MAX_CHOICES - 1]))
+        return intent
+
+    def _press_intent(self, actor, match):
+        """Jalankan / a choice / Batal on a Maksud Anda message."""
+        token, choice = match["token"], match["choice"]
+        with self._lock:
+            intent = self._intents.get(token)
+            if (intent is None or intent.deadline <= self._clock() or intent.user_id != actor.user_id
+                    or intent.chat_id != actor.chat_id
+                    or (choice != "x" and int(choice) >= len(intent.captions))):
+                return [Reply(actor.chat_id, INTENT_STALE)], None, None
+            del self._intents[token]  # used once: a double tap never runs twice
+        if choice == "x":
+            return [Reply(actor.chat_id, INTENT_CANCELLED)], intent.photo, None
+        # The role is checked again now; the reader then checks it once more, as for a typed caption.
+        if not self.authorized(actor):
+            return [Reply(actor.chat_id, DENIED)], intent.photo, None
+        return [], intent.photo, intent.captions[int(choice)]
