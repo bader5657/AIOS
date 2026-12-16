@@ -51,10 +51,13 @@ _SPACES = re.compile(r"\s+")
 # Five or more digits in a row, also with . , space or - between them:
 # 1.000.000, 0812-3456-7890, 1234567890. Same rule as the database check.
 _NUMBER = re.compile(r"[0-9](?:[.,\s-]?[0-9]){4}")
-_MONEY = re.compile(r"\brp\.?(?:\s*[0-9]|\b)|\b[0-9][0-9.,]*\s*(?:rb|ribu|jt|juta|miliar)\b", re.IGNORECASE)
+# Amounts also in words: "dua puluh ribu", "1,5 juta", "seratus rupiah".
+_MONEY = re.compile(r"\brp\.?(?:\s*[0-9]|\b)|\b(?:[0-9][0-9.,]*\s*)?(?:rb|ribu|jt|juta|miliar|milyar|triliun|"
+                    r"rupiah|perak)\b", re.IGNORECASE)
 _PHONE = re.compile(r"(?:\+62|\b62\s?8|\b08)[0-9]", re.IGNORECASE)
 _ADDRESS = re.compile(r"\b(?:jl|jln|jalan|gg|gang|rt|rw|blok|kec|kecamatan|kel|kelurahan|kab|kabupaten|desa|"
-                      r"dusun|perum|perumahan|komplek|kompleks|no\.?\s*[0-9]|alamat)\b\.?", re.IGNORECASE)
+                      r"dusun|kp|kmp|kampung|perum|perumahan|komplek|kompleks|no\.?\s*[0-9]|alamat)\b\.?",
+                      re.IGNORECASE)
 _ACCOUNT = re.compile(r"\b(?:rek|rekening|norek|no\.?\s*rek|a/n|an\.)\b", re.IGNORECASE)
 _LABEL = re.compile(r"^\s*([A-Za-z][A-Za-z. ]{0,24}):(.*)$")
 _TEACH = re.compile(r"ingat\s+(?:(?P<kind>ejaan|supplier|pelanggan|bahan)\s+)?(?P<read>[^=]+?)\s*=\s*(?P<chosen>.+)",
@@ -157,14 +160,17 @@ def find(form, memories):
 
 def apply(form, found):
     """The form with every found word replaced by its chosen meaning (labels and other lines untouched)."""
-    chosen = {key(item.read_text): item for item in found}
-    if not chosen:
+    if not found:
         return form
     lines = []
     for line in form.split("\n"):
         label, value = _label(line)
-        kinds = _LINE_KINDS.get(label)
-        words = {word: item for word, item in chosen.items() if kinds is not None and item.kind in kinds}
+        kinds = _LINE_KINDS.get(label) or ()
+        words = {}
+        # Kept apart by kind: the same word may mean one supplier and one material.
+        for item in found:
+            if item.kind in kinds and (key(item.read_text) not in words or item.kind == kinds[0]):
+                words[key(item.read_text)] = item
         if words and value.strip():
             new = _pattern(words).sub(lambda match: words[key(match.group(0))].chosen_text, value)
             line = line[:len(line) - len(value)] + new

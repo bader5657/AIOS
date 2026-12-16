@@ -46,7 +46,7 @@ class TelegramChoiceMemoryTests(unittest.IsolatedAsyncioTestCase):
             go, bot = await self.ask(memory)
             go.assert_awaited_once_with(FORM)
             bot.send_message.assert_not_awaited()
-        self.assertEqual(transport._READINGS[7][0], FORM)
+        self.assertEqual(transport._READINGS[7][1], FORM)
 
     async def test_ya_uses_the_memories(self):
         memory = Mock(recall=Mock(return_value=FOUND))
@@ -123,6 +123,13 @@ class TelegramChoiceMemoryTests(unittest.IsolatedAsyncioTestCase):
         remember_reading(7, FORM)
         await offer_choices(event, memory)
         self.assertEqual(memory.offer.call_count, 1)
+
+    def test_an_older_photo_finishing_later_never_replaces_the_newer_reading(self):
+        remember_reading(7, "baru", photo_id=20)
+        remember_reading(7, "lama", photo_id=10)
+        self.assertEqual(transport._READINGS[7][1], "baru")
+        remember_reading(7, "lebih baru", photo_id=30)
+        self.assertEqual(transport._READINGS[7][1], "lebih baru")
 
     def test_follows_the_goods_receipt_flag(self):
         with patch.dict(os.environ, {}, clear=True):

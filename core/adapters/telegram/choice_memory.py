@@ -31,7 +31,7 @@ READING_SECONDS = 2 * 3600  # a corrected form must follow its reading within th
 LIMIT = 100
 
 _WAITING = {}  # token -> (user id, form, found, go coroutine function, created)
-_READINGS = {}  # chat id -> (form, created)
+_READINGS = {}  # chat id -> (photo message id, form, created): the newest photo's reading
 
 
 def configured_choice_memory():
@@ -51,14 +51,24 @@ def _prune(table, seconds):
         del table[next(iter(table))]
 
 
-def remember_reading(chat_id, form):
-    """Keep the form a photo reading became, to compare with a corrected copy."""
+def remember_reading(chat_id, form, photo_id=0):
+    """Keep the form a photo reading became, to compare with a corrected copy.
+
+    Two photos read at once in one chat: only the newer photo's reading is kept,
+    whichever finishes last, so a correction is never compared with another photo.
+    """
     _prune(_READINGS, READING_SECONDS)
-    _READINGS[chat_id] = (form, time.monotonic())
+    held = _READINGS.get(chat_id)
+    if held is not None and held[0] > photo_id:
+        return
+    _READINGS[chat_id] = (photo_id, form, time.monotonic())
 
 
-async def recall_then(message, actor, memory, form, go):
+async def recall_then(message, actor, memory, form, go, photo_id=None):
     """Run go(form) now, or after the Ya / Ubah press when the reading holds remembered words."""
+    if photo_id is None:
+        photo_id = getattr(message, "message_id", None)
+    photo_id = photo_id if type(photo_id) is int else 0
     found = []
     if memory is not None:
         try:
@@ -66,12 +76,12 @@ async def recall_then(message, actor, memory, form, go):
         except Exception:
             found = []  # memories are a help; the reading goes on without them
     if not found:
-        remember_reading(actor.chat_id, form)
+        remember_reading(actor.chat_id, form, photo_id)
         await go(form)
         return
     _prune(_WAITING, WAIT_SECONDS)
     token = secrets.token_hex(12)
-    _WAITING[token] = (actor.user_id, form, found, go, time.monotonic())
+    _WAITING[token] = (actor.user_id, form, found, go, photo_id, time.monotonic())
     await _deliver(message.get_bot(), [Reply(actor.chat_id, question(found),
                                              (("✅ Ya", f"mu:y:{token}"), ("✏️ Ubah", f"mu:u:{token}")))])
 
@@ -120,7 +130,7 @@ async def offer_choices(update, memory):
     if actor is None:
         return
     try:
-        replies = await asyncio.to_thread(memory.offer, actor, reading[0], text)
+        replies = await asyncio.to_thread(memory.offer, actor, reading[1], text)
     except Exception:
         return  # the form itself was already handled
     if replies:
@@ -157,11 +167,11 @@ async def handle_choice_memory_callback(update, memory):
         await _deliver(bot, replies)
     else:
         waiting = _WAITING.get(use.group(2))
-        if waiting is None or waiting[0] != actor.user_id or time.monotonic() - waiting[4] > WAIT_SECONDS:
+        if waiting is None or waiting[0] != actor.user_id or time.monotonic() - waiting[-1] > WAIT_SECONDS:
             await bot.send_message(chat.id, STALE_USE, parse_mode=None)
             return True
         del _WAITING[use.group(2)]
-        _, form, found, go, _ = waiting
+        _, form, found, go, photo_id, _ = waiting
         if use.group(1) == "y":
             form = apply(form, found)
             try:
@@ -170,7 +180,7 @@ async def handle_choice_memory_callback(update, memory):
                 pass  # only the count; the reading goes on
         else:
             await bot.send_message(chat.id, KEPT, parse_mode=None)
-        remember_reading(actor.chat_id, form)
+        remember_reading(actor.chat_id, form, photo_id)
         await go(form)
     try:
         await query.edit_message_reply_markup(reply_markup=None)

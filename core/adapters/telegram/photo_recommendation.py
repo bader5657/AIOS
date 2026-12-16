@@ -236,7 +236,7 @@ async def _run(bot, actor, recommender, readers, services, step, message_id):
         await _deliver(bot, [jalankan(reply) for reply in replies])
 
     # Memori pilihan (M2): remembered words are asked about first, [Ya] [Ubah].
-    await recall_then(_Sender(bot), actor, services.get("choice_memory"), ready.form, preview)
+    await recall_then(_Sender(bot), actor, services.get("choice_memory"), ready.form, preview, message_id)
 
 def _jalankan_text(text):
     return (str(text).replace("Tekan Simpan untuk menyimpan", "Tekan Jalankan untuk mencatat")

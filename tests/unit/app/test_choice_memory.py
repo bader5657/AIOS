@@ -82,7 +82,8 @@ def texts(replies):
 class RulesTests(unittest.TestCase):
     def test_amounts_accounts_addresses_and_phones_are_never_kept(self):
         for text in ("Rp 50.000", "1.000.000", "12345", "0812-3456-7890", "+62 812", "rek BCA", "no rek 77",
-                     "Jl. Contoh", "Gg Mawar", "RT 02", "a" * 61, "", "Contoh\x00"):
+                     "Jl. Contoh", "Gg Mawar", "RT 02", "Kp. Contoh", "Kampung Uji", "dua puluh ribu",
+                     "seratus rupiah", "2 juta", "a" * 61, "", "Contoh\x00"):
             self.assertIsNotNone(refusal(text), text)
         for text in ("Battle EF", "Inner EF Jumbo 31", "EF 700x565", "Contoh Jaya"):
             self.assertIsNone(refusal(text), text)
@@ -105,6 +106,12 @@ class RulesTests(unittest.TestCase):
                          "Supplier: Contoh Jaya\nNo. Surat Jalan: SJ-01\nTanggal: 01-12-2026\nBarang:\n"
                          "Lem Contoh; 20 kg; 31.000\nInner EF Battle EF; 500 lembar")
         self.assertEqual(find("Supplier: Lme\nBarang:\nContoh Jya; 1 kg", memories), [])  # kind and line differ
+        # One word, two kinds: each line gets the meaning of its own kind.
+        both = [row(6, "Uji", "Uji Supplier", "supplier"), row(7, "Uji", "Uji Bahan", "bahan")]
+        form = "Supplier: Uji\nBarang:\nUji; 1 kg"
+        found = find(form, both)
+        self.assertEqual([item.memory_id for item in found], [6, 7])
+        self.assertEqual(apply(form, found), "Supplier: Uji Supplier\nBarang:\nUji Bahan; 1 kg")
         self.assertEqual(find("Barang:\nLmeX; 1 kg\nBatlle EFF; 1 kg", memories), [])  # whole words only
 
     def test_the_question_names_each_memory(self):
