@@ -1,6 +1,7 @@
 # Memori pilihan Owner (rencana M2)
 
-Status: **usulan**, belum disetujui. Belum ada kode. Dicatat 2026-12-16.
+Status: **disetujui Owner dengan tiga keputusan** (2026-12-16). Belum ada kode.
+Kode dikerjakan di proyek Admin usaha dan Keuangan di Duet (lihat bagian "Keputusan").
 
 ## Masalahnya
 
@@ -63,7 +64,14 @@ Tidak disimpan:
 | M2c | Tanya-ingat di alur surat jalan, nota, PO, dan transfer | Owner menekan Ya, lalu bot tidak bertanya lagi untuk kata yang sama |
 | M2d | Perintah `ingatan` dan `lupa <kata>` | Owner bisa melihat dan menghapus ingatan |
 
-## Pertanyaan untuk Owner
+## Keputusan Owner (2026-12-16)
+
+1. **Ya.** Bot mengingat hanya kalau Owner menekan Ya.
+2. **Ya.** Untuk nama pengirim dan penerima, hanya nama yang disimpan, tanpa nominal dan rekening.
+3. **Ya.** Kode dikerjakan di proyek Admin usaha dan Keuangan di Duet, dengan syarat yang sama seperti
+   sebelumnya: tidak ada data asli di Duet, dan pembacaan foto keuangan tetap AI lokal di server.
+
+## Pertanyaan untuk Owner (sudah dijawab, dipertahankan untuk catatan)
 
 1. Setuju bot hanya mengingat kalau Owner menekan Ya?
 2. Untuk nama pengirim dan penerima transfer, setuju bot mengingat
