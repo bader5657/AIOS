@@ -4,6 +4,14 @@
 
 Added
 
+- Memori pilihan M2b–M2d (`docs/business/memori_pilihan_pemasangan.md`, migration 0031, grants
+  `scripts/admin/choice_memory_runtime_role.sql`, on with barang masuk): the bot remembers a spelling or name the
+  Owner chose ("Batlle EF" read as "Battle EF"; kinds ejaan, supplier, pelanggan, bahan) only after the Owner
+  presses Ya, offered after the Owner corrects a photo reading or typed as `ingat <kata> = <arti>`; before a
+  surat jalan, nota or PO reading becomes a preview, remembered words are shown with [Ya] / [Ubah]; `ingatan`
+  lists (Owner and Admins), `lupa <kata>` removes (Owner); money amounts, account numbers, addresses and phone
+  numbers are never kept (refused by the bot and by the database); the runtime role may only add, count and
+  remove, and the bot refuses to run with more
 - Maksud Anda untuk foto tanpa keterangan (rencana Q2, `docs/business/rekomendasi_tindakan.md`, no migration, with
   the pengenal jenis foto): after Ya or a chosen kind, a surat jalan (`barang masuk`) or PO (`catat po`) is shown
   as "🧠 Maksud Anda" with [Jalankan] / [Batal]; a nota asks Pesanan (`baca nota`) or Nota tunai (`jual

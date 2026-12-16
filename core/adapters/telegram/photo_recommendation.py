@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 import os
 
 from core.adapters.telegram.business_members import FAILURE, _deliver
+from core.adapters.telegram.choice_memory import recall_then
 from core.adapters.telegram.goods_receipt import (
     FAST_EXECUTOR, PHOTO_EXECUTOR, PHOTO_TASKS, PhotoReaders, _alert_owner, _picture, outgoing, reader_name,
 )
@@ -200,37 +201,42 @@ async def _run(bot, actor, recommender, readers, services, step, message_id):
         return
     ready = step.ready
     notes, written = ready.extra.get("notes") or [], ready.extra.get("written")
-    await bot.send_message(actor.chat_id, ready.header, parse_mode=None)
-    if ready.kind == SURAT_JALAN:
-        goods = services.get("goods_receipt")
-        if goods is None:
+
+    async def preview(form):
+        await bot.send_message(actor.chat_id, ready.header, parse_mode=None)
+        if ready.kind == SURAT_JALAN:
+            goods = services.get("goods_receipt")
+            if goods is None:
+                await bot.send_message(actor.chat_id, NOT_ON.format(kind=KIND_NAME[ready.kind]),
+                                       parse_mode=None)
+                return
+            if notes:
+                await bot.send_message(actor.chat_id, "\n".join(notes), parse_mode=None)
+            try:
+                reply = await asyncio.to_thread(goods.handle, actor, message_id, form)
+            except Exception:
+                reply = FAILURE
+            text, markup = outgoing(reply)
+            rows = () if markup is None else tuple(tuple((button.text, button.callback_data) for button in row)
+                                                   for row in markup.inline_keyboard)
+            await _deliver(bot, [jalankan(Reply(actor.chat_id, text, rows))])
+            return
+        service = services.get("sales" if ready.kind == NOTA else "purchase_order")
+        if service is None:
             await bot.send_message(actor.chat_id, NOT_ON.format(kind=KIND_NAME[ready.kind]), parse_mode=None)
             return
-        if notes:
-            await bot.send_message(actor.chat_id, "\n".join(notes), parse_mode=None)
         try:
-            reply = await asyncio.to_thread(goods.handle, actor, message_id, ready.form)
+            if ready.kind == NOTA:
+                replies = await asyncio.to_thread(service.prepare_read, actor, form, notes, written)
+            else:
+                replies = await asyncio.to_thread(service.prepare_read, actor, message_id, form, notes)
         except Exception:
-            reply = FAILURE
-        text, markup = outgoing(reply)
-        rows = () if markup is None else tuple(tuple((button.text, button.callback_data) for button in row)
-                                               for row in markup.inline_keyboard)
-        await _deliver(bot, [jalankan(Reply(actor.chat_id, text, rows))])
-        return
-    service = services.get("sales" if ready.kind == NOTA else "purchase_order")
-    if service is None:
-        await bot.send_message(actor.chat_id, NOT_ON.format(kind=KIND_NAME[ready.kind]), parse_mode=None)
-        return
-    try:
-        if ready.kind == NOTA:
-            replies = await asyncio.to_thread(service.prepare_read, actor, ready.form, notes, written)
-        else:
-            replies = await asyncio.to_thread(service.prepare_read, actor, message_id, ready.form, notes)
-    except Exception:
-        await bot.send_message(actor.chat_id, FAILURE, parse_mode=None)
-        return
-    await _deliver(bot, [jalankan(reply) for reply in replies])
+            await bot.send_message(actor.chat_id, FAILURE, parse_mode=None)
+            return
+        await _deliver(bot, [jalankan(reply) for reply in replies])
 
+    # Memori pilihan (M2): remembered words are asked about first, [Ya] [Ubah].
+    await recall_then(_Sender(bot), actor, services.get("choice_memory"), ready.form, preview, message_id)
 
 def _jalankan_text(text):
     return (str(text).replace("Tekan Simpan untuk menyimpan", "Tekan Jalankan untuk mencatat")

@@ -86,6 +86,12 @@ from core.adapters.telegram.photo_recommendation import (
     handle_photo_recommendation_callback,
     handle_recommended_photo,
 )
+from core.adapters.telegram.choice_memory import (
+    configured_choice_memory,
+    handle_choice_memory,
+    handle_choice_memory_callback,
+    offer_choices,
+)
 from core.adapters.telegram.menu import handle_menu, handle_menu_callback, show_menu
 from core.adapters.telegram.customer_registration import (
     configured_registration,
@@ -123,7 +129,11 @@ async def route_business(update, context):
     """
     goods = getattr(context, "bot_data", {}).get("goods_receipt")
     reader = getattr(context, "bot_data", {}).get("goods_photo_reader")
+    memory = getattr(context, "bot_data", {}).get("choice_memory")
     if await handle_members(update, getattr(context, "bot_data", {}).get("business_members")):
+        return True
+    # Memori pilihan (M2): ingatan, lupa <kata>, ingat <kata> = <arti>.
+    if await handle_choice_memory(update, memory):
         return True
     # Before goods receipt: a bare "supplier" line would read as a form label.
     if await handle_suppliers(update, getattr(context, "bot_data", {}).get("suppliers")):
@@ -142,7 +152,7 @@ async def route_business(update, context):
     if await handle_product_stock(update, getattr(context, "bot_data", {}).get("product_stock")):
         return True
     # Before goods receipt: an order form has a "Barang:" line.
-    if await handle_sales(update, getattr(context, "bot_data", {}).get("sales"), reader):
+    if await handle_sales(update, getattr(context, "bot_data", {}).get("sales"), reader, memory):
         return True
     if await handle_stock_count(update, getattr(context, "bot_data", {}).get("stock_count")):
         return True
@@ -150,7 +160,7 @@ async def route_business(update, context):
         return True
     if await handle_material_usage(update, getattr(context, "bot_data", {}).get("material_usage")):
         return True
-    if await handle_purchase_order(update, getattr(context, "bot_data", {}).get("purchase_order"), reader):
+    if await handle_purchase_order(update, getattr(context, "bot_data", {}).get("purchase_order"), reader, memory):
         return True
     if await handle_goods_export(update, getattr(context, "bot_data", {}).get("goods_export")):
         return True
@@ -164,7 +174,7 @@ async def route_business(update, context):
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_registration(update, registration):
         return True
-    if await handle_goods_receipt(update, goods, reader):
+    if await handle_goods_receipt(update, goods, reader, memory):
         return True
 
     text = (update.message.text or "").strip().lower()
@@ -213,6 +223,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_menu(update):
         return
     if await route_business(update, context):
+        # A corrected photo reading: offer to remember each changed word (M2).
+        await offer_choices(update, getattr(context, "bot_data", {}).get("choice_memory"))
         return
     # A photo without a caption: the local AI names its kind first (rencana Q1); off unless enabled.
     if await handle_photo_kind(update, getattr(context, "bot_data", {}).get("photo_kind")):
@@ -258,6 +270,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_menu_callback(update, lambda command_update: route_business(command_update, context)):
         return
     if await handle_photo_recommendation_callback(update, getattr(context, "bot_data", {})):
+        return
+    if await handle_choice_memory_callback(update, getattr(context, "bot_data", {}).get("choice_memory")):
         return
     brain = getattr(context, "bot_data", {}).get("admin_brain")
     if await handle_admin_brain_callback(update, brain, lambda command_update: route_business(command_update, context)):
@@ -352,6 +366,7 @@ def main():
     app.bot_data["transfer_proof"] = configured_transfer_proof(app.bot_data["finance"], app.bot_data["sales"])
     app.bot_data["photo_kind"] = configured_photo_kind()
     app.bot_data["photo_recommendation"] = configured_photo_recommendation()
+    app.bot_data["choice_memory"] = configured_choice_memory()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -419,6 +434,7 @@ def main():
           + ("enabled (local AI only)" if app.bot_data["photo_kind"] is not None else "DISABLED"), flush=True)
     print("Photo recommendation: "
           + ("enabled" if app.bot_data["photo_recommendation"] is not None else "DISABLED"), flush=True)
+    print("Choice memory: " + ("enabled" if app.bot_data["choice_memory"] is not None else "DISABLED"), flush=True)
     print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)
     print(
         "Goods export: " + ("enabled" if app.bot_data["goods_export"] is not None else "DISABLED"),

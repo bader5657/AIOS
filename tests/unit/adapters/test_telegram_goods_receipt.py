@@ -291,6 +291,32 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(event.message.reply_text.call_args.kwargs["reply_markup"].inline_keyboard[0][0].callback_data,
                          "bm:" + TOKEN)
 
+    async def test_a_remembered_word_is_asked_about_before_the_preview(self):
+        # Memori pilihan (M2): "Saya ingat ... Pakai ini?" with Ya / Ubah, then the preview.
+        from core.adapters.telegram import choice_memory
+        from core.app.choice_memory import Found
+        event, _ = self.photo_update()
+        bot = SimpleNamespace(send_message=AsyncMock())
+        event.message.get_bot = lambda: bot
+        service = Mock()
+        service.authorized.return_value = True
+        service.handle.return_value = "ok"
+        memory = Mock()
+        memory.recall.return_value = [Found(1, "PT A", "PT Uji", "supplier")]
+        await handle_goods_receipt(event, service, self.reader(), memory)
+        await asyncio.gather(*list(PHOTO_TASKS))
+        service.handle.assert_not_called()  # nothing before the answer
+        self.assertIn("Saya ingat: \"PT A\" dibaca sebagai \"PT Uji\"", bot.send_message.await_args.args[1])
+        ya = bot.send_message.await_args.kwargs["reply_markup"].inline_keyboard[0][0]
+        query = SimpleNamespace(data=ya.callback_data, answer=AsyncMock(),
+                                from_user=SimpleNamespace(id=42, is_bot=False),
+                                message=SimpleNamespace(chat=SimpleNamespace(id=42, type="private")),
+                                get_bot=lambda: bot, edit_message_reply_markup=AsyncMock())
+        pressed = SimpleNamespace(callback_query=query)
+        self.assertTrue(await choice_memory.handle_choice_memory_callback(pressed, memory))
+        self.assertIn("Supplier: PT Uji\n", service.handle.call_args.args[2])
+        memory.used.assert_called_once()
+
     async def test_reply_to_a_photo_with_the_start_command_reads_that_photo(self):
         event, photo = self.photo_update(reply=True)
         service = Mock()
