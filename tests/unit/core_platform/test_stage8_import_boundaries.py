@@ -428,6 +428,17 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.photo_recommendation", "core.adapters.telegram.business_members"),
                 ("core.adapters.telegram.photo_recommendation", "core.adapters.telegram.goods_receipt"),
                 ("core.adapters.telegram.photo_recommendation", "core.adapters.postgres_goods_receipt"),
+                # Memori pilihan (rencana M2): commands, and the Ya / Ubah question before a photo preview.
+                ("core.adapters.telegram.main", "core.adapters.telegram.choice_memory"),
+                ("core.adapters.telegram.choice_memory", "core.app.choice_memory"),
+                ("core.adapters.telegram.choice_memory", "core.app.business_members"),
+                ("core.adapters.telegram.choice_memory", "core.app.customer_registration"),
+                ("core.adapters.telegram.choice_memory", "core.adapters.telegram.business_members"),
+                ("core.adapters.telegram.choice_memory", "core.adapters.postgres_goods_receipt"),
+                ("core.adapters.telegram.goods_receipt", "core.adapters.telegram.choice_memory"),
+                ("core.adapters.telegram.purchase_order", "core.adapters.telegram.choice_memory"),
+                ("core.adapters.telegram.sales", "core.adapters.telegram.choice_memory"),
+                ("core.adapters.telegram.photo_recommendation", "core.adapters.telegram.choice_memory"),
                 # Goods notices reuse the paced sender.
                 ("core.adapters.telegram.goods_receipt", "core.adapters.telegram.business_members"),
                 # Opt-in goods receipt route.

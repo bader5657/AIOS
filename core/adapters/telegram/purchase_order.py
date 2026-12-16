@@ -9,6 +9,7 @@ import asyncio
 import os
 
 from core.adapters.telegram.business_members import FAILURE, _deliver
+from core.adapters.telegram.choice_memory import recall_then
 from core.adapters.telegram.goods_receipt import (
     FAST_EXECUTOR, PHOTO_EXECUTOR, PHOTO_TASKS, PHOTO_TOO_LARGE, PHOTO_UNSUPPORTED, PhotoReaders,
     _alert_owner, _has_picture, _picture, reader_name,
@@ -56,7 +57,7 @@ def _actor(update, message):
     return Actor(user.id, chat.id, chat.type, user.is_bot)
 
 
-async def handle_purchase_order(update, orders, reader=None):
+async def handle_purchase_order(update, orders, reader=None, memory=None):
     message = getattr(update, "message", None)
     if message is None:
         return False
@@ -74,7 +75,7 @@ async def handle_purchase_order(update, orders, reader=None):
         return True
     if source is not None:
         # Reading can take a while; never hold up the serial update queue for it.
-        task = asyncio.get_running_loop().create_task(_read_photo(message, source, actor, orders, reader))
+        task = asyncio.get_running_loop().create_task(_read_photo(message, source, actor, orders, reader, memory))
         PHOTO_TASKS.add(task)
         task.add_done_callback(PHOTO_TASKS.discard)
         return True
@@ -88,14 +89,14 @@ async def handle_purchase_order(update, orders, reader=None):
     return True
 
 
-async def _read_photo(message, source, actor, orders, reader):
+async def _read_photo(message, source, actor, orders, reader, memory=None):
     try:
-        await _read_photo_steps(message, source, actor, orders, reader)
+        await _read_photo_steps(message, source, actor, orders, reader, memory)
     except Exception:
         pass  # Telegram delivery failed; nothing was saved without a Simpan press.
 
 
-async def _read_photo_steps(message, source, actor, orders, reader):
+async def _read_photo_steps(message, source, actor, orders, reader, memory=None):
     if reader is None:
         await message.reply_text(PHOTO_DISABLED, parse_mode=None)
         return
@@ -150,16 +151,21 @@ async def _read_photo_steps(message, source, actor, orders, reader):
     except Exception:
         await message.reply_text(PHOTO_FAILURE, parse_mode=None)
         return
-    await message.reply_text(
-        "📷 Hasil baca foto PO\nDibaca AI: periksa dulu, terutama harga dan DP.\n\n" + form
-        + "\n\n✏️ Kalau ada yang salah: salin teks mulai dari \"PO pembelian:\", perbaiki, lalu kirim.",
-        parse_mode=None)
-    try:
-        replies = await asyncio.to_thread(orders.prepare_read, actor, message.message_id, form, notes)
-    except Exception:
-        await message.reply_text(FAILURE, parse_mode=None)
-        return
-    await _deliver(message.get_bot(), replies)
+
+    async def preview(form):
+        await message.reply_text(
+            "📷 Hasil baca foto PO\nDibaca AI: periksa dulu, terutama harga dan DP.\n\n" + form
+            + "\n\n✏️ Kalau ada yang salah: salin teks mulai dari \"PO pembelian:\", perbaiki, lalu kirim.",
+            parse_mode=None)
+        try:
+            replies = await asyncio.to_thread(orders.prepare_read, actor, message.message_id, form, notes)
+        except Exception:
+            await message.reply_text(FAILURE, parse_mode=None)
+            return
+        await _deliver(message.get_bot(), replies)
+
+    # Memori pilihan (M2): remembered words are asked about first, [Ya] [Ubah].
+    await recall_then(message, actor, memory, form, preview)
 
 
 async def handle_purchase_order_edit(update, orders):

@@ -45,6 +45,7 @@ COMMANDS = {
     "keuangan": ("❓ Cara pakai keuangan", "keuangan"),
     "ekspor": ("📥 Ekspor Excel", "ekspor"),
     "status": ("🩺 Status bot", "status"),
+    "ingatan": ("🧠 Ingatan ejaan dan nama", "ingatan"),
 }
 
 INFO = {
@@ -62,7 +63,7 @@ SECTIONS = {
     "beli": ("🛒 Pembelian", "🛒 Pembelian",
              ("barang_masuk", "catat_po", "sisa_po", "laporan_pembelian", "harga", "supplier")),
     "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "keuangan")),
-    "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("ekspor", "status")),
+    "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("ekspor", "status", "ingatan")),
 }
 MAIN_ROWS = (("stok", "jual"), ("produk", "beli"), ("uang", "lain"))
 

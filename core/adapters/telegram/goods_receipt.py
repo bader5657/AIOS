@@ -8,6 +8,7 @@ import re
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from core.adapters.telegram.business_members import PACE_SECONDS, _send as _send_reply
+from core.adapters.telegram.choice_memory import recall_then
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import CONFIRM_COMMAND, WIB, GoodsReceipt
 from core.app.goods_receipt_form import MAX_ITEMS, input_kind, is_photo_request
@@ -153,7 +154,7 @@ def _photo_source(message, kind):
     return None
 
 
-async def handle_goods_receipt(update, goods, reader=None):
+async def handle_goods_receipt(update, goods, reader=None, memory=None):
     edited = getattr(update, "edited_message", None)
     message = update.message or edited
     if message is None:
@@ -177,7 +178,7 @@ async def handle_goods_receipt(update, goods, reader=None):
     if source is not None:
         # Reading can take a while; never hold up the serial update queue for it.
         # A later message has a newer ID, so a slow reading cannot overtake it.
-        task = asyncio.get_running_loop().create_task(_read_photo(message, source, actor, goods, reader))
+        task = asyncio.get_running_loop().create_task(_read_photo(message, source, actor, goods, reader, memory))
         PHOTO_TASKS.add(task)
         task.add_done_callback(PHOTO_TASKS.discard)
         return True
@@ -225,14 +226,14 @@ async def _send(message, reply):
         await message.reply_text(text, parse_mode=None)
 
 
-async def _read_photo(message, source, actor, goods, reader):
+async def _read_photo(message, source, actor, goods, reader, memory=None):
     try:
-        await _read_photo_steps(message, source, actor, goods, reader)
+        await _read_photo_steps(message, source, actor, goods, reader, memory)
     except Exception:
         pass  # Telegram delivery failed; nothing was posted without a Simpan press.
 
 
-async def _read_photo_steps(message, source, actor, goods, reader):
+async def _read_photo_steps(message, source, actor, goods, reader, memory=None):
     if reader is None:
         await message.reply_text(PHOTO_DISABLED, parse_mode=None)
         return
@@ -287,15 +288,20 @@ async def _read_photo_steps(message, source, actor, goods, reader):
         await message.reply_text(PHOTO_FAILURE, parse_mode=None)
         return
     note = "" if problem is None else "Perhatian: " + problem + "\n"
-    await message.reply_text(
-        "Hasil baca foto (dibaca AI, periksa dulu terutama tanggal dan jumlah):\n" + note + "\n" + form
-        + "\n\nKalau ada yang salah atau ingin menambah harga: salin teks di atas, "
-        "perbaiki, lalu kirim.", parse_mode=None)
-    try:
-        reply = await asyncio.to_thread(goods.handle, actor, message.message_id, form)
-    except Exception:
-        reply = FAILURE
-    await _send(message, reply)
+
+    async def preview(form):
+        await message.reply_text(
+            "Hasil baca foto (dibaca AI, periksa dulu terutama tanggal dan jumlah):\n" + note + "\n" + form
+            + "\n\nKalau ada yang salah atau ingin menambah harga: salin teks di atas, "
+            "perbaiki, lalu kirim.", parse_mode=None)
+        try:
+            reply = await asyncio.to_thread(goods.handle, actor, message.message_id, form)
+        except Exception:
+            reply = FAILURE
+        await _send(message, reply)
+
+    # Memori pilihan (M2): remembered words are asked about first, [Ya] [Ubah].
+    await recall_then(message, actor, memory, form, preview)
 
 
 def reader_name(fast, field="name", default="AI Router"):

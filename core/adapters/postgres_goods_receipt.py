@@ -193,6 +193,14 @@ class PostgresGoodsReceiptTransactions:
                                    AND NOT a.attisdropped
                                    AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference')
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      -- Memori pilihan (0031): added, counted and removed; never rewritten.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('choice_memories'),
+                                                      'TRUNCATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('choice_memories') AND a.attnum > 0
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('use_count', 'last_used_at')
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                     FROM pg_roles r, pg_class c
                     WHERE r.rolname = current_user AND c.oid = 'material_receipts'::regclass
                 """).fetchone()
@@ -1897,3 +1905,39 @@ class _Transaction:
         return self.connection.execute(
             """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
                WHERE import_id = %s AND cancelled_at IS NULL""", (actor_reference, row[0])).rowcount
+
+
+    # Memori pilihan (migration 0031, rencana M2).
+
+    def choice_memory_ready(self):
+        return self.connection.execute("SELECT to_regclass('choice_memories') IS NOT NULL").fetchone()[0]
+
+    def choice_memories(self):
+        """Every memory: (memory_id, read_text, read_key, chosen_text, kind, created_at, use_count)."""
+        return self.connection.execute(
+            "SELECT memory_id, read_text, read_key, chosen_text, kind, created_at, use_count "
+            "FROM choice_memories ORDER BY lower(read_text), kind").fetchall()
+
+    def choice_memories_by_key(self, read_key):
+        return self.connection.execute(
+            "SELECT memory_id, read_text, read_key, chosen_text, kind, created_at, use_count "
+            "FROM choice_memories WHERE read_key = %s ORDER BY kind FOR UPDATE", (read_key,)).fetchall()
+
+    def add_choice_memory(self, read_text, read_key, chosen_text, kind, actor_reference):
+        """Store a choice; an older one for the same word and kind is replaced. Returns the old meaning or None."""
+        old = self.connection.execute(
+            "DELETE FROM choice_memories WHERE kind = %s AND read_key = %s RETURNING chosen_text",
+            (kind, read_key)).fetchone()
+        self.connection.execute(
+            "INSERT INTO choice_memories (read_text, read_key, chosen_text, kind, created_at, "
+            "created_by_actor_reference) VALUES (%s, %s, %s, %s, %s, %s)",
+            (read_text, read_key, chosen_text, kind, self.clock(), actor_reference))
+        return None if old is None else old[0]
+
+    def forget_choice_memory(self, memory_id):
+        self.connection.execute("DELETE FROM choice_memories WHERE memory_id = %s", (memory_id,))
+
+    def use_choice_memories(self, memory_ids):
+        self.connection.execute(
+            "UPDATE choice_memories SET use_count = use_count + 1, last_used_at = %s WHERE memory_id = ANY(%s)",
+            (self.clock(), list(memory_ids)))
