@@ -4,6 +4,12 @@
 
 Added
 
+- Maksud Anda untuk foto tanpa keterangan (rencana Q2, `docs/business/rekomendasi_tindakan.md`, no migration, with
+  the pengenal jenis foto): after Ya or a chosen kind, a surat jalan (`barang masuk`) or PO (`catat po`) is shown
+  as "🧠 Maksud Anda" with [Jalankan] / [Batal]; a nota asks Pesanan (`baca nota`) or Nota tunai (`jual
+  langsung`) with at most 4 buttons, Batal included; bukti transfer and mutasi bank get no [Jalankan] and keep
+  their path; buttons last 10 minutes, are used once, only for the sender, and the role is checked again on
+  press; [Jalankan] sends the photo down the existing caption path, so no command changes
 - Bukti transfer: captions `pemasukan` / `pengeluaran` fix the direction (Owner 2026-12-14); a possible double
   (same direction, amount and date in finance entries, order payments, or a photo still waiting) is shown as
   "Mungkin dobel" and never gets a one-tap Ya

@@ -120,6 +120,43 @@ class TelegramPhotoKindTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("0123456789ab", WAITING)
         query.edit_message_reply_markup.assert_awaited_once()
 
+    async def test_maksud_anda_keeps_the_photo_until_jalankan_then_routes_the_existing_caption(self):
+        from contextlib import contextmanager
+        from core.app.customer_registration import Actor
+        from core.app.photo_kind import PhotoKinds
+
+        class Tx:
+            def owner(self):
+                return (42, True)
+
+            def active_member(self, user_id):
+                return None
+
+        @contextmanager
+        def transactions():
+            yield Tx()
+
+        service = PhotoKinds(transactions)
+        token, _ = service.guess(Actor(42, 42, "private", False), {"kind": "po", "title_text": "", "sure": True})
+        event, _, _ = picture_event()
+        WAITING[token] = event.message
+        found = PhotoClassifier(service, None)
+        route = AsyncMock(return_value=True)
+        update, query, bot = callback(f"fq:{token}:y", user_id=42)
+        self.assertTrue(await handle_photo_kind_callback(update, found, route))
+        route.assert_not_awaited()
+        self.assertIs(WAITING[token], event.message)  # kept for Jalankan
+        maksud = bot.send_message.await_args
+        self.assertTrue(maksud.args[1].startswith("🧠 Maksud Anda:\ncatat po"))
+        jalankan = maksud.kwargs["reply_markup"].inline_keyboard[0][0].callback_data
+        update, query, _ = callback(jalankan, user_id=42)
+        self.assertTrue(await handle_photo_kind_callback(update, found, route))
+        routed = route.await_args.args[0]
+        self.assertEqual((routed.message.caption, routed.message.text), ("catat po", None))
+        self.assertIs(routed.message.photo, event.message.photo)
+        self.assertNotIn(token, WAITING)
+        query.edit_message_reply_markup.assert_awaited_once()
+
     async def test_q1c_a_transfer_guess_is_read_by_the_local_reader_never_the_fast_one(self):
         event, _, _ = picture_event()
         reading = {"direction_text": "keluar", "amount_text": "Rp 123.456", "date_text": "", "sender_name": "",
