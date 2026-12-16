@@ -28,9 +28,28 @@ punya penebak jenis sendiri.
 
 1. Foto dikirim **tanpa keterangan**. Q1 menebak jenisnya dengan AI lokal di
    server, lalu bertanya: **Ya / Ubah / Batal**.
-2. Setelah Ya (atau memilih jenis), Q1 meneruskan foto. Bila Q2 menyala dan
-   jenisnya surat jalan, nota, atau PO, foto masuk ke Q2. Jenis lain (bukti
-   transfer, mutasi bank) tetap mengikuti jalur Q1, tidak berubah.
+2. Setelah Ya (atau memilih jenis), untuk surat jalan, nota, dan PO bot
+   menulis **Maksud Anda** dulu, seperti Otak (`otak_admin.md`):
+   - **Maksud jelas** (satu perintah cocok): surat jalan → `barang masuk`,
+     PO → `catat po`.
+     ```
+     🧠 Maksud Anda:
+     barang masuk
+     [✅ Jalankan] [❌ Batal]
+     ```
+   - **Maksud tidak jelas** (lebih dari satu perintah bisa dimaksud): bot
+     bertanya dengan paling banyak 4 tombol, termasuk Batal. Nota →
+     Pesanan (`baca nota`) / Nota tunai (`jual langsung`) / Batal. Bot tidak
+     menebak.
+   - **Bukti transfer dan mutasi bank**: tidak ada tombol Jalankan. Keduanya
+     tetap mengikuti jalur Q1, tidak berubah.
+   - Tombol berlaku 10 menit, sekali pakai, hanya untuk pengirim foto. Peran
+     diperiksa lagi saat ditekan. Batal: foto tidak dibaca, tidak ada yang
+     dicatat.
+   - Jalankan meneruskan foto lewat jalur perintah yang sudah ada, sama
+     seperti foto dengan keterangan itu. Bila Q2 menyala dan perintahnya
+     `barang masuk`, `baca nota`, atau `catat po`, foto masuk ke Q2 (langkah
+     3 dan seterusnya). `jual langsung` langsung ke pembaca nota tunai.
 3. Isi foto dibaca dengan pembaca yang sudah ada untuk kertas itu, sama
    seperti foto dengan keterangan (Claude dulu, AI lokal sebagai cadangan),
    karena jenisnya sudah dipastikan pengirim. PO hanya dibaca bila pengirimnya

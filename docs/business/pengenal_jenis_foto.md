@@ -104,8 +104,12 @@ Pencatatan hasil tebakan untuk perbaikan belum disetujui dan tidak dikerjakan.
 - Jawaban: "Foto ini sepertinya … Tekan Ya, Ubah, atau Batal." Bila AI tidak
   yakin, menjawab "lainnya", atau gagal, bot bertanya dan memberi pilihan
   (surat jalan, nota penjualan, PO, bukti transfer, mutasi bank, Batal).
-- Ya / pilihan: foto masuk ke pembaca yang sudah ada seperti foto dengan
-  keterangan `barang masuk`, `baca nota`, `catat po`, atau `bukti transfer`.
+- Ya / pilihan: untuk surat jalan, nota, dan PO bot menulis **Maksud Anda**
+  dulu dengan Jalankan / Batal, atau bertanya dengan paling banyak 4 tombol
+  bila maksudnya tidak jelas (`rekomendasi_tindakan.md`, langkah 2). Setelah
+  Jalankan (atau langsung untuk bukti transfer), foto masuk ke pembaca yang
+  sudah ada seperti foto dengan keterangan `barang masuk`, `baca nota`,
+  `jual langsung`, `catat po`, atau `bukti transfer`.
   Pembacanya memeriksa akses lagi dan menampilkan pratinjau sendiri.
 - Bukti transfer (Q1c): dibaca pembaca bukti transfer, juga hanya AI lokal
   (`keuangan.md`, "Bukti transfer dari foto"). Tes memastikan pembaca cepat
