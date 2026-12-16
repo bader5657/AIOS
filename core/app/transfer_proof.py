@@ -669,19 +669,24 @@ class TransferProofs:
             return [Reply(actor.chat_id, "Usulan ini sudah tidak berlaku (lewat 1 jam, bot dimulai ulang, atau "
                                          "sudah dipilih). Kirim lagi fotonya.")]
         del self._recalls[token]
-        refusal = self.authorized(actor)
-        if refusal:
-            return [Reply(actor.chat_id, refusal)]
-        if use:
-            try:
-                with self._transactions() as tx:
-                    if tx.choice_memory_ready():
-                        tx.use_choice_memories([item.memory_id for item in pending.recalled])
-            except Exception:
-                pass  # only the count; the recommendation goes on
-            return self._propose(actor, pending.proof, pending.caption, pending.recalled)
-        return [Reply(actor.chat_id, "Baik, ingatan tidak dipakai; nama tetap seperti terbaca.")] + \
-            self._propose(actor, pending.proof, pending.caption)
+        try:
+            refusal = self.authorized(actor)
+            if refusal:
+                return [Reply(actor.chat_id, refusal)]
+            if not use:
+                return [Reply(actor.chat_id, "Baik, ingatan tidak dipakai; nama tetap seperti terbaca.")] + \
+                    self._propose(actor, pending.proof, pending.caption)
+            replies = self._propose(actor, pending.proof, pending.caption, pending.recalled)
+        except Exception:
+            self._recalls[token] = pending  # nothing was saved: Ya / Ubah still work
+            raise
+        try:
+            with self._transactions() as tx:
+                if tx.choice_memory_ready():
+                    tx.use_choice_memories([item.memory_id for item in pending.recalled])
+        except Exception:
+            pass  # only the count; the recommendation goes on
+        return replies
 
     def _offer_name(self, actor, preview, option):
         """After a recorded transfer: ask the Owner whether to remember the sender as pelanggan (order payment

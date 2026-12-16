@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from core.app.business_members import Reply
 from core.app.choice_memory import ChoiceMemory, key
@@ -454,6 +454,19 @@ class NameMemoryTests(unittest.TestCase):
         finance.handle.assert_called_once_with(OWNER, "masuk 123456 penjualan bukti transfer ke BCA tgl 12-12-2026")
         self.assertFalse(any(r.text.startswith("Ingat nama ini?") for r in replies))  # already remembered
         self.assertIn("sudah tidak berlaku", found.press(OWNER, ask.buttons[0][0][1])[0].text)
+
+    def test_a_failure_after_ya_or_ubah_keeps_the_buttons(self):
+        found, _, _, _, state = service(memories=[memory_row(3, "PEMBELI UJI", "PEMBELI UJI", "pelanggan")],
+                                        with_state=True)
+        [ask] = found.prepare(OWNER, reading(sender_name="PEMBELI UJI"))
+        for button in (ask.buttons[0][0][1], ask.buttons[0][1][1]):
+            with patch.object(found, "_propose", side_effect=RuntimeError("database")):
+                with self.assertRaises(RuntimeError):
+                    found.press(OWNER, button)
+            self.assertNotIn("used", state)  # not counted when nothing was shown
+        [reply] = found.press(OWNER, ask.buttons[0][0][1])  # the same Ya works after the failure
+        self.assertIn("Usulan: PEMASUKAN · penjualan", reply.text)
+        self.assertEqual(state["used"], [3])
 
     def test_saya_ingat_ubah_keeps_the_reading(self):
         found, _, _, _, state = service(memories=[memory_row(3, "PEMBELI UJI", "PEMBELI UJI", "pelanggan")],
