@@ -31,15 +31,16 @@ READING = "Membaca bukti transfer dengan AI lokal di server, bisa sampai 10 meni
 REQUEST = "Read this bank transfer receipt."
 
 
-def configured_transfer_proof(finance, sales=None):
+def configured_transfer_proof(finance, sales=None, memory=None):
     """On with keuangan; AIOS_FINANCE_OWN_NAMES (optional, comma separated) are the Owner's own account
-    holder names, so the bot can tell money in from money out. They live in runtime.env only."""
+    holder names, so the bot can tell money in from money out. They live in runtime.env only.
+    memory: the ChoiceMemory of `ingatan` / `lupa` (memori pilihan); the same one, so its Ya buttons work."""
     if finance is None:
         return None
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
     names = [name.strip() for name in os.environ.get("AIOS_FINANCE_OWN_NAMES", "").split(",") if name.strip()]
     return TransferProofs(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
-                          finance, sales, own_names=names)
+                          finance, sales, own_names=names, memory=memory)
 
 
 def local_reader(reader):

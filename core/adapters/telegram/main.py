@@ -363,10 +363,12 @@ def main():
     app.bot_data["product_stock"] = configured_product_stock()
     app.bot_data["sales"] = configured_sales()
     app.bot_data["admin_brain"] = configured_admin_brain()
-    app.bot_data["transfer_proof"] = configured_transfer_proof(app.bot_data["finance"], app.bot_data["sales"])
+    app.bot_data["choice_memory"] = configured_choice_memory()
+    # The same memory as `ingatan` / `lupa`: names on transfers use the same table and Ya buttons.
+    app.bot_data["transfer_proof"] = configured_transfer_proof(app.bot_data["finance"], app.bot_data["sales"],
+                                                               app.bot_data["choice_memory"])
     app.bot_data["photo_kind"] = configured_photo_kind()
     app.bot_data["photo_recommendation"] = configured_photo_recommendation()
-    app.bot_data["choice_memory"] = configured_choice_memory()
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))

@@ -16,7 +16,10 @@ photo, e.g. "Batlle EF" read as "Battle EF". Owner decisions 2026-12-16:
 - `ingatan` lists the memories (Owner and Admin); `lupa <kata>` removes one
   (Owner only).
 
-Keuangan uses the same table (migration 0031) for names on transfers.
+Keuangan uses the same table (migration 0031) for names on transfers
+(`core.app.transfer_proof`): the sender of money in as pelanggan, the
+recipient of money out as supplier. Only the name is kept, never the amount
+or account. `offer_name` asks the Owner after a transfer was recorded.
 """
 from dataclasses import dataclass
 from datetime import timedelta, timezone
@@ -30,6 +33,7 @@ from core.app.goods_receipt import _access, operator_reference
 
 WIB = timezone(timedelta(hours=7))
 KINDS = ("ejaan", "supplier", "pelanggan", "bahan")
+NAME_KINDS = ("pelanggan", "supplier")  # names on bank transfers (Keuangan)
 TEXT_LIMIT = 60
 LIST_LIMIT = 60
 OFFER_LIMIT = 5  # proposals after one corrected reading
@@ -247,6 +251,13 @@ def _quote(text):
     return f"\"{text}\""
 
 
+def describe(read, chosen, kind):
+    """One memory in words: a name kept as it is "is" a pelanggan or supplier; else it is read as chosen."""
+    if kind in NAME_KINDS and key(read) == key(chosen):
+        return f"{_quote(read)} adalah {kind}"
+    return f"{_quote(read)} dibaca sebagai {_quote(chosen)} ({kind})"
+
+
 class ChoiceMemory:
     """Owner's choices, one transaction per request; replies are sent after commit."""
 
@@ -309,7 +320,9 @@ class ChoiceMemory:
                     + (HOW if role == "owner" else "Owner bisa menambah ingatan."))
         lines = [f"🧠 Ingatan bot ({len(rows)}):"]
         for number, (_, read, _, chosen, kind, created, used) in enumerate(rows[:LIST_LIMIT], 1):
-            lines.append(f"{number}. {_quote(read)} → {_quote(chosen)} · {kind} · "
+            what = (f"{_quote(read)} adalah {kind}" if kind in NAME_KINDS and key(read) == key(chosen)
+                    else f"{_quote(read)} → {_quote(chosen)} · {kind}")
+            lines.append(f"{number}. {what} · "
                          f"{created.astimezone(WIB):%d-%m-%Y} · dipakai {used}x")
         if len(rows) > LIST_LIMIT:
             lines.append(f"... dan {len(rows) - LIST_LIMIT} lainnya")
@@ -374,7 +387,7 @@ class ChoiceMemory:
             old = tx.add_choice_memory(read, key(read), chosen, kind, operator_reference(actor.user_id))
         del self._pending[match.group(2)]
         note = "" if old is None or key(old) == key(chosen) else f" (sebelumnya {_quote(old)})"
-        return [Reply(actor.chat_id, f"✅ Diingat: {_quote(read)} dibaca sebagai {_quote(chosen)} ({kind}){note}. "
+        return [Reply(actor.chat_id, f"✅ Diingat: {describe(read, chosen, kind)}{note}. "
                       "Lain kali bot bertanya dulu sebelum memakainya. Hapus: lupa " + read)]
 
     # Photo readings (surat jalan, nota, PO).
@@ -405,3 +418,23 @@ class ChoiceMemory:
             known = {(row[2], row[4]): key(row[3]) for row in tx.choice_memories()}
         return [self._ask(actor, read, chosen, kind, "Anda memperbaiki hasil baca: ")
                 for read, chosen, kind in changes if known.get((key(read), kind)) != key(chosen)]
+
+    # Names on bank transfers (Keuangan).
+
+    def offer_name(self, actor, read, chosen, kind):
+        """After a transfer was recorded: ask the Owner once whether to remember the name with its kind.
+        Only the name: never the amount, account or address (`refusal`). [] for anyone but the Owner, when
+        the same memory exists already, or before migration 0031."""
+        read, chosen = clean(read), clean(chosen)
+        if kind not in NAME_KINDS or refusal(read) or refusal(chosen):
+            return []
+        with self._transactions() as tx:
+            if self._role(tx, actor) != "owner" or not tx.choice_memory_ready():
+                return []
+            known = {(row[2], row[4]): key(row[3]) for row in tx.choice_memories()}
+        if known.get((key(read), kind)) == key(chosen):
+            return []
+        token = self._keep(actor.user_id, read, chosen, kind)
+        return [Reply(actor.chat_id, f"Ingat nama ini? {describe(read, chosen, kind)}. "
+                      "Lain kali bot bertanya dulu sebelum memakainya. Hanya nama yang disimpan.",
+                      (("✅ Ya, ingat", f"mi:y:{token}"), ("❌ Tidak", f"mi:n:{token}")))]

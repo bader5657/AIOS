@@ -4,6 +4,11 @@
 
 Added
 
+- Bukti transfer: memori pilihan for names (`docs/business/keuangan.md`, the same `choice_memories` table and
+  `ingatan` / `lupa` commands, no new migration): a remembered sender (pelanggan) or recipient (supplier) is shown
+  first as "Saya ingat: <nama> adalah pelanggan. Pakai ini?" with [Ya] / [Ubah]; after a transfer is recorded as
+  an order payment, penjualan or bahan baku, the Owner is asked to remember the name, stored only after Ya; only
+  the name is kept, never the amount, account or address
 - Memori pilihan M2b–M2d (`docs/business/memori_pilihan_pemasangan.md`, migration 0031, grants
   `scripts/admin/choice_memory_runtime_role.sql`, on with barang masuk): the bot remembers a spelling or name the
   Owner chose ("Batlle EF" read as "Battle EF"; kinds ejaan, supplier, pelanggan, bahan) only after the Owner
