@@ -79,6 +79,7 @@ HOWTO_LEAD = "📝 Caranya:\n"
 HOWTO_SCHEMA = {"type": "object", "properties": {"langkah": {"type": "string"}}, "required": ["langkah"]}
 HIDDEN = "•••"
 HIDDEN_NOTE = "\n(Nominal dan nomor tidak ditampilkan; dipakai persis seperti yang Anda ketik.)"
+PRIVATE_NOTE = "\n(Rekening, telepon, dan alamat tidak ditampilkan; dipakai persis seperti yang Anda ketik.)"
 UNKNOWN = ("🧠 Maaf, saya belum paham maksudnya. Saya baru mengerti urusan Admin usaha dan Keuangan, mis.:\n"
            "- \"piutang siapa saja?\"\n- \"stok bahan sekarang\"\n- \"saldo dompet\"\nAtau pakai perintah biasa.")
 STALE = "Tombol ini sudah tidak berlaku (lebih dari 10 menit atau sudah dipakai). Kirim kalimatnya lagi."
@@ -141,6 +142,13 @@ _HIDE = (
     re.compile(r"\b[0-9]{1,3}(?:[.,][0-9]{3})+\b"),  # 1.500.000
     re.compile(r"\b[0-9]{5,}\b"),  # account or other long number
 )
+# Owner 2026-12-17 ("Tampilkan nominal"): in the Owner's "Maksud Anda" the amount is shown, so it can be
+# checked before Jalankan. A telephone, an account number (10 digits or more) and an address stay hidden.
+_HIDE_PRIVATE = (
+    re.compile(r"\b(?:no\.?\s*)?(?:rek|rekening|norek|va)\b\.?:?\s*[0-9][0-9 .-]*[0-9]", re.IGNORECASE),  # rek 1234
+    _HIDE[2],  # telephone
+    re.compile(r"\b[0-9]{10,}\b"),  # account number without "rek"
+)
 _HIDE_ADDRESS = re.compile(r"\b(?:jl|jln|jalan|gg|gang|alamat)\b\.?:?\s*[^\n,;]*", re.IGNORECASE)
 _HOWTO = re.compile(r"^\s*(?:(?:bagaimana|gimana|gmn|bgmn|bgaimana)\s+(?:sih\s+)?"
                     r"(?:cara(?:nya)?)\b|"
@@ -153,6 +161,29 @@ def hide(text):
         return text
     hidden = _HIDE_ADDRESS.sub("[alamat]", text)
     for pattern in _HIDE:
+        hidden = pattern.sub(HIDDEN, hidden)
+    return hidden
+
+
+_DATE = re.compile(r"\b[0-9]{1,2}[-/.][0-9]{1,2}[-/.][0-9]{2,4}\b")
+_NUMBER = re.compile(r"\b[0-9]{1,3}(?:[.,][0-9]{3})+\b|\b[0-9]{4,}\b")
+
+
+def stays_here(sentence):
+    """True when a sentence may not leave this server: money talk, or any amount-like number
+    (Owner 2026-12-17: an amount is shown in "Maksud Anda" only because it is read here, never by Claude).
+    A date such as 03-12-2026 alone does not count."""
+    if type(sentence) is not str:
+        return False
+    return finance.private_sentence(sentence) or _NUMBER.search(_DATE.sub(" ", sentence)) is not None
+
+
+def hide_private(text):
+    """The text with amounts kept, but without telephone or account numbers and addresses."""
+    if type(text) is not str:
+        return text
+    hidden = _HIDE_ADDRESS.sub("[alamat]", text)
+    for pattern in _HIDE_PRIVATE:
         hidden = pattern.sub(HIDDEN, hidden)
     return hidden
 
@@ -264,6 +295,12 @@ def _shown(command):
     """A command as the Router shows it: hidden amounts and numbers, with a note when something was hidden."""
     shown = hide(command)
     return shown + HIDDEN_NOTE if shown != command else shown
+
+
+def _shown_to_owner(command):
+    """A change as the Owner sees it before Jalankan: the amount shown, private numbers hidden."""
+    shown = hide_private(command)
+    return shown + PRIVATE_NOTE if shown != command else shown
 
 
 def check(command):
@@ -423,13 +460,14 @@ class SpecialistRouter:
         """Outcome for a sentence no command understood (call `serves` first)."""
         sentence = admin_brain._plain(text or "")[:MAX_SENTENCE]
         # Decided on the sentence as written, before memories change any word: money talk stays here.
-        private = finance.private_sentence(sentence)
+        private = stays_here(sentence)
         if not sentence:
             record(TEKS, "tidak_paham")
             return Outcome((Reply(actor.chat_id, UNKNOWN),))
         # Owner decision 9: memories first, so the proposal uses the chosen meaning and says so.
         found = self._recall(actor, sentence)
         sentence = apply_to_sentence(sentence, found)
+        private = private or stays_here(sentence)  # a remembered word may carry a number too
         note = ""
         if found:
             note = "🧠 Saya ingat: " + "; ".join(f"\"{item.read_text}\" = \"{item.chosen_text}\""
@@ -524,7 +562,7 @@ class SpecialistRouter:
         token = self._keep(actor, ("jalan", (command,)))
         return Outcome((Reply(
             actor.chat_id,
-            f"{note}🧠 Maksud Anda:\n{_shown(command)}\n\nPerintah ini mengubah data. Tekan Jalankan bila benar, "
+            f"{note}🧠 Maksud Anda:\n{_shown_to_owner(command)}\n\nPerintah ini mengubah data. Tekan Jalankan bila benar, "
             "atau Batal. (berlaku 10 menit)",
             ((("✅ Jalankan", f"sr:0:{token}"), ("❌ Batal", f"sr:b:{token}")),)),), agents=(agent,))
 

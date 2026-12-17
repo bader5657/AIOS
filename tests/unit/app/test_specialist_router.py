@@ -12,7 +12,7 @@ from core.app.specialist_router import (
     ACTIONS, ADMIN, ADMIN_CHANGE, ADVICE_INSTRUCTIONS, ADVICE_LEAD, BUSY, CANCELLED, CHOOSE, COMBINED, FAILED, FOTO,
     GENERAL, HIDDEN, HIDDEN_NOTE, HOWTO_LEAD, KEUANGAN, MUTASI, NO_ANSWER, ONLY_OWNER, ONLY_USERS, SCHEMA, STALE,
     TEKS, UNKNOWN, SpecialistRouter, action_label, agent_for, check, combined_messages, hide, howto_instructions,
-    input_kind, instructions, is_howto, parse,
+    hide_private, input_kind, instructions, is_howto, parse, PRIVATE_NOTE,
 )
 
 OWNER = Actor(42, 42, "private", False)
@@ -306,6 +306,31 @@ class OwnerDecision4ClaudeFirstLocalFallback(RouterTestCase):
         self.assertEqual(claude.asked, [])
         self.assertEqual(local.asked, ["jumlah tersimpan contoh"])
 
+    def test_a_number_without_a_money_word_never_reaches_claude(self):
+        # Owner 2026-12-17: amounts are shown in "Maksud Anda" only because they are read on this server.
+        chain, claude, local = self.chain(answer(perintah=["piutang"]))
+        router, _ = self.router(None, model=chain)
+        for sentence in ("pesanan P-1 dp 9.999", "P-1 tambah 99999", "P-1 sudah 9999"):
+            self.assertFalse(private_sentence(sentence), sentence)  # no money word: the old check missed it
+            self.think(router, sentence)
+        self.assertEqual(claude.asked, [])
+        self.assertEqual(len(local.asked), 3)
+
+    def test_a_date_alone_still_goes_to_claude(self):
+        chain, claude, local = self.chain(answer(perintah=["piutang"]))
+        router, _ = self.router(None, model=chain)
+        self.think(router, "tanggal pesanan P-1 harusnya 03-12-2026")
+        self.assertEqual(len(claude.asked), 1)
+        self.assertEqual(local.asked, [])
+
+    def test_a_number_from_a_memory_stays_local(self):
+        chain, claude, local = self.chain(answer(perintah=["piutang"]))
+        memory = FakeMemory([Found(1, "biasa", "99999", "ejaan")])
+        router, _ = self.router(None, model=chain, memory=memory)
+        self.think(router, "pesanan biasa")
+        self.assertEqual(claude.asked, [])
+        self.assertEqual(len(local.asked), 1)
+
     def test_a_model_failure_and_a_busy_router_say_so(self):
         router, _ = self.router(RuntimeError("down"))
         outcome, log = self.think(router, "stok")
@@ -484,15 +509,49 @@ class FormAndChoiceRevisionTests(RouterTestCase):
         self.assertIn("P-12 03-12-2026", text)
         self.assertIn(HIDDEN, text)
         router, _ = self.router(answer(perintah=["bayar P-1 9.999 transfer"]))
-        reply = self.think(router, "P-1 sudah bayar transfer")[0].replies[0]
-        self.assertNotIn("9.999", reply.text)
+        reply = self.think(router, "P-1 sudah bayar transfer", ADMIN_ACTOR)[0].replies[0]
+        self.assertNotIn("9.999", reply.text)  # an Admin's "Maksud Anda" still hides the amount
         self.assertIn(HIDDEN_NOTE, reply.text)
-        self.assertEqual(len(buttons(reply)), 2)  # Jalankan still runs the command as typed
         advice_model = SequenceModel(answer("saran"), {"saran": "Simpan 99rb, hubungi 0899 0000 0000"})
         router, _ = self.router(None, model=advice_model)
         advice = self.think(router, "saran promosi")[0].replies[0].text
         self.assertNotIn("99rb", advice)
         self.assertNotIn("0899", advice)
+
+
+class ShowAmountToOwnerTests(RouterTestCase):
+    """Owner 2026-12-17 "Tampilkan nominal": the Owner sees the amount before Jalankan; private numbers stay hidden."""
+
+    def test_the_owner_sees_the_amount_before_jalankan(self):
+        router, _ = self.router(answer(perintah=["keluar 9.999 bensin dari Kas Contoh"]))
+        reply = self.think(router, "tadi isi bensin")[0].replies[0]
+        self.assertIn("Maksud Anda:\nkeluar 9.999 bensin dari Kas Contoh\n", reply.text)
+        self.assertNotIn(HIDDEN, reply.text)
+        self.assertNotIn(HIDDEN_NOTE, reply.text)
+        self.assertEqual([label for label, _ in buttons(reply)], ["✅ Jalankan", "❌ Batal"])
+
+    def test_every_amount_form_is_shown_to_the_owner(self):
+        for amount in ("Rp 9.999", "99rb", "9 juta", "99999"):
+            self.assertEqual(hide_private(f"catat keluar {amount} bensin"), f"catat keluar {amount} bensin")
+
+    def test_account_phone_and_address_stay_hidden_from_the_owner(self):
+        text = hide_private("bayar 99rb ke rek 123456789, va 0000000001, 1234567890123, telp 0899 0000 0000, "
+                            "Jl Contoh 1")
+        for secret in ("123456789", "0000000001", "1234567890123", "0899", "Jl Contoh"):
+            self.assertNotIn(secret, text)
+        self.assertIn("99rb", text)
+        router, _ = self.router(answer(perintah=["keluar 99rb ke rek 123456789 dari Kas Contoh"]))
+        reply = self.think(router, "transfer ke Contoh")[0].replies[0]
+        self.assertIn("99rb", reply.text)
+        self.assertNotIn("123456789", reply.text)
+        self.assertIn(PRIVATE_NOTE, reply.text)
+
+    def test_jalankan_runs_the_command_as_typed(self):
+        router, _ = self.router(answer(perintah=["keluar 9.999 bensin dari Kas Contoh"]))
+        reply = self.think(router, "tadi isi bensin")[0].replies[0]
+        with redirect_stdout(io.StringIO()):
+            pressed = router.press(OWNER, buttons(reply)[0][1])
+        self.assertEqual(pressed.runs, ("keluar 9.999 bensin dari Kas Contoh",))
 
 
 class OrderWithoutNumberTests(RouterTestCase):

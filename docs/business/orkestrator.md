@@ -131,6 +131,14 @@ pertanyaan umum tetap "belum tersedia".
 - Jawaban dan pilihan Router sendiri tidak menampilkan nominal, nomor rekening, alamat, atau telepon
   (diganti •••). Pada "Maksud Anda", Jalankan tetap memakai perintah persis seperti yang diketik. Jawaban
   modul (mis. saldo dompet) tetap seperti biasa.
+- **Owner 2026-12-17 "Tampilkan nominal":** pada "Maksud Anda" milik Owner (yang punya tombol Jalankan),
+  nominal ditampilkan agar bisa dicek sebelum menekan Jalankan, mis. `keluar 850rb listrik dari Kas Toko`.
+  Nomor rekening (angka sesudah "rek"/"va" atau 10 digit ke atas), telepon, dan alamat tetap diganti •••.
+  "Maksud Anda" untuk Admin (tanpa tombol Jalankan) dan jawaban Router lainnya tetap menyembunyikan nominal.
+- Syarat Owner: nominal hanya boleh tampil bila pembacaannya tetap di server. Karena itu kalimat yang memuat
+  kata uang **atau angka mirip nominal** (mis. 1.500 atau angka 4 digit ke atas, juga sesudah diganti
+  ingatan) hanya dibaca AI lokal, tidak pernah dikirim ke Claude. Tanggal seperti 03-12-2026 saja tidak
+  dihitung. "Maksud Anda" dikirim lewat Telegram ke Owner, sama seperti kalimat yang Owner ketik sendiri.
 
 ## Uji Router di server tanpa Telegram (Owner 2026-12-17)
 
