@@ -9,9 +9,10 @@ from core.app.choice_memory import Found, apply_to_sentence, find_in_sentence
 from core.app.customer_registration import Actor
 from core.app.finance import private_sentence
 from core.app.specialist_router import (
-    ADMIN_CHANGE, ADVICE_INSTRUCTIONS, ADVICE_LEAD, BUSY, CANCELLED, CHOOSE, COMBINED, FAILED, GENERAL, KEUANGAN, ADMIN, MUTASI, FOTO, TEKS, NO_ANSWER,
-    ONLY_OWNER, ONLY_USERS, SCHEMA, STALE, UNKNOWN, SpecialistRouter, agent_for, check, combined_messages, input_kind,
-    instructions, parse,
+    ACTIONS, ADMIN, ADMIN_CHANGE, ADVICE_INSTRUCTIONS, ADVICE_LEAD, BUSY, CANCELLED, CHOOSE, COMBINED, FAILED, FOTO,
+    GENERAL, HIDDEN, HIDDEN_NOTE, HOWTO_LEAD, KEUANGAN, MUTASI, NO_ANSWER, ONLY_OWNER, ONLY_USERS, SCHEMA, STALE,
+    TEKS, UNKNOWN, SpecialistRouter, action_label, agent_for, check, combined_messages, hide, howto_instructions,
+    input_kind, instructions, is_howto, parse,
 )
 
 OWNER = Actor(42, 42, "private", False)
@@ -195,7 +196,7 @@ class OwnerDecision2OnlyOwnerChanges(RouterTestCase):
         self.assertEqual(outcome.replies[0].chat_id, ADMIN_ACTOR.chat_id)
 
     def test_an_admin_choosing_a_change_is_refused(self):
-        router, _ = self.router(answer("tidak_jelas", pilihan=["batal uang K-1", "dompet"]))
+        router, _ = self.router(answer(perintah=["batal uang K-1", "dompet"]))
         outcome, _ = self.think(router, "uang K-1", ADMIN_ACTOR)
         change, look, _ = buttons(outcome.replies[0])
         pressed = router.press(ADMIN_ACTOR, change[1])
@@ -255,7 +256,7 @@ class OwnerDecision3AtMostFourButtons(RouterTestCase):
         outcome, _ = self.think(router, "batalkan P-1 lalu lihat piutang")
         self.assertEqual(outcome.runs, ())
         choice = buttons(outcome.replies[0])
-        self.assertEqual([label for label, _ in choice], ["batal pesanan P-1", "piutang", "❌ Batal"])
+        self.assertEqual([label for label, _ in choice], ["❌ Batalkan pesanan", "💸 Lihat piutang", "❌ Batal"])
         with redirect_stdout(io.StringIO()):
             pressed = router.press(OWNER, choice[0][1])
         self.assertEqual(pressed.runs, ())
@@ -404,6 +405,94 @@ class OwnerDecision9MemoryFirst(RouterTestCase):
         self.assertEqual(apply_to_sentence("harga batlle ef", found), "harga Battle EF")
         self.assertEqual(find_in_sentence("", rows), [])
         self.assertEqual(find_in_sentence("x", []), [])
+
+
+class FormAndChoiceRevisionTests(RouterTestCase):
+    """Owner 2026-12-17, "TAMBAHAN OTAK (revisi form dan pilihan)": one test group per point."""
+
+    def test_point1_how_to_is_answered_at_once_with_steps(self):
+        self.assertTrue(is_howto("bagaimana cara catat pelanggan baru?"))
+        self.assertTrue(is_howto("Gimana caranya tambah produk"))
+        self.assertTrue(is_howto("cara ubah tanggal pesanan"))
+        self.assertFalse(is_howto("stok bahan sekarang"))
+        model = SequenceModel({"langkah": "1. Ketik catat pelanggan.\n2. Isi form dari bot, lalu kirim."})
+        router, _ = self.router(None, model=model)
+        outcome, log = self.think(router, "bagaimana cara catat pelanggan baru?")
+        self.assertEqual(model.instructions, [howto_instructions()])  # no routing call, no question back
+        reply = outcome.replies[0]
+        self.assertTrue(reply.text.startswith(HOWTO_LEAD + "1. Ketik catat pelanggan."))
+        self.assertEqual(reply.buttons, ())
+        self.assertNotIn(CHOOSE, reply.text)
+        self.assertIn("agent=cara", log)
+
+    def test_point1_how_to_said_otherwise_and_money_how_to_stays_local(self):
+        model = SequenceModel(answer("cara"), {"langkah": "1. Ketik produk."})
+        router, _ = self.router(None, model=model)
+        self.assertEqual(self.think(router, "nambah produk gimana sih")[0].replies[0].text,
+                         HOWTO_LEAD + "1. Ketik produk.")
+        claude, local = SequenceModel(), SequenceModel({"langkah": "1. Ketik keuangan."})
+        router, _ = self.router(None, model=ModelChain(claude, local, keep_local=private_sentence))
+        self.think(router, "bagaimana cara catat uang keluar")
+        self.assertEqual(claude.asked, [])
+        self.assertEqual(len(local.asked), 1)
+        for bad in ({}, {"langkah": " "}, RuntimeError("down")):
+            router, _ = self.router(None, model=SequenceModel(bad))
+            self.assertEqual(self.think(router, "cara catat po")[0].replies[0].text, FAILED)
+
+    def test_point1_the_steps_point_to_commands_and_write_no_form(self):
+        text = howto_instructions()
+        self.assertIn("Jangan balik bertanya", text)
+        self.assertIn("JANGAN menulis isi form", text)
+        self.assertIn("- catat pelanggan :", text)
+
+    def test_point2_and_3_choices_are_actions_never_data_at_most_four(self):
+        router, _ = self.router(answer("tidak_jelas", pilihan=[
+            "pesanan Contoh Satu", "harga SH Contoh", "catat pelanggan", "pelanggan", "ubah pelanggan", "stok"]))
+        outcome, _ = self.think(router, "pelanggan baru")
+        labels = [label for label, _ in buttons(outcome.replies[0])]
+        self.assertEqual(labels, ["➕ Catat pelanggan baru", "👥 Lihat pelanggan", "✏️ Ubah pelanggan", "❌ Batal"])
+        self.assertLessEqual(len(labels), 4)
+        self.assertFalse(any("Contoh" in label for label in labels))
+        router, _ = self.router(answer("tidak_jelas", pilihan=["dompet Kas Contoh", "pesanan Contoh"]))
+        self.assertEqual(self.think(router, "contoh")[0].replies[0].text, UNKNOWN)  # data only: no choice
+
+    def test_point2_labels_name_the_action_of_a_command(self):
+        self.assertEqual(action_label("batal pesanan P-1"), "❌ Batalkan pesanan")
+        self.assertEqual(action_label("pesanan Contoh"), "🧾 Lihat pesanan")
+        self.assertEqual(action_label("batal uang K-1"), "❌ Batalkan catatan uang")
+        self.assertEqual(action_label("dompet"), ACTIONS["dompet"])
+        self.assertNotIn("Contoh", action_label("harga SH Contoh"))
+
+    def test_point4_an_action_goes_to_its_module(self):
+        self.assertEqual(check("catat pelanggan"), (ADMIN, "read"))
+        self.assertEqual(check("ubah pelanggan"), (ADMIN, "read"))
+        self.assertEqual(check("keuangan"), (KEUANGAN, "read"))
+        router, _ = self.router(answer(perintah=["catat pelanggan"]))
+        self.assertEqual(self.think(router, "mau tambah pelanggan")[0].runs, ("catat pelanggan",))
+        router, _ = self.router(answer("tidak_jelas", pilihan=["catat pelanggan", "pelanggan"]))
+        for actor in (OWNER, ADMIN_ACTOR):
+            outcome, _ = self.think(router, "pelanggan baru", actor)
+            with redirect_stdout(io.StringIO()):
+                pressed = router.press(actor, buttons(outcome.replies[0])[0][1])
+            self.assertEqual(pressed.runs, ("catat pelanggan",))  # the module shows its own form
+
+    def test_point5_no_amount_account_address_or_phone(self):
+        text = hide("bayar Rp 9.999 atau 99rb ke rek 123456789, telp 0899 0000 0000, Jl Contoh 1, "
+                    "P-12 03-12-2026")
+        for secret in ("9.999", "99rb", "123456789", "0899", "Jl Contoh"):
+            self.assertNotIn(secret, text)
+        self.assertIn("P-12 03-12-2026", text)
+        self.assertIn(HIDDEN, text)
+        router, _ = self.router(answer(perintah=["bayar P-1 9.999 transfer"]))
+        reply = self.think(router, "P-1 sudah bayar transfer")[0].replies[0]
+        self.assertNotIn("9.999", reply.text)
+        self.assertIn(HIDDEN_NOTE, reply.text)
+        self.assertEqual(len(buttons(reply)), 2)  # Jalankan still runs the command as typed
+        advice_model = SequenceModel(answer("saran"), {"saran": "Simpan 99rb, hubungi 0899 0000 0000"})
+        router, _ = self.router(None, model=advice_model)
+        advice = self.think(router, "saran promosi")[0].replies[0].text
+        self.assertNotIn("99rb", advice)
+        self.assertNotIn("0899", advice)
 
 
 class OrderWithoutNumberTests(RouterTestCase):
