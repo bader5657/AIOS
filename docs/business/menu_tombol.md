@@ -44,3 +44,76 @@ pengaturan baru di `runtime.env`.
 4. M4: tekan 🏷️ Produk → Baca produk dari foto. Hasil: penjelasan cara kirim
    foto dengan keterangan `baca produk`; tidak ada yang disimpan.
 5. M5: tekan tombol 📋 Menu di bawah kotak ketik. Hasil: menu terbuka lagi.
+
+## M1b: Tambah, Ubah, Hapus di setiap menu (Owner 2026-12-17)
+
+Owner 2026-12-17: "Sementara pakai telegram seperti awal saja. Semua menu
+beri input update delete", "tinggal nanti menghilang yang tidak perlu".
+Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
+
+### Bentuk
+
+1. Menu utama tetap 6 bagian.
+2. Di dalam bagian, setiap menu membuka sub menu berisi empat tombol:
+   📋 Lihat, ➕ Tambah, ✏️ Ubah, 🗑️ Hapus, lalu ⬅️ Kembali.
+3. Semua menu mendapat empat tombol itu dulu. Bila sebuah tombol tidak
+   berarti untuk menu itu (mis. Tambah di Laporan penjualan), bot menjawab
+   satu kalimat ke mana harus pergi (mis. "Laporan dihitung dari pesanan;
+   ubah lewat 🧾 Pesanan"). Setelah Owner mencoba, tombol yang tidak perlu
+   dihilangkan.
+
+### Cara kerja tiap tombol
+
+- **📋 Lihat**: sama dengan perintah daftar yang sudah ada.
+- **➕ Tambah**: dua pesan terpisah, cara singkat lalu form kosong yang
+  dibuat dari daftar terdaftar (nama tanpa ukuran). Disalin, diisi, dikirim,
+  pratinjau, Simpan.
+- **✏️ Ubah**: bot menampilkan daftar isi sebagai tombol (paling banyak 8
+  per halaman, ▶️ Berikutnya; atau ketik nama untuk mencari). Setelah dipilih,
+  bot mengirim form yang sudah terisi. Owner mengganti yang perlu, kirim,
+  pratinjau, Simpan. Judul form memakai nomor atau kunci tetap, jadi nama
+  boleh diganti tanpa membuat "belum terdaftar".
+- **🗑️ Hapus**: pilih dari daftar tombol yang sama, lalu "Hapus …? Ya /
+  Batal". Hapus dicatat sebagai pembatalan dengan jejak (siapa, kapan); stok
+  dan saldo ikut dikoreksi. Bila yang dihapus masih dipakai (mis. produk di
+  pesanan yang belum selesai), bot menyebutnya dulu sebelum Ya.
+- Tidak ada yang tersimpan sebelum Simpan atau Ya. Satu baris salah tidak
+  membatalkan baris lain.
+- Hak akses tetap seperti perintah yang ada sekarang.
+
+### Menu dan yang perlu dibuat
+
+| Bagian | Menu | Tambah | Ubah | Hapus |
+|---|---|---|---|---|
+| 📦 Stok | Stok bahan | arahkan ke barang masuk | update stok (ada) | baru |
+| 📦 Stok | Stok barang jadi | satu form produksi / beli jadi (ada) | update stok (ada) | baru |
+| 📦 Stok | Catatan produksi dan beli jadi | ada | baru | baru (batal catatan) |
+| 📦 Stok | Batas stok bahan | ada | ada | baru |
+| 📦 Stok | Pemakaian bahan | arahkan | arahkan | arahkan |
+| 🧾 Penjualan | Pesanan dan nota | ada | baru | ada (batal pesanan) |
+| 🧾 Penjualan | Pembayaran | ada | ubah tanggal (ada) | baru |
+| 🧾 Penjualan | Pelanggan | ada | ada, judul dengan kunci tetap | ada |
+| 🧾 Penjualan | Piutang, laporan penjualan | arahkan | arahkan | arahkan |
+| 🏷️ Produk | Produk dan resep | ada | ada, plus tombol jenis produksi / beli jadi dan isi ikat | ada |
+| 🏷️ Produk | Biaya per hari (HPP) | ada | ada | baru |
+| 🛒 Pembelian | Barang masuk | ada | koreksi (ada) | ada (batal) |
+| 🛒 Pembelian | PO | ada | koreksi (ada) | ada (batal po) |
+| 🛒 Pembelian | Supplier | baru | ganti nama (ada) | baru |
+| 🛒 Pembelian | Harga bahan, laporan pembelian | arahkan | arahkan | arahkan |
+| 💰 Keuangan | Dompet | ada | baru | baru |
+| 💰 Keuangan | Catatan uang | ada | ubah kategori (ada), lainnya baru | ada (batal uang) |
+| ⚙️ Lainnya | Ingatan ejaan dan nama | lewat Ya | baru | ada (lupa) |
+| ⚙️ Lainnya | Ekspor, status | arahkan | arahkan | arahkan |
+
+"arahkan" = tombol menjawab ke menu mana harus pergi.
+
+### Tahapan
+
+- M1b-1: bentuk sub menu empat tombol untuk semua menu, dan Stok.
+- M1b-2: Penjualan dan Produk.
+- M1b-3: Pembelian dan Lainnya.
+- M1b-4: Keuangan (dikerjakan di proyek Keuangan, tanpa data nyata).
+- M1b-5: Owner mencoba, tombol yang tidak perlu dihilangkan.
+
+Kode Admin usaha dikerjakan di proyek Admin usaha di Duet; Keuangan di
+proyek Keuangan. Satu PR per tahap, Owner yang merge dan memasang.
