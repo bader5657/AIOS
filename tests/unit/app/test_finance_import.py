@@ -11,7 +11,8 @@ from test_finance import ADMIN, CATEGORIES, KARYAWAN, OWNER, FakeTx  # noqa: E40
 
 from core.adapters.pdf_text import pdf_lines  # noqa: E402
 from core.app.business_members import DENIED  # noqa: E402
-from core.app.finance_import import NOT_READY, OWNER_ONLY, FinanceImport, command_kind, is_callback  # noqa: E402
+from core.app.finance_import import (HOW, NEXT_HOW, NOT_READY, OWNER_ONLY, FinanceImport, command_kind,  # noqa: E402
+                                     is_callback)
 
 TODAY = date(2026, 12, 11)
 
@@ -104,6 +105,21 @@ class FinanceImportTests(unittest.TestCase):
         self.assertIsNone(command_kind("dompet"))
         self.assertIsNone(command_kind("impor bca\nlagi"))
         self.assertFalse(is_callback("fimp:zz:s"))
+
+    def test_help_steps_then_follow_up_commands(self):
+        steps, follow_up = [reply.text for reply in self.app.handle(OWNER, "impor")]
+        self.assertEqual(steps, HOW)
+        self.assertIn("1. Unduh e-Statement", steps)
+        self.assertIn("3. Periksa pratinjau", steps)
+        self.assertNotIn("daftar impor", steps)
+        self.assertNotIn("batal impor", steps)
+        self.assertEqual(follow_up, NEXT_HOW)
+        lines = follow_up.splitlines()
+        self.assertEqual(lines[0], "Perintah lanjutan impor:")
+        for line in lines[1:]:
+            command = line[2:].split(":")[0].replace("<dompet>", "Kas Uji")
+            with self.subTest(command=command):
+                self.assertIn(command_kind(command), ("list", "cancel"))
 
     def test_preview_then_save_creates_the_wallet(self):
         reply = self.preview()

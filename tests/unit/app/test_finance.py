@@ -4,8 +4,9 @@ from decimal import Decimal
 import unittest
 
 from core.app.customer_registration import Actor
-from core.app.finance import (NOT_READY, OWNER_ONLY, Finance, FinanceError, command_kind, parse_amount,
-                              private_sentence)
+from core.app import finance_import
+from core.app.finance import (HELP_GROUPS, HOW, NOT_READY, OWNER_ONLY, Finance, FinanceError, command_kind,
+                              parse_amount, private_sentence)
 from core.app.goods_receipt import operator_reference
 
 OWNER = Actor(42, 42, "private", False)
@@ -178,6 +179,27 @@ class FinanceTests(unittest.TestCase):
                      "keluar 5rb\nlagi"):
             with self.subTest(text=text):
                 self.assertIsNone(command_kind(text))
+
+    def test_help_is_one_line_per_command_in_groups(self):
+        (text,) = self.say(OWNER, "keuangan")
+        self.assertEqual(text, HOW)
+        self.assertEqual([title for title, _ in HELP_GROUPS],
+                         ["👛 Lihat saldo", "✍️ Catat uang", "🔁 Pindah dompet", "📊 Laporan (Owner)", "🏷️ Kategori",
+                          "📥 Impor (Owner)"])
+        for title, lines in HELP_GROUPS:
+            self.assertIn(title + "\n" + "\n".join("- " + line for line in lines), text)
+        # Every line starts with a command the bot understands (made-up values in the gaps).
+        fill = {"<nama>": "Kas Uji", "<usaha|campuran>": "usaha", "<saldo awal>": "1jt", "<jumlah>": "10rb",
+                "<keterangan>": "uji", "<dompet>": "Kas Uji"}
+        for _, lines in HELP_GROUPS:
+            for line in lines:
+                for command in line.split(":")[0].split(",")[0].split(" / "):
+                    command = command.split(" (")[0].strip()
+                    for gap, value in fill.items():
+                        command = command.replace(gap, value)
+                    with self.subTest(command=command):
+                        self.assertTrue(command_kind(command) or finance_import.command_kind(command), command)
+        self.assertEqual(self.say(ADMIN, "keuangan"), [HOW])
 
     def test_amounts(self):
         for raw, value in (("850rb", 850_000), ("850 rb", 850_000), ("1,5jt", 1_500_000), ("1.5 juta", 1_500_000),

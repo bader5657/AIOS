@@ -33,7 +33,7 @@ Semua data keuangan **tersimpan dan dihitung di server sendiri**.
 
 | Perintah | Siapa | Isi |
 |---|---|---|
-| `keuangan` | Owner, Admin | cara pakai |
+| `keuangan` | Owner, Admin | daftar perintah: satu baris per perintah, dikelompokkan (lihat saldo, catat uang, pindah dompet, laporan, kategori, impor); tanpa form kosong. Pertanyaan "bagaimana cara ..." dijawab Otak |
 | `dompet` | Owner, Admin | saldo tiap dompet, jumlahnya, ringkasan bulan ini (Admin: dompet usaha saja) |
 | `buat dompet Kas Toko usaha 1,5jt` | Owner | dompet baru: usaha / campuran (campuran = rekening yang dipakai campur), saldo awal, boleh `tgl 01-12-2026` |
 | `dompet tunai Kas Toko`, `dompet transfer BCA` | Owner | pembayaran pesanan (catat bayar) tunai / transfer otomatis masuk dompet ini |
@@ -96,7 +96,7 @@ campuran).
 
 | Perintah | Isi |
 |---|---|
-| `impor` | cara pakai |
+| `impor` | dua pesan: langkah impor (satu pesan), lalu perintah lanjutan (`daftar impor`, `batal impor`), satu baris per perintah |
 | `impor bca` | 30 menit berikutnya, PDF yang dikirim Owner dibaca sebagai e-Statement (boleh beberapa sekaligus) |
 | PDF dengan keterangan `impor bca` | langsung dibaca; atau balas PDF-nya dengan `impor bca` |
 | `impor bca ke <dompet>` | bila ada lebih dari satu dompet campuran |

@@ -39,23 +39,55 @@ OTHER = "lain-lain"
 UNCATEGORIZED_SHOWN = 30
 NOT_READY = "Keuangan belum dipasang di server (migrasi 0028)."
 OWNER_ONLY = "Hanya Owner yang bisa melakukan ini."
-HOW = ("Keuangan (dompet dan catatan uang):\n"
-       "- dompet: saldo semua dompet dan ringkasan bulan ini\n"
-       "- buat dompet <nama> <usaha|campuran> <saldo awal>, mis. \"buat dompet Kas Toko usaha 1,5jt\" "
-       "(rekening BCA yang dipakai campur: campuran)\n"
-       "- keluar <jumlah> <keterangan> dari <dompet>, mis. \"keluar 850rb listrik dari Kas Toko\"\n"
-       "- masuk <jumlah> <keterangan> ke <dompet>, mis. \"masuk 2jt modal ke BCA\"\n"
-       "- pindah <jumlah> dari <dompet> ke <dompet>, mis. \"pindah 5jt dari BCA ke Kas Toko\"\n"
-       "- tanggal lain: tambahkan \"tgl 05-12-2026\"\n"
-       "- jumlah boleh 850rb, 1,5jt, 2 juta atau 2.000.000\n"
-       "- kategori (bahan baku, gaji, listrik, ...) dibaca dari keterangan; ketik kategori untuk daftarnya.\n"
-       "- catatan uang: 15 catatan terakhir; salah catat: batal uang K-12 lalu ketik ulang\n"
-       "- pembayaran pesanan masuk sendiri ke dompet: dompet tunai <nama> dan dompet transfer <nama>\n"
-       "- laporan keuangan 2026 (laba per tahun); arus kas 2026 (uang masuk dan keluar per tahun)\n"
-       "- laba rugi 2026 (rincian biaya per kategori)\n"
-       "- ubah kategori K-12 listrik (hanya untuk catatan impor BCA)\n"
-       "- belum dikategorikan: catatan impor BCA yang masih lain-lain, dengan nomornya\n"
-       "- riwayat rekening BCA dari PDF e-Statement (Owner): ketik impor")
+# Help text, one line per command, in groups (Owner 2026-12-17). Keuangan only
+# supplies the command lines; "bagaimana cara ..." questions are answered by Otak.
+HELP_GROUPS = (
+    ("👛 Lihat saldo", (
+        "dompet: saldo semua dompet dan ringkasan bulan ini",
+        "catatan uang: 15 catatan terakhir",
+        "buat dompet <nama> <usaha|campuran> <saldo awal> (Owner), mis. \"buat dompet Kas Toko usaha 1,5jt\"; "
+        "rekening yang dipakai campur: campuran",
+        "dompet tunai <nama> / dompet transfer <nama> (Owner): pembayaran pesanan masuk sendiri ke dompet itu",
+    )),
+    ("✍️ Catat uang", (
+        "masuk <jumlah> <keterangan> ke <dompet>, mis. \"masuk 2jt modal ke BCA\"",
+        "keluar <jumlah> <keterangan> dari <dompet>, mis. \"keluar 850rb listrik dari Kas Toko\"",
+        "batal uang K-12: salah catat, batalkan lalu ketik ulang",
+    )),
+    ("🔁 Pindah dompet", (
+        "pindah <jumlah> dari <dompet> ke <dompet>, mis. \"pindah 5jt dari BCA ke Kas Toko\"",
+    )),
+    ("📊 Laporan (Owner)", (
+        "laporan keuangan 2026: laba per tahun",
+        "arus kas 2026: uang masuk dan keluar per tahun",
+        "laba rugi 2026: rincian biaya per kategori",
+    )),
+    ("🏷️ Kategori", (
+        "kategori: daftar kategori (dibaca dari keterangan: bahan baku, gaji, listrik, ...)",
+        "tambah kategori usaha <nama> (Owner)",
+        "ubah kategori K-12 listrik (Owner, hanya catatan impor BCA)",
+        "belum dikategorikan (Owner): catatan impor BCA yang masih lain-lain, dengan nomornya",
+    )),
+    ("📥 Impor (Owner)", (
+        "impor: cara mengimpor riwayat rekening BCA dari PDF e-Statement",
+    )),
+)
+HELP_NOTES = (
+    "tanggal lain: tambahkan \"tgl 05-12-2026\"",
+    "jumlah boleh 850rb, 1,5jt, 2 juta atau 2.000.000",
+)
+
+
+def help_text():
+    """The finance help: one line per command, grouped, then the notes."""
+    parts = ["Perintah Keuangan:"]
+    for title, lines in HELP_GROUPS:
+        parts.append("\n" + title + "\n" + "\n".join("- " + line for line in lines))
+    parts.append("\nCatatan untuk masuk, keluar, pindah:\n" + "\n".join("- " + line for line in HELP_NOTES))
+    return "\n".join(parts)
+
+
+HOW = help_text()
 
 _SPACES = re.compile(r"\s+")
 _YEAR = re.compile(r"laporan keuangan\s+(?P<year>20[0-9]{2})")
