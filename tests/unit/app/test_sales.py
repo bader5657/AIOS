@@ -7,7 +7,7 @@ from core.app.customer_form import input_kind as customer_input_kind
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
 from core.app.sales import (
-    HOW, NOT_READY, ONLY_CORRECTORS, ONLY_DECIDERS, ONLY_PAYERS, TEMPLATE, FormError, Sales, command_kind, find_customer,
+    CUSTOMER_HOW, HOW, NO_CUSTOMERS, NOT_READY, ONLY_CORRECTORS, PICK, PICK_STALE, PICK_TEXT, ONLY_DECIDERS, ONLY_PAYERS, TEMPLATE, FormError, Sales, command_kind, find_customer,
     parse_order,
 )
 
@@ -388,6 +388,49 @@ class SalesTests(unittest.TestCase):
         # The registration form must leave the edit form (it has the same labels) to sales.
         self.assertIsNone(customer_input_kind("Ubah pelanggan Irfan:\nAlamat: Jl. Mawar 5"))
         self.assertEqual(customer_input_kind("Nama: Irfan\nAlamat: Jl. Mawar 5\nKota: Daleman"), "form")
+
+    def test_bare_ubah_pelanggan_shows_customer_buttons_and_a_press_sends_the_form(self):
+        # Owner 2026-12-17: "ubah pelanggan" without a name must lead to the form.
+        (reply,) = self.app.handle(OWNER, "ubah pelanggan")
+        self.assertEqual(reply.text, PICK_TEXT)
+        labels = [row[0][0] for row in reply.buttons]
+        self.assertEqual(labels, ["Toko Makmur (Surabaya)", "Toko Jaya (Malang)", "Toko Jaya (Kediri)"])
+        data = reply.buttons[2][0][1]
+        self.assertRegex(data, PICK)
+        hint, form = [r.text for r in self.app.press(OWNER, data)]
+        self.assertIn("Salin teks berikut", hint)
+        self.assertTrue(form.startswith("Ubah pelanggan Toko Jaya (Kediri):\nNama: Toko Jaya\n"))
+        self.assertEqual([r.text for r in self.app.press(OWNER, data)], [PICK_STALE])  # used once
+
+    def test_customer_buttons_are_for_owner_and_admin_only_and_their_own(self):
+        self.assertEqual(self.text(KARYAWAN, "ubah pelanggan"), [ONLY_CORRECTORS])
+        (reply,) = self.app.handle(ADMIN, "ubah pelanggan")
+        data = reply.buttons[0][0][1]
+        self.assertEqual([r.text for r in self.app.press(OWNER, data)], [PICK_STALE])  # not Ani's list
+        self.assertEqual([r.text for r in self.app.press(ADMIN, data.rsplit(":", 1)[0] + ":9")], [PICK_STALE])
+        self.store["members"][8] = ("karyawan", "Ani")  # role changed after the list was shown
+        self.assertEqual([r.text for r in self.app.press(ADMIN, data)], [ONLY_CORRECTORS])
+
+    def test_customer_buttons_expire_and_edge_cases(self):
+        clock = [0.0]
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        app = Sales(transactions, clock=lambda: clock[0])
+        (reply,) = app.handle(OWNER, "ubah pelanggan")
+        clock[0] = 15 * 60 + 1
+        self.assertEqual([r.text for r in app.press(OWNER, reply.buttons[0][0][1])], [PICK_STALE])
+        self.store["corrections_ready"] = False
+        self.assertEqual(self.text(OWNER, "ubah pelanggan"), [CUSTOMER_HOW])
+        self.store["corrections_ready"] = True
+        self.store["customers"] = [(f"c{i}", f"Contoh {i:02d}", "Kota") for i in range(35)]
+        (reply,) = self.app.handle(OWNER, "ubah pelanggan")
+        self.assertEqual(len(reply.buttons), 30)
+        self.assertIn("30 dari 35", reply.text)
+        self.store["customers"] = []
+        self.assertEqual(self.text(OWNER, "ubah pelanggan"), [NO_CUSTOMERS])
 
     def test_customer_data_is_shown_as_a_form_and_changed(self):
         self.store["customers"].append(("c4", "Irfan", "Daleman"))

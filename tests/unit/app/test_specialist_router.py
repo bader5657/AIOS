@@ -520,6 +520,21 @@ class FormAndChoiceRevisionTests(RouterTestCase):
         self.assertNotIn("0899", advice)
 
 
+class SingleChoiceTests(RouterTestCase):
+    """Owner 2026-12-17: "Ubah" alone gave "Pilih salah satu" with one choice; one action is no choice."""
+
+    def test_one_possible_action_is_run_at_once(self):
+        router, _ = self.router(answer("tidak_jelas", pilihan=["ubah pelanggan"]))
+        outcome, _ = self.think(router, "Ubah")
+        self.assertEqual(outcome.runs, ("ubah pelanggan",))
+        self.assertNotIn(CHOOSE, outcome.replies[0].text)
+
+    def test_two_actions_still_ask(self):
+        router, _ = self.router(answer("tidak_jelas", pilihan=["ubah pelanggan", "pelanggan"]))
+        outcome, _ = self.think(router, "Ubah")
+        self.assertIn(CHOOSE, outcome.replies[0].text)
+
+
 class ShowAmountToOwnerTests(RouterTestCase):
     """Owner 2026-12-17 "Tampilkan nominal": the Owner sees the amount before Jalankan; private numbers stay hidden."""
 

@@ -519,6 +519,9 @@ class SpecialistRouter:
                 return Outcome((Reply(actor.chat_id, f"{note}🧠 Saya jalankan: {shown}\n"
                                       + admin_brain.WHICH_ORDER.format(name=shown[len("pesanan "):])),),
                                runs=(shown,), agents=(ADMIN,))
+        if len(options) == 1:
+            # One possible action is no choice: act on it (a change still asks Jalankan or Batal).
+            return self._commands(actor, options, note)
         if options:
             return self._ask(actor, options, note)
         record(TEKS, "tidak_paham")

@@ -141,6 +141,15 @@ pertanyaan umum tetap "belum tersedia".
   ingatan) hanya dibaca AI lokal, tidak pernah dikirim ke Claude. Tanggal seperti 03-12-2026 saja tidak
   dihitung. "Maksud Anda" dikirim lewat Telegram ke Owner, sama seperti kalimat yang Owner ketik sendiri.
 
+## Tambahan Owner 2026-12-17: "Ubah" tanpa nama
+
+- Bila Otak hanya menemukan **satu** tindakan yang mungkin, tindakan itu langsung dijalankan (tanpa
+  "Pilih salah satu" berisi satu pilihan). Perubahan data tetap lewat Jalankan/Batal milik Owner.
+- `ubah pelanggan` tanpa nama: modul Penjualan menampilkan pelanggan sebagai tombol (paling banyak 30,
+  sisanya diketik `ubah pelanggan <nama>`). Tekan satu, form ubahnya dikirim. Hanya Owner dan Admin,
+  daftar hanya bisa dipakai orangnya sendiri, sekali tekan, berlaku 15 menit. Ini langkah modul sesudah
+  tindakan dipilih, bukan pilihan tebakan Otak (aturan PR 461 tetap berlaku untuk Otak).
+
 ## Uji Router di server tanpa Telegram (Owner 2026-12-17)
 
 `scripts/admin/router_check.py` memberi Router kalimat contoh (fiktif) sebagai Owner, Admin aktif
