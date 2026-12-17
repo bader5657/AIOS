@@ -118,3 +118,16 @@ pertanyaan umum tetap "belum tersedia".
 - Catatan journal: `Specialist router: input=<teks|foto|mutasi> agent=<...>`, tanpa isi kalimat,
   nominal, rekening, atau alamat.
 - Kode: `core/app/specialist_router.py`, `core/adapters/telegram/specialist_router.py`.
+
+## Tambahan Owner 2026-12-17: revisi form dan pilihan
+
+- Pertanyaan "bagaimana cara ...", "gimana caranya ...", atau "cara ..." langsung dijawab dengan langkah
+  singkat (📝 Caranya), tanpa bertanya balik. Langkahnya menyebut perintah yang diketik; form ditampilkan
+  modulnya sendiri.
+- Bila Router tidak yakin, pilihannya berupa tindakan (mis. ➕ Catat pelanggan baru, 👥 Lihat pelanggan,
+  ✏️ Ubah pelanggan), bukan daftar data seperti nama pelanggan atau dompet. Paling banyak 4 tombol.
+- Tindakan yang dipilih diteruskan sebagai perintah dasarnya (mis. `catat pelanggan`) ke modul pemiliknya
+  (Admin usaha atau Keuangan), yang menampilkan form, daftar, atau caranya. Router tidak menulis form.
+- Jawaban dan pilihan Router sendiri tidak menampilkan nominal, nomor rekening, alamat, atau telepon
+  (diganti •••). Pada "Maksud Anda", Jalankan tetap memakai perintah persis seperti yang diketik. Jawaban
+  modul (mis. saldo dompet) tetap seperti biasa.

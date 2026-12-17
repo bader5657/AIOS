@@ -24,6 +24,15 @@ Owner decisions 2026-12-17 for R1b:
    the sentence, an amount, an account or an address.
 9. Memories (M2, `ingat <kata> = <arti>`) are read before a proposal.
 
+Owner additions 2026-12-17 (revisi form dan pilihan):
+- "bagaimana cara ..." is answered at once with short steps; never asked back.
+- When not sure, the choices are actions ("Catat pelanggan baru", "Lihat
+  pelanggan"), never data (customer or wallet names); at most 4.
+- An action that needs a form or command is handed to the module that owns
+  it (its bare command through the business chain); the Router writes no form.
+- No amount, account number, address or phone number in the Router's own
+  choices and answers (`hide`). The modules' own answers are theirs.
+
 Nothing here touches business data except reading the role and the memories.
 """
 from dataclasses import dataclass
@@ -34,7 +43,7 @@ import secrets
 import threading
 import time
 
-from core.app import admin_brain, finance
+from core.app import admin_brain, finance, sales
 from core.app.business_members import Reply, _private
 from core.app.choice_memory import apply_to_sentence
 from core.app.goods_receipt import _access
@@ -66,6 +75,10 @@ ADVICE_INSTRUCTIONS = (
     "jujur bila ada risiko. Kamu tidak punya data usaha ini; jangan mengarang angka, nama, atau data. Bila "
     "perlu data, sarankan perintah yang bisa diketik (mis. laporan penjualan, hpp, piutang, dompet). Hanya "
     "urusan usaha. Jawab hanya JSON: {\"saran\": \"...\"}")
+HOWTO_LEAD = "📝 Caranya:\n"
+HOWTO_SCHEMA = {"type": "object", "properties": {"langkah": {"type": "string"}}, "required": ["langkah"]}
+HIDDEN = "•••"
+HIDDEN_NOTE = "\n(Nominal dan nomor tidak ditampilkan; dipakai persis seperti yang Anda ketik.)"
 UNKNOWN = ("🧠 Maaf, saya belum paham maksudnya. Saya baru mengerti urusan Admin usaha dan Keuangan, mis.:\n"
            "- \"piutang siapa saja?\"\n- \"stok bahan sekarang\"\n- \"saldo dompet\"\nAtau pakai perintah biasa.")
 STALE = "Tombol ini sudah tidak berlaku (lebih dari 10 menit atau sudah dipakai). Kirim kalimatnya lagi."
@@ -78,6 +91,106 @@ ADMIN_CHANGE = ("🧠 Maksud Anda:\n{command}\n\nPerintah ini mengubah data. Lew
 COMBINED = "🧠 Jawaban gabungan"
 NO_ANSWER = "(tidak ada jawaban)"
 CHOOSE = "🧠 Saya belum yakin maksudnya. Pilih salah satu:"
+
+# The actions a choice may offer (Owner 2026-12-17): bare commands, each answered by its own module with
+# its form, list or how-to; labels name the action, never data. The same commands as the menu buttons.
+ACTIONS = {
+    "stok": "📦 Lihat stok bahan",
+    "stok barang": "📦 Lihat stok barang jadi",
+    "update stok": "✏️ Update stok",
+    "produksi": "🏭 Catat produksi",
+    "pemakaian": "📉 Lihat pemakaian bahan",
+    "pesanan": "🧾 Lihat atau catat pesanan",
+    "piutang": "💸 Lihat piutang",
+    "pelanggan": "👥 Lihat pelanggan",
+    "catat pelanggan": "➕ Catat pelanggan baru",
+    "ubah pelanggan": "✏️ Ubah pelanggan",
+    "laporan penjualan": "📊 Laporan penjualan",
+    "produk": "🏷️ Lihat atau tambah produk",
+    "hpp": "🧮 Lihat HPP",
+    "catat barang masuk": "🚚 Catat barang masuk",
+    "catat po": "📝 Catat PO",
+    "sisa po": "📋 Lihat sisa PO",
+    "laporan pembelian": "📊 Laporan pembelian",
+    "harga": "💲 Lihat harga bahan",
+    "supplier": "🏢 Lihat supplier",
+    "dompet": "👛 Lihat saldo dompet",
+    "catatan uang": "🧾 Lihat catatan uang",
+    "keuangan": "❓ Cara catat uang",
+    "ekspor": "📥 Ekspor Excel",
+}
+FINANCE_ACTIONS = {"dompet", "catatan uang", "keuangan"}
+# The action of a command that carries data, for a choice button: by its kind, never its text.
+SALES_LABELS = {"cancel": "❌ Batalkan pesanan", "pay": "💵 Catat pembayaran", "note": "🚚 Catat pengiriman",
+                "date_pay": "📅 Ubah tanggal bayar", "date_note": "📅 Ubah tanggal nota",
+                "date_order": "📅 Ubah tanggal pesanan", "report": "📊 Laporan penjualan",
+                "receivables": "💸 Lihat piutang", "customers": "👥 Lihat pelanggan",
+                "customer_show": "✏️ Ubah pelanggan", "show": "🧾 Lihat pesanan", "customer": "🧾 Lihat pesanan",
+                "pdf": "📄 Nota PDF"}
+FINANCE_LABELS = {"entry": "💵 Catat uang masuk atau keluar", "move": "🔁 Pindah uang antar dompet",
+                  "cancel": "❌ Batalkan catatan uang", "recategorize": "🏷️ Ubah kategori uang",
+                  "wallets": "👛 Lihat saldo dompet", "recent": "🧾 Lihat catatan uang",
+                  "categories": "🏷️ Lihat kategori", "uncategorized": "🏷️ Belum dikategorikan",
+                  "report": "📊 Laporan keuangan", "cashflow": "📊 Arus kas", "profit_loss": "📊 Laba rugi",
+                  "help": "❓ Cara catat uang"}
+
+_HIDE = (
+    re.compile(r"\brp\.?\s*[0-9][0-9.,]*", re.IGNORECASE),  # Rp2.000.000
+    re.compile(r"\b[0-9][0-9.,]*\s*(?:rb|ribu|k|jt|juta|m|miliar)\b", re.IGNORECASE),  # 850rb, 2 juta
+    re.compile(r"(?:\+62|\b62|\b0)8[0-9][0-9 -]{6,}[0-9]"),  # telephone
+    re.compile(r"\b[0-9]{1,3}(?:[.,][0-9]{3})+\b"),  # 1.500.000
+    re.compile(r"\b[0-9]{5,}\b"),  # account or other long number
+)
+_HIDE_ADDRESS = re.compile(r"\b(?:jl|jln|jalan|gg|gang|alamat)\b\.?:?\s*[^\n,;]*", re.IGNORECASE)
+_HOWTO = re.compile(r"^\s*(?:(?:bagaimana|gimana|gmn|bgmn|bgaimana)\s+(?:sih\s+)?"
+                    r"(?:cara(?:nya)?)\b|"
+                    r"cara(?:nya)?\s+\w)", re.IGNORECASE)
+
+
+def hide(text):
+    """The text without amounts, account or telephone numbers and addresses (Owner 2026-12-17)."""
+    if type(text) is not str:
+        return text
+    hidden = _HIDE_ADDRESS.sub("[alamat]", text)
+    for pattern in _HIDE:
+        hidden = pattern.sub(HIDDEN, hidden)
+    return hidden
+
+
+def is_howto(sentence):
+    """True for "bagaimana cara ...", "gimana caranya ...", "cara ...": answered at once with steps."""
+    return type(sentence) is str and _HOWTO.match(sentence) is not None
+
+
+def action_label(command):
+    """A button label naming the action of a command, never its data."""
+    plain = admin_brain._plain(command or "").casefold()
+    if plain in ACTIONS:
+        return ACTIONS[plain]
+    money = finance.command_kind(command)
+    if money is not None:
+        return FINANCE_LABELS.get(money, "💰 Keuangan")
+    kind = sales.command_kind(command)
+    if kind is not None and kind[0] in SALES_LABELS:
+        return SALES_LABELS[kind[0]]
+    first = plain.split(" ", 1)[0]
+    return ACTIONS.get(first, "▶️ " + first.capitalize() if first else "▶️ Perintah")
+
+
+def howto_instructions():
+    """For "bagaimana cara ...": short steps naming the commands to type; the module shows its own form."""
+    return (
+        "Kamu membantu pemilik usaha kecil memakai bot Telegram AIOS. Jawab pertanyaan \"bagaimana cara\" "
+        "LANGSUNG dengan langkah singkat bernomor (paling banyak 5 langkah), bahasa Indonesia sederhana. Jangan "
+        "balik bertanya. Sebut perintah yang diketik untuk membuka form atau daftar; JANGAN menulis isi form "
+        "sendiri, karena form ditampilkan oleh modulnya. Jangan menulis nominal, nomor rekening, alamat, "
+        "atau nomor telepon. Bila tidak ada perintah yang cocok, katakan singkat bahwa bot belum bisa.\n\n"
+        "Perintah yang membuka form atau daftar:\n"
+        + "\n".join(f"- {command} : {label.split(' ', 1)[1]}" for command, label in ACTIONS.items())
+        + "\n\n" + admin_brain.CATALOG.replace("{year}", "YYYY")
+        + "\n" + FINANCE_CATALOG.replace("{year}", "YYYY")
+        + "\n\nJawab hanya JSON: {\"langkah\": \"...\"}")
+
 
 FINANCE_READ = {"help", "wallets", "categories", "recent", "uncategorized", "report", "cashflow", "profit_loss"}
 FINANCE_WRITE = {"entry", "move", "cancel", "recategorize"}
@@ -105,13 +218,16 @@ Contoh:
   {"bagian": "perintah", "perintah": ["ubah tanggal P-1 03-12-{year}"], "pilihan": []}
 - "laporan bulan ini" ->
   {"bagian": "tidak_jelas", "perintah": [], "pilihan": ["laporan penjualan", "laporan pembelian", "dompet"]}
+- "pelanggan baru gimana" ->
+  {"bagian": "tidak_jelas", "perintah": [], "pilihan": ["catat pelanggan", "pelanggan", "ubah pelanggan"]}
+- "mau tambah pelanggan" -> {"bagian": "perintah", "perintah": ["catat pelanggan"], "pilihan": []}
 - "sebaiknya harga produk dinaikkan?" -> {"bagian": "saran", "perintah": [], "pilihan": []}
 - "cuaca hari ini bagaimana?" -> {"bagian": "umum", "perintah": [], "pilihan": []}"""
 
 SCHEMA = {
     "type": "object",
     "properties": {
-        "bagian": {"type": "string", "enum": ["perintah", "tidak_jelas", "saran", "umum"]},
+        "bagian": {"type": "string", "enum": ["perintah", "tidak_jelas", "cara", "saran", "umum"]},
         "perintah": {"type": "array", "items": {"type": "string"}},
         "pilihan": {"type": "array", "items": {"type": "string"}},
     },
@@ -129,16 +245,25 @@ def instructions(today):
         "- Bila kalimat jelas: bagian \"perintah\", isi satu perintah. Bila kalimat menanyakan DUA hal "
         "(mis. stok dan keuangan), isi dua perintah melihat.\n"
         "- Bila kalimat bisa berarti beberapa perintah: bagian \"tidak_jelas\", isi pilihan paling banyak "
-        "3 perintah.\n"
+        "3 TINDAKAN dari daftar tindakan di bawah (tanpa nama pelanggan, dompet, atau data lain).\n"
+        "- Bila kalimat menanyakan cara memakai bot: bagian \"cara\".\n"
         "- Bila kalimat meminta saran atau pendapat tentang usaha: bagian \"saran\".\n"
         "- Bila kalimat bukan urusan usaha: bagian \"umum\".\n"
         "Bila kalimat ingin MENGUBAH sebuah pesanan tetapi tidak menyebut nomornya, jawab dengan perintah "
         "melihat \"pesanan <nama pelanggan>\".\n\n"
         + admin_brain.CATALOG.replace("{year}", year)
         + "\n" + FINANCE_CATALOG.replace("{year}", year)
+        + "\nTINDAKAN (membuka form, daftar, atau cara pakai dari modulnya):\n"
+        + "\n".join(f"- {command}" for command in ACTIONS)
         + "\n\n" + EXAMPLES.replace("{year}", year)
         + "\n\nJawab hanya JSON: {\"bagian\": \"...\", \"perintah\": [...], \"pilihan\": [...]}"
     )
+
+
+def _shown(command):
+    """A command as the Router shows it: hidden amounts and numbers, with a note when something was hidden."""
+    shown = hide(command)
+    return shown + HIDDEN_NOTE if shown != command else shown
 
 
 def check(command):
@@ -148,6 +273,9 @@ def check(command):
     command = admin_brain._plain(command.strip().strip("`\"'"))
     if not command or len(command) > admin_brain.MAX_COMMAND:
         return None
+    if command.casefold() in ACTIONS:
+        # A bare action only opens its module's form, list or how-to: nothing changes by running it.
+        return (KEUANGAN if command.casefold() in FINANCE_ACTIONS else ADMIN), "read"
     money = finance.command_kind(command)
     if money is not None:
         if money in FINANCE_READ:
@@ -194,6 +322,22 @@ def _commands(raw, limit):
     return found
 
 
+def _actions(raw, limit):
+    """The distinct bare actions of the model's choices: never a command that carries data."""
+    if not isinstance(raw, list):
+        return []
+    found = []
+    for item in raw:
+        if type(item) is not str:
+            continue
+        command = admin_brain._plain(item.strip().strip("`\"'")).casefold()
+        if command in ACTIONS and command not in found:
+            found.append(command)
+        if len(found) >= limit:
+            break
+    return found
+
+
 def parse(answer):
     """(bagian, commands, options, raw first command) from the model's answer; bagian None when unreadable."""
     if isinstance(answer, str):
@@ -201,11 +345,11 @@ def parse(answer):
             answer = json.loads(answer)
         except ValueError:
             return None, [], [], None
-    if not isinstance(answer, dict) or answer.get("bagian") not in ("perintah", "tidak_jelas", "saran", "umum"):
+    if not isinstance(answer, dict) or answer.get("bagian") not in ("perintah", "tidak_jelas", "cara", "saran", "umum"):
         return None, [], [], None
     raw = answer.get("perintah")
     first = raw[0] if isinstance(raw, list) and raw and type(raw[0]) is str else None
-    return (answer["bagian"], _commands(raw, MAX_COMMANDS), _commands(answer.get("pilihan"), MAX_BUTTONS - 1),
+    return (answer["bagian"], _commands(raw, MAX_COMMANDS), _actions(answer.get("pilihan"), MAX_BUTTONS - 1),
             first)
 
 
@@ -293,10 +437,16 @@ class SpecialistRouter:
         if not self._thinking.acquire(blocking=False):
             return Outcome((Reply(actor.chat_id, BUSY),))
         try:
-            answer = self._model_answer(instructions(self._today()), sentence, SCHEMA, private)
-            part, commands, options, first = parse(answer)
+            if is_howto(sentence):
+                # Owner 2026-12-17: "bagaimana cara ..." gets short steps at once, never a question back.
+                part, commands, options, first = "cara", [], [], None
+            else:
+                answer = self._model_answer(instructions(self._today()), sentence, SCHEMA, private)
+                part, commands, options, first = parse(answer)
             if part == "saran":
                 advice = self._model_answer(ADVICE_INSTRUCTIONS, sentence, ADVICE_SCHEMA, private)
+            if part == "cara":
+                steps = self._model_answer(howto_instructions(), sentence, HOWTO_SCHEMA, private)
         except Exception as error:
             print(f"Specialist router: model failed ({type(error).__name__})", flush=True)
             record(TEKS, "gagal")
@@ -306,16 +456,18 @@ class SpecialistRouter:
         if part == "umum":
             record(TEKS, "umum")
             return Outcome((Reply(actor.chat_id, GENERAL),))
-        if part == "saran":
-            text = advice.get("saran") if isinstance(advice, dict) else None
+        if part in ("saran", "cara"):
+            answer, field, lead, agent = ((advice, "saran", ADVICE_LEAD, "penasihat") if part == "saran"
+                                          else (steps, "langkah", HOWTO_LEAD, "cara"))
+            text = answer.get(field) if isinstance(answer, dict) else None
             if type(text) is not str or not text.strip():
                 record(TEKS, "gagal")
                 return Outcome((Reply(actor.chat_id, FAILED),))
-            text = text.strip()
+            text = hide(text.strip())
             if len(text) > MAX_ADVICE:
                 text = text[:MAX_ADVICE - 1] + "…"
-            record(TEKS, "penasihat")
-            return Outcome((Reply(actor.chat_id, note + ADVICE_LEAD + text),))
+            record(TEKS, agent)
+            return Outcome((Reply(actor.chat_id, note + lead + text),))
         if part == "perintah" and commands:
             return self._commands(actor, commands, note)
         if part == "perintah" and first is not None:
@@ -352,13 +504,13 @@ class SpecialistRouter:
             command, agent, kind = checked[0]
             if kind == "read":
                 record(TEKS, agent)
-                return Outcome((Reply(actor.chat_id, f"{note}🧠 Saya jalankan: {command}"),), runs=(command,),
-                               agents=(agent,))
+                return Outcome((Reply(actor.chat_id, f"{note}🧠 Saya jalankan: {hide(command)}"),),
+                               runs=(command,), agents=(agent,))
             return self._propose(actor, command, agent, note)
         if all(kind == "read" for _, _, kind in checked):
             # Owner decision 1: two parts, one combined answer.
             record(TEKS, "+".join(agents))
-            return Outcome((Reply(actor.chat_id, note + "🧠 Saya jalankan: " + " dan ".join(commands)),),
+            return Outcome((Reply(actor.chat_id, note + "🧠 Saya jalankan: " + " dan ".join(map(hide, commands))),),
                            runs=tuple(commands), combine=True, agents=tuple(agent for _, agent, _ in checked))
         # A change mixed with another command: not sure, so ask (decision 3).
         return self._ask(actor, commands, note)
@@ -367,11 +519,12 @@ class SpecialistRouter:
         record(TEKS, agent)
         if not self.owner(actor):
             # Owner decision 2: an Admin sees the command but gets no [Jalankan] here.
-            return Outcome((Reply(actor.chat_id, note + ADMIN_CHANGE.format(command=command)),), agents=(agent,))
+            return Outcome((Reply(actor.chat_id, note + ADMIN_CHANGE.format(command=_shown(command))),),
+                           agents=(agent,))
         token = self._keep(actor, ("jalan", (command,)))
         return Outcome((Reply(
             actor.chat_id,
-            f"{note}🧠 Maksud Anda:\n{command}\n\nPerintah ini mengubah data. Tekan Jalankan bila benar, "
+            f"{note}🧠 Maksud Anda:\n{_shown(command)}\n\nPerintah ini mengubah data. Tekan Jalankan bila benar, "
             "atau Batal. (berlaku 10 menit)",
             ((("✅ Jalankan", f"sr:0:{token}"), ("❌ Batal", f"sr:b:{token}")),)),), agents=(agent,))
 
@@ -379,7 +532,8 @@ class SpecialistRouter:
         options = list(options)[:MAX_BUTTONS - 1]
         record(TEKS, "tidak_yakin")
         token = self._keep(actor, ("pilih", tuple(options)))
-        rows = tuple(((option, f"sr:{number}:{token}"),) for number, option in enumerate(options))
+        # Owner 2026-12-17: a choice names an action, never data.
+        rows = tuple(((action_label(option), f"sr:{number}:{token}"),) for number, option in enumerate(options))
         return Outcome((Reply(actor.chat_id, f"{note}{CHOOSE}", rows + ((("❌ Batal", f"sr:b:{token}"),),)),))
 
     def _keep(self, actor, held):
