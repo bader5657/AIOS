@@ -116,6 +116,21 @@ _DATE_NOTE = re.compile(r"ubah tanggal (?:nota )?n-?\s*0*(?P<note>[0-9]{1,7}) (?
 _DATE_ORDER = re.compile(r"ubah tanggal (?:pesanan )?" + _NUMBER + r" (?P<date>\S+)", re.IGNORECASE)
 CONFIRM = re.compile(r"jn:([0-9a-f]{32})")
 CANCEL = re.compile(r"jnx:([0-9a-f]{32})")
+# Hapus pelanggan (Owner 2026-12-17, migration 0032): Jalankan / Batal.
+HIDE = re.compile(r"jnh:([0-9a-f]{16})")
+HIDE_CANCEL = re.compile(r"jnhx:([0-9a-f]{16})")
+HIDE_SECONDS = 10 * 60
+ONLY_OWNER_HIDE = "Hanya Owner yang bisa menghapus pelanggan."
+HIDE_NOT_READY = "Hapus pelanggan belum dipasang di server (migrasi 0032)."
+HIDE_HOW = ("Hapus pelanggan (hanya Owner, hanya yang belum punya pesanan): ketik hapus pelanggan <nama>, "
+            "mis. \"hapus pelanggan Toko Makmur\". Data lama tetap tersimpan, pelanggan hanya tidak tampil lagi.")
+HIDE_HAS_ORDERS = ("{title} sudah punya pesanan (juga yang dibatalkan), jadi tidak bisa dihapus. "
+                   "Datanya bisa diubah: ubah pelanggan <nama>.")
+HIDE_ASK = ("🗑️ Hapus pelanggan {title}?\nPelanggan ini tidak akan tampil lagi di daftar, tombol, dan form. "
+            "Data lamanya tetap tersimpan. Tekan Jalankan bila benar, atau Batal. (berlaku 10 menit)")
+HIDE_DONE = "✅ Pelanggan {title} dihapus dari daftar."
+HIDE_STALE = "Konfirmasi ini sudah tidak berlaku. Ketik hapus pelanggan <nama> lagi."
+HIDE_GONE = "Pelanggan itu sudah tidak ada di daftar."
 DRAFT_SECONDS = 15 * 60
 PHOTO_STARTS = {"pesanan": False, "pesanan baru": False, "nota penjualan": False, "baca nota": False,
                 "jual langsung": True}
@@ -151,6 +166,10 @@ def command_kind(text):
         return "receivables", None
     if first.rstrip(":") == "ubah pelanggan":
         return "customer_help", None
+    if len(lines) == 1 and first == "hapus pelanggan":
+        return "customer_hide_help", None
+    if len(lines) == 1 and first.startswith("hapus pelanggan "):
+        return "customer_hide", " ".join(lines[0].split())[len("hapus pelanggan "):].strip()
     if first.startswith("ubah pelanggan "):
         name = " ".join(lines[0].split())[len("ubah pelanggan "):].rstrip(":").strip()
         return ("customer_edit" if len(lines) > 1 else "customer_show"), name
@@ -432,6 +451,8 @@ class Sales:
         # Forms read from a photo, waiting for Simpan: token -> (user, chat, form, deadline).
         # Kept in memory only: a restart drops them and the photo is simply read again.
         self._drafts, self._lock, self._clock = {}, threading.Lock(), clock
+        # Hapus pelanggan waiting for Jalankan: token -> (user, chat, customer id, title, deadline).
+        self._hides = {}
 
     # Baca foto nota penjualan (No 10b-3).
 
@@ -543,7 +564,11 @@ class Sales:
         return "\n".join(lines)
 
     def press(self, actor, data):
-        """Simpan / Batal on a photo preview; None if the data is not ours."""
+        """Simpan / Batal on a photo preview, or Jalankan / Batal of hapus pelanggan; None if not ours."""
+        hide = HIDE.fullmatch(data) if type(data) is str else None
+        hide_cancel = HIDE_CANCEL.fullmatch(data) if type(data) is str else None
+        if hide is not None or hide_cancel is not None:
+            return self._press_hide(actor, (hide or hide_cancel).group(1), hide is not None)
         confirm = CONFIRM.fullmatch(data) if type(data) is str else None
         cancel = CANCEL.fullmatch(data) if type(data) is str else None
         if confirm is None and cancel is None:
@@ -594,6 +619,8 @@ class Sales:
                 return [Reply(actor.chat_id, self._report(tx, detail, today, access[0] == "owner"))]
             if kind == "order":
                 return self._order(tx, actor, text, detail, access, today)
+            if kind in ("customer_hide_help", "customer_hide"):
+                return self._ask_hide(tx, actor, detail, access)
             if kind in ("customer_help", "customer_show", "customer_edit", "date_help", "date_order",
                         "date_note", "date_pay"):
                 if access[0] not in ("owner", "admin"):
@@ -818,6 +845,54 @@ class Sales:
                 + self._notice(access, f"membatalkan pesanan {code} ({order['customer']})."))
 
     # Ubah pelanggan dan tanggal (No 10b-5).
+
+    def _ask_hide(self, tx, actor, written, access):
+        if access[0] != "owner":
+            return [Reply(actor.chat_id, ONLY_OWNER_HIDE)]
+        if not tx.corrections_ready() or not tx.customer_hiding_ready():
+            return [Reply(actor.chat_id, HIDE_NOT_READY)]
+        if not written:
+            return [Reply(actor.chat_id, HIDE_HOW)]
+        try:
+            customer_id, name, city = find_customer(written, tx.customers())
+        except FormError as error:
+            return [Reply(actor.chat_id, f"{error}.")]
+        title = f"{name} ({city})"
+        if tx.customer_has_orders(customer_id):
+            return [Reply(actor.chat_id, HIDE_HAS_ORDERS.format(title=title))]
+        token = secrets.token_hex(8)
+        with self._lock:
+            now = self._clock()
+            self._hides = {key: hide for key, hide in self._hides.items()
+                           if hide[4] > now and hide[0] != actor.user_id}  # one question per person
+            self._hides[token] = (actor.user_id, actor.chat_id, customer_id, title, now + HIDE_SECONDS)
+        return [Reply(actor.chat_id, HIDE_ASK.format(title=title),
+                      (("✅ Jalankan", "jnh:" + token), ("❌ Batal", "jnhx:" + token)))]
+
+    def _press_hide(self, actor, token, run):
+        if not _private(actor):
+            return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
+        with self._lock:
+            hide = self._hides.get(token)
+            if hide is None or hide[:2] != (actor.user_id, actor.chat_id) or hide[4] <= self._clock():
+                return [Reply(actor.chat_id, HIDE_STALE)]
+            del self._hides[token]  # pressed once
+        if not run:
+            return [Reply(actor.chat_id, "Dibatalkan, tidak ada yang dihapus.")]
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)  # checked again: only the Owner, also at the press
+            if access is None:
+                return [Reply(actor.chat_id, DENIED)]
+            if access[0] != "owner":
+                return [Reply(actor.chat_id, ONLY_OWNER_HIDE)]
+            if not tx.sales_ready() or not tx.corrections_ready() or not tx.customer_hiding_ready():
+                return [Reply(actor.chat_id, HIDE_NOT_READY)]
+            result = tx.hide_customer(hide[2], operator_reference(actor.user_id))
+        if result == "orders":
+            return [Reply(actor.chat_id, HIDE_HAS_ORDERS.format(title=hide[3]))]
+        if result == "gone":
+            return [Reply(actor.chat_id, HIDE_GONE)]
+        return [Reply(actor.chat_id, HIDE_DONE.format(title=hide[3]))]
 
     def _edit_customer(self, tx, actor, text, written, edit, access):
         try:
