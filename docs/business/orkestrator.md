@@ -131,3 +131,33 @@ pertanyaan umum tetap "belum tersedia".
 - Jawaban dan pilihan Router sendiri tidak menampilkan nominal, nomor rekening, alamat, atau telepon
   (diganti •••). Pada "Maksud Anda", Jalankan tetap memakai perintah persis seperti yang diketik. Jawaban
   modul (mis. saldo dompet) tetap seperti biasa.
+
+## Uji Router di server tanpa Telegram (Owner 2026-12-17)
+
+`scripts/admin/router_check.py` memberi Router kalimat contoh (fiktif) sebagai Owner, Admin aktif
+pertama, dan orang lain, lalu mencetak `OK` atau `GAGAL: <alasan>` per kasus dan `SEMUA OK` di akhir.
+Router hanya ditanya apa yang AKAN dilakukan: tidak ada perintah yang dijalankan, tidak ada pesan
+Telegram, tidak ada data yang diubah (hanya membaca peran dan ingatan). Tombol Jalankan dan pilihan
+langsung dibatalkan. Kalimat dikirim ke AI yang sama dengan bot (Claude dulu, AI lokal cadangan;
+kalimat soal uang hanya AI lokal).
+
+```
+cd /opt/aios-src && sudo env PYTHONDONTWRITEBYTECODE=1 /opt/aios/runtime/venv/bin/python scripts/admin/router_check.py
+```
+
+| Kode | Siapa | Kalimat | Benar bila |
+|---|---|---|---|
+| U1 | Owner | stok bahan sekarang berapa | menjalankan `stok` |
+| U2 | Owner | stok bahan dan saldo dompet | jawaban gabungan `stok` + `dompet` (AI lokal, bisa beberapa menit) |
+| U3 | Owner | tanggal pesanan P-1 harusnya 3 Desember | Maksud Anda dengan Jalankan / Batal (lalu Batal) |
+| U4 | Owner | laporan bulan ini | 2–4 tombol tindakan laporan (penjualan, pembelian, dompet, catatan uang, pemakaian, ekspor) dengan Batal, atau langsung salah satunya |
+| U5 | Owner | cuaca hari ini bagaimana | satu kalimat "belum tersedia" |
+| U6 | Owner | sebaiknya strategi promosi ... | 💡 Saran usaha |
+| U7 | Admin | piutang siapa saja | menjalankan `piutang` |
+| U8 | Admin | batalkan pesanan P-1 | Maksud Anda tanpa Jalankan |
+| U9 | orang lain | (tidak ditanya) | tidak dilayani Router |
+| U10 | Owner | bagaimana cara catat pelanggan baru | 📝 Caranya, tanpa tombol |
+| U11 | Owner | pelanggan baru | tombol Catat pelanggan baru / Lihat pelanggan / Ubah pelanggan, bukan nama |
+
+Jawaban datang dari AI, jadi sesekali satu kasus bisa berbeda; ulangi sekali sebelum menyimpulkan.
+Tanpa Admin aktif, U7 dan U8 tertulis `LEWAT`.
