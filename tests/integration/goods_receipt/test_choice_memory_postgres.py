@@ -71,6 +71,17 @@ class ChoiceMemoryPostgresTests(unittest.TestCase):
         self.assertIn("✅ Dilupakan", self.memory.handle(OWNER, "lupa Contoh Jya")[0].text)
         self.assertEqual(self.query("SELECT kind FROM choice_memories"), [("ejaan",)])
 
+    def test_menu_buttons_change_and_forget(self):
+        self.teach("ingat supplier Contoh Jya = Contoh Jaya")
+        (pick,) = self.memory.handle(OWNER, "ubah ingatan")
+        _, command = self.memory.press(OWNER, pick.buttons[0][0][1])
+        self.assertIn("✅ Diingat", self.teach(command.text.replace("= Contoh Jaya", "= Contoh Jaya Baru")))
+        self.assertEqual(self.query("SELECT chosen_text FROM choice_memories"), [("Contoh Jaya Baru",)])
+        (pick,) = self.memory.handle(OWNER, "hapus ingatan")
+        (ask,) = self.memory.press(OWNER, pick.buttons[0][0][1])
+        self.assertIn("✅ Dilupakan", self.memory.press(OWNER, ask.buttons[0][1])[0].text)
+        self.assertEqual(self.query("SELECT count(*) FROM choice_memories"), [(0,)])
+
     def test_the_database_refuses_numbers_and_the_role_cannot_rewrite(self):
         self.teach("ingat Batlle EF = Battle EF")
         with self.assertRaises(psycopg.errors.CheckViolation), psycopg.connect(self.dsn) as connection:

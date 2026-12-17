@@ -93,7 +93,10 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(command_kind("lupa Batlle EF"), "forget")
         self.assertEqual(command_kind("ingat Batlle EF = Battle EF"), "teach")
         self.assertEqual(command_kind("ingat"), "teach")
-        for text in ("ingat stok", "lupa", "stok", None, "ingatan\nlagi"):
+        self.assertEqual(command_kind("lupa"), "forget_pick")
+        self.assertEqual(command_kind("Hapus  ingatan"), "forget_pick")
+        self.assertEqual(command_kind("ubah ingatan"), "change_pick")
+        for text in ("ingat stok", "stok", None, "ingatan\nlagi"):
             self.assertIsNone(command_kind(text), text)
 
     def test_found_words_follow_their_line_and_replace_only_values(self):
@@ -202,6 +205,40 @@ class ChoiceMemoryTests(unittest.TestCase):
         self.assertEqual(texts(memory.press(OWNER, offers[0].buttons[0][1])), [STALE])
         self.assertEqual(len(state["rows"]), 1)
 
+
+
+class MenuButtonsTests(unittest.TestCase):
+    """🧠 Ingatan → ✏️ Ubah / 🗑️ Hapus (rencana M1b-3)."""
+
+    def setUp(self):
+        self.memory, self.state, _ = service([row(3, "Batlle EF", "Battle EF", "ejaan"),
+                                              row(4, "Contoh Jya", "Contoh Jaya", "supplier")])
+
+    def test_hapus_picks_asks_then_forgets(self):
+        (pick,) = self.memory.handle(OWNER, "hapus ingatan")
+        self.assertEqual([r[0][1] for r in pick.buttons], ["mi:f:3", "mi:f:4"])
+        (ask,) = self.memory.press(OWNER, "mi:f:3")
+        self.assertEqual(ask.buttons, (("🗑️ Ya, hapus", "mi:c:3"), ("❌ Batal", "mi:x:3")))
+        self.assertEqual(texts(self.memory.press(OWNER, "mi:x:3")), ["Tidak ada yang dihapus."])
+        self.assertEqual(len(self.state["rows"]), 2)
+        self.assertIn("Dilupakan", self.memory.press(OWNER, "mi:c:3")[0].text)
+        self.assertEqual([r[0] for r in self.state["rows"]], [4])
+        self.assertEqual(texts(self.memory.press(OWNER, "mi:c:3")), [STALE])
+
+    def test_ubah_sends_the_command_to_copy(self):
+        (pick,) = self.memory.handle(OWNER, "ubah ingatan")
+        self.assertEqual(pick.buttons[1][0][1], "mi:u:4")
+        replies = self.memory.press(OWNER, "mi:u:4")
+        self.assertEqual(replies[1].text, "ingat supplier Contoh Jya = Contoh Jaya")
+        self.assertEqual(command_kind(replies[1].text), "teach")
+
+    def test_only_the_owner_in_private(self):
+        self.assertEqual(texts(self.memory.handle(ADMIN, "lupa")), [OWNER_ONLY])
+        self.assertEqual(texts(self.memory.press(ADMIN, "mi:c:3")), [OWNER_ONLY])
+        self.assertEqual(texts(self.memory.press(GROUP, "mi:c:3")), ["Akses ditolak."])
+        self.assertEqual(len(self.state["rows"]), 2)
+        empty, _, _ = service()
+        self.assertIn("Belum ada ingatan", empty.handle(OWNER, "lupa")[0].text)
 
 if __name__ == "__main__":
     unittest.main()

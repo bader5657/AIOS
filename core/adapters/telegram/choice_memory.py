@@ -17,7 +17,7 @@ import time
 
 from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.app.business_members import Reply
-from core.app.choice_memory import PROPOSAL, ChoiceMemory, apply, command_kind, question
+from core.app.choice_memory import EDIT, PROPOSAL, ChoiceMemory, apply, command_kind, question
 from core.app.customer_registration import Actor
 
 DISABLED = "Memori pilihan belum aktif."
@@ -146,8 +146,8 @@ async def handle_choice_memory_callback(update, memory):
     data = getattr(query, "data", None)
     if type(data) is not str:
         return False
-    use, proposal = USE.fullmatch(data), PROPOSAL.fullmatch(data)
-    if use is None and proposal is None:
+    use, proposal, edit = USE.fullmatch(data), PROPOSAL.fullmatch(data), EDIT.fullmatch(data)
+    if use is None and proposal is None and edit is None:
         return False
     await query.answer()
     message, user = query.message, query.from_user
@@ -158,7 +158,7 @@ async def handle_choice_memory_callback(update, memory):
             await bot.send_message(chat.id, DISABLED if memory is None else "Akses ditolak.", parse_mode=None)
         return True
     actor = Actor(user.id, chat.id, chat.type, user.is_bot)
-    if proposal is not None:
+    if proposal is not None or edit is not None:
         try:
             replies = await asyncio.to_thread(memory.press, actor, data)
         except Exception:
@@ -182,6 +182,8 @@ async def handle_choice_memory_callback(update, memory):
             await bot.send_message(chat.id, KEPT, parse_mode=None)
         remember_reading(actor.chat_id, form, photo_id)
         await go(form)
+    if edit is not None and edit.group(1) in "fu":
+        return True  # a list of memories: another one may be picked
     try:
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:

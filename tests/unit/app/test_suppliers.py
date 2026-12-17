@@ -37,7 +37,9 @@ class SuppliersTests(unittest.TestCase):
         self.assertIsNone(self.app.handle(OWNER, "stok"))
         self.assertEqual(command_kind("Ganti  nama supplier A menjadi B"), "rename")
         self.assertEqual(command_kind("GABUNG supplier A ke B"), "merge")
-        for text in ("ganti nama supplier A", "gabung supplier", "ganti nama supplier menjadi B"):
+        for text in ("hapus supplier", "Ubah supplier", "gabung  supplier"):
+            self.assertEqual(command_kind(text), "pick")
+        for text in ("ganti nama supplier A", "ganti nama supplier menjadi B"):
             self.assertIsNone(command_kind(text))
         for data in ("sp:baru:1:2", "sp:sama:1", "sp:gabung:1", "sp:hapus:1", "sp:baru:0", "pg:admin:7:1", None):
             self.assertIsNone(self.app.decide(OWNER, data))
@@ -221,6 +223,19 @@ class SuppliersTests(unittest.TestCase):
             self.assertLessEqual(len(data.encode()), 64)
             self.assertLessEqual(len(label), 27)
 
+
+    def test_menu_pickers(self):
+        self.assertIn("masih kosong", self.app.handle(OWNER, "hapus supplier")[0].text)
+        self.tx.register_supplier("PT Maju Jaya", "x")
+        self.assertIn("Baru ada satu supplier", self.app.handle(OWNER, "hapus supplier")[0].text)
+        self.tx.register_supplier("CV Contoh", "x")
+        (rename,) = self.app.handle(ADMIN, "ubah supplier")
+        self.assertEqual([r[0][1] for r in rename.buttons], ["sp:ubah:2", "sp:ubah:1"])
+        (remove,) = self.app.handle(OWNER, "hapus supplier")
+        self.assertEqual([r[0][1] for r in remove.buttons], ["sp:pilih:2", "sp:pilih:1"])
+        self.assertIn("digabung", remove.text)
+        self.assertIn("Gabungkan supplier CV Contoh", self.app.decide(OWNER, "sp:pilih:2")[0].text)
+        self.assertIn("Hanya Owner dan Admin", self.app.handle(KARYAWAN, "hapus supplier")[0].text)
 
 if __name__ == "__main__":
     unittest.main()

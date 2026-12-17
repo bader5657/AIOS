@@ -14,7 +14,9 @@ photo, e.g. "Batlle EF" read as "Battle EF". Owner decisions 2026-12-16:
   every remembered word in it is shown first: "Saya ingat: ... Pakai ini?"
   with [Ya] [Ubah]. Ya uses the memories; Ubah keeps the reading as read.
 - `ingatan` lists the memories (Owner and Admin); `lupa <kata>` removes one
-  (Owner only).
+  (Owner only). The 🧠 Ingatan menu (rencana M1b-3): bare `lupa` / `hapus
+  ingatan` and `ubah ingatan` show the memories as buttons; Hapus asks Ya /
+  Batal, Ubah sends the `ingat ... = ...` command to copy and change.
 
 Keuangan uses the same table (migration 0031) for names on transfers
 (`core.app.transfer_proof`): the sender of money in as pelanggan, the
@@ -50,6 +52,9 @@ HOW = ("Cara menambah ingatan (hanya Owner):\n"
        "Menghapus: lupa <kata>. Melihat daftar: ingatan.")
 # Callback data: mi:y / mi:n for a proposal (Ya / Tidak), at most 64 bytes.
 PROPOSAL = re.compile(r"mi:([yn]):([0-9a-f]{24})")
+# 🧠 Ingatan menu (rencana M1b-3): mi:f / mi:u pick a memory to forget / change; mi:c / mi:x: Ya / Batal.
+EDIT = re.compile(r"mi:([fucx]):([1-9][0-9]{0,9})")
+PICK_LIMIT = 30
 
 _SPACES = re.compile(r"\s+")
 # Five or more digits in a row, also with . , space or - between them:
@@ -110,6 +115,10 @@ def command_kind(text):
     command = key(text)
     if command in ("ingatan", "daftar ingatan"):
         return "list"
+    if command in ("lupa", "hapus ingatan"):
+        return "forget_pick"
+    if command == "ubah ingatan":
+        return "change_pick"
     if command.startswith("lupa "):
         return "forget"
     if command == "ingat" or (command.startswith("ingat ") and "=" in command):
@@ -338,6 +347,8 @@ class ChoiceMemory:
                 return [Reply(actor.chat_id, OWNER_ONLY)]
             if kind == "forget":
                 return [Reply(actor.chat_id, self._forget(tx, text))]
+            if kind in ("forget_pick", "change_pick"):
+                return [self._pick(actor, tx.choice_memories(), "f" if kind == "forget_pick" else "u")]
         return [self._teach(actor, text)]
 
     @staticmethod
@@ -356,6 +367,39 @@ class ChoiceMemory:
         lines.append("\nMenghapus satu (Owner): lupa <kata>" if role == "owner"
                      else "\nHanya Owner yang bisa mengubah.")
         return "\n".join(lines)
+
+    @staticmethod
+    def _pick(actor, rows, action):
+        if not rows:
+            return Reply(actor.chat_id, "Belum ada ingatan.\n\n" + HOW)
+        text = ("Pilih ingatan yang mau dihapus." if action == "f" else
+                "Pilih ingatan yang mau diubah. Bot lalu mengirim perintahnya untuk disalin dan diganti artinya.")
+        if len(rows) > PICK_LIMIT:
+            text += f" (Hanya {PICK_LIMIT} yang ditampilkan; yang lain: lupa <kata>.)"
+        buttons = tuple(((f"{row[1]} → {row[3]} · {row[4]}"[:60], f"mi:{action}:{row[0]}"),)
+                        for row in rows[:PICK_LIMIT])
+        return Reply(actor.chat_id, text, buttons)
+
+    def _edit(self, actor, action, memory_id):
+        """A memory picked from the 🧠 Ingatan buttons: Ya / Batal to forget, or the command to change it."""
+        with self._transactions() as tx:
+            if self._role(tx, actor) != "owner":
+                return [Reply(actor.chat_id, OWNER_ONLY)]
+            if not tx.choice_memory_ready():
+                return [Reply(actor.chat_id, NOT_READY)]
+            row = next((row for row in tx.choice_memories() if row[0] == memory_id), None)
+            if row is None:
+                return [Reply(actor.chat_id, STALE)]
+            _, read, _, chosen, kind, _, _ = row
+            if action == "u":
+                return [Reply(actor.chat_id, f"Ubah ingatan {describe(read, chosen, kind)}: salin perintah berikut, "
+                                             "ganti yang di belakang =, lalu kirim. Ingatan lama diganti."),
+                        Reply(actor.chat_id, f"ingat {kind} {read} = {chosen}")]
+            if action == "f":
+                return [Reply(actor.chat_id, f"🗑️ Hapus ingatan {describe(read, chosen, kind)}?",
+                              (("🗑️ Ya, hapus", f"mi:c:{memory_id}"), ("❌ Batal", f"mi:x:{memory_id}")))]
+            tx.forget_choice_memory(memory_id)
+        return [Reply(actor.chat_id, f"✅ Dilupakan: {_quote(read)} → {_quote(chosen)} ({kind}).")]
 
     @staticmethod
     def _forget(tx, text):
@@ -394,6 +438,13 @@ class ChoiceMemory:
     # Buttons.
 
     def press(self, actor, data):
+        edit = EDIT.fullmatch(data) if type(data) is str else None
+        if edit is not None:
+            if not _private(actor):
+                return [Reply(actor.chat_id, DENIED)]
+            if edit.group(1) == "x":
+                return [Reply(actor.chat_id, "Tidak ada yang dihapus.")]
+            return self._edit(actor, edit.group(1), int(edit.group(2)))
         match = PROPOSAL.fullmatch(data) if type(data) is str else None
         if match is None:
             return []

@@ -181,9 +181,8 @@ OBJECTS = {
         "l": cmd("supplier"),
         "t": info("Supplier baru tercatat dari surat jalan: nama yang belum terdaftar muncul di 🏢 Supplier → "
                   "📋 Lihat dengan tombol untuk menambahkannya."),
-        "u": cmd("supplier"),
-        "h": info("Belum ada lewat tombol (sedang dibuat). Supplier yang sama dengan yang lain: ketik "
-                  "gabung supplier <nama>."),
+        "u": cmd("ubah supplier"),
+        "h": cmd("hapus supplier"),
     }),
     "harga": ("💲 Harga bahan", {
         "l": cmd("harga"),
@@ -209,8 +208,8 @@ OBJECTS = {
     "ingatan": ("🧠 Ingatan ejaan dan nama", {
         "l": cmd("ingatan"),
         "t": cmd("ingat"),
-        "u": info("Ubah ingatan: hapus dulu (🗑️ Hapus), lalu tambah lagi (➕ Tambah)."),
-        "h": info("Ketik: lupa <kata>, mis. lupa Batlle EF."),
+        "u": cmd("ubah ingatan"),
+        "h": cmd("hapus ingatan"),
     }),
     "ekspor": ("📥 Ekspor Excel", {
         "l": cmd("ekspor"),
