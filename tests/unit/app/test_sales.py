@@ -298,6 +298,14 @@ class SalesTests(unittest.TestCase):
         self.assertIn("Produk Uji A: 10 pcs", self.text(OWNER, filled)[0])
         self.assertEqual(customers_line([]), "Belum ada pelanggan terdaftar; catat dulu dengan: catat pelanggan.")
 
+    def test_a_long_product_list_still_fits_and_says_what_is_left_out(self):
+        self.store["products"] = {f"u{i}": (f"Produk Uji {i:03d} " + "x" * 20, Decimal(1000)) for i in range(150)}
+        self.store["stock"] = {f"u{i}": 100 for i in range(150)}
+        how, form = self.text(OWNER, "catat pesanan")
+        self.assertIn("produk lain tidak muat", how)
+        filled = form.replace("Pelanggan:", "Pelanggan: Toko Makmur").replace(";", "; 1", 3)
+        self.assertNotIn("tidak bisa dibaca", self.text(OWNER, filled)[0])
+
     def test_an_unknown_name_suggests_the_closest_registered_ones(self):
         self.store["products"] = {"u1": ("Produk Uji Batik", Decimal(1000)),
                                   "u2": ("Produk Uji Batik Putih", Decimal(1000)),

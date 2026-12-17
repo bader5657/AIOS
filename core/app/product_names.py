@@ -12,29 +12,65 @@ import difflib
 
 SEPARATOR = "·"
 SUGGESTIONS = 3
+# A generated form leaves room in one Telegram message (4096) for the amounts written into it.
+FORM_BUDGET = 3000
 
 
 def _key(text):
     return " ".join(str(text).split()).casefold()
 
 
-def clean(written):
-    """The bare name of `- Produk Uji A · 20x20 cm · 1 bahan`: `Produk Uji A`."""
+def _unmarked(written):
     text = " ".join(str(written).split())
     while text[:1] in ("-", "•", "*") and text[1:2] in (" ", ""):
         text = text[1:].strip()
-    return text.split(SEPARATOR, 1)[0].strip()
+    return text
+
+
+def candidates(written):
+    """`- A · B · 20x20 cm` read as `A · B · 20x20 cm`, then `A · B`, then `A`: the whole text first, so a
+    registered name that itself holds a "·" is never cut short."""
+    text = _unmarked(written)
+    found = [text]
+    while SEPARATOR in text:
+        text = text.rsplit(SEPARATOR, 1)[0].strip()
+        found.append(text)
+    return [text for text in found if text]
+
+
+def clean(written):
+    """The bare name of `- Produk Uji A · 20x20 cm · 1 bahan`: `Produk Uji A`."""
+    return candidates(written)[-1] if candidates(written) else ""
 
 
 def same(written, name):
     """Whether `written` names the product `name` (copied list marks, size and case ignored)."""
-    return _key(clean(written)) == _key(name)
+    return any(_key(text) == _key(name) for text in candidates(written))
 
 
 def find(written, rows, index=1):
-    """The row whose name (row[index]) `written` names, else None."""
-    key = _key(clean(written))
-    return next((row for row in rows if _key(row[index]) == key), None)
+    """The row whose name (row[index]) `written` names, else None: the longest reading that is registered."""
+    names = {}
+    for row in rows:
+        names.setdefault(_key(row[index]), row)
+    return next((names[_key(text)] for text in candidates(written) if _key(text) in names), None)
+
+
+def fit(names, budget=FORM_BUDGET):
+    """(the names that fit in one form message, how many are left out)."""
+    shown, size = [], 0
+    for name in names:
+        size += len(name) + 2
+        if size > budget:
+            break
+        shown.append(name)
+    return shown, len(names) - len(shown)
+
+
+def left_out(count):
+    """The note for the cara when a form could not hold every product."""
+    return (f"\nForm memuat sebagian produk; {count} produk lain tidak muat. Tulis sendiri namanya "
+            "seperti di daftar produk, di baris baru.") if count else ""
 
 
 def similar(written, names, limit=SUGGESTIONS):

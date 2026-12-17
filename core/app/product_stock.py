@@ -167,16 +167,11 @@ def form_names(kind, products, materials):
 
 
 def build_form(kind, names):
-    """`Produksi:` then one `<nama>:` per product, to fill in; None when there is none."""
+    """(`Produksi:` then one `<nama>:` per product, to fill in; products left out); (None, 0) when none."""
     if not names:
-        return None
-    lines, size = [TITLES[kind] + ":"], 0
-    for name in names:
-        size += len(name) + 2
-        if size > LIST_BUDGET:  # one Telegram message; the rest can be typed in
-            break
-        lines.append(name + ":")
-    return "\n".join(lines)
+        return None, 0
+    shown, omitted = product_names.fit(names)
+    return "\n".join([TITLES[kind] + ":"] + [name + ":" for name in shown]), omitted
 
 
 def pieces_text(number, bundle=None, kodi=False):
@@ -221,8 +216,10 @@ class ProductStock:
         materials = {}
         for line in tx.product_lines():
             materials[line[0]] = materials.get(line[0], 0) + 1
-        form = build_form(kind, form_names(kind, tx.products(), materials))
-        how = HOWS[kind] if error is None else f"{TITLES[kind]} tidak bisa dibaca: {error}.\n\n{HOWS[kind]}"
+        form, omitted = build_form(kind, form_names(kind, tx.products(), materials))
+        how = HOWS[kind] + product_names.left_out(omitted)
+        if error is not None:
+            how = f"{TITLES[kind]} tidak bisa dibaca: {error}.\n\n{how}"
         if form is None:
             return [Reply(actor.chat_id, NONE_YET[kind] if error is None else how)]
         return [Reply(actor.chat_id, how), Reply(actor.chat_id, form)]

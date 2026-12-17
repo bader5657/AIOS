@@ -13,6 +13,22 @@ class ProductNamesTests(unittest.TestCase):
         self.assertEqual(n.find("- PRODUK UJI POLOS · 10x10", [(1, "Produk Uji Polos")]), (1, "Produk Uji Polos"))
         self.assertIsNone(n.find("Polos", [(1, "Produk Uji Polos")]))
 
+    def test_a_registered_name_holding_a_middot_is_kept_whole(self):
+        rows = [(1, "Model Uji"), (2, "Model Uji · Premium")]
+        self.assertEqual(n.find("Model Uji · Premium", rows), (2, "Model Uji · Premium"))
+        self.assertEqual(n.find("- model uji · premium · 20x20 cm", rows), (2, "Model Uji · Premium"))
+        self.assertEqual(n.find("Model Uji · 20x20 cm", rows), (1, "Model Uji"))
+        self.assertTrue(n.same("Model Uji · Premium", "Model Uji · Premium"))
+
+    def test_fit_says_how_many_are_left_out(self):
+        names = [f"Produk Uji {i:03d} " + "x" * 40 for i in range(100)]
+        shown, omitted = n.fit(names)
+        self.assertEqual(len(shown) + omitted, 100)
+        self.assertGreater(omitted, 0)
+        self.assertLessEqual(sum(len(name) + 2 for name in shown), n.FORM_BUDGET)
+        self.assertIn(f"{omitted} produk lain tidak muat", n.left_out(omitted))
+        self.assertEqual(n.left_out(0), "")
+
     def test_similar_names(self):
         self.assertEqual(n.similar("Batik", self.NAMES)[:2], ["Produk Uji Batik", "Produk Uji Batik Putih"])
         self.assertIn("Produk Uji Polos", n.similar("Produk Uji Polso", self.NAMES))

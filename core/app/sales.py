@@ -54,6 +54,7 @@ DEFAULT_TEMPO = 30
 MAX_TEMPO = 60
 MAX_LINES = 30
 FORM_LIMIT = 3500
+ORDER_LIMIT = 4000  # a whole Telegram message: the order form lists every product
 LIST_BUDGET = 3500
 NOTE_LIMIT = 200
 NOT_READY = "Penjualan belum dipasang di server (migrasi 0025)."
@@ -81,14 +82,14 @@ CUSTOMERS_BUDGET = 800
 
 
 def order_form(products, heading="Pesanan:"):
-    """`Pesanan:` with empty Pelanggan and Tempo, then `<nama produk>;` for every registered product."""
-    lines, size = [heading, "Pelanggan:", "Tempo:", "Barang:"], 0
-    for row in products:
-        size += len(row[1]) + 2
-        if size > LIST_BUDGET:  # one Telegram message; the rest can be typed in
-            break
-        lines.append(row[1] + ";")
-    return "\n".join(lines)
+    """`Pesanan:` with empty Pelanggan and Tempo, then `<nama produk>;` for every registered product
+    that fits in one message (see order_form_left_out)."""
+    shown, _ = product_names.fit([row[1] for row in products])
+    return "\n".join([heading, "Pelanggan:", "Tempo:", "Barang:"] + [name + ";" for name in shown])
+
+
+def order_form_left_out(products):
+    return product_names.fit([row[1] for row in products])[1]
 
 
 def customers_line(customers):
@@ -415,8 +416,8 @@ def parse_order(text, customers, products, today, direct=False, units=None):
     units: {product_id: (sale_unit, buy_unit, pieces in an ikat)} (0026).
     """
     units = units or {}
-    if len(text) > FORM_LIMIT:
-        raise FormError(f"form terlalu panjang (paling banyak {FORM_LIMIT} huruf)")
+    if len(text) > ORDER_LIMIT:
+        raise FormError(f"form terlalu panjang (paling banyak {ORDER_LIMIT} huruf)")
     lines = [line for line in text.splitlines() if line.strip()]
     fields, rows, section = {}, [], False
     for line in lines[1:]:
@@ -1207,7 +1208,9 @@ class Sales:
     @staticmethod
     def _how_and_form(tx):
         """The cara (with the registered customers to write after Pelanggan) and the order form."""
-        return HOW + "\n\n" + customers_line(tx.customers()), order_form(tx.products())
+        products = tx.products()
+        return (HOW + product_names.left_out(order_form_left_out(products)) + "\n\n" + customers_line(tx.customers()),
+                order_form(products))
 
     def _order_form(self, tx, actor):
         return [Reply(actor.chat_id, text) for text in self._how_and_form(tx)]
