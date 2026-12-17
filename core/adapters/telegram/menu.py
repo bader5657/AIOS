@@ -5,6 +5,11 @@ main menu. A section button swaps the menu in place; a command button runs
 the command through main's business chain as if the person had typed it, so
 every role check and every Simpan / Batal step stays exactly as for typed
 text. Callback data names a fixed key from this file, never free text.
+
+M1b (Owner 2026-12-17): inside a section every menu opens four buttons,
+📋 Lihat, ➕ Tambah, ✏️ Ubah and 🗑️ Hapus. Each runs a typed command or, when
+the action means nothing for that menu, says where to go instead. `mr:`
+buttons from menus sent before M1b still work.
 """
 import re
 
@@ -15,7 +20,9 @@ from core.adapters.telegram.admin_brain import CommandMessage, CommandUpdate
 MENU_BUTTON = "📋 Menu"
 MENU_WORDS = {"menu", MENU_BUTTON.casefold()}
 SECTION = re.compile(r"mn:([a-z]{1,16})")
-RUN = re.compile(r"mr:([a-z_]{1,24})")
+RUN = re.compile(r"mr:([a-z_]{1,24})")  # buttons in menus sent before M1b
+OBJECT = re.compile(r"mo:([a-z_]{1,16})")
+ACTION = re.compile(r"ma:([a-z_]{1,16}):([lthu])")
 
 MAIN_TITLE = "📋 Menu AIOS\nPilih bagian:"
 NOT_ACTIVE = "Fitur ini belum aktif di server."
@@ -56,17 +63,180 @@ INFO = {
                     "Bot menampilkan pratinjau per barang. Tidak ada yang disimpan sebelum Anda menekan Simpan."),
 }
 
-# key: (button label, title, command keys)
-SECTIONS = {
-    "stok": ("📦 Stok", "📦 Stok", ("stok", "stok_barang", "catat_stok", "update_stok", "produksi", "beli_jadi", "pemakaian")),
-    "jual": ("🧾 Penjualan", "🧾 Penjualan",
-             ("pesanan", "piutang", "pelanggan", "catat_pelanggan", "laporan_penjualan")),
-    "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "baca_produk", "hpp")),
-    "beli": ("🛒 Pembelian", "🛒 Pembelian",
-             ("barang_masuk", "catat_po", "sisa_po", "laporan_pembelian", "harga", "supplier")),
-    "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "keuangan")),
-    "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("ekspor", "status", "ingatan")),
+# The four actions of every menu (rencana M1b, Owner 2026-12-17: "semua menu
+# beri input update delete"). key: button label.
+ACTIONS = {"l": "📋 Lihat", "t": "➕ Tambah", "u": "✏️ Ubah", "h": "🗑️ Hapus"}
+
+
+def cmd(command):
+    return "cmd", command
+
+
+def info(text):
+    return "info", text
+
+
+# key: (button label, {action: ("cmd", command typed for the person) or ("info", text)}).
+# An action that means nothing for its menu says in one sentence where to go;
+# the Owner removes those buttons after trying them (M1b-5).
+OBJECTS = {
+    # 📦 Stok
+    "bahan": ("📦 Stok bahan", {
+        "l": cmd("stok"),
+        "t": info("Stok bahan bertambah dari barang masuk: 🛒 Pembelian → 🚚 Barang masuk → ➕ Tambah."),
+        "u": cmd("sisa bahan"),
+        "h": info("Stok bahan tidak dihapus per angka. Salah barang masuk: 🛒 Pembelian → 🚚 Barang masuk → "
+                  "🗑️ Hapus. Salah hitung: 📦 Stok bahan → ✏️ Ubah (hitung ulang)."),
+    }),
+    "barang": ("📦 Stok barang jadi", {
+        "l": cmd("stok barang"),
+        "t": cmd("catat stok"),
+        "u": cmd("update stok"),
+        "h": info("Salah catat produksi atau beli jadi: 📦 Stok → 🏭 Produksi atau 🛍️ Beli jadi → 🗑️ Hapus. "
+                  "Salah hitung: 📦 Stok barang jadi → ✏️ Ubah (hitung ulang)."),
+    }),
+    "produksi": ("🏭 Produksi", {
+        "l": cmd("riwayat produksi"),
+        "t": cmd("produksi"),
+        "u": cmd("ubah produksi"),
+        "h": cmd("hapus produksi"),
+    }),
+    "beli_jadi": ("🛍️ Beli jadi", {
+        "l": cmd("riwayat beli jadi"),
+        "t": cmd("beli jadi"),
+        "u": cmd("ubah beli jadi"),
+        "h": cmd("hapus beli jadi"),
+    }),
+    "batas": ("🚨 Batas stok bahan", {
+        "l": cmd("batas"),
+        "t": cmd("atur batas"),
+        "u": cmd("atur batas"),
+        "h": info("Hapus batas: 🚨 Batas stok bahan → ✏️ Ubah, lalu tulis jumlah 0 untuk bahan itu."),
+    }),
+    "pemakaian": ("📉 Pemakaian bahan", {
+        "l": cmd("pemakaian"),
+        "t": info("Pemakaian dihitung dari hitung ulang bahan: 📦 Stok bahan → ✏️ Ubah."),
+        "u": info("Pemakaian dihitung dari hitung ulang bahan: 📦 Stok bahan → ✏️ Ubah."),
+        "h": info("Pemakaian tidak dihapus; salah hitung dibetulkan dengan hitung ulang: 📦 Stok bahan → ✏️ Ubah."),
+    }),
+    # 🧾 Penjualan
+    "pesanan": ("🧾 Pesanan dan nota", {
+        "l": cmd("pesanan"),
+        "t": cmd("catat pesanan"),
+        "u": info("Belum ada lewat tombol (sedang dibuat). Sementara: ubah tanggal lewat 🧾 Pembayaran → ✏️ Ubah; "
+                  "isi pesanan: batalkan lalu catat ulang."),
+        "h": info("Belum ada lewat tombol (sedang dibuat). Sementara ketik: batal pesanan P-<nomor>, "
+                  "mis. batal pesanan P-7."),
+    }),
+    "bayar": ("💵 Pembayaran", {
+        "l": cmd("piutang"),
+        "t": cmd("bayar"),
+        "u": cmd("ubah tanggal"),
+        "h": info("Belum ada lewat tombol (sedang dibuat)."),
+    }),
+    "pelanggan": ("👥 Pelanggan", {
+        "l": cmd("pelanggan"),
+        "t": cmd("catat pelanggan"),
+        "u": cmd("ubah pelanggan"),
+        "h": cmd("hapus pelanggan"),
+    }),
+    "laporan_jual": ("📊 Laporan penjualan", {
+        "l": cmd("laporan penjualan"),
+        "t": info("Laporan dihitung dari pesanan: 🧾 Pesanan dan nota → ➕ Tambah."),
+        "u": info("Laporan dihitung dari pesanan; ubah lewat 🧾 Pesanan dan nota."),
+        "h": info("Laporan dihitung dari pesanan; hapus lewat 🧾 Pesanan dan nota."),
+    }),
+    # 🏷️ Produk
+    "produk": ("🏷️ Produk", {
+        "l": cmd("produk"),
+        "t": cmd("tambah produk"),
+        "u": cmd("ubah produk"),
+        "h": info("Belum ada lewat tombol (sedang dibuat). Sementara ketik: hapus produk <nama>."),
+    }),
+    "foto_produk": ("📷 Baca produk dari foto", {
+        "l": info(INFO["baca_produk"]),
+        "t": info(INFO["baca_produk"]),
+        "u": info("Hasil baca foto diubah di pratinjau sebelum Simpan, atau lewat 🏷️ Produk → ✏️ Ubah."),
+        "h": info("Produk dari foto dihapus lewat 🏷️ Produk → 🗑️ Hapus."),
+    }),
+    "hpp": ("🧮 HPP dan biaya", {
+        "l": cmd("hpp"),
+        "t": cmd("atur biaya"),
+        "u": cmd("atur biaya"),
+        "h": info("Belum ada lewat tombol (sedang dibuat)."),
+    }),
+    # 🛒 Pembelian
+    "barang_masuk": ("🚚 Barang masuk", {
+        "l": cmd("laporan pembelian"),
+        "t": cmd("catat barang masuk"),
+        "u": cmd("koreksi barang masuk"),
+        "h": cmd("koreksi barang masuk"),
+    }),
+    "po": ("📝 PO", {
+        "l": cmd("sisa po"),
+        "t": cmd("catat po"),
+        "u": cmd("koreksi po"),
+        "h": cmd("koreksi po"),
+    }),
+    "supplier": ("🏢 Supplier", {
+        "l": cmd("supplier"),
+        "t": info("Supplier baru tercatat dari surat jalan: nama yang belum terdaftar muncul di 🏢 Supplier → "
+                  "📋 Lihat dengan tombol untuk menambahkannya."),
+        "u": cmd("supplier"),
+        "h": info("Belum ada lewat tombol (sedang dibuat). Supplier yang sama dengan yang lain: ketik "
+                  "gabung supplier <nama>."),
+    }),
+    "harga": ("💲 Harga bahan", {
+        "l": cmd("harga"),
+        "t": info("Harga bahan diambil dari PO dan barang masuk: 🛒 Pembelian → 📝 PO atau 🚚 Barang masuk."),
+        "u": info("Harga bahan diubah lewat PO: 🛒 Pembelian → 📝 PO → ✏️ Ubah."),
+        "h": info("Harga bahan dihapus lewat PO atau barang masuk: 🛒 Pembelian → 📝 PO atau 🚚 Barang masuk → 🗑️ Hapus."),
+    }),
+    # 💰 Keuangan
+    "dompet": ("👛 Dompet", {
+        "l": cmd("dompet"),
+        "t": info("Ketik: buat dompet <nama> <usaha|campuran> <saldo awal>, mis. buat dompet Kas Toko usaha 1,5jt."),
+        "u": info("Belum ada lewat tombol (sedang dibuat)."),
+        "h": info("Belum ada lewat tombol (sedang dibuat)."),
+    }),
+    "uang": ("🧾 Catatan uang", {
+        "l": cmd("catatan uang"),
+        "t": cmd("keuangan"),
+        "u": info("Belum ada lewat tombol (sedang dibuat). Sementara: ubah kategori K-<nomor> <kategori> "
+                  "(catatan impor BCA)."),
+        "h": info("Belum ada lewat tombol (sedang dibuat). Sementara ketik: batal uang K-<nomor>."),
+    }),
+    # ⚙️ Lainnya
+    "ingatan": ("🧠 Ingatan ejaan dan nama", {
+        "l": cmd("ingatan"),
+        "t": cmd("ingat"),
+        "u": info("Ubah ingatan: hapus dulu (🗑️ Hapus), lalu tambah lagi (➕ Tambah)."),
+        "h": info("Ketik: lupa <kata>, mis. lupa Batlle EF."),
+    }),
+    "ekspor": ("📥 Ekspor Excel", {
+        "l": cmd("ekspor"),
+        "t": info("Ekspor hanya membuat file dari data yang ada."),
+        "u": info("Ekspor hanya membuat file dari data yang ada."),
+        "h": info("Ekspor hanya membuat file dari data yang ada."),
+    }),
+    "status": ("🩺 Status bot", {
+        "l": cmd("status"),
+        "t": info("Status hanya untuk dilihat."),
+        "u": info("Status hanya untuk dilihat."),
+        "h": info("Status hanya untuk dilihat."),
+    }),
 }
+
+# key: (button label, title, object keys)
+SECTIONS = {
+    "stok": ("📦 Stok", "📦 Stok", ("bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian")),
+    "jual": ("🧾 Penjualan", "🧾 Penjualan", ("pesanan", "bayar", "pelanggan", "laporan_jual")),
+    "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp")),
+    "beli": ("🛒 Pembelian", "🛒 Pembelian", ("barang_masuk", "po", "supplier", "harga")),
+    "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "uang")),
+    "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("ingatan", "ekspor", "status")),
+}
+SECTION_OF = {key: section for section, (_, _, keys) in SECTIONS.items() for key in keys}
 MAIN_ROWS = (("stok", "jual"), ("produk", "beli"), ("uang", "lain"))
 
 
@@ -81,9 +251,16 @@ def main_menu():
 
 
 def section_menu(section):
-    rows = [[InlineKeyboardButton(COMMANDS[key][0], callback_data="mr:" + key)] for key in SECTIONS[section][2]]
+    rows = [[InlineKeyboardButton(OBJECTS[key][0], callback_data="mo:" + key)] for key in SECTIONS[section][2]]
     rows.append([InlineKeyboardButton("⬅️ Kembali", callback_data="mn:main")])
     return InlineKeyboardMarkup(rows)
+
+
+def object_menu(key):
+    """📋 Lihat, ➕ Tambah, ✏️ Ubah, 🗑️ Hapus for one menu, then ⬅️ Kembali to its section."""
+    button = lambda action: InlineKeyboardButton(ACTIONS[action], callback_data=f"ma:{key}:{action}")
+    return InlineKeyboardMarkup([[button("l"), button("t")], [button("u"), button("h")],
+                                 [InlineKeyboardButton("⬅️ Kembali", callback_data="mn:" + SECTION_OF[key])]])
 
 
 def is_menu_text(text):
@@ -118,7 +295,8 @@ async def handle_menu_callback(update, route):
     if type(data) is not str:
         return False
     section, run = SECTION.fullmatch(data), RUN.fullmatch(data)
-    if section is None and run is None:
+    opened, action = OBJECT.fullmatch(data), ACTION.fullmatch(data)
+    if section is None and run is None and opened is None and action is None:
         return False
     await query.answer()
     message, user = query.message, query.from_user
@@ -132,14 +310,25 @@ async def handle_menu_callback(update, route):
         elif key in SECTIONS:
             await _swap(query, SECTIONS[key][1] + "\nPilih:", section_menu(key))
         return True
-    key = run.group(1)
-    if key not in COMMANDS:
+    if opened is not None:
+        key = opened.group(1)
+        if key in OBJECTS:
+            await _swap(query, OBJECTS[key][0] + "\nPilih:", object_menu(key))
         return True
-    command = COMMANDS[key][1]
-    if command is None:
-        await query.get_bot().send_message(chat.id, INFO[key], parse_mode=None)
+    if action is not None:
+        key, act = action.groups()
+        if key not in OBJECTS:
+            return True
+        kind, value = OBJECTS[key][1][act]
+    else:
+        key = run.group(1)
+        if key not in COMMANDS:
+            return True
+        kind, value = ("cmd", COMMANDS[key][1]) if COMMANDS[key][1] is not None else ("info", INFO[key])
+    if kind == "info":
+        await query.get_bot().send_message(chat.id, value, parse_mode=None)
         return True
-    if not await route(CommandUpdate(CommandMessage(message, command, user), user, chat)):
+    if not await route(CommandUpdate(CommandMessage(message, value, user), user, chat)):
         await query.get_bot().send_message(chat.id, NOT_ACTIVE, parse_mode=None)
     return True
 

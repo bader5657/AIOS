@@ -1105,6 +1105,68 @@ class _Transaction:
         self.connection.execute("UPDATE products SET stock_qty = %s WHERE product_id = %s", (after, product_id))
         return before, after
 
+    # Hapus / ubah catatan produksi dan beli jadi (rencana M1b, migration 0033).
+
+    def stock_cancel_ready(self):
+        """Whether migration 0033 (cancel a production or purchase record) is applied."""
+        return self.connection.execute(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+            "AND table_name = 'product_stock_movements' AND column_name = 'cancels_movement_id')").fetchone()[0]
+
+    def _stock_record_select(self):
+        bundle = "p.pieces_per_bundle" if self.units_ready() else "NULL"
+        unit = "m.price_unit, m.price_unit_size" if self.units_ready() else "NULL, NULL"
+        cancelled = ("EXISTS (SELECT 1 FROM product_stock_movements c WHERE c.cancels_movement_id = m.movement_id)"
+                     if self.stock_cancel_ready() else "FALSE")
+        return (f"SELECT m.movement_id, m.kind, m.product_id, p.name, m.quantity_delta, m.unit_price, {unit}, "
+                f"m.occurred_at, {bundle}, {cancelled} "
+                "FROM product_stock_movements m JOIN products p USING (product_id) ")
+
+    def stock_records(self, kind, limit):
+        """Live (not cancelled) PRODUCTION or PURCHASE movements, newest first:
+        (movement_id, kind, product_id, name, quantity, unit_price, price_unit, price_unit_size,
+        occurred_at, pieces_per_bundle, cancelled)."""
+        live = ("AND NOT EXISTS (SELECT 1 FROM product_stock_movements c WHERE c.cancels_movement_id = m.movement_id) "
+                if self.stock_cancel_ready() else "")
+        return self.connection.execute(
+            self._stock_record_select() + "WHERE m.kind = %s " + live + "ORDER BY m.occurred_at DESC, m.movement_id LIMIT %s",
+            (kind, limit),
+        ).fetchall()
+
+    def stock_record(self, movement_id):
+        """One movement as in stock_records (cancelled or not), or None."""
+        return self.connection.execute(
+            self._stock_record_select() + "WHERE m.movement_id = %s", (movement_id,)).fetchone()
+
+    def cancel_stock_record(self, movement_id, actor_reference):
+        """Take a PRODUCTION or PURCHASE movement back with a CANCEL movement.
+
+        Returns ("done", before, after), ("cancelled",), ("missing",) or ("short", stock) when the
+        product's stock is now below the quantity (already sold or counted lower)."""
+        row = self.connection.execute(
+            "SELECT product_id, kind, quantity_delta FROM product_stock_movements WHERE movement_id = %s",
+            (movement_id,)).fetchone()
+        if row is None or row[1] not in ("PRODUCTION", "PURCHASE"):
+            return ("missing",)
+        product_id, _, quantity = row
+        before = self.connection.execute(
+            "SELECT stock_qty FROM products WHERE product_id = %s FOR UPDATE", (product_id,)).fetchone()[0]
+        # Rechecked under the product's lock: two presses cannot both cancel.
+        if self.connection.execute("SELECT 1 FROM product_stock_movements WHERE cancels_movement_id = %s",
+                                   (movement_id,)).fetchone() is not None:
+            return ("cancelled",)
+        if before < quantity:
+            return ("short", before)
+        after = before - quantity
+        self.connection.execute(
+            """INSERT INTO product_stock_movements (movement_id, product_id, kind, quantity_delta, balance_after,
+                   cancels_movement_id, occurred_at, posting_actor_reference)
+               VALUES (%s, %s, 'CANCEL', %s, %s, %s, clock_timestamp(), %s)""",
+            (uuid4(), product_id, -quantity, after, movement_id, actor_reference),
+        )
+        self.connection.execute("UPDATE products SET stock_qty = %s WHERE product_id = %s", (after, product_id))
+        return ("done", before, after)
+
     # Penjualan (rencana No 10b, migration 0025, docs/business/penjualan.md).
 
     def sales_ready(self):
@@ -1752,7 +1814,10 @@ class _Transaction:
             """SELECT COALESCE(sum(m.quantity_delta * m.unit_price), 0) FROM product_stock_movements m
                WHERE m.kind = 'PURCHASE' AND m.unit_price IS NOT NULL
                  AND m.occurred_at >= (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
-                 AND m.occurred_at < (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'""",
+                 AND m.occurred_at < (%s::date)::timestamp AT TIME ZONE 'Asia/Jakarta'"""
+            # A purchase cancelled with hapus beli jadi (0033) was never bought.
+            + (" AND NOT EXISTS (SELECT 1 FROM product_stock_movements c WHERE c.cancels_movement_id = m.movement_id)"
+               if self.stock_cancel_ready() else ""),
             (start, end),
         ).fetchone()[0]
 
