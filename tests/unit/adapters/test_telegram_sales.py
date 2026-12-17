@@ -142,14 +142,14 @@ class TelegramSalesTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await handle_goods_receipt(event, Mock(), Mock()))
 
     async def test_buttons(self):
-        for data in (TOKEN, "jnx:" + "a" * 32, "jnp:" + "a" * 16 + ":2"):  # jnp: a customer to change
+        for data in (TOKEN, "jnx:" + "a" * 32, "jnp:" + "a" * 16 + ":2", "jnh:" + "a" * 16, "jnhx:" + "a" * 16):  # jnp: a customer to change
             event, query, _ = callback(data)
             service = Mock()
             service.press.return_value = [Reply(42, "ok")]
             self.assertTrue(await handle_sales_callback(event, service))
             self.assertEqual(service.press.call_args.args[1], data)
             query.edit_message_reply_markup.assert_awaited_once_with(reply_markup=None)
-        for data in ("po:" + "a" * 48, "jn:abc", "jnp:abc:1", "jnp:" + "a" * 16 + ":100", None):
+        for data in ("po:" + "a" * 48, "jn:abc", "jnp:abc:1", "jnp:" + "a" * 16 + ":100", "jnh:abc", None):
             event, _, _ = callback(data)
             self.assertFalse(await handle_sales_callback(event, Mock()))
 

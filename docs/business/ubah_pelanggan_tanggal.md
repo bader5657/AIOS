@@ -92,3 +92,34 @@ berjalan tanpa migrasi.
 `migrations/postgres/0027_sales_corrections.down.sql` menghapus catatan
 perubahan dan tanggal nota. Data pelanggan dan tanggal yang sudah diubah
 tetap seperti sesudah diubah.
+
+## Hapus pelanggan (Owner 2026-12-17, migrasi 0032)
+
+- `hapus pelanggan <nama>`: hanya Owner. Bot bertanya "Hapus pelanggan ... ?"
+  dengan [✅ Jalankan] [❌ Batal] (berlaku 10 menit, sekali tekan). Peran
+  Owner dicek lagi saat Jalankan ditekan.
+- Hanya untuk pelanggan yang **belum pernah punya pesanan**, juga yang sudah
+  dibatalkan. Bila ada pesanan yang dibuat sesudah pertanyaan, Jalankan
+  menolak.
+- Pelanggan tidak dihapus permanen (data pendaftarannya dicatat di audit
+  yang hanya bisa ditambah). Kolom `customers.hidden_at` diisi, lalu pelanggan
+  itu tidak tampil lagi di `pelanggan`, tombol `ubah pelanggan`, form pesanan,
+  dan pembacaan foto. Setiap penghapusan dicatat di `sales_changes`
+  (bidang `hidden`).
+- `scripts/admin/customer_hide_runtime_role.sql`: bot hanya boleh mengisi
+  `hidden_at`. Bot berhenti bila hak aksesnya lebih dari itu.
+- Sebelum migrasi 0032 dipasang, perintah ini menjawab "Hapus pelanggan belum
+  dipasang di server (migrasi 0032)."; fitur lain tetap berjalan.
+- Mendaftarkan lagi pelanggan dengan nama yang sama memakai `catat pelanggan`
+  seperti biasa (tidak diuji khusus).
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| H1 | Backup | `BACKUP OK` |
+| H2 | Ambil kode terbaru | `KODE OK` |
+| H3 | Migrasi 0032, lalu hak akses `scripts/admin/customer_hide_runtime_role.sql` | `ALTER TABLE` ×3; lalu `GRANT` |
+| H4 | Restart `aios` | `active` |
+| H5 | Telegram: `hapus pelanggan <pelanggan uji>`, tekan Jalankan | "✅ Pelanggan ... dihapus dari daftar."; `pelanggan` tidak menampilkannya lagi |
+
+Kembali ke semula: `migrations/postgres/0032_customer_hidden.down.sql`
+menampilkan lagi pelanggan yang dihapus dan membuang catatan penghapusannya.

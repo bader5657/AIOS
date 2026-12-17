@@ -127,7 +127,8 @@ class PostgresGoodsReceiptTransactions:
                       OR EXISTS (SELECT 1 FROM pg_attribute a
                                  WHERE a.attrelid = to_regclass('customers') AND a.attnum > 0
                                    AND NOT a.attisdropped
-                                   AND a.attname NOT IN ('name', 'address', 'city', 'notes', 'phone')
+                                   -- 0032: hidden_at, set by `hapus pelanggan` (Owner only).
+                                   AND a.attname NOT IN ('name', 'address', 'city', 'notes', 'phone', 'hidden_at')
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_orders'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
@@ -1097,9 +1098,38 @@ class _Transaction:
         return self.connection.execute("SELECT to_regclass('sales_orders') IS NOT NULL").fetchone()[0]
 
     def customers(self):
-        """(customer_id, name, city) of every customer, by name."""
+        """(customer_id, name, city) of every customer not removed (0032), by name."""
+        shown = " WHERE hidden_at IS NULL" if self.customer_hiding_ready() else ""
         return self.connection.execute(
-            "SELECT customer_id, name, city FROM customers ORDER BY lower(name), lower(city)").fetchall()
+            f"SELECT customer_id, name, city FROM customers{shown} ORDER BY lower(name), lower(city)").fetchall()
+
+    def customer_hiding_ready(self):
+        """Whether migration 0032 (hapus pelanggan) is applied."""
+        return self.connection.execute(
+            """SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+                   AND table_name = 'customers' AND column_name = 'hidden_at')""").fetchone()[0]
+
+    def customer_has_orders(self, customer_id):
+        """Whether any order (also a cancelled one) was made for this customer."""
+        return self.connection.execute("SELECT EXISTS (SELECT 1 FROM sales_orders WHERE customer_id = %s)",
+                                       (customer_id,)).fetchone()[0]
+
+    def hide_customer(self, customer_id, actor_reference):
+        """Remove a customer from every list (0032). Returns None when done, "gone" when the customer is
+        unknown or already removed, "orders" when the customer has an order (also a cancelled one).
+        The customer row is locked first: an order being added for it meanwhile waits, then is seen."""
+        with self.connection.transaction():
+            row = self.connection.execute(
+                "SELECT customer_id FROM customers WHERE customer_id = %s AND hidden_at IS NULL FOR UPDATE",
+                (customer_id,)).fetchone()
+            if row is None:
+                return "gone"
+            if self.customer_has_orders(customer_id):
+                return "orders"
+            self.connection.execute("UPDATE customers SET hidden_at = clock_timestamp() WHERE customer_id = %s",
+                                    (customer_id,))
+            self._change("customer", customer_id, "hidden", None, "dihapus", actor_reference)
+        return None
 
     def add_sales_order(self, customer_id, order_date, tempo_days, direct, note, lines, actor_reference):
         """A new order; lines: (product_id, pieces, price per unit) or, with 0026, (product_id, pieces,

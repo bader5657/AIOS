@@ -7,7 +7,7 @@ from core.app.customer_form import input_kind as customer_input_kind
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
 from core.app.sales import (
-    CUSTOMER_HOW, HOW, NO_CUSTOMERS, NOT_READY, ONLY_CORRECTORS, PICK, PICK_STALE, PICK_TEXT, ONLY_DECIDERS, ONLY_PAYERS, TEMPLATE, FormError, Sales, command_kind, find_customer,
+    CUSTOMER_HOW, HIDE_HOW, HIDE_NOT_READY, HIDE_STALE, HOW, NO_CUSTOMERS, ONLY_OWNER_HIDE, NOT_READY, ONLY_CORRECTORS, PICK, PICK_STALE, PICK_TEXT, ONLY_DECIDERS, ONLY_PAYERS, TEMPLATE, FormError, Sales, command_kind, find_customer,
     parse_order,
 )
 
@@ -75,6 +75,21 @@ class FakeTx:
 
     def corrections_ready(self):
         return self.s.get("corrections_ready", True)
+
+    def customer_hiding_ready(self):
+        return self.s.get("hiding_ready", True)
+
+    def customer_has_orders(self, customer_id):
+        return any(order["customer_id"] == customer_id for order in self.s["orders"])
+
+    def hide_customer(self, customer_id, reference):
+        if not any(c[0] == customer_id for c in self.s["customers"]):
+            return "gone"
+        if self.customer_has_orders(customer_id):
+            return "orders"
+        self.s["customers"] = [c for c in self.s["customers"] if c[0] != customer_id]
+        self.s.setdefault("hidden", []).append((customer_id, reference))
+        return None
 
     def customer(self, customer_id):
         i, name, city = next(c for c in self.s["customers"] if c[0] == customer_id)
@@ -431,6 +446,54 @@ class SalesTests(unittest.TestCase):
         self.assertIn("30 dari 35", reply.text)
         self.store["customers"] = []
         self.assertEqual(self.text(OWNER, "ubah pelanggan"), [NO_CUSTOMERS])
+
+    def test_hapus_pelanggan_asks_jalankan_then_hides(self):
+        # Owner 2026-12-17 "hapus boleh": Owner only, Jalankan/Batal, only without orders.
+        self.assertEqual(command_kind("hapus pelanggan"), ("customer_hide_help", None))
+        self.assertEqual(command_kind("Hapus pelanggan  Toko Jaya (Malang)"), ("customer_hide", "Toko Jaya (Malang)"))
+        self.assertEqual(self.text(OWNER, "hapus pelanggan"), [HIDE_HOW])
+        (reply,) = self.app.handle(OWNER, "hapus pelanggan toko jaya (kediri)")
+        self.assertIn("Hapus pelanggan Toko Jaya (Kediri)?", reply.text)
+        self.assertEqual([label for label, _ in reply.buttons], ["✅ Jalankan", "❌ Batal"])
+        self.assertEqual(len(self.store["customers"]), 3)  # nothing before Jalankan
+        done = [r.text for r in self.app.press(OWNER, reply.buttons[0][1])]
+        self.assertEqual(done, ["✅ Pelanggan Toko Jaya (Kediri) dihapus dari daftar."])
+        self.assertEqual(self.store["hidden"], [("c3", operator_reference(42))])
+        self.assertEqual([r.text for r in self.app.press(OWNER, reply.buttons[0][1])], [HIDE_STALE])  # once
+        self.assertNotIn("Kediri", self.text(OWNER, "pelanggan")[0])
+
+    def test_hapus_pelanggan_batal_admin_orders_and_not_ready(self):
+        (reply,) = self.app.handle(OWNER, "hapus pelanggan Toko Makmur")
+        self.assertEqual([r.text for r in self.app.press(OWNER, reply.buttons[1][1])],
+                         ["Dibatalkan, tidak ada yang dihapus."])
+        self.assertEqual(len(self.store["customers"]), 3)
+        self.assertEqual(self.text(ADMIN, "hapus pelanggan Toko Makmur"), [ONLY_OWNER_HIDE])
+        self.assertEqual(self.text(KARYAWAN, "hapus pelanggan Toko Makmur"), [ONLY_OWNER_HIDE])
+        (reply,) = self.app.handle(OWNER, "hapus pelanggan Toko Makmur")
+        self.assertEqual([r.text for r in self.app.press(ADMIN, reply.buttons[0][1])], [HIDE_STALE])  # not Ani's
+        self.store["orders"].append({"customer_id": "c1"})  # an order made after the question
+        self.assertIn("sudah punya pesanan", self.app.press(OWNER, reply.buttons[0][1])[0].text)
+        self.assertIn("sudah punya pesanan", self.text(OWNER, "hapus pelanggan Toko Makmur")[0])
+        self.assertIn("ada 2 pelanggan", self.text(OWNER, "hapus pelanggan Toko Jaya")[0])
+        self.store["hiding_ready"] = False
+        self.assertEqual(self.text(OWNER, "hapus pelanggan Toko Jaya (Malang)"), [HIDE_NOT_READY])
+
+    def test_hapus_pelanggan_rechecks_the_owner_and_expires(self):
+        clock = [0.0]
+
+        @contextmanager
+        def transactions():
+            yield FakeTx(self.store)
+
+        app = Sales(transactions, clock=lambda: clock[0])
+        (reply,) = app.handle(OWNER, "hapus pelanggan Toko Makmur")
+        clock[0] = 10 * 60 + 1
+        self.assertEqual([r.text for r in app.press(OWNER, reply.buttons[0][1])], [HIDE_STALE])
+        clock[0] = 0.0
+        (reply,) = app.handle(OWNER, "hapus pelanggan Toko Makmur")
+        self.store["owner"] = (99, True)  # no longer the Owner when pressing
+        self.assertNotIn("dihapus dari daftar", app.press(OWNER, reply.buttons[0][1])[0].text)
+        self.assertEqual(len(self.store["customers"]), 3)
 
     def test_customer_data_is_shown_as_a_form_and_changed(self):
         self.store["customers"].append(("c4", "Irfan", "Daleman"))
