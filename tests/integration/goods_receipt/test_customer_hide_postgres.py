@@ -90,5 +90,10 @@ class CustomerHidePostgresTests(SalesCorrectionsPostgresTests):
         self.assertEqual(self.query("SELECT count(*) FROM sales_changes"), [(0,)])
 
 
+def load_tests(loader, tests, pattern):
+    names = [name for name in vars(CustomerHidePostgresTests) if name.startswith("test_")]
+    return unittest.TestSuite(CustomerHidePostgresTests(name) for name in names)
+
+
 if __name__ == "__main__":
     unittest.main()
