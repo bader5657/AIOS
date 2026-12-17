@@ -853,6 +853,20 @@ class _Transaction:
             (token,),
         )
 
+    def finish_count_draft(self, token):
+        """A `catat stok` preview, saved: closed and marked so Simpan or Batal pressed again says so.
+
+        Its lines are product movements, not a stock count, so it has no count_id and is closed as
+        superseded (0015 keeps 'consumed' for counts) with `saved` in its snapshot."""
+        result = self.connection.execute(
+            """UPDATE stock_count_confirmations SET state = 'superseded',
+                      snapshot = snapshot || '{"saved": true}'::jsonb
+               WHERE token = %s AND state = 'pending' AND expires_at > clock_timestamp()""",
+            (token,),
+        )
+        if result.rowcount != 1:
+            raise RuntimeError("confirmation expired during persistence")
+
     def lock_stock(self, material_ids):
         """{material_id (str): stock} of the active materials among these, locked."""
         rows = self.connection.execute(

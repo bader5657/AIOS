@@ -68,6 +68,23 @@ class ProductStockPostgresTests(ProductCostsPostgresTests):
         self.assertEqual(self.query("SELECT stock_qty FROM material_stock WHERE name = 'Lem Pelangi'"),
                          [(Decimal(4),)])
 
+    def test_catat_stok_one_form_records_production_and_purchase_and_only_the_right_lines(self):
+        self.stock()
+        self.say(OWNER, FORM)
+        self.say(OWNER, "Produk:\nNama: Produk Uji Beli\nBeli jadi: 2.500")
+        how, form = self.counts.handle(OWNER, 89, "catat stok")
+        self.assertEqual(form.text, "Catat stok:\nBox Nasi:\nProduk Uji Beli:")
+        preview = self.counts.handle(OWNER, 90, "Catat stok:\nBox Nasi: 20\nProduk Uji Beli: 5\nTidak Ada: 1")[0]
+        self.assertIn("Perlu diperbaiki", preview.text)
+        (saved,) = self.counts.press(OWNER, preview.buttons[0][1])
+        self.assertTrue(saved.text.startswith("✅ Catat stok tersimpan"))
+        self.assertIn("sudah tersimpan", self.counts.press(OWNER, preview.buttons[0][1])[0].text)
+        self.assertEqual(self.query("SELECT p.name, m.kind, m.quantity_delta FROM product_stock_movements m "
+                                    "JOIN products p USING (product_id) ORDER BY p.name"),
+                         [("Box Nasi", "PRODUCTION", 20), ("Produk Uji Beli", "PURCHASE", 5)])
+        self.assertEqual(self.query("SELECT state, snapshot->>'saved', count_id FROM stock_count_confirmations"),
+                         [("superseded", "true", None)])
+
     def test_a_count_is_refused_after_production_and_the_role_is_add_only(self):
         self.stock()
         self.say(OWNER, FORM)

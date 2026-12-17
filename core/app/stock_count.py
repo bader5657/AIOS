@@ -35,6 +35,8 @@ from core.app.goods_receipt import (
     LOW_STOCK_HEADING, ROLE_NAMES, _access, _positive_id, low_stock, low_stock_lines, operator_reference,
 )
 from core.app.goods_receipt_form import UNITS, _quantity, quantity_text
+from core.app import product_names, stock_entry
+from core.app.product_stock import NOT_READY as PRODUCTS_NOT_READY, _kodi, product_kinds, record_line
 from core.app.product_units import UnitError, parse_amount
 
 START = "sisa bahan"
@@ -80,6 +82,10 @@ def input_kind(text):
     if type(text) is not str:
         return None
     command = " ".join(text.split()).casefold()
+    if stock_entry.is_command(text):
+        return "entry"
+    if stock_entry.is_form(text):
+        return "entry_form"
     if command == START:
         return "start"
     if command == UPDATE:
@@ -180,6 +186,12 @@ class StockCount:
         with self._transactions() as tx:
             if _access(tx, actor.user_id) is None:
                 return [Reply(actor.chat_id, DENIED)]
+            if kind in ("entry", "entry_form") and not self._with_products(tx):
+                return [Reply(actor.chat_id, PRODUCTS_NOT_READY)]
+            if kind == "entry":
+                return self._entry_form(tx, actor)
+            if kind == "entry_form":
+                return self._entry_prepare(tx, actor, message_id, text)
             if kind in ("start", "update"):
                 return self._start(tx, actor, kind == "update" and self._with_products(tx))
             if kind == "cancel":
@@ -225,12 +237,83 @@ class StockCount:
         row = tx.count_draft(token)
         if row is None or (row["owner_id"], row["chat_id"]) != (actor.user_id, actor.chat_id):
             return [Reply(actor.chat_id, "Konfirmasi tidak valid.")]
-        if row["state"] == "consumed":
-            return [Reply(actor.chat_id, "Sisa bahan ini sudah tersimpan; tidak bisa dibatalkan.")]
+        entry = row["snapshot"].get("kind") == "entry"
+        if row["state"] == "consumed" or row["snapshot"].get("saved"):
+            return [Reply(actor.chat_id, ("Catat stok" if entry else "Sisa bahan")
+                          + " ini sudah tersimpan; tidak bisa dibatalkan.")]
         if row["state"] != "pending":
             return [Reply(actor.chat_id, "Pratinjau ini sudah tidak berlaku.")]
         tx.cancel_count_draft(token)
-        return [Reply(actor.chat_id, "Laporan sisa bahan dibatalkan.")]
+        return [Reply(actor.chat_id, "Catat stok dibatalkan." if entry else "Laporan sisa bahan dibatalkan.")]
+
+    @staticmethod
+    def _entry_form(tx, actor):
+        """The cara, then one form with every registered product, each its own message."""
+        form, omitted = stock_entry.build_form([row[1] for row in tx.product_stock()])
+        if form is None:
+            return [Reply(actor.chat_id, stock_entry.NO_PRODUCTS)]
+        return [Reply(actor.chat_id, stock_entry.HOW + product_names.left_out(omitted)), Reply(actor.chat_id, form)]
+
+    @staticmethod
+    def _entry_prepare(tx, actor, message_id, text):
+        if message_id <= tx.last_count_message_id(actor.user_id):
+            return [Reply(actor.chat_id, "Form lama tidak berlaku; ketik catat stok untuk form baru.")]
+        if len(text) > FORM_LIMIT:
+            return [Reply(actor.chat_id, f"Form terlalu panjang (paling banyak {FORM_LIMIT} huruf).")]
+        tx.supersede_count_drafts(actor.user_id)
+        units = tx.product_units() if tx.units_ready() else {}
+        good, bad = stock_entry.parse_entry(text, tx.product_stock(), product_kinds(tx), units)
+        fix = stock_entry.fix_lines(bad)
+        if not good:
+            if not fix:
+                return [Reply(actor.chat_id, "Belum ada jumlah yang diisi. Tulis jumlah di belakang nama produk.")]
+            return [Reply(actor.chat_id, _cut("Tidak ada yang bisa dicatat.\nPerlu diperbaiki:\n" + "\n".join(fix),
+                                              note="dipendekkan; perbaiki baris di atas dulu"))]
+        now = tx.clock()
+        row = dict(token=secrets.token_hex(24), owner_id=actor.user_id, chat_id=actor.chat_id,
+                   message_id=message_id, snapshot={"kind": "entry", "lines": good, "unsaved": len(bad)},
+                   created_at=now, expires_at=now + timedelta(minutes=10))
+        tx.add_count_draft(row)
+        parts = ["Periksa catat stok:", "Akan dicatat:"] + stock_entry.preview_lines(good)
+        if fix:
+            parts += ["", "Perlu diperbaiki (tidak ikut disimpan; kirim lagi setelah dibetulkan):"] + fix
+        parts += ["", "Berlaku 10 menit. Simpan hanya mencatat bagian Akan dicatat."]
+        return [Reply(actor.chat_id, _cut("\n".join(parts)), (("✅ Simpan", "sb:" + row["token"]),
+                                                               ("❌ Batal", "sbx:" + row["token"])))]
+
+    def _entry_confirm(self, tx, actor, row, access):
+        lines = row["snapshot"]["lines"]
+        if not self._with_products(tx):
+            return [Reply(actor.chat_id, "Pratinjau tidak berlaku lagi; ketik catat stok untuk form baru.")]
+        products = {str(product[0]): product for product in tx.product_stock()}
+        active = tx.lock_product_stock([line["product_id"] for line in lines])
+        if any(line["product_id"] not in active or line["product_id"] not in products
+               or products[line["product_id"]][4] != line.get("bundle") for line in lines):
+            tx.supersede_count_drafts(actor.user_id)
+            return [Reply(actor.chat_id, "Ada produk yang dihapus atau isi ikatnya diubah sejak pratinjau. "
+                                         "Tidak ada yang disimpan. Ketik catat stok untuk form baru.")]
+        reference, kodi = operator_reference(actor.user_id), _kodi(tx)
+        shown = {kind: [] for kind, _ in stock_entry.GROUPS}
+        for line in lines:
+            product = products[line["product_id"]]
+            amount = (line["pieces"], line["unit"], line["size"], Decimal(line["count"]))
+            price = None if line["price"] is None else Decimal(line["price"])
+            shown[line["kind"]].append(record_line(tx, line["kind"], product, amount, price, line["price_unit"],
+                                                   reference, kodi))
+        tx.finish_count_draft(row["token"])
+        body = []
+        for kind, title in stock_entry.GROUPS:
+            if shown[kind]:
+                body += [title] + shown[kind]
+        body = _cut("\n".join(body))
+        text = "✅ Catat stok tersimpan:\n" + body + "\nKetik stok barang untuk melihat semua. Salah angka: update stok."
+        if row["snapshot"].get("unsaved"):
+            text += f"\n{row['snapshot']['unsaved']} baris yang perlu diperbaiki tidak ikut disimpan."
+        replies = [Reply(actor.chat_id, text)]
+        role, name, owner_id = access
+        if role != "owner":
+            replies.append(Reply(owner_id, f"ℹ️ {name} ({ROLE_NAMES[role]}) mencatat stok barang jadi:\n" + body))
+        return replies
 
     @staticmethod
     def _start(tx, actor, with_products=False):
@@ -291,10 +374,16 @@ class StockCount:
         row = tx.count_draft(token)
         if row is None or (row["owner_id"], row["chat_id"]) != (actor.user_id, actor.chat_id):
             return [Reply(actor.chat_id, "Konfirmasi tidak valid.")]
-        if row["state"] == "consumed":
+        entry = row["snapshot"].get("kind") == "entry"
+        if row["state"] == "consumed" or row["snapshot"].get("saved"):
+            if entry:
+                return [Reply(actor.chat_id, "Catat stok ini sudah tersimpan. Ketik stok barang untuk melihat stok.")]
             return [Reply(actor.chat_id, "Sisa bahan ini sudah tersimpan. Ketik stok untuk melihat stok.")]
         if row["state"] != "pending" or tx.clock() >= row["expires_at"]:
-            return [Reply(actor.chat_id, "Pratinjau tidak berlaku lagi; ketik sisa bahan untuk form baru.")]
+            return [Reply(actor.chat_id, "Pratinjau tidak berlaku lagi; ketik "
+                                         + ("catat stok" if entry else "sisa bahan") + " untuk form baru.")]
+        if entry:
+            return self._entry_confirm(tx, actor, row, access)
         lines = row["snapshot"]["lines"]
         current = tx.lock_stock([line["material_id"] for line in lines if "material_id" in line])
         if any("product_id" in line for line in lines):
@@ -329,6 +418,13 @@ class StockCount:
             text += low
             replies.append(Reply(owner_id, text))
         return replies
+
+
+def _cut(text, budget=REPLY_BUDGET, note="dipendekkan; semua baris Akan dicatat tetap ikut disimpan"):
+    """One Telegram message; a preview cut short still saves every line of Akan dicatat."""
+    if len(text) <= budget:
+        return text
+    return text[:budget].rsplit("\n", 1)[0] + f"\n... ({note})"
 
 
 def _line_text(line):

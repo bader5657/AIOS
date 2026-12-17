@@ -166,6 +166,16 @@ def form_names(kind, products, materials):
             if product_names.is_purchase(row[5], materials.get(row[0], 0)) == purchase]
 
 
+def product_kinds(tx):
+    """{product_id: 'PRODUCTION' or 'PURCHASE'} from the product list: bought ready-made is a buy price
+    and no materials, as `produk` shows it."""
+    materials = {}
+    for line in tx.product_lines():
+        materials[line[0]] = materials.get(line[0], 0) + 1
+    return {row[0]: "PURCHASE" if product_names.is_purchase(row[5], materials.get(row[0], 0)) else "PRODUCTION"
+            for row in tx.products()}
+
+
 def build_form(kind, names):
     """(`Produksi:` then one `<nama>:` per product, to fill in; products left out); (None, 0) when none."""
     if not names:
@@ -183,6 +193,32 @@ def _kodi(tx):
     if not tx.units_ready():
         return set()
     return {product_id for product_id, (sale, buy, _) in tx.product_units().items() if "kodi" in (sale, buy)}
+
+
+def record_line(tx, kind, product, amount, price, price_unit, reference, kodi=frozenset()):
+    """Add one product's production or purchase to its stock (and a purchase price as its buy price);
+    the line shown for it. product: (product_id, name, ..., pieces in an ikat at [4])."""
+    product_id, name, bundle = product[0], product[1], product[4]
+    pieces, unit, size, count = amount
+    units = tx.units_ready()
+    kept = None
+    if price is not None:
+        kept = price_basis(price, price_unit, amount, bundle)
+        if not units:  # before migration 0026 a price is kept per piece
+            kept = (rounded(kept[0] / kept[2]), "pcs", 1)
+    if kept is not None and units:
+        _, after = tx.add_product_stock(product_id, kind, pieces, kept[0], reference,
+                                        price_unit=(kept[1], kept[2]))
+    else:
+        _, after = tx.add_product_stock(product_id, kind, pieces, kept and kept[0], reference)
+    written = (pieces_text(pieces) if unit == "pcs" else units_text(count, unit, size) if size == 1
+               else f"{units_text(count, unit, size)} = {pieces_text(pieces)}")
+    line = f"- {name}: +{written} → stok {pieces_text(after, bundle, unit == 'kodi' or product_id in kodi)}"
+    if price is not None:
+        line += f" (harga {rupiah(price)} per {price_unit})"
+        if kind == "PURCHASE" and tx.costs_ready():
+            tx.set_buy_price(product_id, kept[0], kept[1] if units else None)
+    return line
 
 
 class ProductStock:
@@ -250,30 +286,9 @@ class ProductStock:
         except FormError as error:
             return ProductStock._form(tx, actor, kind, error)
         reference = operator_reference(actor.user_id)
-        prices = kind == "PURCHASE" and tx.costs_ready()
-        units, kodi = tx.units_ready(), _kodi(tx)
-        shown = []
-        for product, amount, price, price_unit in rows:
-            product_id, name, bundle = product[0], product[1], product[4]
-            pieces, unit, size, count = amount
-            kept = None
-            if price is not None:
-                kept = price_basis(price, price_unit, amount, bundle)
-                if not units:  # before migration 0026 a price is kept per piece
-                    kept = (rounded(kept[0] / kept[2]), "pcs", 1)
-            if kept is not None and units:
-                _, after = tx.add_product_stock(product_id, kind, pieces, kept[0], reference,
-                                                price_unit=(kept[1], kept[2]))
-            else:
-                _, after = tx.add_product_stock(product_id, kind, pieces, kept and kept[0], reference)
-            written = (pieces_text(pieces) if unit == "pcs" else units_text(count, unit, size) if size == 1
-                       else f"{units_text(count, unit, size)} = {pieces_text(pieces)}")
-            line = f"- {name}: +{written} → stok {pieces_text(after, bundle, unit == 'kodi' or product_id in kodi)}"
-            if price is not None:
-                line += f" (harga {rupiah(price)} per {price_unit})"
-                if prices:
-                    tx.set_buy_price(product_id, kept[0], kept[1] if units else None)
-            shown.append(line)
+        kodi = _kodi(tx)
+        shown = [record_line(tx, kind, product, amount, price, price_unit, reference, kodi)
+                 for product, amount, price, price_unit in rows]
         body = "\n".join(shown)
         replies = [Reply(actor.chat_id, f"✅ {TITLES[kind]} tercatat:\n{body}\n"
                                         "Ketik stok barang untuk melihat semua. Salah angka: update stok.")]
