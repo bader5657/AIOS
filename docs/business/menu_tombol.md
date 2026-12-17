@@ -86,7 +86,7 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 | Bagian | Menu | Tambah | Ubah | Hapus |
 |---|---|---|---|---|
 | 📦 Stok | Stok bahan | arahkan ke barang masuk | update stok (ada) | baru |
-| 📦 Stok | Stok barang jadi | satu form produksi / beli jadi (ada) | update stok (ada) | baru |
+| 📦 Stok | Stok barang jadi | `catat stok` satu form (ada) | update stok (ada) | baru |
 | 📦 Stok | Catatan produksi dan beli jadi | ada | baru | baru (batal catatan) |
 | 📦 Stok | Batas stok bahan | ada | ada | baru |
 | 📦 Stok | Pemakaian bahan | arahkan | arahkan | arahkan |
@@ -140,7 +140,7 @@ proyek Keuangan. Satu PR per tahap, Owner yang merge dan memasang.
   - Sebelum migrasi 0033 dipasang: riwayat tetap jalan, hapus / ubah
     menjawab "belum dipasang di server (migrasi 0033)".
 - Bagian Stok lain: Stok bahan (Lihat `stok`, Ubah `sisa bahan`), Stok barang
-  jadi (Lihat `stok barang`, Ubah `update stok`), Batas stok (Lihat `batas`,
+  jadi (Lihat `stok barang`, Tambah `catat stok` satu form, Ubah `update stok`), Batas stok (Lihat `batas`,
   Tambah/Ubah `atur batas`, Hapus = tulis 0), Pemakaian (Lihat `pemakaian`).
 
 Pemasangan di server (Owner):
