@@ -154,7 +154,8 @@ class PostgresGoodsReceiptTransactions:
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR EXISTS (SELECT 1 FROM pg_attribute a
                                  WHERE a.attrelid = to_regclass('sales_payments') AND a.attnum > 0
-                                   AND NOT a.attisdropped AND a.attname <> 'paid_on'
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('paid_on', 'cancelled_at', 'cancelled_by_actor_reference')
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       OR COALESCE(has_table_privilege(current_user, to_regclass('sales_changes'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
@@ -1278,12 +1279,52 @@ class _Transaction:
             (order_id,),
         ).fetchall()
 
-    def sales_payments_of(self, order_id):
-        """(amount, method, paid_on) of an order's payments, oldest first."""
+    def payment_cancel_ready(self):
+        """Whether migration 0035 (hapus pembayaran) is applied."""
         return self.connection.execute(
-            "SELECT amount, method, paid_on FROM sales_payments WHERE order_id = %s ORDER BY created_at",
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'sales_payments' "
+            "AND column_name = 'cancelled_at')").fetchone()[0]
+
+    def _live_payment(self, alias="p"):
+        """The SQL that leaves out cancelled payments (0035); empty before the migration."""
+        return f" AND {alias}.cancelled_at IS NULL" if self.payment_cancel_ready() else ""
+
+    def sales_payments_of(self, order_id):
+        """(amount, method, paid_on) of an order's live payments, oldest first."""
+        return self.connection.execute(
+            "SELECT amount, method, paid_on FROM sales_payments p WHERE order_id = %s"
+            f"{self._live_payment()} ORDER BY created_at",
             (order_id,),
         ).fetchall()
+
+    def recent_sales_payments(self, limit):
+        """Live payments on live orders, newest first: (payment_id, order_number, customer, amount, method,
+        paid_on)."""
+        return self.connection.execute(
+            f"""SELECT p.payment_id, o.order_number, c.name, p.amount, p.method, p.paid_on
+               FROM sales_payments p JOIN sales_orders o USING (order_id) JOIN customers c USING (customer_id)
+               WHERE o.cancelled_at IS NULL{self._live_payment()}
+               ORDER BY p.paid_on DESC, p.created_at DESC LIMIT %s""",
+            (limit,),
+        ).fetchall()
+
+    def sales_payment(self, payment_id):
+        """One payment, locked, as a dict with its order and customer; None if there is none."""
+        return self._one(
+            """SELECT p.payment_id, p.order_id, o.order_number, c.name AS customer, c.city, p.amount, p.method,
+                      p.paid_on, p.cancelled_at IS NOT NULL AS cancelled, o.cancelled_at IS NOT NULL AS order_cancelled
+               FROM sales_payments p JOIN sales_orders o USING (order_id) JOIN customers c USING (customer_id)
+               WHERE p.payment_id = %s FOR UPDATE OF p""",
+            (payment_id,),
+        )
+
+    def cancel_sales_payment(self, payment_id, actor_reference):
+        """Mark a live payment cancelled; False if it already is."""
+        return self.connection.execute(
+            "UPDATE sales_payments SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s "
+            "WHERE payment_id = %s AND cancelled_at IS NULL RETURNING 1",
+            (actor_reference, payment_id),
+        ).fetchone() is not None
 
     SUMMARY_FIELDS = ("number", "customer", "city", "customer_id", "order_date", "tempo_days", "direct",
                       "total", "paid", "ordered", "delivered")
@@ -1292,11 +1333,12 @@ class _Transaction:
         """One dict per order that is not cancelled, newest first: SUMMARY_FIELDS. limit None: all of them
         (piutang and the report's totals must not miss an old unpaid order)."""
         amount = "round(unit_quantity * unit_price)" if self.units_ready() else "quantity * unit_price"
+        live = self._live_payment()
         rows = self.connection.execute(
             f"""SELECT o.order_number, c.name, c.city, o.customer_id, o.order_date, o.tempo_days, o.direct,
                       (SELECT COALESCE(sum({amount}), 0) FROM sales_order_lines l
                        WHERE l.order_id = o.order_id),
-                      (SELECT COALESCE(sum(amount), 0) FROM sales_payments p WHERE p.order_id = o.order_id),
+                      (SELECT COALESCE(sum(amount), 0) FROM sales_payments p WHERE p.order_id = o.order_id{live}),
                       (SELECT COALESCE(sum(quantity), 0) FROM sales_order_lines l
                        WHERE l.order_id = o.order_id)::integer,
                       (SELECT COALESCE(sum(n.quantity), 0) FROM sales_note_lines n JOIN sales_notes s USING (note_id)
@@ -1364,9 +1406,9 @@ class _Transaction:
     def sales_payments_between(self, start, end):
         """(method, total, count) of the payments, on orders not cancelled, whose day is in [start, end)."""
         return self.connection.execute(
-            """SELECT p.method, sum(p.amount), count(*)::integer
+            f"""SELECT p.method, sum(p.amount), count(*)::integer
                FROM sales_payments p JOIN sales_orders o USING (order_id)
-               WHERE o.cancelled_at IS NULL AND p.paid_on >= %s AND p.paid_on < %s
+               WHERE o.cancelled_at IS NULL AND p.paid_on >= %s AND p.paid_on < %s{self._live_payment()}
                GROUP BY p.method ORDER BY p.method""",
             (start, end),
         ).fetchall()
@@ -1447,8 +1489,8 @@ class _Transaction:
     def sales_payment_rows(self, order_id):
         """(payment_id, amount, method, paid_on) of an order's payments, oldest first, locked."""
         return self.connection.execute(
-            "SELECT payment_id, amount, method, paid_on FROM sales_payments WHERE order_id = %s "
-            "ORDER BY created_at FOR UPDATE",
+            "SELECT payment_id, amount, method, paid_on FROM sales_payments p WHERE order_id = %s"
+            f"{self._live_payment()} ORDER BY created_at FOR UPDATE",
             (order_id,),
         ).fetchall()
 
@@ -1823,8 +1865,8 @@ class _Transaction:
                              WHERE e.to_wallet_id = w.wallet_id AND e.cancelled_at IS NULL), 0)
                  + COALESCE((SELECT sum(p.amount) FROM sales_payments p JOIN sales_orders o USING (order_id)
                              WHERE p.method = w.sales_method AND o.cancelled_at IS NULL
-                               AND p.paid_on >= w.opened_on), 0)
-               FROM finance_wallets w""").fetchall())
+                               AND p.paid_on >= w.opened_on{live}), 0)
+               FROM finance_wallets w""".replace("{live}", self._live_payment())).fetchall())
 
     def finance_expenses_between(self, start, end):
         """Sum of live OUT entries of usaha categories except bahan baku (bought through purchases) and
@@ -1887,7 +1929,7 @@ class _Transaction:
             """SELECT p.method, sum(p.amount) FROM sales_payments p
                JOIN sales_orders o USING (order_id) JOIN finance_wallets w ON w.sales_method = p.method
                WHERE o.cancelled_at IS NULL AND p.paid_on >= %s AND p.paid_on < %s AND p.paid_on >= w.opened_on
-               GROUP BY 1""", (start, end)).fetchall()
+               {live} GROUP BY 1""".replace("{live}", self._live_payment()), (start, end)).fetchall()
 
     def add_finance_wallet(self, name, kind, opening, opened_on, actor_reference):
         return self.connection.execute(
@@ -1994,8 +2036,8 @@ class _Transaction:
                                AND e.entry_date < %(day)s), 0)
                  + COALESCE((SELECT sum(p.amount) FROM sales_payments p JOIN sales_orders o USING (order_id)
                              WHERE p.method = w.sales_method AND o.cancelled_at IS NULL
-                               AND p.paid_on >= w.opened_on AND p.paid_on < %(day)s), 0)
-               FROM finance_wallets w WHERE w.wallet_id = %(wallet)s""",
+                               AND p.paid_on >= w.opened_on AND p.paid_on < %(day)s{live}), 0)
+               FROM finance_wallets w WHERE w.wallet_id = %(wallet)s""".replace("{live}", self._live_payment()),
             {"day": day, "wallet": wallet_id}).fetchone()[0]
 
     def finance_typed_count(self, wallet_id, start, end):
@@ -2016,8 +2058,8 @@ class _Transaction:
     def finance_sales_payments(self, start, end):
         """(paid on, amount, method) of sales payments of live orders paid in [start, end)."""
         return self.connection.execute(
-            """SELECT p.paid_on, p.amount, p.method FROM sales_payments p JOIN sales_orders o USING (order_id)
-               WHERE o.cancelled_at IS NULL AND p.paid_on >= %s AND p.paid_on < %s
+            f"""SELECT p.paid_on, p.amount, p.method FROM sales_payments p JOIN sales_orders o USING (order_id)
+               WHERE o.cancelled_at IS NULL AND p.paid_on >= %s AND p.paid_on < %s{self._live_payment()}
                ORDER BY p.paid_on""", (start, end)).fetchall()
 
     def add_finance_import(self, wallet_id, period, account_tail, opening, closing, credit, debit, count,

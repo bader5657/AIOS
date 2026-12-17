@@ -130,8 +130,7 @@ OBJECTS = {
         "l": cmd("piutang"),
         "t": cmd("bayar"),
         "u": cmd("ubah tanggal"),
-        "h": info("Hapus pembayaran sedang dibuat (perlu pemasangan khusus di server). Tanggal pembayaran "
-                  "yang salah: 🧾 Pembayaran → ✏️ Ubah."),
+        "h": cmd("hapus pembayaran"),
     }),
     "pelanggan": ("👥 Pelanggan", {
         "l": cmd("pelanggan"),
