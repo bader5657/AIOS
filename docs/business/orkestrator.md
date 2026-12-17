@@ -136,9 +136,19 @@ pertanyaan umum tetap "belum tersedia".
   Nomor rekening (angka sesudah "rek"/"va" atau 10 digit ke atas), telepon, dan alamat tetap diganti •••.
   "Maksud Anda" untuk Admin (tanpa tombol Jalankan) dan jawaban Router lainnya tetap menyembunyikan nominal.
 - Syarat Owner: nominal hanya boleh tampil bila pembacaannya tetap di server. Karena itu kalimat yang memuat
-  kata uang **atau angka mirip nominal** (mis. 1.500 atau angka 4 digit ke atas, juga sesudah diganti
+  kata uang **atau angka mirip nominal** (mis. 1.500, angka 4 digit ke atas, atau angka sesudah dp,
+  diskon, total, ongkos, dan sejenisnya; juga sesudah diganti
   ingatan) hanya dibaca AI lokal, tidak pernah dikirim ke Claude. Tanggal seperti 03-12-2026 saja tidak
   dihitung. "Maksud Anda" dikirim lewat Telegram ke Owner, sama seperti kalimat yang Owner ketik sendiri.
+
+## Tambahan Owner 2026-12-17: "Ubah" tanpa nama
+
+- Bila Otak hanya menemukan **satu** tindakan yang mungkin, tindakan itu langsung dijalankan (tanpa
+  "Pilih salah satu" berisi satu pilihan). Perubahan data tetap lewat Jalankan/Batal milik Owner.
+- `ubah pelanggan` tanpa nama: modul Penjualan menampilkan pelanggan sebagai tombol (paling banyak 30,
+  sisanya diketik `ubah pelanggan <nama>`). Tekan satu, form ubahnya dikirim. Hanya Owner dan Admin,
+  daftar hanya bisa dipakai orangnya sendiri, sekali tekan, berlaku 15 menit. Ini langkah modul sesudah
+  tindakan dipilih, bukan pilihan tebakan Otak (aturan PR 461 tetap berlaku untuk Otak).
 
 ## Uji Router di server tanpa Telegram (Owner 2026-12-17)
 

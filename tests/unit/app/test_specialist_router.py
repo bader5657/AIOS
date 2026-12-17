@@ -310,11 +310,12 @@ class OwnerDecision4ClaudeFirstLocalFallback(RouterTestCase):
         # Owner 2026-12-17: amounts are shown in "Maksud Anda" only because they are read on this server.
         chain, claude, local = self.chain(answer(perintah=["piutang"]))
         router, _ = self.router(None, model=chain)
-        for sentence in ("pesanan P-1 dp 9.999", "P-1 tambah 99999", "P-1 sudah 9999"):
+        for sentence in ("pesanan P-1 dp 9.999", "P-1 tambah 99999", "P-1 sudah 9999", "P-1 dp 500",
+                         "P-1 diskon 50", "P-2 panjar: 75", "P-1 totalnya 500", "diskonnya 50"):
             self.assertFalse(private_sentence(sentence), sentence)  # no money word: the old check missed it
             self.think(router, sentence)
         self.assertEqual(claude.asked, [])
-        self.assertEqual(len(local.asked), 3)
+        self.assertEqual(len(local.asked), 8)
 
     def test_a_date_alone_still_goes_to_claude(self):
         chain, claude, local = self.chain(answer(perintah=["piutang"]))
@@ -517,6 +518,21 @@ class FormAndChoiceRevisionTests(RouterTestCase):
         advice = self.think(router, "saran promosi")[0].replies[0].text
         self.assertNotIn("99rb", advice)
         self.assertNotIn("0899", advice)
+
+
+class SingleChoiceTests(RouterTestCase):
+    """Owner 2026-12-17: "Ubah" alone gave "Pilih salah satu" with one choice; one action is no choice."""
+
+    def test_one_possible_action_is_run_at_once(self):
+        router, _ = self.router(answer("tidak_jelas", pilihan=["ubah pelanggan"]))
+        outcome, _ = self.think(router, "Ubah")
+        self.assertEqual(outcome.runs, ("ubah pelanggan",))
+        self.assertNotIn(CHOOSE, outcome.replies[0].text)
+
+    def test_two_actions_still_ask(self):
+        router, _ = self.router(answer("tidak_jelas", pilihan=["ubah pelanggan", "pelanggan"]))
+        outcome, _ = self.think(router, "Ubah")
+        self.assertIn(CHOOSE, outcome.replies[0].text)
 
 
 class ShowAmountToOwnerTests(RouterTestCase):

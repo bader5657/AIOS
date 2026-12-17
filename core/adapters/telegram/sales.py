@@ -20,7 +20,7 @@ from core.adapters.telegram.products import DISABLED, products_enabled
 from core.app.customer_registration import Actor
 from core.app.goods_export import Document
 from core.app.goods_receipt_photo import MAX_PHOTO_BYTES, TooManyItems
-from core.app.sales import CANCEL, CONFIRM, HIDE, HIDE_CANCEL, Sales, command_kind, photo_kind
+from core.app.sales import CANCEL, CONFIRM, HIDE, HIDE_CANCEL, PICK, Sales, command_kind, photo_kind
 from core.app.sales_photo import MAX_LINES, SALES_READING_INSTRUCTIONS, SALES_READING_SCHEMA, form_from_sales_reading
 
 PHOTO_DISABLED = "Membaca foto belum diaktifkan. Ketik pesanan untuk cara menulis form."
@@ -187,7 +187,7 @@ async def _read_photo_steps(message, source, actor, sales, reader, memory=None):
 async def handle_sales_callback(update, sales):
     query = getattr(update, "callback_query", None)
     data = getattr(query, "data", None)
-    if type(data) is not str or not any(p.fullmatch(data) for p in (CONFIRM, CANCEL, HIDE, HIDE_CANCEL)):
+    if type(data) is not str or not any(p.fullmatch(data) for p in (CONFIRM, CANCEL, PICK, HIDE, HIDE_CANCEL)):
         return False
     await query.answer()
     message, user = query.message, query.from_user
