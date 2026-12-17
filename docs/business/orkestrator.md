@@ -67,10 +67,22 @@ Proyek "AIOS – Otak" di Duet tidak dipakai sebagai router; itu tetap tempat ra
 
 ## Yang belum diputuskan
 
-0. Perilaku Brain (UNRESOLVED di dokumen layer) harus diputuskan dulu sebelum R1b.
+0. Perilaku Brain sudah diputuskan untuk R1b (lihat "Keputusan Owner 2026-12-17"), kecuali Chief of Staff (nomor 6).
 
 1. Apakah Specialist Router menampilkan satu jawaban gabungan, atau langsung
    jawaban dari agent yang dipilih?
 2. Apakah Pengarah (PR #423) dibuka lagi sebagai bagian dari R1e?
 3. Apakah Keuangan boleh menjadi agent kedua sebelum Admin usaha selesai
    diuji di server?
+
+## Keputusan Owner (2026-12-17) untuk R1b
+
+1. **Jawaban gabungan.** Bila pertanyaan menyentuh dua bagian (misalnya stok dan keuangan), satu jawaban gabungan yang ditampilkan.
+2. **Hanya Owner** yang boleh mengubah data lewat Specialist Router. Admin tidak. Bisa dibahas lagi nanti.
+3. **Setuju: paling banyak 4 pilihan** bila Router tidak yakin.
+4. **Teks: Claude dulu**, lalu AI lokal sebagai cadangan (sama seperti Otak sekarang).
+5. **Saran usaha dulu.** Pertanyaan umum bisa ditambahkan nanti.
+6. **Chief of Staff: belum diputuskan.** Owner belum memahami fungsinya; akan dijelaskan lebih dulu sebelum diputuskan.
+7. **Jawaban hanya ke Owner** untuk sekarang. Bisa dibahas lagi setelah sistem dinilai sudah baik.
+8. **Catatan keputusan:** jenis dan agent yang dipilih, tanpa nominal. Disetujui.
+9. **Ingatan (M2 dan M3) dibaca dulu** sebelum Router mengusulkan tindakan. Disetujui.
