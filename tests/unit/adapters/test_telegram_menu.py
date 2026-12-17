@@ -81,6 +81,13 @@ class MenuTests(unittest.IsolatedAsyncioTestCase):
             labels = [button.text for button in buttons(object_menu(key))]
             self.assertEqual(labels, ["📋 Lihat", "➕ Tambah", "✏️ Ubah", "🗑️ Hapus", "⬅️ Kembali"])
 
+    def test_sales_and_product_edits_are_buttons(self):
+        self.assertEqual(OBJECTS["pesanan"][1]["u"], ("cmd", "ubah pesanan"))
+        self.assertEqual(OBJECTS["pesanan"][1]["h"], ("cmd", "hapus pesanan"))
+        self.assertEqual(OBJECTS["produk"][1]["u"], ("cmd", "ubah produk"))
+        self.assertEqual(OBJECTS["produk"][1]["h"], ("cmd", "hapus produk"))
+        self.assertEqual(OBJECTS["hpp"][1]["h"], ("cmd", "hapus biaya"))
+
     def test_produksi_and_beli_jadi_are_separate_menus(self):
         stok = SECTIONS["stok"][2]
         self.assertLess(stok.index("produksi"), stok.index("beli_jadi"))

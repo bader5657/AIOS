@@ -34,7 +34,7 @@ from core.app.product_photo import drafts, loose_text
 from core.app.product_units import MAX_BUNDLE, SINGLE, UnitError, per_piece, price_text, rounded, split_price_unit
 
 HEADINGS = ("produk:", "produk baru:")
-HOW_COMMANDS = ("tambah produk", "ubah produk")
+HOW_COMMANDS = ("tambah produk",)  # bare "ubah produk" picks a product (record_edits.py)
 LABELS = {"nama": "name", "ukuran": "size", "harga jual": "price", "harga": "price", "bahan": "materials",
           "sambungan": "joining", "beli jadi": "buy", "harga beli": "buy", "kerja": "work",
           "isi ikat": "bundle", "isi coli": "bundle", "isi": "bundle"}
@@ -352,6 +352,33 @@ def detail(product, lines, show_price, work=(), units=None):
     return "\n".join(text)
 
 
+def _plain_number(value):
+    return format(Decimal(value).normalize(), ",f").replace(",", "#").replace(".", ",").replace("#", ".")
+
+
+def _form_price(price, unit):
+    if price is None:
+        return ""
+    return _plain_number(price) + ("" if unit in (None, "pcs") else f" per {unit}")
+
+
+def product_form(product, lines, work=(), units=None):
+    """The `Produk:` form of a saved product, filled in, for ubah produk (rencana M1b-2): sent back as it is,
+    it saves the same product. product: a products() row; lines / work: its product_lines() / product_work()
+    rows; units: (sale_unit, buy_unit, pieces in an ikat) with migration 0026."""
+    _, name, size, price, joining, buy = product
+    sale_unit, buy_unit, bundle = units or (None, None, None)
+    text = ["Produk:", f"Nama: {name}", f"Ukuran: {size or ''}", f"Harga jual: {_form_price(price, sale_unit)}",
+            f"Sambungan: {joining or ''}", f"Beli jadi: {_form_price(buy, buy_unit)}",
+            f"Isi ikat: {bundle or ''}", "Bahan:"]
+    for _, _, material, unit, out_count, qty in lines:
+        text.append(f"{material}; out {out_count}" if out_count is not None
+                    else f"{material}; {quantity_text(qty, unit)}")
+    text.append("Kerja:")
+    text += [f"{rate}; {pieces} per hari" for _, _, rate, _, pieces in work]
+    return "\n".join(text)
+
+
 def photo_caption(text):
     """Whether a photo caption (or a reply to a photo) asks to read a product list."""
     return type(text) is str and _key(text) == PHOTO_START
@@ -558,7 +585,8 @@ class Products:
             lines.append(line)
             size += 1 + len(line)
         lines.append("Ketik produk <nama> untuk melihat bahannya.")
-        return ["\n".join(lines) + ("\n\nTambah atau ubah produk: ketik tambah produk. Hapus produk: hapus produk <nama>"
+        return ["\n".join(lines) + ("\n\nTambah atau ubah produk: ketik tambah produk. Ubah produk: ubah produk. "
+                                     "Hapus produk: hapus produk"
                                      if decider else "")]
 
     def _detail(self, tx, product_id, role):

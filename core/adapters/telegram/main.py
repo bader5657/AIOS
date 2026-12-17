@@ -67,6 +67,11 @@ from core.adapters.telegram.transfer_proof import (
     handle_transfer_proof_callback,
 )
 from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
+from core.adapters.telegram.record_edits import (
+    configured_record_edits,
+    handle_record_edits,
+    handle_record_edits_callback,
+)
 from core.adapters.telegram.stock_records import (
     configured_stock_records,
     handle_stock_records,
@@ -148,6 +153,9 @@ async def route_business(update, context):
         return True
     # Before goods receipt: a bare "supplier" line would read as a form label.
     if await handle_suppliers(update, getattr(context, "bot_data", {}).get("suppliers")):
+        return True
+    # Bare ubah / hapus produk, pesanan, hapus biaya (M1b-2): buttons to pick from.
+    if await handle_record_edits(update, getattr(context, "bot_data", {}).get("record_edits")):
         return True
     # Before sisa bahan and goods receipt: the form has a "Bahan:" line.
     if await handle_products(update, getattr(context, "bot_data", {}).get("products"), reader):
@@ -330,6 +338,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await handle_stock_records_callback(update, getattr(context, "bot_data", {}).get("stock_records")):
         return
+    if await handle_record_edits_callback(update, getattr(context, "bot_data", {}).get("record_edits")):
+        return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_callback(update, registration):
         return
@@ -395,6 +405,7 @@ def main():
     app.bot_data["products"] = configured_products()
     app.bot_data["product_stock"] = configured_product_stock()
     app.bot_data["stock_records"] = configured_stock_records()
+    app.bot_data["record_edits"] = configured_record_edits()
     app.bot_data["sales"] = configured_sales()
     app.bot_data["admin_brain"] = configured_admin_brain()
     app.bot_data["choice_memory"] = configured_choice_memory()

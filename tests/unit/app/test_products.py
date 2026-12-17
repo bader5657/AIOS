@@ -205,7 +205,7 @@ class ProductsTests(unittest.TestCase):
 
     def test_add_command_sends_the_cara_then_the_form_alone(self):
         self.assertEqual(command_kind("tambah produk"), "how")
-        self.assertEqual(command_kind(" Ubah  Produk "), "how")
+        self.assertIsNone(command_kind(" Ubah  Produk "))  # a picker since M1b-2 (record_edits)
         for actor in (OWNER, ADMIN):
             self.assertEqual(self.text(actor, "tambah produk"), [HOW, TEMPLATE])
         self.assertNotIn("Nama:", HOW)
