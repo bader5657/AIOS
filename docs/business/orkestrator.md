@@ -136,7 +136,8 @@ pertanyaan umum tetap "belum tersedia".
   Nomor rekening (angka sesudah "rek"/"va" atau 10 digit ke atas), telepon, dan alamat tetap diganti •••.
   "Maksud Anda" untuk Admin (tanpa tombol Jalankan) dan jawaban Router lainnya tetap menyembunyikan nominal.
 - Syarat Owner: nominal hanya boleh tampil bila pembacaannya tetap di server. Karena itu kalimat yang memuat
-  kata uang **atau angka mirip nominal** (mis. 1.500 atau angka 4 digit ke atas, juga sesudah diganti
+  kata uang **atau angka mirip nominal** (mis. 1.500, angka 4 digit ke atas, atau angka sesudah dp,
+  diskon, total, ongkos, dan sejenisnya; juga sesudah diganti
   ingatan) hanya dibaca AI lokal, tidak pernah dikirim ke Claude. Tanggal seperti 03-12-2026 saja tidak
   dihitung. "Maksud Anda" dikirim lewat Telegram ke Owner, sama seperti kalimat yang Owner ketik sendiri.
 

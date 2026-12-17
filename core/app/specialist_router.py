@@ -167,6 +167,9 @@ def hide(text):
 
 _DATE = re.compile(r"\b[0-9]{1,2}[-/.][0-9]{1,2}[-/.][0-9]{2,4}\b")
 _NUMBER = re.compile(r"\b[0-9]{1,3}(?:[.,][0-9]{3})+\b|\b[0-9]{4,}\b")
+# A number after a money word that finance.private_sentence does not know (dp 500, diskon 50).
+_AMOUNT_WORD = re.compile(r"\b(?:dp|uang\s+muka|panjar|nominal|sebesar|senilai|total|potongan|diskon|ongkos|"
+                          r"tarif|nilai|dibayarkan|setor|setoran)[a-z]*\W{0,3}[0-9]", re.IGNORECASE)  # totalnya 500
 
 
 def stays_here(sentence):
@@ -175,7 +178,8 @@ def stays_here(sentence):
     A date such as 03-12-2026 alone does not count."""
     if type(sentence) is not str:
         return False
-    return finance.private_sentence(sentence) or _NUMBER.search(_DATE.sub(" ", sentence)) is not None
+    return (finance.private_sentence(sentence) or _AMOUNT_WORD.search(sentence) is not None
+            or _NUMBER.search(_DATE.sub(" ", sentence)) is not None)
 
 
 def hide_private(text):
