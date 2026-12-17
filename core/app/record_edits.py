@@ -13,6 +13,9 @@ shows the records as buttons, so nothing has to be typed:
 - `ubah pesanan`: the same cancellation, then the order form filled in with
   the old customer, day, tempo and lines, to send again with the changes.
 - `hapus biaya` (Owner): pick a cost, then Ya, as `biaya <nama>: 0` does.
+- `hapus pembayaran` / `hapus bayar` (migration 0035): pick one of the newest
+  payments, then Ya. It is cancelled, never deleted, and no longer counts as
+  paid nor goes into a wallet's balance.
 
 The Owner and Admins change products and orders; the Owner is told when an
 Admin does. Every press is checked again against the database: the buttons
@@ -31,14 +34,17 @@ from core.app import products as product_module
 from core.app import sales as sales_module
 
 COMMANDS = {"ubah produk": ("p", "u"), "hapus produk": ("p", "h"), "ubah pesanan": ("o", "u"),
-            "hapus pesanan": ("o", "h"), "hapus biaya": ("c", "h")}
+            "hapus pesanan": ("o", "h"), "hapus biaya": ("c", "h"), "hapus pembayaran": ("b", "h"),
+            "hapus bayar": ("b", "h")}
 SHOW = re.compile(r"ubah produk (?P<name>.+)")
 # me:<object>:<action>:<id>: a record picked; mec: the same after Ya. Products and costs by UUID, orders by number.
-PICK = re.compile(r"me:([poc]):([hu]):([0-9a-f]{32}|[0-9]{1,7})")
-CONFIRM = re.compile(r"mec:([poc]):([hu]):([0-9a-f]{32}|[0-9]{1,7})")
+PICK = re.compile(r"me:([pocb]):([hu]):([0-9a-f]{32}|[0-9]{1,7})")
+CONFIRM = re.compile(r"mec:([pocb]):([hu]):([0-9a-f]{32}|[0-9]{1,7})")
 KEEP = "men"
 MAX_PICK = 40
 ORDER_PICK = 15
+PAYMENT_PICK = 15
+PAYMENT_NOT_READY = "Hapus pembayaran belum dipasang di server (migrasi 0035)."
 DECIDERS = {"owner", "admin"}
 ONLY_DECIDERS = "Hanya Owner dan Admin yang bisa mengubah atau menghapus {what}."
 ONLY_OWNER = "Hanya Owner yang bisa mengatur biaya."
@@ -113,6 +119,8 @@ class RecordEdits:
                 return self._pick_product(tx, actor, action)
             if kind == "o":
                 return self._pick_order(tx, actor, action)
+            if kind == "b":
+                return self._pick_payment(tx, actor)
             return self._pick_cost(tx, actor)
 
     def press(self, actor, data):
@@ -133,7 +141,7 @@ class RecordEdits:
             refused = self._refused(tx, access, kind)
             if refused is not None:
                 return [Reply(actor.chat_id, refused)]
-            if (kind == "o") != key.isdigit() or (kind == "c" and action != "h"):
+            if (kind == "o") != key.isdigit() or (kind in "cb" and action != "h"):
                 return [Reply(actor.chat_id, STALE)]
             if kind == "p" and action == "u":
                 return self._product_form(tx, actor, UUID(key)) if pick is not None else [Reply(actor.chat_id, STALE)]
@@ -141,6 +149,8 @@ class RecordEdits:
                 return self._product(tx, actor, access, UUID(key), confirm is not None)
             if kind == "o":
                 return self._order(tx, actor, access, int(key), action, confirm is not None)
+            if kind == "b":
+                return self._payment(tx, actor, access, UUID(key), confirm is not None)
             return self._cost(tx, actor, UUID(key), confirm is not None)
 
     @staticmethod
@@ -153,9 +163,11 @@ class RecordEdits:
                 return ONLY_OWNER
             return None if tx.costs_ready() else "Biaya belum dipasang di server (migrasi 0023)."
         if access[0] not in DECIDERS:
-            return ONLY_DECIDERS.format(what="produk" if kind == "p" else "pesanan")
-        if kind == "o" and not tx.sales_ready():
+            return ONLY_DECIDERS.format(what={"p": "produk", "o": "pesanan", "b": "pembayaran"}[kind])
+        if kind in "ob" and not tx.sales_ready():
             return sales_module.NOT_READY
+        if kind == "b" and not tx.payment_cancel_ready():
+            return PAYMENT_NOT_READY
         return None
 
     @staticmethod
@@ -250,6 +262,45 @@ class RecordEdits:
             replies = [Reply(actor.chat_id, ORDER_NOTE.format(code=code)),
                        Reply(actor.chat_id, order_form(order, lines))]
         return replies + RecordEdits._notice(access, done)
+
+    # Pembayaran.
+
+    @staticmethod
+    def _payment_label(code, customer, amount, method, day):
+        return f"{code} · {day:%d-%m} · {customer} · {rupiah(amount)} {method}"
+
+    @staticmethod
+    def _pick_payment(tx, actor):
+        rows = tx.recent_sales_payments(PAYMENT_PICK)
+        if not rows:
+            return [Reply(actor.chat_id, "Belum ada pembayaran yang bisa dihapus.")]
+        buttons = tuple(((RecordEdits._payment_label(sales_module.order_code(number), customer, amount, method,
+                                                     day)[:60], f"me:b:h:{payment_id.hex}"),)
+                        for payment_id, number, customer, amount, method, day in rows)
+        return [Reply(actor.chat_id, "Pilih pembayaran yang mau dihapus (terbaru di atas). Pembayaran dibatalkan, "
+                                     "tidak dihitung lagi sebagai bayar dan tidak masuk saldo dompet.", buttons)]
+
+    @staticmethod
+    def _payment(tx, actor, access, payment_id, confirmed):
+        row = tx.sales_payment(payment_id)
+        if row is None or row["cancelled"] or row["order_cancelled"]:
+            return [Reply(actor.chat_id, STALE)]
+        code = sales_module.order_code(row["order_number"])
+        shown = (f"{code} · {row['customer']} ({row['city']}) · {rupiah(row['amount'])} {row['method']} · "
+                 f"{row['paid_on']:%d-%m-%Y}")
+        if not confirmed:
+            return [Reply(actor.chat_id, f"🗑️ Hapus pembayaran ini?\n{shown}",
+                          (("🗑️ Ya, hapus", f"mec:b:h:{payment_id.hex}"), ("❌ Batal", KEEP)))]
+        if not tx.cancel_sales_payment(payment_id, operator_reference(actor.user_id)):
+            return [Reply(actor.chat_id, STALE)]
+        summary = next((s for s in tx.sales_summaries() if s["number"] == row["order_number"]), None)
+        rest = ""
+        if summary is not None:
+            paid, total = summary["paid"], summary["total"]
+            rest = (f"\nSudah dibayar {rupiah(paid)} dari {rupiah(total)}; "
+                    + ("lunas." if paid >= total else f"sisa {rupiah(total - paid)}."))
+        return ([Reply(actor.chat_id, f"✅ Pembayaran dihapus (dibatalkan):\n{shown}{rest}")]
+                + RecordEdits._notice(access, f"menghapus pembayaran:\n{shown}"))
 
     # Biaya.
 

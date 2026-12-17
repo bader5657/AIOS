@@ -84,6 +84,28 @@ class FakeTx:
     def sales_payments_of(self, order_id):
         return []
 
+    def payment_cancel_ready(self):
+        return self.s.get("payment_ready", True)
+
+    def recent_sales_payments(self, limit):
+        return [(p["id"], 7, "Toko Uji", p["amount"], "transfer", date(2026, 12, 12))
+                for p in self.s["payments"] if not p["cancelled"]][:limit]
+
+    def sales_payment(self, payment_id):
+        p = next((p for p in self.s["payments"] if p["id"] == payment_id), None)
+        if p is None:
+            return None
+        return {"payment_id": p["id"], "order_id": "o1", "order_number": 7, "customer": "Toko Uji",
+                "city": "Kota Uji", "amount": p["amount"], "method": "transfer", "paid_on": date(2026, 12, 12),
+                "cancelled": p["cancelled"], "order_cancelled": False}
+
+    def cancel_sales_payment(self, payment_id, reference):
+        p = next(p for p in self.s["payments"] if p["id"] == payment_id)
+        if p["cancelled"]:
+            return False
+        p["cancelled"] = True
+        return True
+
     def cancel_sales_order(self, order_id, reference):
         number = next(n for n, o in self.s["orders"].items() if o["order_id"] == order_id)
         self.s["cancelled"].add(number)
@@ -112,6 +134,7 @@ class RecordEditsTests(unittest.TestCase):
                       (self.cut, "Potong Uji", Decimal(90000), False, None)],
             "summaries": [summary(7), summary(8, delivered=10), summary(9, paid=5000)],
             "orders": {7: order, 8: dict(order, order_id="o2", order_number=8)},
+            "payments": [{"id": uuid4(), "amount": Decimal(5000), "cancelled": False}],
         }
 
         @contextmanager
@@ -226,6 +249,30 @@ class RecordEditsTests(unittest.TestCase):
         self.assertIsNone(self.app.press(OWNER, "sr:h:" + "0" * 32))
         self.assertIsNone(self.app.handle(OWNER, "produk"))
         self.assertEqual(self.app.press(OWNER, "me:o:h:" + "0" * 32)[0].text, STALE)
+
+    # 🧾 Pembayaran → 🗑️ Hapus (migration 0035).
+
+    def test_hapus_pembayaran_asks_then_cancels(self):
+        payment = self.store["payments"][0]["id"]
+        (pick,) = self.app.handle(ADMIN, "hapus pembayaran")
+        self.assertEqual([row[0][1] for row in pick.buttons], [f"me:b:h:{payment.hex}"])
+        self.assertIn("P-0007", pick.buttons[0][0][0])
+        (ask,) = self.app.press(ADMIN, f"me:b:h:{payment.hex}")
+        self.assertEqual(ask.buttons, (("🗑️ Ya, hapus", f"mec:b:h:{payment.hex}"), ("❌ Batal", KEEP)))
+        self.assertFalse(self.store["payments"][0]["cancelled"])
+        done = self.app.press(ADMIN, f"mec:b:h:{payment.hex}")
+        self.assertTrue(self.store["payments"][0]["cancelled"])
+        self.assertIn("Pembayaran dihapus", done[0].text)
+        self.assertEqual(done[-1].chat_id, 42)
+        self.assertEqual(self.app.press(ADMIN, f"mec:b:h:{payment.hex}")[0].text, STALE)
+        self.assertIn("Belum ada pembayaran", self.app.handle(OWNER, "hapus bayar")[0].text)
+
+    def test_only_deciders_and_only_after_the_migration(self):
+        self.assertIn("Hanya Owner dan Admin", self.app.handle(KARYAWAN, "hapus pembayaran")[0].text)
+        self.assertEqual(self.app.press(OWNER, "me:b:u:" + "a" * 32)[0].text, STALE)
+        self.store["payment_ready"] = False
+        self.assertIn("migrasi 0035", self.app.handle(OWNER, "hapus pembayaran")[0].text)
+
 
 
 if __name__ == "__main__":

@@ -99,6 +99,7 @@ class MenuTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(OBJECTS["produk"][1]["u"], ("cmd", "ubah produk"))
         self.assertEqual(OBJECTS["produk"][1]["h"], ("cmd", "hapus produk"))
         self.assertEqual(OBJECTS["hpp"][1]["h"], ("cmd", "hapus biaya"))
+        self.assertEqual(OBJECTS["bayar"][1]["h"], ("cmd", "hapus pembayaran"))
 
     def test_produksi_and_beli_jadi_are_separate_menus(self):
         stok = SECTIONS["stok"][2]

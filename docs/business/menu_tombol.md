@@ -91,7 +91,7 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 | 📦 Stok | Batas stok bahan | ada | ada | baru |
 | 📦 Stok | Pemakaian bahan | arahkan | arahkan | arahkan |
 | 🧾 Penjualan | Pesanan dan nota | ada | ada (M1b-2) | ada (M1b-2, tombol) |
-| 🧾 Penjualan | Pembayaran | ada | ubah tanggal (ada) | baru (tahap sendiri, perlu migrasi) |
+| 🧾 Penjualan | Pembayaran | ada | ubah tanggal (ada) | ada (tahap hapus pembayaran, tombol, migrasi 0035) |
 | 🧾 Penjualan | Pelanggan | ada | ada, judul dengan kunci tetap | ada |
 | 🧾 Penjualan | Piutang, laporan penjualan | arahkan | arahkan | arahkan |
 | 🏷️ Produk | Produk dan resep | ada | ada (M1b-2: pilih, form terisi) | ada (M1b-2, tombol) |
@@ -185,9 +185,8 @@ menampilkan pilihan sebagai tombol, jadi tidak perlu mengetik nama atau nomor.
   produknya.
 - Owner dan Admin mengubah produk dan pesanan; Owner diberi tahu bila Admin
   yang melakukan. Karyawan ditolak. Setiap tekan diperiksa lagi ke database.
-- Belum: 🗑️ Hapus pembayaran. Perlu migrasi sendiri dan menyentuh laporan
-  dan keuangan, jadi dibuat sebagai tahap tersendiri. Sementara tombolnya
-  menjawab "sedang dibuat".
+- 🗑️ Hapus pembayaran dibuat sebagai tahap tersendiri (lihat "M1b: hapus
+  pembayaran" di bawah).
 
 Pemasangan di server (Owner), setelah MB1–MB7:
 
@@ -277,3 +276,37 @@ dan hak akses, lalu restart segera.
 Kembali ke semula: `migrations/postgres/0034_finance_wallet_changes.down.sql`
 (dompet yang sudah ditutup terbuka lagi; hak ganti nama dicabut), lalu kode
 sebelumnya dan restart.
+
+### M1b: hapus pembayaran
+
+Kode: `core/app/record_edits.py` dan migrasi 0035. Butuh M1b-4 (PR #475)
+sudah di-merge lebih dulu.
+
+- 💵 Pembayaran → 🗑️ Hapus (`hapus pembayaran` atau `hapus bayar`): 15
+  pembayaran terakhir yang masih berlaku sebagai tombol (nomor pesanan,
+  pelanggan, jumlah, cara bayar, tanggal). Pilih, bot menampilkan rinciannya,
+  lalu 🗑️ Ya, hapus / ❌ Batal.
+- Setelah Ya: pembayaran tidak dihapus dari database, tetapi ditandai batal
+  (siapa dan kapan). Pembayaran itu tidak lagi dihitung di sisa pesanan,
+  laporan penjualan, dan saldo dompet. Bot menampilkan sisa pesanan yang
+  baru. Pembayaran yang sudah batal tidak bisa diubah lagi.
+- Hanya Owner dan Admin; Owner diberi tahu bila Admin yang menghapus.
+- Bila salah hapus: catat lagi dengan `bayar <nomor> <jumlah> <cara>`.
+- Sebelum migrasi 0035: tombol menjawab "belum dipasang di server".
+
+Pemasangan di server (Owner), setelah ME1–ME8. Urutannya: kode dulu, lalu
+migrasi dan hak akses, lalu restart segera.
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| MF1 | Backup | `BACKUP OK` |
+| MF2 | Ambil kode terbaru | `KODE OK` |
+| MF3 | Migrasi `0035_sales_payment_cancel.up.sql` | `ALTER TABLE`, `CREATE FUNCTION`, `CREATE TRIGGER` |
+| MF4 | Hak akses `scripts/admin/sales_payment_cancel_runtime_role.sql` | `GRANT` |
+| MF5 | Restart `aios` | `active` |
+| MF6 | Telegram: 📋 Menu → 🧾 Penjualan → 💵 Pembayaran → 🗑️ Hapus | pembayaran sebagai tombol, atau "Belum ada pembayaran yang bisa dihapus." |
+| MF7 | Pilih satu, tekan ❌ Batal | "Tidak ada yang diubah."; sisa pesanan tetap |
+
+Kembali ke semula: `migrations/postgres/0035_sales_payment_cancel.down.sql`
+(ditolak bila sudah ada pembayaran yang dibatalkan), lalu kode sebelumnya dan
+restart.
