@@ -49,12 +49,17 @@ def cases(owner):
             return None if got == commands else f"dijalankan {got or 'tidak ada'}, seharusnya {commands}"
         return check
 
-    def combined(outcome, router):
-        if not outcome.combine:
-            return "bukan jawaban gabungan"
-        if set(outcome.agents) != {sr.ADMIN, sr.KEUANGAN}:
-            return f"bagian {outcome.agents}, seharusnya Admin usaha dan Keuangan"
-        return None
+    def combined(*commands):
+        def check(outcome, router):
+            if not outcome.combine:
+                return "bukan jawaban gabungan"
+            got = sorted(command.casefold() for command in outcome.runs)
+            if got != sorted(commands):
+                return f"dijalankan {tuple(got) or 'tidak ada'}, seharusnya {commands}"
+            if set(outcome.agents) != {sr.ADMIN, sr.KEUANGAN}:
+                return f"bagian {outcome.agents}, seharusnya Admin usaha dan Keuangan"
+            return None
+        return check
 
     def owner_change(outcome, router):
         labels = [label for label, _ in _buttons(outcome)]
@@ -66,18 +71,25 @@ def cases(owner):
             return "Batal tidak menjawab 'Dibatalkan'"
         return None
 
-    def choices(outcome, router):
-        labels = [label for label, _ in _buttons(outcome)]
-        if outcome.runs:
-            # A clear sentence may also go straight to one action; that is right too.
-            known = all(c.casefold() in sr.ACTIONS or sr.check(c) for c in outcome.runs)
-            return None if known else "perintah tidak dikenal"
-        if not 2 <= len(labels) <= sr.MAX_BUTTONS or labels[-1] != "❌ Batal":
-            return f"{len(labels)} tombol, seharusnya 2 sampai 4 dengan Batal"
-        if not set(labels) <= action_labels:
-            return "ada pilihan yang bukan tindakan"
-        router.press(owner, _buttons(outcome)[-1][1])  # Batal: nothing left waiting
-        return None
+    def choices(*allowed):
+        """Only actions that fit the sentence count: `allowed` are the bare commands."""
+        allowed_labels = {sr.ACTIONS[command] for command in allowed} | {"❌ Batal"}
+
+        def check(outcome, router):
+            labels = [label for label, _ in _buttons(outcome)]
+            if outcome.runs:
+                # A clear sentence may also go straight to one fitting action; that is right too.
+                got = tuple(command.casefold() for command in outcome.runs)
+                return None if set(got) <= set(allowed) else f"dijalankan {got}, tidak cocok dengan kalimat"
+            if not 2 <= len(labels) <= sr.MAX_BUTTONS or labels[-1] != "❌ Batal":
+                return f"{len(labels)} tombol, seharusnya 2 sampai 4 dengan Batal"
+            if not set(labels) <= action_labels:
+                return "ada pilihan yang bukan tindakan"
+            if not set(labels) <= allowed_labels:
+                return "ada pilihan yang tidak cocok dengan kalimat"
+            router.press(owner, _buttons(outcome)[-1][1])  # Batal: nothing left waiting
+            return None
+        return check
 
     def single(expected):
         def check(outcome, router):
@@ -100,16 +112,17 @@ def cases(owner):
 
     return (
         ("U1", "owner", "stok bahan sekarang berapa", runs("stok")),
-        ("U2", "owner", "stok bahan dan saldo dompet", combined),
+        ("U2", "owner", "stok bahan dan saldo dompet", combined("stok", "dompet")),
         ("U3", "owner", "tanggal pesanan P-1 harusnya 3 Desember", owner_change),
-        ("U4", "owner", "laporan bulan ini", choices),
+        ("U4", "owner", "laporan bulan ini",
+         choices("laporan penjualan", "laporan pembelian", "dompet", "catatan uang", "pemakaian", "ekspor")),
         ("U5", "owner", "cuaca hari ini bagaimana", single(sr.GENERAL)),
         ("U6", "owner", "sebaiknya strategi promosi toko kardus seperti apa agar pelanggan bertambah",
          lead(sr.ADVICE_LEAD)),
         ("U7", "admin", "piutang siapa saja", runs("piutang")),
         ("U8", "admin", "batalkan pesanan P-1", admin_change),
         ("U10", "owner", "bagaimana cara catat pelanggan baru", lead(sr.HOWTO_LEAD)),
-        ("U11", "owner", "pelanggan baru", choices),
+        ("U11", "owner", "pelanggan baru", choices("catat pelanggan", "pelanggan", "ubah pelanggan")),
     )
 
 

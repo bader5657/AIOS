@@ -103,6 +103,23 @@ class RouterCheckTests(unittest.TestCase):
         self.assertTrue(any(line.startswith("U5 GAGAL") for line in lines))
         self.assertTrue(any(line.startswith("U11 GAGAL") for line in lines))
 
+    def test_valid_but_unfitting_commands_are_reported(self):
+        answers = dict(GOOD, **{
+            "stok bahan dan saldo dompet": [route(perintah=["piutang", "dompet"])],
+            "pelanggan baru": [route("tidak_jelas", pilihan=["stok", "dompet"])],
+            "laporan bulan ini": [route(perintah=["pelanggan"])],
+        })
+        router = self.router(answers)
+        failed, lines = self.run_check(router)
+        self.assertEqual(failed, 3, lines)
+        for code in ("U2", "U4", "U11"):
+            self.assertTrue(any(line.startswith(f"{code} GAGAL") for line in lines), code)
+
+    def test_a_fitting_direct_action_passes_the_choice_cases(self):
+        answers = dict(GOOD, **{"pelanggan baru": [route(perintah=["catat pelanggan"])]})
+        failed, lines = self.run_check(self.router(answers))
+        self.assertEqual(failed, 0, lines)
+
     def test_without_an_admin_the_admin_cases_are_skipped(self):
         failed, lines = self.run_check(self.router(GOOD), admin=None)
         self.assertEqual(failed, 0)
