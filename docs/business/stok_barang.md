@@ -19,6 +19,16 @@ Keputusan Owner 2026-12-10:
 
 ## Cara pakai
 
+Satu form untuk semua (Owner 2026-12-17): ketik `catat stok`. Bot mengirim cara, lalu satu form berisi semua
+produk terdaftar (nama tanpa ukuran), tanpa bagian Produksi/Beli jadi. Isi jumlah yang masuk; baris kosong dilewati.
+- Jenis diambil dari daftar produk: produk beli jadi (harga Beli jadi, tanpa Bahan) dicatat sebagai beli jadi
+  masuk, lainnya sebagai hasil produksi.
+- Angka tanpa satuan = satuan dasar: ikat bila produk punya isi per ikat, selain itu pcs. Satuan yang ditulis
+  (pcs, kodi, ikat) menang. Produk yang dijual/dibeli per ikat tetapi belum punya isi ikat dilewati dengan pesan.
+- Pratinjau punya bagian "Akan dicatat" dan "Perlu diperbaiki". Simpan hanya mencatat "Akan dicatat"; baris yang
+  salah tidak membatalkan yang benar. Pratinjau memakai tabel konfirmasi sisa bahan (0015), tanpa migrasi baru.
+- `Produksi:`, `Beli jadi:` dan `update stok` tetap berjalan seperti sebelumnya.
+
 Form kosong (Owner 2026-12-17): ketik `produksi` atau `beli jadi`. Bot mengirim dua pesan: cara mengisi, lalu
 form saja (mudah disalin). Form dibuat dari daftar produk saat perintah diketik, tanpa contoh tetap:
 produk yang punya Bahan masuk `Produksi:`, produk beli jadi (ada harga Beli jadi, tanpa Bahan) masuk `Beli jadi:`.

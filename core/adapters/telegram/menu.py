@@ -25,6 +25,7 @@ COMMANDS = {
     "stok": ("📦 Stok bahan", "stok"),
     "stok_barang": ("📦 Stok barang jadi", "stok barang"),
     "update_stok": ("✏️ Update stok (hitung ulang)", "update stok"),
+    "catat_stok": ("📝 Catat stok masuk (satu form)", "catat stok"),
     "produksi": ("🏭 Catat produksi", "produksi"),
     "beli_jadi": ("🛍️ Catat beli jadi", "beli jadi"),
     "pemakaian": ("📉 Pemakaian bahan", "pemakaian"),
@@ -57,7 +58,7 @@ INFO = {
 
 # key: (button label, title, command keys)
 SECTIONS = {
-    "stok": ("📦 Stok", "📦 Stok", ("stok", "stok_barang", "update_stok", "produksi", "beli_jadi", "pemakaian")),
+    "stok": ("📦 Stok", "📦 Stok", ("stok", "stok_barang", "catat_stok", "update_stok", "produksi", "beli_jadi", "pemakaian")),
     "jual": ("🧾 Penjualan", "🧾 Penjualan",
              ("pesanan", "piutang", "pelanggan", "catat_pelanggan", "laporan_penjualan")),
     "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "baca_produk", "hpp")),
