@@ -20,19 +20,19 @@ Keputusan Owner 2026-12-10:
 ## Cara pakai
 
 Form kosong (Owner 2026-12-17): ketik `produksi` atau `beli jadi`. Bot mengirim dua pesan: cara mengisi, lalu
-form saja (mudah disalin):
+form saja (mudah disalin). Form dibuat dari daftar produk saat perintah diketik, tanpa contoh tetap:
+produk yang punya Bahan masuk `Produksi:`, produk beli jadi (ada harga Beli jadi, tanpa Bahan) masuk `Beli jadi:`.
+Nama ditulis tanpa ukuran. Isi jumlah di belakang nama; baris yang dikosongkan dilewati.
 
 ```
 Produksi:
-Box Nasi: 2.000
-Inner EF: 40 kodi
+<nama produk>:
+<nama produk>:
 ```
 
-```
-Beli jadi:
-Kardus Pizza: 500 harga 2.000
-Inner EF: 16 coli isi 50 harga 75.000
-```
+Saat membaca form: tanda `- ` di awal baris, bagian `· ukuran` / `· 1 bahan` yang ikut tersalin, dan huruf
+besar-kecil diabaikan. Nama yang tidak ada dijawab dengan dua atau tiga nama terdaftar yang paling mirip.
+Form pesanan juga dibuat dari daftar produk; pesan caranya menyebut pelanggan yang terdaftar.
 
 Perintah satu baris di bawah tetap bisa dipakai. Menu 📦 Stok punya tombol terpisah: Catat produksi dan Catat beli jadi.
 

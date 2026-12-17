@@ -7,7 +7,8 @@ from core.app.customer_form import input_kind as customer_input_kind
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
 from core.app.sales import (
-    CUSTOMER_HOW, HIDE_HOW, HIDE_NOT_READY, HIDE_STALE, HOW, NO_CUSTOMERS, ONLY_OWNER_HIDE, NOT_READY, ONLY_CORRECTORS, PICK, PICK_STALE, PICK_TEXT, ONLY_DECIDERS, ONLY_PAYERS, TEMPLATE, FormError, Sales, command_kind, find_customer,
+    CUSTOMER_HOW, HIDE_HOW, HIDE_NOT_READY, HIDE_STALE, HOW, NO_CUSTOMERS, ONLY_OWNER_HIDE, NOT_READY, ONLY_CORRECTORS, PICK, PICK_STALE, PICK_TEXT, ONLY_DECIDERS, ONLY_PAYERS, FormError, Sales, command_kind, customers_line, find_customer,
+    order_form,
     parse_order,
 )
 
@@ -268,16 +269,46 @@ class SalesTests(unittest.TestCase):
         self.assertIn("Bayar: 10-12 Rp4.000.000 tunai, 10-12 Rp3.000.000 transfer\nLunas.", detail)
         done, form = self.text(OWNER, "pesanan")
         self.assertTrue(done.startswith("Semua 1 pesanan sudah diserahkan dan lunas.\n\nCatat pesanan:"))
-        self.assertEqual(form, TEMPLATE)
+        self.assertEqual(form, "Pesanan:\nPelanggan:\nTempo:\nBarang:\nBox Nasi;\nKardus Pizza;")
 
     def test_record_order_sends_the_cara_then_the_form_alone(self):
         self.assertEqual(command_kind("catat pesanan"), ("help", None))
+        how = HOW + "\n\nPelanggan terdaftar: Toko Makmur (Surabaya), Toko Jaya (Malang), Toko Jaya (Kediri)."
+        form = "Pesanan:\nPelanggan:\nTempo:\nBarang:\nBox Nasi;\nKardus Pizza;"
         for actor in (OWNER, ADMIN, KARYAWAN):
-            self.assertEqual(self.text(actor, "Catat  Pesanan"), [HOW, TEMPLATE])
+            self.assertEqual(self.text(actor, "Catat  Pesanan"), [how, form])
         self.assertNotIn("Pelanggan:", HOW)
-        self.assertTrue(TEMPLATE.startswith("Pesanan:\nPelanggan:"))
-        self.assertEqual(self.text(OWNER, "nota"), [HOW, TEMPLATE])
+        self.assertEqual(self.text(OWNER, "nota"), [how, form])
         self.assertEqual(customer_input_kind("catat pesanan"), None)
+
+    def test_the_order_form_comes_from_the_registered_customers_and_products(self):
+        self.store["customers"] = [("u1", "Pelanggan Uji A", "Kota Uji")]
+        self.store["products"] = {"u1": ("Produk Uji A", Decimal(1000)), "u2": ("Produk Uji B", Decimal(2000))}
+        self.store["stock"] = {"u1": 100, "u2": 100}
+        how, form = self.text(OWNER, "catat pesanan")
+        self.assertTrue(how.endswith("Pelanggan terdaftar: Pelanggan Uji A (Kota Uji)."))
+        self.assertEqual(form, "Pesanan:\nPelanggan:\nTempo:\nBarang:\nProduk Uji A;\nProduk Uji B;")
+        for name in ("Box Nasi", "Toko Makmur", "Kardus Pizza"):
+            self.assertNotIn(name, how + form)
+        self.store["products"]["u3"] = ("Produk Uji C", Decimal(3000))
+        self.assertIn("Produk Uji C;", self.text(OWNER, "catat pesanan")[1])
+        # Filled in: empty lines are skipped, "- " and "· size" copied along are ignored.
+        filled = form.replace("Pelanggan:", "Pelanggan: - pelanggan uji a").replace(
+            "Produk Uji A;", "- produk uji a · 20x20 cm; 10")
+        self.assertIn("Produk Uji A: 10 pcs", self.text(OWNER, filled)[0])
+        self.assertEqual(customers_line([]), "Belum ada pelanggan terdaftar; catat dulu dengan: catat pelanggan.")
+
+    def test_an_unknown_name_suggests_the_closest_registered_ones(self):
+        self.store["products"] = {"u1": ("Produk Uji Batik", Decimal(1000)),
+                                  "u2": ("Produk Uji Batik Putih", Decimal(1000)),
+                                  "u3": ("Produk Uji Polos", Decimal(1000))}
+        error, form = self.text(OWNER, "Pesanan:\nPelanggan: Toko Makmur\nBarang:\nBatik; 10")
+        self.assertIn("produk \"Batik\" tidak ada. Yang mirip: Produk Uji Batik, Produk Uji Batik Putih.", error)
+        self.assertTrue(form.startswith("Pesanan:\nPelanggan:"))
+        (error, _) = self.text(OWNER, "Pesanan:\nPelanggan: Toko Makmr\nBarang:\nProduk Uji Polos; 10")
+        self.assertIn("pelanggan \"Toko Makmr\" belum terdaftar. Yang mirip: Toko Makmur", error)
+        (error, form) = self.text(OWNER, "Pesanan:\nPelanggan: Toko Makmur\nBarang:\nProduk Uji Polos;")
+        self.assertIn("Barang wajib diisi", error)
 
     def test_direct_sale_hands_over_and_is_paid_at_once(self):
         replies = self.app.handle(KARYAWAN, "Jual langsung:\nPelanggan: Toko Jaya (Malang)\nBarang:\nBox Nasi; 100\n"

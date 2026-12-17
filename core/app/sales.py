@@ -37,6 +37,7 @@ import time
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, owner_chat, WIB, _access, operator_reference
 from core.app.goods_receipt_form import _date, _price, rupiah
+from core.app import product_names
 from core.app import sales_report as report
 from core.app.goods_export import Document
 from core.app.sales_pdf import nota_pdf
@@ -74,14 +75,38 @@ DATE_BAD = ("Form ubah tanggal tidak bisa dibaca. Nomor: P-7 (pesanan), N-3 (not
             "(pembayaran; bayar P-7 2 bila ada beberapa). Tanggal: seperti 15-06-2026.")
 CUSTOMER_HOW = ("Ubah data pelanggan (Owner atau Admin): ketik ubah pelanggan <nama>, mis. "
                 "\"ubah pelanggan Toko Makmur\". Bot mengirim datanya sebagai form; salin, ganti yang perlu, lalu kirim.")
-TEMPLATE = ("Pesanan:\n"
-            "Pelanggan: Toko Makmur\n"
-            "Tempo: 30 hari\n"
-            "Barang:\n"
-            "Box Nasi; 2.000\n"
-            "Kardus Pizza; 500; 2.800\n"
-            "Inner EF Pelangi; 40 kodi; 30.000")
-# Cara and form are two messages: the form (TEMPLATE) alone is easy to copy.
+# The order form is built from the registered customers and products when it is asked for
+# (Owner 2026-12-17): no fixed example names. A product line left without an amount is skipped.
+CUSTOMERS_BUDGET = 800
+
+
+def order_form(products, heading="Pesanan:"):
+    """`Pesanan:` with empty Pelanggan and Tempo, then `<nama produk>;` for every registered product."""
+    lines, size = [heading, "Pelanggan:", "Tempo:", "Barang:"], 0
+    for row in products:
+        size += len(row[1]) + 2
+        if size > LIST_BUDGET:  # one Telegram message; the rest can be typed in
+            break
+        lines.append(row[1] + ";")
+    return "\n".join(lines)
+
+
+def customers_line(customers):
+    """`Pelanggan terdaftar: A (Kota), B (Kota)` for the cara; the names to write after Pelanggan."""
+    if not customers:
+        return "Belum ada pelanggan terdaftar; catat dulu dengan: catat pelanggan."
+    shown, size = [], 0
+    for _, name, city in customers:
+        text = f"{name} ({city})" if city else name
+        if size + len(text) > CUSTOMERS_BUDGET:
+            shown.append(f"dan {len(customers) - len(shown)} lainnya (ketik pelanggan)")
+            break
+        shown.append(text)
+        size += len(text) + 2
+    return "Pelanggan terdaftar: " + ", ".join(shown) + "."
+
+
+# Cara and form are two messages: the form (order_form) alone is easy to copy.
 HOW = ("Catat pesanan: salin form berikut, ganti isinya, lalu kirim. Harga otomatis dari harga jual produk; "
        "tulis harga di belakang untuk mengganti.\n\n"
        "Jumlah boleh pcs, kodi (20 lembar) atau ikat/coli, mis. \"16 coli isi 50\", "
@@ -90,7 +115,7 @@ HOW = ("Catat pesanan: salin form berikut, ganti isinya, lalu kirim. Harga otoma
        "Jual langsung (barang diambil dan dibayar saat itu): sama, tetapi baris pertama \"Jual langsung:\" "
        "dan \"Bayar: tunai\" atau \"Bayar: transfer\".\n"
        "Serahkan barang: nota P-7 ambil, atau nota P-7 kirim (semua sisa). Sebagian: \"Nota P-7 kirim:\" "
-       "lalu satu baris per produk, mis. \"Box Nasi; 1.000\".\n"
+       "lalu satu baris per produk, mis. \"<nama produk>; 1.000\".\n"
        "Bayar: bayar P-7 5.000.000 transfer. Lihat: pesanan, pesanan P-7, pesanan <nama pelanggan>. "
        "Batal: batal pesanan P-7 (belum ada nota dan pembayaran).\n"
        "Tanggal boleh ditulis di belakang: nota P-7 kirim 15-06-2026, bayar P-7 5.000.000 transfer 15-06-2026. "
@@ -304,8 +329,9 @@ def parse_customer_form(lines, current):
 
 
 def find_customer(written, customers):
-    """The customer named `written` (`Nama`, `Nama (Kota)` or `Nama, Kota`); customers: (id, name, city)."""
-    text = " ".join(written.split())
+    """The customer named `written` (`Nama`, `Nama (Kota)` or `Nama, Kota`); customers: (id, name, city).
+    A leading "- " copied from the list is ignored."""
+    text = product_names.clean(written)
     name, city = text, None
     match = re.fullmatch(r"(?P<name>.+?)\s*\((?P<city>[^()]+)\)", text) or re.fullmatch(
         r"(?P<name>[^,]+),\s*(?P<city>[^,]+)", text)
@@ -314,6 +340,9 @@ def find_customer(written, customers):
         name, city = match["name"], match["city"]
         found = [c for c in customers if _key(c[1]) == _key(name) and _key(c[2]) == _key(city)]
     if not found:
+        close = product_names.similar(text, [c[1] for c in customers])
+        if close:
+            raise FormError(f"pelanggan \"{text}\" belum terdaftar. Yang mirip: " + ", ".join(close))
         raise FormError(f"pelanggan \"{text}\" belum terdaftar; catat dulu dengan: catat pelanggan")
     if len(found) > 1:
         cities = ", ".join(f"{c[1]} ({c[2]})" for c in found)
@@ -353,9 +382,9 @@ def price_unit_text(unit):
 
 
 def _product(name, products):
-    found = next((p for p in products if _key(p[1]) == _key(name)), None)
+    found = product_names.find(name, products)
     if found is None:
-        raise FormError(f"produk \"{' '.join(name.split())}\" tidak ada; ketik produk untuk melihat daftar")
+        raise FormError(product_names.not_found(name, [p[1] for p in products]))
     return found
 
 
@@ -370,6 +399,12 @@ def _tempo(raw):
     if days > 365:
         raise FormError("tempo paling lama 365 hari")
     return days
+
+
+def _empty_line(row):
+    """A product line of the form left without an amount: `Produk Uji A;`."""
+    parts = [part.strip() for part in row.split(";")]
+    return len(parts) >= 2 and parts[0] and not any(parts[1:])
 
 
 def parse_order(text, customers, products, today, direct=False, units=None):
@@ -418,8 +453,9 @@ def parse_order(text, customers, products, today, direct=False, units=None):
     note = fields.get("note") or None
     if note is not None and len(note) > NOTE_LIMIT:
         raise FormError(f"catatan paling banyak {NOTE_LIMIT} huruf")
+    rows = [row for row in rows if not _empty_line(row)]
     if not rows:
-        raise FormError("Barang wajib diisi: satu baris per produk, mis. \"Box Nasi; 2.000\"")
+        raise FormError("Barang wajib diisi: tulis jumlah di belakang nama produk, mis. \"nama produk; 100\"")
     if len(rows) > MAX_LINES:
         raise FormError(f"paling banyak {MAX_LINES} produk dalam satu pesanan")
     items, seen = [], set()
@@ -639,7 +675,7 @@ class Sales:
                 return [Reply(actor.chat_id, NOT_READY)]
             today = tx.clock().astimezone(WIB).date()
             if kind == "help" and detail is None:
-                return [Reply(actor.chat_id, HOW), Reply(actor.chat_id, TEMPLATE)]
+                return self._order_form(tx, actor)
             if kind == "help":
                 return [Reply(actor.chat_id, part) for part in self._list(tx, today)]
             if kind == "customer":
@@ -698,7 +734,9 @@ class Sales:
         try:
             order = parse_order(text, tx.customers(), tx.products(), today, direct, _units(tx))
         except FormError as error:
-            return [Reply(actor.chat_id, f"{title} tidak bisa dibaca: {error}.\n\nContoh:\n{TEMPLATE}")]
+            return [Reply(actor.chat_id, f"{title} tidak bisa dibaca: {error}.\n\n"
+                                         "Salin form berikut, isi, lalu kirim lagi."),
+                    Reply(actor.chat_id, order_form(tx.products(), "Jual langsung:" if direct else "Pesanan:"))]
         if not tx.units_ready():  # before migration 0026 a line is kept per piece
             order["lines"] = [(p, n, rounded(Decimal(price) / size), "pcs", 1, Decimal(n))
                               for p, n, price, unit, size, count in order["lines"]]
@@ -824,7 +862,7 @@ class Sales:
             if separator < 0:
                 raise FormError(f"baris \"{row.strip()[:40]}\": tulis \"nama produk; jumlah\"")
             name, raw = row[:separator], row[separator + 1:]
-            found = next((line for line in lines if _key(line[1]) == _key(name)), None)
+            found = product_names.find(name, lines)
             if found is None:
                 raise FormError(f"produk \"{' '.join(name.split())}\" tidak ada di pesanan ini")
             if found[0] in seen:
@@ -1166,13 +1204,21 @@ class Sales:
             parts.append("selesai")
         return "- " + " · ".join(parts)
 
+    @staticmethod
+    def _how_and_form(tx):
+        """The cara (with the registered customers to write after Pelanggan) and the order form."""
+        return HOW + "\n\n" + customers_line(tx.customers()), order_form(tx.products())
+
+    def _order_form(self, tx, actor):
+        return [Reply(actor.chat_id, text) for text in self._how_and_form(tx)]
+
     def _list(self, tx, today):
         rows = tx.sales_summaries()
         open_rows = [s for s in rows if owed(s) > 0 or s["delivered"] < s["ordered"]]
-        if not rows:
-            return ["Belum ada pesanan.\n\n" + HOW, TEMPLATE]
-        if not open_rows:
-            return [f"Semua {len(rows)} pesanan sudah diserahkan dan lunas.\n\n" + HOW, TEMPLATE]
+        if not rows or not open_rows:
+            how, form = self._how_and_form(tx)
+            head = "Belum ada pesanan." if not rows else f"Semua {len(rows)} pesanan sudah diserahkan dan lunas."
+            return [f"{head}\n\n{how}", form]
         unpaid = sum((owed(s) for s in open_rows), Decimal(0))
         lines = [f"Pesanan berjalan ({len(open_rows)}), belum lunas {rupiah(unpaid)}:"]
         size = len(lines[0])

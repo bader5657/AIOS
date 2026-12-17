@@ -4,8 +4,8 @@ import unittest
 
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
-from core.app.product_stock import (NOT_READY, PRODUCTION_FORM, PRODUCTION_HOW, PURCHASE_FORM, PURCHASE_HOW,
-                                    FormError, ProductStock, command_kind, parse_record)
+from core.app.product_stock import (NOT_READY, PRODUCTION_HOW, PURCHASE_HOW, FormError, ProductStock, command_kind,
+                                    parse_record)
 
 OWNER = Actor(42, 42, "private", False)
 ADMIN = Actor(8, 8, "private", False)
@@ -44,6 +44,15 @@ class FakeTx:
         self.s["products"][product_id] = (name, size, before + delta)
         self.s["moves"].append((product_id, kind, delta, price, reference) + ((price_unit,) if price_unit else ()))
         return before, before + delta
+
+    def products(self):
+        """(product_id, name, size, sale_price, joining, buy_price), as the product list."""
+        purchase = self.s.get("purchase", {"p2": Decimal(2000)})
+        return [(i, n, size, None, None, purchase.get(i)) for i, n, size, _, _ in self.product_stock()]
+
+    def product_lines(self):
+        made = self.s.get("made", {"p1": 1})
+        return [(i, n, "Bahan Uji", "sheet", 1, None) for i, count in made.items() for n in range(1, count + 1)]
 
     def set_buy_price(self, product_id, price, unit=None):
         self.s["buy"][product_id] = price if unit in (None, "pcs") else (price, unit)
@@ -115,34 +124,67 @@ class ProductStockTests(unittest.TestCase):
         self.assertTrue(self.text(ADMIN, "produksi")[0].startswith("Catat hasil produksi"))
         error, form = self.text(OWNER, "produksi Kotak 5")
         self.assertTrue(error.startswith("Produksi tidak bisa dibaca: produk \"Kotak\" tidak ada"))
-        self.assertEqual(form, PRODUCTION_FORM)
+        self.assertEqual(form, "Produksi:\nBox Nasi:")
         self.assertEqual(self.store["moves"], [])
 
-    def test_produksi_and_beli_jadi_send_the_cara_then_the_form_alone(self):
-        # Two messages: the cara, then the empty form alone (easy to copy).
+    def uji_products(self):
+        """Made-up products: two made here (with materials), two bought ready-made, one new."""
+        self.store["products"] = {"u1": ("Produk Uji A", "29x16x11 cm", 0), "u2": ("Produk Uji B", None, 0),
+                                  "u3": ("Produk Uji Beli", "10x10 cm", 0), "u4": ("Produk Uji Beli Besar", None, 0)}
+        self.store["made"] = {"u1": 2, "u2": 1}
+        self.store["purchase"] = {"u3": Decimal(1000), "u4": Decimal(2000)}
+
+    def test_produksi_and_beli_jadi_send_the_cara_then_the_form_of_the_product_list(self):
+        self.uji_products()
+        # Two messages: the cara, then the form alone (easy to copy), names as the product list writes them.
         for actor in (OWNER, ADMIN, KARYAWAN):
             for command in ("produksi", "Produksi:"):
-                self.assertEqual(self.text(actor, command), [PRODUCTION_HOW, PRODUCTION_FORM])
+                self.assertEqual(self.text(actor, command),
+                                 [PRODUCTION_HOW, "Produksi:\nProduk Uji A:\nProduk Uji B:"])
             for command in ("beli jadi", "Beli jadi:"):
-                self.assertEqual(self.text(actor, command), [PURCHASE_HOW, PURCHASE_FORM])
-        self.assertEqual(PRODUCTION_FORM, "Produksi:\nBox Nasi: 2.000\nInner EF: 40 kodi")
-        self.assertEqual(PURCHASE_FORM, "Beli jadi:\nKardus Pizza: 500 harga 2.000\n"
-                                        "Inner EF: 16 coli isi 50 harga 75.000")
+                self.assertEqual(self.text(actor, command),
+                                 [PURCHASE_HOW, "Beli jadi:\nProduk Uji Beli:\nProduk Uji Beli Besar:"])
         self.assertNotIn("Produksi:", PRODUCTION_HOW)
         self.assertNotIn("Beli jadi:", PURCHASE_HOW)
+        for text in (PRODUCTION_HOW, PURCHASE_HOW):
+            for fixed in ("Box Nasi", "Inner EF", "Kardus Pizza"):
+                self.assertNotIn(fixed, text)
+        # A product registered later shows up at once.
+        self.store["products"]["u5"] = ("Produk Uji C", None, 0)
+        self.store["made"]["u5"] = 1
+        self.assertIn("Produk Uji C:", self.text(OWNER, "produksi")[1])
         self.assertEqual(self.store["moves"], [])
 
+    def test_no_product_of_a_kind_yet(self):
+        self.uji_products()
+        self.store["purchase"] = {}
+        self.store["made"] = {"u1": 1, "u2": 1, "u3": 1, "u4": 1}
+        (reply,) = self.text(OWNER, "beli jadi")
+        self.assertTrue(reply.startswith("Belum ada produk beli jadi di daftar produk."))
+
     def test_the_forms_read_back_when_filled_in(self):
-        self.store["products"]["p3"] = ("Inner EF Contoh", None, 0)
-        self.store["bundles"] = {"p3": 50}
-        filled = PRODUCTION_FORM.replace("Box Nasi: 2.000", "Box Nasi: 20").replace("Inner EF:", "Inner EF Contoh:")
+        self.uji_products()
+        self.store["bundles"] = {"u2": 50, "u4": 50}
+        # Empty lines are skipped; "- ", "· size", "· 1 bahan" and case are ignored.
+        filled = "Produksi:\n- produk uji a · 29x16x11 cm · 2 bahan: 20\nProduk Uji B: 40 kodi"
         (reply,) = self.text(OWNER, filled)
-        self.assertIn("- Box Nasi: +20 pcs", reply)
-        self.assertIn("- Inner EF Contoh: +40 kodi = 800 pcs", reply)
-        filled = PURCHASE_FORM.replace("Kardus Pizza:", "Kardus Pizza 20:").replace("Inner EF:", "Inner EF Contoh:")
+        self.assertIn("- Produk Uji A: +20 pcs", reply)
+        self.assertIn("- Produk Uji B: +40 kodi = 800 pcs", reply)
+        filled = "Beli jadi:\nProduk Uji Beli · 10x10 cm: 500 harga 2.000\nProduk Uji Beli Besar: 16 coli isi 50"
         (reply,) = self.text(OWNER, filled)
-        self.assertIn("- Kardus Pizza 20: +500 pcs", reply)
-        self.assertIn("- Inner EF Contoh: +16 ikat", reply)
+        self.assertIn("- Produk Uji Beli: +500 pcs", reply)
+        self.assertIn("- Produk Uji Beli Besar: +16 ikat", reply)
+        error, _ = self.text(OWNER, "Produksi:\nProduk Uji A:\nProduk Uji B:")
+        self.assertIn("belum ada jumlah yang diisi", error)
+
+    def test_an_unknown_name_suggests_the_closest_registered_ones(self):
+        self.uji_products()
+        error, form = self.text(OWNER, "Produksi:\nUji Beli: 5")
+        self.assertIn("produk \"Uji Beli\" tidak ada. Yang mirip: Produk Uji Beli, Produk Uji Beli Besar", error)
+        self.assertEqual(form, "Produksi:\nProduk Uji A:\nProduk Uji B:")
+        (error, _) = self.text(OWNER, "produksi Produk Uji Z 5")
+        self.assertIn("tidak ada. Yang mirip: Produk Uji ", error)
+        self.assertEqual(self.store["moves"], [])
 
     def test_access_and_readiness(self):
         for actor in (Actor(43, 43, "private", False), Actor(42, -100, "group", False)):

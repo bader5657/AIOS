@@ -19,6 +19,8 @@ once: a wrong number is corrected with `update stok`.
 """
 import re
 
+from core.app import product_names
+
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
 from core.app.goods_receipt_form import _price, rupiah
@@ -29,20 +31,23 @@ KINDS = {"produksi": "PRODUCTION", "beli jadi": "PURCHASE"}
 TITLES = {"PRODUCTION": "Produksi", "PURCHASE": "Beli jadi"}
 MAX_LINES = 30
 MAX_PIECES = 10_000_000
-FORM_LIMIT = 3000
+FORM_LIMIT = 4000  # a whole Telegram message: the form lists every product
 LIST_BUDGET = 3500
 NOT_READY = "Stok barang jadi belum dipasang di server (migrasi 0024)."
 # Cara and form are two messages: the form alone is easy to copy (Owner 2026-12-17).
+# The form is built from the product list when the command is typed (no fixed example):
+# products made here under "Produksi:", products bought ready-made under "Beli jadi:".
+SKIPPED = " Baris yang dikosongkan dilewati."
 PRODUCTION_HOW = ("Catat hasil produksi. Kirim form di bawah; satu produk per baris. "
-                  "Jumlah boleh pcs, kodi (20 lembar) atau ikat/coli.")
-PRODUCTION_FORM = ("Produksi:\n"
-                   "Box Nasi: 2.000\n"
-                   "Inner EF: 40 kodi")
-PURCHASE_HOW = "Catat barang beli jadi yang masuk. Kirim form di bawah; harga per pcs boleh dikosongkan."
-PURCHASE_FORM = ("Beli jadi:\n"
-                 "Kardus Pizza: 500 harga 2.000\n"
-                 "Inner EF: 16 coli isi 50 harga 75.000")
-FORMS = {"PRODUCTION": (PRODUCTION_HOW, PRODUCTION_FORM), "PURCHASE": (PURCHASE_HOW, PURCHASE_FORM)}
+                  "Jumlah boleh pcs, kodi (20 lembar) atau ikat/coli." + SKIPPED)
+PURCHASE_HOW = ("Catat barang beli jadi yang masuk. Kirim form di bawah; harga per pcs boleh dikosongkan, "
+                "mis. 500 harga 2.000." + SKIPPED)
+HOWS = {"PRODUCTION": PRODUCTION_HOW, "PURCHASE": PURCHASE_HOW}
+NONE_YET = {"PRODUCTION": ("Belum ada produk produksi di daftar produk. Daftarkan dulu: ketik tambah produk "
+                           "(isi Bahan)."),
+            "PURCHASE": ("Belum ada produk beli jadi di daftar produk. Daftarkan dulu: ketik tambah produk "
+                         "(isi Beli jadi: <harga per pcs>, Bahan dikosongkan).")}
+NOTHING_FILLED = "belum ada jumlah yang diisi; tulis jumlah di belakang nama produk"
 _PRICE_SUFFIX = re.compile(r"\s+(?:harga|@)\s*(?P<price>\S+(?:\s+per\s+[a-z]+)?)$", re.IGNORECASE)
 _UNIT_WORDS = "|".join(sorted(UNITS, key=len, reverse=True))
 _AMOUNT_SUFFIX = re.compile(r"(?:^|\s)(?P<amount>[0-9][0-9.,]*(?:\s*(?:" + _UNIT_WORDS + r"))?"
@@ -99,10 +104,10 @@ def _line(line, products, kind):
         found_amount = _AMOUNT_SUFFIX.search(line.strip())
         name, raw = (line.strip()[:found_amount.start()], found_amount["amount"]) if found_amount else (line, "")
     if not name.strip() or not raw.strip():
-        raise FormError(f"baris \"{line.strip()}\": tulis nama produk lalu jumlahnya, mis. \"Box Nasi 2.000\"")
-    found = next((product for product in products if _key(product[1]) == _key(name)), None)
+        raise FormError(f"baris \"{line.strip()}\": tulis nama produk lalu jumlahnya, mis. \"<nama produk>: 2.000\"")
+    found = product_names.find(name, products)
     if found is None:
-        raise FormError(f"produk \"{' '.join(name.split())}\" tidak ada; ketik produk untuk melihat daftar")
+        raise FormError(product_names.not_found(name, [product[1] for product in products]))
     bundle = found[4] if len(found) > 4 else None
     try:
         amount = parse_amount(raw, bundle, found[1])
@@ -135,6 +140,8 @@ def parse_record(text, products, kind):
         body = [" ".join(lines[0].split())[len(word):]]
     else:
         body = lines[1:]
+    if len(lines) > 1:  # a product of the form left empty is skipped
+        body = [line for line in body if not line.strip().endswith((":", ";"))]
     if len(body) > MAX_LINES:
         raise FormError(f"paling banyak {MAX_LINES} produk sekali kirim")
     rows, seen = [], set()
@@ -144,7 +151,32 @@ def parse_record(text, products, kind):
             raise FormError(f"produk \"{product[1]}\" ditulis dua kali")
         seen.add(product[0])
         rows.append((product, amount, price, price_unit))
+    if not rows:
+        raise FormError(NOTHING_FILLED)
     return rows
+
+
+def form_names(kind, products, materials):
+    """The names for the `Produksi:` or `Beli jadi:` form, as the product list writes them.
+
+    products: (product_id, name, size, sale_price, joining, buy_price); materials: {product_id: count}.
+    """
+    purchase = kind == "PURCHASE"
+    return [row[1] for row in products
+            if product_names.is_purchase(row[5], materials.get(row[0], 0)) == purchase]
+
+
+def build_form(kind, names):
+    """`Produksi:` then one `<nama>:` per product, to fill in; None when there is none."""
+    if not names:
+        return None
+    lines, size = [TITLES[kind] + ":"], 0
+    for name in names:
+        size += len(name) + 2
+        if size > LIST_BUDGET:  # one Telegram message; the rest can be typed in
+            break
+        lines.append(name + ":")
+    return "\n".join(lines)
 
 
 def pieces_text(number, bundle=None, kodi=False):
@@ -180,8 +212,20 @@ class ProductStock:
             if kind == "list":
                 return [Reply(actor.chat_id, self._list(tx))]
             if kind == "help":
-                return [Reply(actor.chat_id, text) for text in FORMS[record]]
+                return self._form(tx, actor, record)
             return self._record(tx, actor, text, record, access)
+
+    @staticmethod
+    def _form(tx, actor, kind, error=None):
+        """The cara, then the form of the registered products, each its own message."""
+        materials = {}
+        for line in tx.product_lines():
+            materials[line[0]] = materials.get(line[0], 0) + 1
+        form = build_form(kind, form_names(kind, tx.products(), materials))
+        how = HOWS[kind] if error is None else f"{TITLES[kind]} tidak bisa dibaca: {error}.\n\n{HOWS[kind]}"
+        if form is None:
+            return [Reply(actor.chat_id, NONE_YET[kind] if error is None else how)]
+        return [Reply(actor.chat_id, how), Reply(actor.chat_id, form)]
 
     @staticmethod
     def _list(tx):
@@ -207,9 +251,7 @@ class ProductStock:
         try:
             rows = parse_record(text, tx.product_stock(), kind)
         except FormError as error:
-            how, form = FORMS[kind]
-            return [Reply(actor.chat_id, f"{TITLES[kind]} tidak bisa dibaca: {error}.\n\n{how}"),
-                    Reply(actor.chat_id, form)]
+            return ProductStock._form(tx, actor, kind, error)
         reference = operator_reference(actor.user_id)
         prices = kind == "PURCHASE" and tx.costs_ready()
         units, kodi = tx.units_ready(), _kodi(tx)
