@@ -32,6 +32,7 @@ COMMANDS = {
     "stok": ("📦 Stok bahan", "stok"),
     "stok_barang": ("📦 Stok barang jadi", "stok barang"),
     "update_stok": ("✏️ Update stok (hitung ulang)", "update stok"),
+    "catat_stok": ("📝 Catat stok masuk (satu form)", "catat stok"),
     "produksi": ("🏭 Catat produksi", "produksi"),
     "beli_jadi": ("🛍️ Catat beli jadi", "beli jadi"),
     "pemakaian": ("📉 Pemakaian bahan", "pemakaian"),
@@ -89,7 +90,7 @@ OBJECTS = {
     }),
     "barang": ("📦 Stok barang jadi", {
         "l": cmd("stok barang"),
-        "t": info("Barang jadi bertambah dari 📦 Stok → 🏭 Produksi atau 🛍️ Beli jadi → ➕ Tambah."),
+        "t": cmd("catat stok"),
         "u": cmd("update stok"),
         "h": info("Salah catat produksi atau beli jadi: 📦 Stok → 🏭 Produksi atau 🛍️ Beli jadi → 🗑️ Hapus. "
                   "Salah hitung: 📦 Stok barang jadi → ✏️ Ubah (hitung ulang)."),
