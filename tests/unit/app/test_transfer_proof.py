@@ -3,9 +3,10 @@ from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from core.app.business_members import Reply
+from core.app.choice_memory import ChoiceMemory, key
 from core.app.customer_registration import Actor
 from core.app.transfer_proof import (
     HOW, NOT_READY, ONLY_DECIDERS, TransferProofs, caption_direction, command_kind, is_callback, is_photo_request, money,
@@ -64,6 +65,23 @@ class FakeTx:
     def sales_summaries(self, customer_id=None, limit=2000):
         return [s for s in self.s.get("orders", []) if customer_id is None or s["customer_id"] == customer_id]
 
+    # Memori pilihan (migration 0031), the same table as Admin usaha.
+
+    def choice_memory_ready(self):
+        return self.s.get("memories") is not None
+
+    def choice_memories(self):
+        return list(self.s["memories"])
+
+    def add_choice_memory(self, read, read_key, chosen, kind, actor_reference):
+        old = next((r for r in self.s["memories"] if r[2] == read_key and r[4] == kind), None)
+        self.s["memories"] = [r for r in self.s["memories"] if r is not old]
+        self.s["memories"].append((len(self.s["memories"]) + 10, read, read_key, chosen, kind, None, 0))
+        return None if old is None else old[3]
+
+    def use_choice_memories(self, memory_ids):
+        self.s["used"] = self.s.get("used", []) + list(memory_ids)
+
 
 def order(number, customer_id="c1", total=500_000, paid=0, city="Kota Uji"):
     return {"number": number, "customer": "Toko Contoh Satu", "city": city, "customer_id": customer_id,
@@ -76,9 +94,10 @@ WALLETS = [(1, "Kas Toko", "usaha", Decimal(0), date(2026, 1, 1), "tunai"),
 
 
 def service(orders=(), wallets=WALLETS, own=(), ready=True, sales=True, more=(), entries=(), payments=(),
-            clock=lambda: 0.0):
+            clock=lambda: 0.0, memories=None, with_state=False):
     state = {"wallets": list(wallets), "orders": list(orders), "ready": ready, "more": list(more),
-             "entries": list(entries), "payments": list(payments)}
+             "entries": list(entries), "payments": list(payments),
+             "memories": None if memories is None else list(memories)}
 
     @contextmanager
     def transactions():
@@ -87,9 +106,16 @@ def service(orders=(), wallets=WALLETS, own=(), ready=True, sales=True, more=(),
     finance, sales_service = Mock(), Mock()
     finance.handle.return_value = [Reply(42, "✅ K-1 tercatat")]
     sales_service.handle.return_value = [Reply(42, "✅ Pembayaran tercatat.")]
+    memory = ChoiceMemory(transactions) if memories is not None else None
     found = TransferProofs(transactions, finance, sales_service if sales else None, own_names=own,
-                           today=lambda: TODAY, clock=clock)
+                           today=lambda: TODAY, clock=clock, memory=memory)
+    if with_state:
+        return found, finance, sales_service, memory, state
     return found, finance, sales_service
+
+
+def memory_row(memory_id, read, chosen, kind):
+    return (memory_id, read, key(read), chosen, kind, None, 0)
 
 
 def token_of(reply):
@@ -379,3 +405,154 @@ class RecommendationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NameMemoryTests(unittest.TestCase):
+    """Memori pilihan for transfer names (Owner 2026-12-16). Every name here is made up."""
+
+    def test_a_name_is_remembered_only_after_ya_and_only_the_name(self):
+        found, finance, _, memory, state = service(memories=[], with_state=True)
+        [reply] = found.prepare(OWNER, reading(direction_text="masuk", sender_name="PEMBELI UJI"))
+        self.assertNotIn("✅ Ya", labels(reply))  # not registered: the bot asks
+        penjualan = next(data for row in reply.buttons for label, data in row if label == "⬇️ Penjualan")
+        replies = found.press(OWNER, penjualan)
+        finance.handle.assert_called_once_with(OWNER, "masuk 123456 penjualan bukti transfer ke BCA tgl 12-12-2026")
+        offer = replies[-1]
+        self.assertEqual(offer.text, "Ingat nama ini? \"PEMBELI UJI\" adalah pelanggan. Lain kali bot bertanya "
+                                     "dulu sebelum memakainya. Hanya nama yang disimpan.")
+        self.assertEqual(state["memories"], [])  # nothing remembered before Ya
+        done = memory.press(OWNER, offer.buttons[0][1])
+        self.assertIn("✅ Diingat: \"PEMBELI UJI\" adalah pelanggan", done[0].text)
+        [(_, read, read_key, chosen, kind, _, _)] = state["memories"]
+        self.assertEqual((read, read_key, chosen, kind), ("PEMBELI UJI", "pembeli uji", "PEMBELI UJI", "pelanggan"))
+        for text in (read, chosen):  # no amount, date, account or wallet in the memory
+            self.assertNotIn("123", text)
+
+    def test_tidak_remembers_nothing(self):
+        found, _, _, memory, state = service(memories=[], with_state=True)
+        [reply] = found.prepare(OWNER, reading(direction_text="keluar", recipient_name="PENJUAL BOKS UJI"))
+        bahan = next(data for row in reply.buttons for label, data in row if label == "⬆️ Bahan baku")
+        offer = found.press(OWNER, bahan)[-1]
+        self.assertIn("\"PENJUAL BOKS UJI\" adalah supplier", offer.text)
+        self.assertIn("tidak diingat", memory.press(OWNER, offer.buttons[1][1])[0].text)
+        self.assertEqual(state["memories"], [])
+
+    def test_saya_ingat_ya_uses_the_memory(self):
+        found, finance, _, _, state = service(memories=[memory_row(3, "PEMBELI UJI", "PEMBELI UJI", "pelanggan")],
+                                              with_state=True)
+        [ask] = found.prepare(OWNER, reading(sender_name="PEMBELI UJI"))
+        self.assertEqual(ask.text, "Saya ingat: \"PEMBELI UJI\" adalah pelanggan. Pakai ini?")
+        self.assertEqual(labels(ask), ["✅ Ya", "✏️ Ubah"])
+        self.assertTrue(is_callback(ask.buttons[0][0][1]))
+        finance.handle.assert_not_called()
+        [reply] = found.press(OWNER, ask.buttons[0][0][1])
+        self.assertEqual(state["used"], [3])
+        self.assertIn("🧠 Diingat: \"PEMBELI UJI\" adalah pelanggan", reply.text)
+        self.assertIn("Usulan: PEMASUKAN · penjualan · dompet BCA", reply.text)
+        self.assertIn("pengirim diingat sebagai pelanggan", reply.text)
+        replies = found.press(OWNER, f"fbt:{token_of(reply)}:y")
+        finance.handle.assert_called_once_with(OWNER, "masuk 123456 penjualan bukti transfer ke BCA tgl 12-12-2026")
+        self.assertFalse(any(r.text.startswith("Ingat nama ini?") for r in replies))  # already remembered
+        self.assertIn("sudah tidak berlaku", found.press(OWNER, ask.buttons[0][0][1])[0].text)
+
+    def test_a_failure_after_ya_or_ubah_keeps_the_buttons(self):
+        found, _, _, _, state = service(memories=[memory_row(3, "PEMBELI UJI", "PEMBELI UJI", "pelanggan")],
+                                        with_state=True)
+        [ask] = found.prepare(OWNER, reading(sender_name="PEMBELI UJI"))
+        for button in (ask.buttons[0][0][1], ask.buttons[0][1][1]):
+            with patch.object(found, "_propose", side_effect=RuntimeError("database")):
+                with self.assertRaises(RuntimeError):
+                    found.press(OWNER, button)
+            self.assertNotIn("used", state)  # not counted when nothing was shown
+        [reply] = found.press(OWNER, ask.buttons[0][0][1])  # the same Ya works after the failure
+        self.assertIn("Usulan: PEMASUKAN · penjualan", reply.text)
+        self.assertEqual(state["used"], [3])
+
+    def test_saya_ingat_ubah_keeps_the_reading(self):
+        found, _, _, _, state = service(memories=[memory_row(3, "PEMBELI UJI", "PEMBELI UJI", "pelanggan")],
+                                        with_state=True)
+        [ask] = found.prepare(OWNER, reading(sender_name="PEMBELI UJI"))
+        kept, reply = found.press(OWNER, ask.buttons[0][1][1])
+        self.assertIn("ingatan tidak dipakai", kept.text)
+        self.assertIn("arah transfer (masuk atau keluar) tidak terbaca", reply.text)
+        self.assertNotIn("🧠", reply.text)
+        self.assertNotIn("used", state)
+
+    def test_a_remembered_registered_customer_gets_the_order(self):
+        rows = [memory_row(4, "TOKO CNTH", "Toko Contoh Satu", "pelanggan")]
+        found, _, sales = service(orders=[order(7)], memories=rows)
+        [ask] = found.prepare(OWNER, reading(direction_text="masuk", sender_name="TOKO CNTH"))
+        self.assertEqual(ask.text, "Saya ingat: \"TOKO CNTH\" adalah pelanggan \"Toko Contoh Satu\". Pakai ini?")
+        [reply] = found.press(OWNER, ask.buttons[0][0][1])
+        self.assertIn("Usulan: PEMASUKAN · pembayaran pesanan P-0007", reply.text)
+        self.assertIn("Pengirim: TOKO CNTH", reply.text)  # the reading is shown as read
+        replies = found.press(OWNER, f"fbt:{token_of(reply)}:y")
+        sales.handle.assert_called_once_with(OWNER, "bayar P-0007 123456 transfer 12-12-2026")
+        self.assertFalse(any(r.text.startswith("Ingat nama ini?") for r in replies))
+
+    def test_a_name_that_matches_a_registered_one_by_itself_is_not_offered(self):
+        found, _, _, _, state = service(orders=[order(7)], memories=[], with_state=True)
+        [reply] = found.prepare(OWNER, reading(direction_text="masuk", sender_name="CONTOH SATU"))
+        # "CONTOH SATU" matches "Toko Contoh Satu" by itself: nothing to remember.
+        replies = found.press(OWNER, f"fbt:{token_of(reply)}:y")
+        self.assertFalse(any(r.text.startswith("Ingat nama ini?") for r in replies))
+        self.assertEqual(state["memories"], [])
+
+    def test_a_remembered_supplier_is_bahan_baku_and_the_caption_wins(self):
+        rows = [memory_row(5, "PENJUAL BOKS UJI", "PENJUAL BOKS UJI", "supplier"),
+                memory_row(6, "PEMBELI UJI", "PEMBELI UJI", "pelanggan")]
+        found, finance, _ = service(memories=rows)
+        [ask] = found.prepare(OWNER, reading(recipient_name="PENJUAL BOKS UJI"))
+        self.assertEqual(ask.text, "Saya ingat: \"PENJUAL BOKS UJI\" adalah supplier. Pakai ini?")
+        [reply] = found.press(OWNER, ask.buttons[0][0][1])
+        self.assertIn("Usulan: PENGELUARAN · bahan baku", reply.text)
+        # Caption pemasukan: only the sender is looked up, never the recipient as a supplier.
+        [reply] = found.prepare(OWNER, reading(sender_name="ORANG UJI", recipient_name="PENJUAL BOKS UJI"),
+                                "pemasukan")
+        self.assertNotIn("Saya ingat", reply.text)
+        # Both remembered and no caption: one question for both; Ya makes the direction unclear, so the bot asks.
+        [ask] = found.prepare(OWNER, reading(sender_name="PEMBELI UJI", recipient_name="PENJUAL BOKS UJI"))
+        self.assertIn("- \"PEMBELI UJI\" adalah pelanggan\n- \"PENJUAL BOKS UJI\" adalah supplier", ask.text)
+        [reply] = found.press(OWNER, ask.buttons[0][0][1])
+        self.assertNotIn("✅ Ya", labels(reply))
+        finance.handle.assert_not_called()
+
+    def test_admin_sees_the_question_but_is_never_offered_to_remember(self):
+        rows = [memory_row(3, "PEMBELI UJI", "PEMBELI UJI", "pelanggan")]
+        found, _, _ = service(memories=rows)
+        [ask] = found.prepare(ADMIN, reading(sender_name="PEMBELI UJI"))
+        self.assertIn("Saya ingat", ask.text)
+        self.assertIn("sudah tidak berlaku", found.press(OWNER, ask.buttons[0][0][1])[0].text)  # sender only
+        found, finance, _ = service(memories=[])
+        [reply] = found.prepare(ADMIN, reading(direction_text="keluar", recipient_name="PENJUAL BOKS UJI"))
+        bahan = next(data for row in reply.buttons for label, data in row if label == "⬆️ Bahan baku")
+        replies = found.press(ADMIN, bahan)
+        self.assertFalse(any(r.text.startswith("Ingat nama ini?") for r in replies))
+
+    def test_no_offer_for_other_categories_own_names_or_unsafe_names(self):
+        found, _, _ = service(memories=[], own=["Pemilik Uji"])
+        [reply] = found.prepare(OWNER, reading(direction_text="keluar", recipient_name="TUKANG UJI"))
+        listrik = next(data for row in reply.buttons for label, data in row if label == "⬆️ Listrik")
+        self.assertFalse(any(r.text.startswith("Ingat nama ini?") for r in found.press(OWNER, listrik)))
+        [reply] = found.prepare(OWNER, reading(direction_text="keluar", recipient_name="TOKO 12345 UJI"))
+        bahan = next(data for row in reply.buttons for label, data in row if label == "⬆️ Bahan baku")
+        self.assertFalse(any(r.text.startswith("Ingat nama ini?") for r in found.press(OWNER, bahan)))
+        [reply] = found.prepare(OWNER, reading(sender_name="PEMILIK UJI", recipient_name="CV KARTON UJI"))
+        # A registered supplier matched by itself: nothing to remember.
+        self.assertFalse(any(r.text.startswith("Ingat nama ini?")
+                             for r in found.press(OWNER, f"fbt:{token_of(reply)}:y")))
+
+    def test_before_migration_0031_nothing_changes(self):
+        found, _, _ = service()  # no choice_memories table
+        [reply] = found.prepare(OWNER, reading(direction_text="masuk", sender_name="PEMBELI UJI"))
+        self.assertNotIn("Saya ingat", reply.text)
+        penjualan = next(data for row in reply.buttons for label, data in row if label == "⬇️ Penjualan")
+        self.assertFalse(any(r.text.startswith("Ingat nama ini?") for r in found.press(OWNER, penjualan)))
+
+    def test_ingatan_lists_a_transfer_name_plainly(self):
+        found, _, _, memory, _ = service(memories=[(3, "PEMBELI UJI", "pembeli uji", "PEMBELI UJI", "pelanggan",
+                                                    __import__("datetime").datetime(2026, 12, 16,
+                                                    tzinfo=__import__("datetime").timezone.utc), 2)],
+                                         with_state=True)
+        [listing] = memory.handle(OWNER, "ingatan")
+        self.assertIn("1. \"PEMBELI UJI\" adalah pelanggan · 16-12-2026 · dipakai 2x", listing.text)

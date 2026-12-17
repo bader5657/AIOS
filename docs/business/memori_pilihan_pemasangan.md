@@ -30,7 +30,11 @@ Berlaku juga untuk foto yang jenisnya dikenali otomatis (Q1) lalu direkomendasik
 - Satu kata punya satu arti per jenis. Arti baru menggantikan yang lama.
 - Hasil baca terakhir per chat disimpan sementara di memori bot (2 jam, tidak
   di database) hanya untuk membandingkan dengan perbaikan Owner.
-- Keuangan nanti memakai tabel yang sama (`choice_memories`), tidak ada tabel kedua.
+- Keuangan memakai tabel yang sama (`choice_memories`), tidak ada tabel kedua:
+  nama pengirim transfer masuk (pelanggan) dan penerima transfer keluar
+  (supplier). Rinciannya di `keuangan.md`, bagian "Ingat nama pengirim dan
+  penerima". Di `ingatan`, nama yang disimpan apa adanya tampil sebagai
+  `"NAMA" adalah pelanggan`.
 
 ## Database
 
@@ -66,6 +70,22 @@ Berlaku juga untuk foto yang jenisnya dikenali otomatis (Q1) lalu direkomendasik
    Owner yang bisa menambah atau menghapus ingatan."
 6. U6: Owner ketik `lupa Batlle EF`. Hasil: "✅ Dilupakan ...". Lalu `ingatan`
    kosong lagi.
+
+## Uji Keuangan di server (N1–N5, setelah I1–I5)
+
+Pakai bukti transfer asli hanya di bot Telegram; jangan kirim ke chat Claude.
+
+1. N1: kirim foto bukti transfer masuk dari pengirim yang belum terdaftar,
+   keterangan `pemasukan`. Pilih ⬇️ Penjualan. Hasil: tercatat, lalu "Ingat
+   nama ini? "NAMA" adalah pelanggan." Tekan ✅ Ya, ingat. Hasil: "✅ Diingat".
+2. N2: ketik `ingatan`. Hasil: `"NAMA" adalah pelanggan`, tanpa nominal atau
+   rekening.
+3. N3: kirim foto transfer lain dari pengirim yang sama. Hasil: "Saya ingat:
+   "NAMA" adalah pelanggan. Pakai ini?" [Ya] [Ubah]. Tekan Ya: usulan
+   penjualan dengan baris 🧠 Diingat. Tekan Batal bila tidak ingin dicatat.
+4. N4: ulangi N3 tetapi tekan Ubah. Hasil: "ingatan tidak dipakai", usulan
+   seperti biasa.
+5. N5: `lupa NAMA`. Hasil: "✅ Dilupakan". Foto berikutnya tidak bertanya lagi.
 
 ## Kembali ke kondisi semula
 

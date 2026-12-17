@@ -21,8 +21,19 @@ Sales service, so permissions, warnings, the Admin-to-Owner notice and
 `batal uang K-...` stay exactly as for a typed command. Names and amounts
 read from the photo stay on this server: they are shown to the person who
 sent the photo and never written to the journal.
+
+Memori pilihan for names (docs/business/memori_pilihan.md, Owner decisions
+2026-12-16): the same table as Admin usaha (migration 0031, kinds pelanggan
+and supplier). When the sender of money in is remembered as a pelanggan, or
+the recipient of money out as a supplier, the bot first asks "Saya ingat:
+<nama> adalah pelanggan. Pakai ini?" with [Ya] [Ubah]; Ya uses the memory
+for the recommendation, Ubah keeps the reading as read. After a transfer is
+recorded as a customer payment or penjualan (pelanggan) or as bahan baku
+(supplier), and the name was not already a registered name, the Owner is
+asked whether to remember it; only a Ya press stores it. Only the name is
+stored: never the amount, account number or address.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as _replace
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 import re
@@ -30,6 +41,7 @@ import secrets
 import time
 
 from core.app.business_members import DENIED, Reply, _private
+from core.app.choice_memory import NAME_KINDS, key as memory_key, refusal as memory_refusal
 from core.app.finance import MAX_AMOUNT, OTHER, WIB, Wallet, _key, rupiah
 from core.app.goods_receipt import _access
 from core.app.goods_receipt_photo import MAX_UNCLEAR, _date, _text
@@ -51,7 +63,8 @@ HOW = ("Bukti transfer dari foto:\n"
        "- Tekan Ya untuk mencatat, Ubah untuk memilih yang lain, atau Batal.\n"
        "- Tidak ada yang dicatat sebelum tombol ditekan. Salah catat: batal uang K-<nomor>.")
 
-_CALLBACK = re.compile(r"fbt:(?P<token>[0-9a-f]{12}):(?P<action>y|u|w|b|[0-9]{1,2})")
+# y / u / w / b / <index>: a recommendation; m / k: a remembered name, used (Ya) or kept as read (Ubah).
+_CALLBACK = re.compile(r"fbt:(?P<token>[0-9a-f]{12}):(?P<action>y|u|w|b|m|k|[0-9]{1,2})")
 _REQUESTS = ("bukti transfer", "bukti tf", "catat transfer")
 # Owner 2026-12-14: the caption may say the direction itself; the bot then follows it and never guesses it.
 _DIRECTED = {"pemasukan": "IN", "pengeluaran": "OUT"}
@@ -206,6 +219,40 @@ class Option:
     service: str  # "finance" or "sales"
     kind: str  # "IN" or "OUT"
     category: str = None  # finance options: the category written in the command
+    party: str = None  # a registered customer (order payment) or supplier (bahan baku) this option is for
+
+
+@dataclass(frozen=True)
+class Recalled:
+    """A remembered name found on a receipt (memori pilihan, kind pelanggan or supplier)."""
+    memory_id: int
+    read_text: str
+    chosen_text: str
+    kind: str  # "pelanggan" (the sender) or "supplier" (the recipient)
+
+
+def _remembered(item):
+    """'"NAMA" adalah pelanggan', or with the registered name the Owner chose: '... pelanggan "Nama"'."""
+    same = memory_key(item.read_text) == memory_key(item.chosen_text)
+    return f"\"{item.read_text}\" adalah {item.kind}" + ("" if same else f" \"{item.chosen_text}\"")
+
+
+def recall_question(recalled):
+    """"Saya ingat: <nama> adalah pelanggan. Pakai ini?" (Owner 2026-12-16)."""
+    one = _remembered
+    if len(recalled) == 1:
+        return f"Saya ingat: {one(recalled[0])}. Pakai ini?"
+    return "Saya ingat:\n" + "\n".join(f"- {one(item)}" for item in recalled) + "\nPakai ini?"
+
+
+@dataclass
+class _Recall:
+    """A reading waiting for Ya / Ubah on its remembered names."""
+    user_id: int
+    created: float
+    proof: Proof
+    caption: str
+    recalled: tuple
 
 
 @dataclass
@@ -218,12 +265,15 @@ class _Preview:
     recommended: int = None  # index in options, None: the bot asks
     reason: str = ""
     doubles: tuple = ()  # warnings: this transfer may already be recorded
+    remembered: tuple = ()  # Recalled names the person chose to use (Ya)
 
 
 class TransferProofs:
-    def __init__(self, transactions, finance, sales=None, own_names=(), today=None, clock=time.monotonic):
+    def __init__(self, transactions, finance, sales=None, own_names=(), today=None, clock=time.monotonic,
+                 memory=None):
         """finance / sales: the existing services whose typed commands a press runs.
-        own_names: the Owner's own account holder names (runtime.env), never written in code."""
+        own_names: the Owner's own account holder names (runtime.env), never written in code.
+        memory: the ChoiceMemory of `ingatan` / `lupa`, to offer remembering a name (optional)."""
         self._transactions = transactions
         self._finance = finance
         self._sales = sales
@@ -231,6 +281,8 @@ class TransferProofs:
         self._today = today or (lambda: datetime.now(WIB).date())
         self._clock = clock
         self._previews = {}
+        self._recalls = {}  # token -> _Recall
+        self._memory = memory
 
     # Text.
 
@@ -269,6 +321,52 @@ class TransferProofs:
             return [Reply(actor.chat_id, "Jumlah transfer tidak terbaca dari foto. Tidak ada yang dicatat.\n"
                                          "Foto ulang lebih jelas, atau ketik sendiri, mis. "
                                          "\"keluar 850rb listrik dari BCA\" atau \"bayar P-7 5.000.000 transfer\".")]
+        recalled = self._recall(proof, caption_direction(caption))
+        if recalled:
+            self._forget_old()
+            token = secrets.token_hex(6)
+            self._recalls[token] = _Recall(actor.user_id, self._clock(), proof, caption, tuple(recalled))
+            return [Reply(actor.chat_id, recall_question(recalled),
+                          ((("✅ Ya", f"fbt:{token}:m"), ("✏️ Ubah", f"fbt:{token}:k")),))]
+        return self._propose(actor, proof, caption)
+
+    def _recall(self, proof, forced):
+        """Remembered names on this receipt: the sender as pelanggan (money in), the recipient as supplier
+        (money out). [] when none, before migration 0031, or when the memory cannot be read: a memory is a
+        help, the reading goes on without it."""
+        wanted = []
+        if forced in (None, "IN") and proof.sender and not self._own_name(proof.sender):
+            wanted.append((proof.sender, "pelanggan"))
+        if forced in (None, "OUT") and proof.recipient and not self._own_name(proof.recipient):
+            wanted.append((proof.recipient, "supplier"))
+        if not wanted:
+            return []
+        try:
+            with self._transactions() as tx:
+                if not tx.choice_memory_ready():
+                    return []
+                rows = {(row[2], row[4]): row for row in tx.choice_memories() if row[4] in NAME_KINDS}
+        except Exception:
+            return []
+        found = []
+        for name, kind in wanted:
+            row = rows.get((memory_key(name), kind))
+            if row is not None:
+                found.append(Recalled(row[0], row[1], row[3], kind))
+        return found
+
+    def _own_name(self, name):
+        return any(same_name(name, own) for own in self._own)
+
+    def _propose(self, actor, proof, caption, remembered=()):
+        """The recommendation for a reading (access already checked); remembered: names chosen with Ya."""
+        match_proof = proof
+        for item in remembered:
+            if item.kind == "pelanggan":
+                match_proof = _replace(match_proof, sender=item.chosen_text)
+            else:
+                match_proof = _replace(match_proof, recipient=item.chosen_text)
+        kinds = {item.kind for item in remembered}
         with self._transactions() as tx:
             access = _access(tx, actor.user_id)
             owner = access[0] == "owner"
@@ -279,7 +377,8 @@ class TransferProofs:
             sales = self._sales is not None and tx.sales_ready()
             customers = [(row[0], row[1], row[2]) for row in tx.customers()] if sales else []
             suppliers = [name for _, name in tx.suppliers()]
-            direction, reason, matched = self._direction(proof, customers, suppliers, caption_direction(caption))
+            direction, reason, matched = self._direction(match_proof, customers, suppliers,
+                                                         caption_direction(caption), kinds)
             orders = []
             if matched and direction == "IN":
                 for customer_id, _, _ in matched:
@@ -287,10 +386,11 @@ class TransferProofs:
                 orders.sort(key=lambda s: (s["order_date"], s["number"]))
             doubles = self._doubles(tx, proof, direction)
         preview = _Preview(actor.user_id, self._clock(), proof, tuple(w.name for w in self._wallet_order(wallets)))
+        preview.remembered = tuple(remembered)
         doubles += [f"foto dengan jumlah dan tanggal yang sama sedang menunggu jawaban (dikirim {how} menit lalu)"
                     for how in self._waiting_same(actor.user_id, proof)]
         preview.doubles = tuple(doubles)
-        self._build(preview, direction, reason, matched, orders, categories, suppliers)
+        self._build(preview, direction, reason, matched, orders, categories, suppliers, kinds)
         if preview.doubles and preview.recommended is not None:
             # A possible double is never one tap away: the person picks it on purpose.
             preview.recommended = None
@@ -328,14 +428,15 @@ class TransferProofs:
         return [int((now - p.created) // 60) for p in self._previews.values()
                 if p.proof.amount == proof.amount and (p.proof.day or today) == (proof.day or today)]
 
-    def _direction(self, proof, customers, suppliers, forced=None):
-        """(direction or None, why, matched customers or suppliers). forced: the caption's direction."""
+    def _direction(self, proof, customers, suppliers, forced=None, remembered=()):
+        """(direction or None, why, matched customers or suppliers). forced: the caption's direction.
+        remembered: "pelanggan" / "supplier" when the sender / recipient is a name the Owner chose to use."""
         if forced is not None:
-            proof = Proof(proof.amount, proof.day, proof.sender, proof.recipient, proof.note, forced, proof.failed,
-                          proof.unclear)
+            proof = _replace(proof, direction=forced)
             customers = customers if forced == "IN" else []
             suppliers = suppliers if forced == "OUT" else []
-            direction, reason, matched = self._direction(proof, customers, suppliers)
+            remembered = {kind for kind in remembered if kind == ("pelanggan" if forced == "IN" else "supplier")}
+            direction, reason, matched = self._direction(proof, customers, suppliers, None, remembered)
             return forced, reason if direction == forced else self._unmatched(proof, forced), \
                 matched if direction == forced else []
         own_sender = any(same_name(proof.sender, name) for name in self._own)
@@ -345,7 +446,8 @@ class TransferProofs:
             by_name = "OUT" if own_sender else "IN"
         paying = [(cid, name, city) for cid, name, city in customers if same_name(proof.sender, name)]
         paid = [(None, name, None) for name in suppliers if same_name(proof.recipient, name)]
-        by_match = "IN" if paying and not paid else "OUT" if paid and not paying else None
+        known_in, known_out = bool(paying) or "pelanggan" in remembered, bool(paid) or "supplier" in remembered
+        by_match = "IN" if known_in and not known_out else "OUT" if known_out and not known_in else None
         votes = {v for v in (proof.direction, by_name, by_match) if v is not None}
         if len(votes) > 1:
             return None, "arah transfer di foto tidak sama dengan nama pengirim / penerima", []
@@ -357,6 +459,10 @@ class TransferProofs:
                 f"{n} ({c})" if len(paying) > 1 else n for _, n, c in paying), paying
         if direction == "OUT" and paid:
             return direction, "penerima cocok dengan supplier " + ", ".join(n for _, n, _ in paid), paid
+        if direction == "IN" and "pelanggan" in remembered:
+            return direction, f"pengirim diingat sebagai pelanggan ({proof.sender}), belum ada di daftar pelanggan", []
+        if direction == "OUT" and "supplier" in remembered:
+            return direction, f"penerima diingat sebagai supplier ({proof.recipient})", []
         return direction, self._unmatched(proof, direction), []
 
     @staticmethod
@@ -373,7 +479,7 @@ class TransferProofs:
             return (wallet.sales_method != "transfer", wallet.kind != "campuran", wallet.wallet_id)
         return sorted(wallets, key=rank)
 
-    def _build(self, preview, direction, reason, matched, orders, categories, suppliers):
+    def _build(self, preview, direction, reason, matched, orders, categories, suppliers, remembered=()):
         """Options for both directions (the read one first, so a misread direction can still be fixed with
         Ubah) and the recommendation, only when a registered customer or supplier matched."""
         preview.reason = reason
@@ -382,6 +488,9 @@ class TransferProofs:
         costs = [name for name in categories if name not in ("penjualan", "modal", OTHER, "bahan baku")]
         outgoing = [self._entry("OUT", name, preview) for name in ["bahan baku"] + costs + [OTHER]
                     if name in categories]
+        if direction == "OUT" and len(matched) == 1:
+            outgoing = [_replace(o, party=matched[0][1]) if o is not None and o.category == "bahan baku" else o
+                        for o in outgoing]
         options = outgoing + incoming if direction == "OUT" else incoming + outgoing
         preview.options = [option for option in options if option is not None]
         preview.recommended = None
@@ -389,11 +498,17 @@ class TransferProofs:
         if (direction == "IN" and len(matched) == 1 and len(orders) == 1
                 and preview.options and preview.options[0].service == "sales"):
             preview.recommended = 0
-        elif direction == "OUT" and matched:
+        elif direction == "OUT" and (matched or "supplier" in remembered):
             preview.recommended = next((i for i, o in enumerate(preview.options)
                                         if o.kind == "OUT" and o.category == "bahan baku"), None)
             if preview.recommended is None:
                 preview.reason += "; kategori bahan baku belum ada atau belum ada dompet"
+        elif direction == "IN" and not matched and "pelanggan" in remembered:
+            # A remembered customer who is not registered (or has no order): money in from a sale.
+            preview.recommended = next((i for i, o in enumerate(preview.options)
+                                        if o.kind == "IN" and o.category == "penjualan"), None)
+            if preview.recommended is None:
+                preview.reason += "; kategori penjualan belum ada atau belum ada dompet"
         if direction == "IN" and len(matched) > 1:
             preview.reason += f"; ada {len(matched)} pelanggan dengan nama itu, pilih pesanan yang benar"
         elif direction == "IN" and matched and len(orders) != 1:
@@ -415,7 +530,8 @@ class TransferProofs:
                                   f"PEMASUKAN · pembayaran pesanan {code} {summary['customer']} "
                                   + (f"({summary['city']}) " if towns else "") +
                                   f"(sisa {rupiah(owed(summary))})",
-                                  f"bayar {code} {int(preview.proof.amount)} transfer {day:%d-%m-%Y}", "sales", "IN"))
+                                  f"bayar {code} {int(preview.proof.amount)} transfer {day:%d-%m-%Y}", "sales", "IN",
+                                  party=summary["customer"]))
         return options
 
     def _entry(self, kind, category, preview):
@@ -442,6 +558,8 @@ class TransferProofs:
             lines.append(f"Penerima: {proof.recipient}")
         if proof.note:
             lines.append(f"Berita: {proof.note}")
+        for item in preview.remembered:
+            lines.append(f"🧠 Diingat: {_remembered(item)}")
         warnings = []
         if proof.failed:
             warnings.append("Status di foto: gagal / tertunda. Pastikan transfernya berhasil sebelum dicatat.")
@@ -492,6 +610,10 @@ class TransferProofs:
         now = self._clock()
         for token in [t for t, p in self._previews.items() if now - p.created > PREVIEW_SECONDS]:
             del self._previews[token]
+        for token in [t for t, p in self._recalls.items() if now - p.created > PREVIEW_SECONDS]:
+            del self._recalls[token]
+        while len(self._recalls) > MAX_PREVIEWS:
+            del self._recalls[min(self._recalls, key=lambda t: self._recalls[t].created)]
 
     def press(self, actor, data):
         match = _CALLBACK.fullmatch(data) if type(data) is str else None
@@ -499,6 +621,8 @@ class TransferProofs:
             return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
         self._forget_old()
         token, action = match["token"], match["action"]
+        if action in ("m", "k"):
+            return self._press_recall(actor, token, action == "m")
         preview = self._previews.get(token)
         if preview is None or preview.user_id != actor.user_id:
             return [Reply(actor.chat_id, "Usulan ini sudah tidak berlaku (lewat 1 jam, bot dimulai ulang, atau "
@@ -526,7 +650,8 @@ class TransferProofs:
         # A typed command that saved answers with ✅ first; any other answer (a refusal, a cancelled order)
         # saved nothing, so the choices stay usable and nothing is called recorded.
         if replies and replies[0].text.startswith("✅"):
-            return [Reply(actor.chat_id, f"Dicatat dengan perintah: {option.command}")] + replies
+            return [Reply(actor.chat_id, f"Dicatat dengan perintah: {option.command}")] + replies + \
+                self._offer_name(actor, preview, option)
         self._previews[token] = preview
         return [Reply(actor.chat_id, f"Belum tercatat. Perintah yang dicoba: {option.command}")] + replies + [
             self._render(actor, token, preview, choosing=True)]
@@ -534,4 +659,57 @@ class TransferProofs:
     def _rewallet(self, option, preview):
         if option.service != "finance":
             return option
-        return self._entry(option.kind, option.category, preview)
+        entry = self._entry(option.kind, option.category, preview)
+        return entry if entry is None else _replace(entry, party=option.party)
+
+    def _press_recall(self, actor, token, use):
+        """Ya: the remembered names are used for the recommendation (and counted); Ubah: the reading as read."""
+        pending = self._recalls.get(token)
+        if pending is None or pending.user_id != actor.user_id:
+            return [Reply(actor.chat_id, "Usulan ini sudah tidak berlaku (lewat 1 jam, bot dimulai ulang, atau "
+                                         "sudah dipilih). Kirim lagi fotonya.")]
+        del self._recalls[token]
+        try:
+            refusal = self.authorized(actor)
+            if refusal:
+                return [Reply(actor.chat_id, refusal)]
+            if not use:
+                return [Reply(actor.chat_id, "Baik, ingatan tidak dipakai; nama tetap seperti terbaca.")] + \
+                    self._propose(actor, pending.proof, pending.caption)
+            replies = self._propose(actor, pending.proof, pending.caption, pending.recalled)
+        except Exception:
+            self._recalls[token] = pending  # nothing was saved: Ya / Ubah still work
+            raise
+        try:
+            with self._transactions() as tx:
+                if tx.choice_memory_ready():
+                    tx.use_choice_memories([item.memory_id for item in pending.recalled])
+        except Exception:
+            pass  # only the count; the recommendation goes on
+        return replies
+
+    def _offer_name(self, actor, preview, option):
+        """After a recorded transfer: ask the Owner whether to remember the sender as pelanggan (order payment
+        or penjualan) or the recipient as supplier (bahan baku). Not when the name already matched a
+        registered name by itself, nor when the same memory was just used. Only the name, never the amount."""
+        if self._memory is None:
+            return []
+        if option.kind == "IN" and (option.service == "sales" or option.category == "penjualan"):
+            read, kind = preview.proof.sender, "pelanggan"
+        elif option.kind == "OUT" and option.category == "bahan baku":
+            read, kind = preview.proof.recipient, "supplier"
+        else:
+            return []
+        if not read or self._own_name(read) or memory_refusal(read):
+            return []
+        if option.party and same_name(read, option.party):
+            return []  # the registered name was found without help
+        used = next((item for item in preview.remembered if item.kind == kind), None)
+        chosen = option.party or (used.chosen_text if used else read)
+        if used is not None and memory_key(used.chosen_text) == memory_key(chosen):
+            return []  # just used as remembered
+        try:
+            return list(self._memory.offer_name(actor, read, chosen, kind))
+        except Exception:
+            return []  # the transfer itself is recorded; the offer is a help
+

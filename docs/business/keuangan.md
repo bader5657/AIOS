@@ -229,6 +229,40 @@ Cara kerja:
 - Belum termasuk: foto tanpa keterangan dikenali sebagai bukti transfer
   (pengenal jenis foto Q1, `pengenal_jenis_foto.md`).
 
+### Ingat nama pengirim dan penerima (memori pilihan, Owner 2026-12-16)
+
+Memakai tabel ingatan yang sama dengan Admin usaha (`choice_memories`,
+migrasi 0031, `memori_pilihan.md`). Tidak ada tabel atau perintah kedua:
+`ingatan` dan `lupa <kata>` berlaku juga untuk nama transfer.
+
+- **Jenis**: pengirim uang masuk diingat sebagai **pelanggan**, penerima
+  uang keluar sebagai **supplier**.
+- **Bertanya dulu.** Bila nama di foto sudah diingat, sebelum usulan bot
+  menulis "Saya ingat: "NAMA" adalah pelanggan. Pakai ini?" dengan
+  [✅ Ya] [✏️ Ubah]. Ya: usulan memakai ingatan itu (pelanggan terdaftar:
+  pembayaran pesanannya; pelanggan belum terdaftar: penjualan; supplier:
+  bahan baku), dan jumlah pemakaian bertambah. Ubah: nama tetap seperti
+  terbaca, bot mengusulkan seperti biasa.
+- **Ditawarkan setelah dicatat.** Setelah Owner mencatat transfer sebagai
+  pembayaran pesanan atau penjualan (pelanggan), atau bahan baku (supplier),
+  bot bertanya sekali: "Ingat nama ini? "NAMA" adalah pelanggan." dengan
+  [✅ Ya, ingat] [❌ Tidak]. Ingatan dibuat **hanya setelah Owner menekan Ya**.
+  Tidak ditawarkan bila nama itu sudah cocok sendiri dengan pelanggan atau
+  supplier terdaftar, bila ingatan yang sama baru dipakai, untuk kategori
+  lain (modal, biaya, lain-lain), untuk nama pemilik rekening Owner, dan
+  kepada Admin.
+- **Nama yang dipotong bank** dihubungkan ke pelanggan terdaftar dengan
+  perintah yang sudah ada: `ingat pelanggan <nama di bukti> = <nama terdaftar>`
+  (atau `ingat supplier ...`). Lain kali bot bertanya "Saya ingat: ...
+  adalah pelanggan "Nama Terdaftar". Pakai ini?".
+- Kata pengirim foto menang: dengan `pemasukan` hanya ingatan pelanggan
+  yang dicari, dengan `pengeluaran` hanya ingatan supplier.
+- **Hanya nama yang disimpan.** Nominal, tanggal, nomor rekening, alamat,
+  dan nomor telepon tidak pernah masuk tabel ingatan, journal, atau pesan
+  ingatan (bot dan database menolak nama yang berisi angka panjang, alamat,
+  atau rekening). Pembacaan foto tetap AI lokal di server.
+- Sebelum migrasi 0031 dijalankan, bukti transfer berjalan seperti sebelumnya.
+
 ## Pemasangan K1-a
 
 1. Backup.
