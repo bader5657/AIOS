@@ -41,6 +41,8 @@ DEFAULT_WALLET = "BCA"
 NOTE_LIMIT = 200
 OTHER = "lain-lain"
 BANK_FEES = "biaya bank"
+# Help (Owner 2026-12-17): the import steps stay one message; the follow-up
+# commands come as a second message, one line per command.
 HOW = ("Impor e-Statement BCA:\n"
        "1. Unduh e-Statement per bulan dari BCA, tanpa kata sandi.\n"
        "2. Ketik impor bca, lalu kirim PDF-nya di sini (boleh beberapa sekaligus) dalam 30 menit. "
@@ -48,10 +50,13 @@ HOW = ("Impor e-Statement BCA:\n"
        "3. Periksa pratinjau tiap bulan, lalu tekan Simpan.\n"
        "- Bila belum ada dompet campuran, Simpan pertama membuat dompet BCA (campuran) dengan saldo awal "
        "dari e-Statement.\n"
-       "- Dompet lain: impor bca ke <dompet>.\n"
-       "- daftar impor: bulan yang sudah diimpor.\n"
-       "- batal impor 01-2026: batalkan satu bulan, lalu kirim ulang PDF-nya "
-       "(bila bulan itu diimpor ke beberapa dompet: batal impor 01-2026 <dompet>).")
+       "- Dompet lain: impor bca ke <dompet>.")
+NEXT_COMMANDS = (
+    "daftar impor: bulan yang sudah diimpor",
+    "batal impor 01-2026: batalkan satu bulan, lalu kirim ulang PDF-nya",
+    "batal impor 01-2026 <dompet>: bila bulan itu diimpor ke beberapa dompet",
+)
+NEXT_HOW = "Perintah lanjutan impor:\n" + "\n".join("- " + line for line in NEXT_COMMANDS)
 
 _START = re.compile(r"impor bca(?:\s+ke\s+(?P<wallet>.+))?", re.IGNORECASE)
 _CANCEL = re.compile(r"batal impor\s+(?P<month>[0-9]{1,2})[-/.](?P<year>20[0-9]{2})(?:\s+(?P<wallet>.+))?",
@@ -134,7 +139,7 @@ class FinanceImport:
             if refusal:
                 return [Reply(actor.chat_id, refusal)]
             if kind == "help":
-                return [Reply(actor.chat_id, HOW)]
+                return [Reply(actor.chat_id, HOW), Reply(actor.chat_id, NEXT_HOW)]
             if kind == "list":
                 return [Reply(actor.chat_id, self._list(tx))]
             if kind == "cancel":
