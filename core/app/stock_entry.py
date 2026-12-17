@@ -107,7 +107,8 @@ def parse_entry(text, products, kinds, units):
             bad.append((line, f"{found[1]} ditulis dua kali"))
             continue
         seen.add(found[0])
-        good.append(dict(product_id=str(found[0]), name=found[1], kind=kind, pieces=int(pieces), unit=unit,
+        good.append(dict(product_id=str(found[0]), name=found[1], kind=kind, bundle=found[4],
+                         pieces=int(pieces), unit=unit,
                          size=int(size), count=str(count), price=None if price is None else str(price),
                          price_unit=price_unit))
     return good, bad

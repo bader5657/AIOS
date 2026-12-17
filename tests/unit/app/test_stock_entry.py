@@ -204,6 +204,19 @@ class StockEntryTests(unittest.TestCase):
         self.assertIn("Tidak ada yang disimpan", reply.text)
         self.assertEqual(self.store["moves"], [])
 
+    def test_a_changed_isi_ikat_after_the_preview_saves_nothing(self):
+        (preview,) = self.texts(OWNER, 2, "Catat stok:\nProduk Uji D: 2 harga 50.000\nProduk Uji A: 1")
+        self.store["units"]["d"] = (None, "ikat", 40)
+        (reply,) = self.app.press(OWNER, preview.buttons[0][1])
+        self.assertIn("isi ikatnya diubah", reply.text)
+        self.assertEqual(self.store["moves"], [])
+
+    def test_a_long_list_of_wrong_lines_fits_one_message(self):
+        form = "Catat stok:\n" + "\n".join(f"Tidak Ada Nama Panjang Sekali {i:02d}: {i + 1}" for i in range(30))
+        (reply,) = self.texts(OWNER, 2, form)
+        self.assertLessEqual(len(reply.text), 4096)
+        self.assertIn("dipendekkan", reply.text)
+
     def test_parse_entry_directly(self):
         tx = FakeTx(self.store)
         good, bad = parse_entry("Catat stok:\nProduk Uji D: 2 ikat isi 10\nProduk Uji A 5",

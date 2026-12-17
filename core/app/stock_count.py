@@ -267,7 +267,8 @@ class StockCount:
         if not good:
             if not fix:
                 return [Reply(actor.chat_id, "Belum ada jumlah yang diisi. Tulis jumlah di belakang nama produk.")]
-            return [Reply(actor.chat_id, "Tidak ada yang bisa dicatat.\nPerlu diperbaiki:\n" + "\n".join(fix))]
+            return [Reply(actor.chat_id, _cut("Tidak ada yang bisa dicatat.\nPerlu diperbaiki:\n" + "\n".join(fix),
+                                              note="dipendekkan; perbaiki baris di atas dulu"))]
         now = tx.clock()
         row = dict(token=secrets.token_hex(24), owner_id=actor.user_id, chat_id=actor.chat_id,
                    message_id=message_id, snapshot={"kind": "entry", "lines": good, "unsaved": len(bad)},
@@ -286,10 +287,11 @@ class StockCount:
             return [Reply(actor.chat_id, "Pratinjau tidak berlaku lagi; ketik catat stok untuk form baru.")]
         products = {str(product[0]): product for product in tx.product_stock()}
         active = tx.lock_product_stock([line["product_id"] for line in lines])
-        if any(line["product_id"] not in active or line["product_id"] not in products for line in lines):
+        if any(line["product_id"] not in active or line["product_id"] not in products
+               or products[line["product_id"]][4] != line.get("bundle") for line in lines):
             tx.supersede_count_drafts(actor.user_id)
-            return [Reply(actor.chat_id, "Ada produk yang dihapus sejak pratinjau. Tidak ada yang disimpan. "
-                                         "Ketik catat stok untuk form baru.")]
+            return [Reply(actor.chat_id, "Ada produk yang dihapus atau isi ikatnya diubah sejak pratinjau. "
+                                         "Tidak ada yang disimpan. Ketik catat stok untuk form baru.")]
         reference, kodi = operator_reference(actor.user_id), _kodi(tx)
         shown = {kind: [] for kind, _ in stock_entry.GROUPS}
         for line in lines:
@@ -418,11 +420,11 @@ class StockCount:
         return replies
 
 
-def _cut(text, budget=REPLY_BUDGET):
-    """One Telegram message; a preview cut short still saves every line."""
+def _cut(text, budget=REPLY_BUDGET, note="dipendekkan; semua baris Akan dicatat tetap ikut disimpan"):
+    """One Telegram message; a preview cut short still saves every line of Akan dicatat."""
     if len(text) <= budget:
         return text
-    return text[:budget].rsplit("\n", 1)[0] + "\n... (dipendekkan; semua baris di atas Akan dicatat ikut disimpan)"
+    return text[:budget].rsplit("\n", 1)[0] + f"\n... ({note})"
 
 
 def _line_text(line):
