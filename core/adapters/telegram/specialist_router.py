@@ -24,7 +24,7 @@ from core.adapters.telegram.finance_import import _pdf
 from core.adapters.telegram.goods_receipt import _has_picture, _picture
 from core.app.customer_registration import Actor
 from core.app.specialist_router import (
-    BUTTON, FOTO, KEUANGAN, MUTASI, PENGENAL, TEKS, THINKING, SpecialistRouter, agent_for, combined_text, input_kind,
+    BUTTON, FOTO, KEUANGAN, MUTASI, PENGENAL, TEKS, THINKING, SpecialistRouter, agent_for, combined_messages, input_kind,
     record,
 )
 from core.app.transfer_proof import caption_direction, is_photo_request
@@ -140,7 +140,8 @@ async def run(outcome, message, user, chat, business):
         except Exception:
             handled = False
         parts.append((agent, command, capture.texts if handled else []))
-    await bot.send_message(chat.id, combined_text(parts), parse_mode=None)
+    for text in combined_messages(parts):
+        await bot.send_message(chat.id, text, parse_mode=None)
 
 
 async def handle_router_callback(update, router, business):

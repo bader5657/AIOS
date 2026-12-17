@@ -204,14 +204,25 @@ class Outcome:
     agents: tuple = ()
 
 
-def combined_text(parts):
-    """One message from [(agent, command, [texts])]; cut to Telegram's size."""
-    sections = []
+def combined_messages(parts):
+    """The combined answer from [(agent, command, [texts])], as few messages of Telegram's size as needed.
+
+    Nothing is cut: a section that does not fit starts a new message, and a section longer than one
+    message is split over several."""
+    messages, current = [], COMBINED
     for agent, command, texts in parts:
         body = "\n".join(text for text in texts if text) or NO_ANSWER
-        sections.append(f"{AGENT_NAMES.get(agent, agent)} ({command}):\n{body}")
-    text = COMBINED + "\n\n" + "\n\n".join(sections)
-    return text if len(text) <= TELEGRAM_LIMIT else text[:TELEGRAM_LIMIT - 1] + "…"
+        section = f"{AGENT_NAMES.get(agent, agent)} ({command}):\n{body}"
+        if len(current) + 2 + len(section) <= TELEGRAM_LIMIT:
+            current += "\n\n" + section
+            continue
+        messages.append(current)
+        while len(section) > TELEGRAM_LIMIT:
+            messages.append(section[:TELEGRAM_LIMIT])
+            section = section[TELEGRAM_LIMIT:]
+        current = section
+    messages.append(current)
+    return messages
 
 
 class SpecialistRouter:
@@ -244,6 +255,8 @@ class SpecialistRouter:
     def think(self, actor, text):
         """Outcome for a sentence no command understood (call `owner` first)."""
         sentence = admin_brain._plain(text or "")[:MAX_SENTENCE]
+        # Decided on the sentence as written, before memories change any word: money talk stays here.
+        private = finance.private_sentence(sentence)
         if not sentence:
             record(TEKS, "tidak_paham")
             return Outcome((Reply(actor.chat_id, UNKNOWN),))
@@ -258,7 +271,10 @@ class SpecialistRouter:
             return Outcome((Reply(actor.chat_id, BUSY),))
         started = self._clock()
         try:
-            answer = self._model.answer(instructions(self._today()), sentence, SCHEMA)
+            ask = self._model.answer
+            if private and hasattr(self._model, "answer_local"):
+                ask = self._model.answer_local
+            answer = ask(instructions(self._today()), sentence, SCHEMA)
         except Exception as error:
             print(f"Specialist router: model failed ({type(error).__name__}) after "
                   f"{self._clock() - started:.0f} s", flush=True)

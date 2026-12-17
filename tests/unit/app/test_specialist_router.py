@@ -10,7 +10,7 @@ from core.app.customer_registration import Actor
 from core.app.finance import private_sentence
 from core.app.specialist_router import (
     ADVICE, BUSY, CANCELLED, CHOOSE, COMBINED, FAILED, GENERAL, KEUANGAN, ADMIN, MUTASI, FOTO, TEKS, NO_ANSWER,
-    ONLY_OWNER, SCHEMA, STALE, UNKNOWN, SpecialistRouter, agent_for, check, combined_text, input_kind,
+    ONLY_OWNER, SCHEMA, STALE, UNKNOWN, SpecialistRouter, agent_for, check, combined_messages, input_kind,
     instructions, parse,
 )
 
@@ -128,11 +128,20 @@ class OwnerDecision1CombinedAnswer(RouterTestCase):
         self.assertEqual(len(outcome.replies), 1)
 
     def test_the_combined_text_is_one_message_per_part(self):
-        text = combined_text([(ADMIN, "stok", ["stok contoh"]), (KEUANGAN, "dompet", [])])
-        self.assertTrue(text.startswith(COMBINED))
-        self.assertIn("📦 Admin usaha (stok):\nstok contoh", text)
-        self.assertIn("💰 Keuangan (dompet):\n" + NO_ANSWER, text)
-        self.assertLessEqual(len(combined_text([(ADMIN, "stok", ["x" * 9000])])), 4000)
+        messages = combined_messages([(ADMIN, "stok", ["stok contoh"]), (KEUANGAN, "dompet", [])])
+        self.assertEqual(len(messages), 1)
+        self.assertTrue(messages[0].startswith(COMBINED))
+        self.assertIn("📦 Admin usaha (stok):\nstok contoh", messages[0])
+        self.assertIn("💰 Keuangan (dompet):\n" + NO_ANSWER, messages[0])
+
+    def test_a_long_combined_answer_is_split_never_cut(self):
+        stok, dompet = "s" * 3900, "d" * 9000
+        messages = combined_messages([(ADMIN, "stok", [stok]), (KEUANGAN, "dompet", [dompet])])
+        self.assertTrue(all(len(message) <= 4000 for message in messages))
+        joined = "".join(messages)
+        self.assertIn(stok, joined)
+        self.assertIn(dompet, joined)
+        self.assertTrue(messages[0].startswith(COMBINED))
 
 
 class OwnerDecision2OnlyOwnerChanges(RouterTestCase):
@@ -241,6 +250,15 @@ class OwnerDecision4ClaudeFirstLocalFallback(RouterTestCase):
         self.think(router, "saldo dompet berapa")
         self.assertEqual(claude.asked, [])
         self.assertEqual(len(local.asked), 2)
+
+    def test_money_talk_stays_local_even_when_a_memory_changes_the_word(self):
+        chain, claude, local = self.chain(answer(perintah=["piutang"]))
+        memory = FakeMemory([Found(1, "saldo", "jumlah tersimpan", "ejaan")])
+        router, _ = self.router(None, model=chain, memory=memory)
+        self.assertFalse(private_sentence("jumlah tersimpan contoh"))  # the changed sentence alone looks safe
+        self.think(router, "saldo contoh")
+        self.assertEqual(claude.asked, [])
+        self.assertEqual(local.asked, ["jumlah tersimpan contoh"])
 
     def test_a_model_failure_and_a_busy_router_say_so(self):
         router, _ = self.router(RuntimeError("down"))
