@@ -1,0 +1,333 @@
+"""Specialist Router (rencana R1b): one test group per Owner decision 2026-12-17. Made-up data only."""
+from contextlib import contextmanager, redirect_stdout
+from datetime import date
+import io
+import unittest
+
+from core.app.admin_brain import ModelChain
+from core.app.choice_memory import Found, apply_to_sentence, find_in_sentence
+from core.app.customer_registration import Actor
+from core.app.finance import private_sentence
+from core.app.specialist_router import (
+    ADVICE, BUSY, CANCELLED, CHOOSE, COMBINED, FAILED, GENERAL, KEUANGAN, ADMIN, MUTASI, FOTO, TEKS, NO_ANSWER,
+    ONLY_OWNER, SCHEMA, STALE, UNKNOWN, SpecialistRouter, agent_for, check, combined_text, input_kind,
+    instructions, parse,
+)
+
+OWNER = Actor(42, 42, "private", False)
+ADMIN_ACTOR = Actor(8, 8, "private", False)
+KARYAWAN = Actor(7, 7, "private", False)
+TODAY = date(2026, 12, 17)
+
+
+class FakeTx:
+    owner_id = 42
+
+    def owner(self):
+        return (self.owner_id, True)
+
+    def active_member(self, user_id):
+        return {7: ("karyawan", "Contoh A"), 8: ("admin", "Contoh B")}.get(user_id)
+
+
+class FakeModel:
+    name = "fake"
+
+    def __init__(self, answer):
+        self.result, self.asked = answer, []
+
+    def answer(self, instructions, sentence, schema):
+        self.asked.append(sentence)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+class FakeMemory:
+    def __init__(self, found, order=None):
+        self.found, self.order = found, order
+
+    def recall_sentence(self, actor, text):
+        if self.order is not None:
+            self.order.append("ingatan")
+        return list(self.found)
+
+
+def answer(bagian="perintah", perintah=(), pilihan=()):
+    return {"bagian": bagian, "perintah": list(perintah), "pilihan": list(pilihan)}
+
+
+def buttons(reply):
+    return [button for row in reply.buttons for button in row]
+
+
+class RouterTestCase(unittest.TestCase):
+    def setUp(self):
+        self.now = [1000.0]
+        self.tx = FakeTx()
+
+        @contextmanager
+        def transactions():
+            yield self.tx
+
+        self.transactions = transactions
+
+    def router(self, result, memory=None, model=None):
+        model = model or FakeModel(result)
+        return SpecialistRouter(self.transactions, model, memory=memory, today=lambda: TODAY,
+                                clock=lambda: self.now[0]), model
+
+    def think(self, router, text):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            outcome = router.think(OWNER, text)
+        return outcome, out.getvalue()
+
+
+class DecisionTests(RouterTestCase):
+    def test_commands_are_checked_against_both_agents(self):
+        self.assertEqual(check("piutang"), (ADMIN, "read"))
+        self.assertEqual(check("batal pesanan P-1"), (ADMIN, "write"))
+        self.assertEqual(check("dompet"), (KEUANGAN, "read"))
+        self.assertEqual(check("laporan keuangan 2026"), (KEUANGAN, "read"))
+        self.assertEqual(check("batal uang K-1"), (KEUANGAN, "write"))
+        for command in ("buat dompet Contoh usaha", "hapus semua data", "piutang\ndompet", "", None, "x" * 300):
+            self.assertIsNone(check(command), command)
+        self.assertEqual(agent_for("dompet"), KEUANGAN)
+        self.assertEqual(agent_for("stok"), ADMIN)
+
+    def test_input_kinds(self):
+        self.assertEqual(input_kind(text="stok"), TEKS)
+        self.assertEqual(input_kind(picture=True), FOTO)
+        self.assertEqual(input_kind(picture=True, transfer_caption=True), MUTASI)
+        self.assertEqual(input_kind(pdf=True), MUTASI)
+
+    def test_the_answer_is_parsed_and_checked(self):
+        self.assertEqual(parse(answer(perintah=["`stok`", "dompet", "piutang"])),
+                         ("perintah", ["stok", "dompet"], [], "`stok`"))
+        self.assertEqual(parse('{"bagian": "umum", "perintah": [], "pilihan": []}')[0], "umum")
+        for bad in ("bukan json", None, {}, {"bagian": "lain", "perintah": []}, {"perintah": ["stok"]}):
+            self.assertIsNone(parse(bad)[0])
+        self.assertEqual(parse(answer(perintah=["rm -rf /", 5]))[1], [])
+
+    def test_instructions_hold_both_catalogs_and_no_data(self):
+        text = instructions(TODAY)
+        self.assertIn("Hari ini 17-12-2026", text)
+        self.assertIn("batal pesanan P-12", text)
+        self.assertIn("laporan keuangan 2026", text)
+        self.assertEqual(set(SCHEMA["required"]), {"bagian", "perintah", "pilihan"})
+
+
+class OwnerDecision1CombinedAnswer(RouterTestCase):
+    def test_two_parts_give_one_combined_run(self):
+        router, _ = self.router(answer(perintah=["stok", "dompet"]))
+        outcome, _ = self.think(router, "stok bahan dan saldo dompet sekarang")
+        self.assertTrue(outcome.combine)
+        self.assertEqual(outcome.runs, ("stok", "dompet"))
+        self.assertEqual(outcome.agents, (ADMIN, KEUANGAN))
+        self.assertEqual(len(outcome.replies), 1)
+
+    def test_the_combined_text_is_one_message_per_part(self):
+        text = combined_text([(ADMIN, "stok", ["stok contoh"]), (KEUANGAN, "dompet", [])])
+        self.assertTrue(text.startswith(COMBINED))
+        self.assertIn("📦 Admin usaha (stok):\nstok contoh", text)
+        self.assertIn("💰 Keuangan (dompet):\n" + NO_ANSWER, text)
+        self.assertLessEqual(len(combined_text([(ADMIN, "stok", ["x" * 9000])])), 4000)
+
+
+class OwnerDecision2OnlyOwnerChanges(RouterTestCase):
+    def test_a_change_waits_for_jalankan_and_then_runs(self):
+        router, _ = self.router(answer(perintah=["batal pesanan P-1"]))
+        outcome, _ = self.think(router, "pesanan P-1 dibatalkan saja")
+        self.assertEqual(outcome.runs, ())
+        reply = outcome.replies[0]
+        self.assertIn("Maksud Anda:\nbatal pesanan P-1", reply.text)
+        run, cancel = buttons(reply)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(router.press(OWNER, run[1]).runs, ("batal pesanan P-1",))
+        self.assertEqual(router.press(OWNER, run[1]).replies[0].text, STALE)  # used once
+
+    def test_only_the_owner_uses_the_router(self):
+        router, _ = self.router(answer())
+        self.assertTrue(router.owner(OWNER))
+        self.assertFalse(router.owner(ADMIN_ACTOR))
+        self.assertFalse(router.owner(KARYAWAN))
+        self.assertFalse(router.owner(Actor(42, -5, "group", False)))
+
+    def test_someone_else_cannot_press_the_owners_button(self):
+        router, _ = self.router(answer(perintah=["batal uang K-2"]))
+        outcome, _ = self.think(router, "catat keluar contoh")
+        run = buttons(outcome.replies[0])[0][1]
+        self.assertEqual(router.press(ADMIN_ACTOR, run).replies[0].text, STALE)
+        self.assertEqual(router.press(ADMIN_ACTOR, run).runs, ())
+
+    def test_the_owner_is_checked_again_at_the_press(self):
+        router, _ = self.router(answer(perintah=["batal uang K-1"]))
+        outcome, _ = self.think(router, "batalkan catatan uang satu")
+        run = buttons(outcome.replies[0])[0][1]
+        self.tx.owner_id = 99  # no longer the Owner
+        pressed = router.press(OWNER, run)
+        self.assertEqual(pressed.replies[0].text, ONLY_OWNER)
+        self.assertEqual(pressed.runs, ())
+
+    def test_batal_changes_nothing_and_old_buttons_expire(self):
+        router, _ = self.router(answer(perintah=["batal pesanan P-1"]))
+        outcome, _ = self.think(router, "batalkan P-1")
+        _, cancel = buttons(outcome.replies[0])
+        self.assertEqual(router.press(OWNER, cancel[1]).replies[0].text, CANCELLED)
+        outcome, _ = self.think(router, "batalkan P-1")
+        run = buttons(outcome.replies[0])[0][1]
+        self.now[0] += 601
+        self.assertEqual(router.press(OWNER, run).replies[0].text, STALE)
+        self.assertIsNone(router.press(OWNER, "ob:jalan:0123456789abcdef"))
+
+
+class OwnerDecision3AtMostFourButtons(RouterTestCase):
+    def test_an_unclear_sentence_asks_with_at_most_four_buttons(self):
+        router, _ = self.router(answer("tidak_jelas", pilihan=["laporan penjualan", "laporan pembelian", "dompet",
+                                                                "pemakaian", "stok"]))
+        outcome, log = self.think(router, "laporan bulan ini")
+        reply = outcome.replies[0]
+        self.assertIn(CHOOSE, reply.text)
+        self.assertLessEqual(len(buttons(reply)), 4)
+        self.assertEqual(buttons(reply)[-1][0], "❌ Batal")
+        self.assertEqual(outcome.runs, ())
+        self.assertIn("agent=tidak_yakin", log)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(router.press(OWNER, buttons(reply)[2][1]).runs, ("dompet",))
+
+    def test_a_change_mixed_with_another_command_is_asked_and_still_needs_jalankan(self):
+        router, _ = self.router(answer(perintah=["batal pesanan P-1", "piutang"]))
+        outcome, _ = self.think(router, "batalkan P-1 lalu lihat piutang")
+        self.assertEqual(outcome.runs, ())
+        choice = buttons(outcome.replies[0])
+        self.assertEqual([label for label, _ in choice], ["batal pesanan P-1", "piutang", "❌ Batal"])
+        with redirect_stdout(io.StringIO()):
+            pressed = router.press(OWNER, choice[0][1])
+        self.assertEqual(pressed.runs, ())
+        self.assertIn("Maksud Anda", pressed.replies[0].text)
+
+    def test_unknown_answers_do_not_guess(self):
+        router, _ = self.router(answer(perintah=["hapus semua"]))
+        outcome, _ = self.think(router, "hapus semuanya")
+        self.assertEqual(outcome.replies[0].text, UNKNOWN)
+        self.assertEqual(outcome.runs, ())
+
+
+class OwnerDecision4ClaudeFirstLocalFallback(RouterTestCase):
+    def chain(self, claude_result):
+        claude, local = FakeModel(claude_result), FakeModel(answer(perintah=["stok"]))
+        return ModelChain(claude, local, keep_local=private_sentence), claude, local
+
+    def test_claude_answers_first(self):
+        chain, claude, local = self.chain(answer(perintah=["piutang"]))
+        router, _ = self.router(None, model=chain)
+        outcome, _ = self.think(router, "pesanan yang masih berjalan apa saja")
+        self.assertEqual(outcome.runs, ("piutang",))
+        self.assertEqual(len(claude.asked), 1)
+        self.assertEqual(local.asked, [])
+
+    def test_the_local_ai_answers_when_claude_fails(self):
+        chain, claude, local = self.chain(RuntimeError("down"))
+        router, _ = self.router(None, model=chain)
+        outcome, _ = self.think(router, "stok bahan sekarang")
+        self.assertEqual(outcome.runs, ("stok",))
+        self.assertEqual(len(local.asked), 1)
+
+    def test_money_talk_never_reaches_claude(self):
+        chain, claude, local = self.chain(answer(perintah=["piutang"]))
+        router, _ = self.router(None, model=chain)
+        self.think(router, "bukti transfer masuk dari rekening contoh")
+        self.think(router, "saldo dompet berapa")
+        self.assertEqual(claude.asked, [])
+        self.assertEqual(len(local.asked), 2)
+
+    def test_a_model_failure_and_a_busy_router_say_so(self):
+        router, _ = self.router(RuntimeError("down"))
+        outcome, log = self.think(router, "stok")
+        self.assertEqual(outcome.replies[0].text, FAILED)
+        self.assertNotIn("down", log)
+        router, _ = self.router(answer(perintah=["stok"]))
+        router._thinking.acquire()
+        self.assertEqual(self.think(router, "stok")[0].replies[0].text, BUSY)
+
+
+class OwnerDecision5BusinessOnly(RouterTestCase):
+    def test_a_general_question_gets_one_sentence(self):
+        router, _ = self.router(answer("umum"))
+        outcome, log = self.think(router, "cuaca hari ini bagaimana")
+        self.assertEqual([reply.text for reply in outcome.replies], [GENERAL])
+        self.assertEqual(GENERAL.count(". "), 0)
+        self.assertEqual(outcome.runs, ())
+        self.assertIn("agent=umum", log)
+
+    def test_advice_is_not_built_yet(self):
+        router, _ = self.router(answer("saran"))
+        outcome, _ = self.think(router, "sebaiknya harga dinaikkan?")
+        self.assertEqual([reply.text for reply in outcome.replies], [ADVICE])
+        self.assertEqual(outcome.runs, ())
+
+
+class OwnerDecision7RepliesToTheOwnerOnly(RouterTestCase):
+    def test_every_reply_goes_to_the_owners_chat(self):
+        for result in (answer(perintah=["stok", "dompet"]), answer(perintah=["batal pesanan P-1"]),
+                       answer("tidak_jelas", pilihan=["stok", "dompet"]), answer("umum")):
+            router, _ = self.router(result)
+            outcome, _ = self.think(router, "contoh kalimat")
+            self.assertEqual({reply.chat_id for reply in outcome.replies}, {OWNER.chat_id})
+
+
+class OwnerDecision8DecisionLog(RouterTestCase):
+    def test_the_log_has_kind_and_agent_only(self):
+        router, _ = self.router(answer(perintah=["stok", "dompet"]))
+        sentence = "stok dan saldo rekening contoh di Jl Contoh"
+        _, log = self.think(router, sentence)
+        self.assertIn("Specialist router: input=teks agent=admin_usaha+keuangan", log)
+        for secret in ("Jl Contoh", "rekening", "saldo", sentence):
+            self.assertNotIn(secret, log)
+
+
+class OwnerDecision9MemoryFirst(RouterTestCase):
+    def test_memories_are_read_before_the_model_and_named(self):
+        order = []
+        memory = FakeMemory([Found(1, "Batlle EF", "Battle EF", "bahan")], order)
+
+        class OrderedModel(FakeModel):
+            def answer(self, instructions, sentence, schema):
+                order.append("model")
+                return super().answer(instructions, sentence, schema)
+
+        model = OrderedModel(answer(perintah=["harga Battle EF"]))
+        router, _ = self.router(None, memory=memory, model=model)
+        outcome, _ = self.think(router, "harga batlle ef berapa")
+        self.assertEqual(order, ["ingatan", "model"])
+        self.assertEqual(model.asked, ["harga Battle EF berapa"])
+        self.assertIn('Saya ingat: "Batlle EF" = "Battle EF"', outcome.replies[0].text)
+
+    def test_a_memory_failure_does_not_stop_the_router(self):
+        class Broken:
+            def recall_sentence(self, actor, text):
+                raise RuntimeError("db")
+
+        router, model = self.router(answer(perintah=["stok"]), memory=Broken())
+        self.assertEqual(self.think(router, "stok")[0].runs, ("stok",))
+
+    def test_words_in_a_sentence(self):
+        rows = [(1, "Batlle EF", "batlle ef", "Battle EF", "bahan", None, 0),
+                (2, "Contoh", "contoh", "Contoh", "ejaan", None, 0)]
+        found = find_in_sentence("harga batlle  ef dan contoh", rows)
+        self.assertEqual([item.memory_id for item in found], [1])
+        self.assertEqual(apply_to_sentence("harga batlle ef", found), "harga Battle EF")
+        self.assertEqual(find_in_sentence("", rows), [])
+        self.assertEqual(find_in_sentence("x", []), [])
+
+
+class OrderWithoutNumberTests(RouterTestCase):
+    def test_a_change_by_customer_name_shows_the_orders(self):
+        router, _ = self.router(answer(perintah=["ubah tanggal Contoh 04-12-2026"]))
+        outcome, _ = self.think(router, "tanggal pesanan Contoh salah")
+        self.assertEqual(outcome.runs, ("pesanan Contoh",))
+
+
+if __name__ == "__main__":
+    unittest.main()

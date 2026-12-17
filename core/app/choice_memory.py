@@ -182,6 +182,33 @@ def apply(form, found):
     return "\n".join(lines)
 
 
+def find_in_sentence(text, memories):
+    """The memories whose word is in a free sentence (Specialist Router, rencana R1b), in order of the sentence.
+
+    Any kind may match; when a word has several meanings the first by kind order wins."""
+    if type(text) is not str or not text.strip() or not memories:
+        return []
+    by_key = {}
+    for row in sorted(memories, key=lambda row: KINDS.index(row[4]) if row[4] in KINDS else len(KINDS)):
+        by_key.setdefault(row[2], row)
+    found, seen = [], set()
+    for match in _pattern(by_key).finditer(text):
+        row = by_key.get(key(match.group(0)))
+        if row is None or row[0] in seen or key(row[3]) == key(match.group(0)):
+            continue
+        seen.add(row[0])
+        found.append(Found(row[0], row[1], row[3], row[4]))
+    return found
+
+
+def apply_to_sentence(text, found):
+    """The sentence with every found word replaced by its chosen meaning."""
+    if not found:
+        return text
+    words = {key(item.read_text): item for item in found}
+    return _pattern(words).sub(lambda match: words[key(match.group(0))].chosen_text, text)
+
+
 def question(found):
     """The 'Saya ingat' text shown before the preview."""
     if len(found) == 1:
@@ -398,6 +425,13 @@ class ChoiceMemory:
             if self._role(tx, actor) is None or not tx.choice_memory_ready():
                 return []
             return find(form, tx.choice_memories())
+
+    def recall_sentence(self, actor, text):
+        """The memories found in a free sentence, for the Specialist Router (R1b); [] when none or not installed."""
+        with self._transactions() as tx:
+            if self._role(tx, actor) is None or not tx.choice_memory_ready():
+                return []
+            return find_in_sentence(text, tx.choice_memories())
 
     def used(self, actor, found):
         """Count the memories the person chose to use (Ya)."""

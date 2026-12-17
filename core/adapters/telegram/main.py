@@ -92,6 +92,12 @@ from core.adapters.telegram.choice_memory import (
     handle_choice_memory_callback,
     offer_choices,
 )
+from core.adapters.telegram.specialist_router import (
+    configured_specialist_router,
+    handle_router,
+    handle_router_callback,
+    router_owner,
+)
 from core.adapters.telegram.menu import handle_menu, handle_menu_callback, show_menu
 from core.adapters.telegram.customer_registration import (
     configured_registration,
@@ -187,6 +193,14 @@ async def route_business(update, context):
     return False
 
 
+async def route_business_offering(update, context):
+    """route_business; after a corrected photo reading, offer to remember each changed word (M2)."""
+    if await route_business(update, context):
+        await offer_choices(update, getattr(context, "bot_data", {}).get("choice_memory"))
+        return True
+    return False
+
+
 async def route_photo(update, context):
     """A photo whose kind the person confirmed (rencana Q1, Ya): with rekomendasi
     tindakan on (rencana Q2) a surat jalan, nota or PO gets its recommendation
@@ -222,16 +236,23 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if await handle_menu(update):
         return
-    if await route_business(update, context):
-        # A corrected photo reading: offer to remember each changed word (M2).
-        await offer_choices(update, getattr(context, "bot_data", {}).get("choice_memory"))
-        return
-    # A photo without a caption: the local AI names its kind first (rencana Q1); off unless enabled.
-    if await handle_photo_kind(update, getattr(context, "bot_data", {}).get("photo_kind")):
-        return
-    brain = getattr(context, "bot_data", {}).get("admin_brain")
-    if await handle_admin_brain(update, brain, lambda command_update: route_business(command_update, context)):
-        return
+    router = getattr(context, "bot_data", {}).get("specialist_router")
+    if await router_owner(update, router):
+        # Specialist Router (rencana R1b): one door for the Owner's text, photos and mutasi; off unless enabled.
+        photo_kind = getattr(context, "bot_data", {}).get("photo_kind")
+        if await handle_router(update, router,
+                               lambda business_update: route_business_offering(business_update, context),
+                               lambda photo_update: handle_photo_kind(photo_update, photo_kind)):
+            return
+    else:
+        if await route_business_offering(update, context):
+            return
+        # A photo without a caption: the local AI names its kind first (rencana Q1); off unless enabled.
+        if await handle_photo_kind(update, getattr(context, "bot_data", {}).get("photo_kind")):
+            return
+        brain = getattr(context, "bot_data", {}).get("admin_brain")
+        if await handle_admin_brain(update, brain, lambda command_update: route_business(command_update, context)):
+            return
 
     ingestion = await ingest_telegram_message(update.message, context)
 
@@ -270,6 +291,9 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_menu_callback(update, lambda command_update: route_business(command_update, context)):
         return
     if await handle_photo_recommendation_callback(update, getattr(context, "bot_data", {})):
+        return
+    if await handle_router_callback(update, getattr(context, "bot_data", {}).get("specialist_router"),
+                                    lambda command_update: route_business(command_update, context)):
         return
     if await handle_choice_memory_callback(update, getattr(context, "bot_data", {}).get("choice_memory")):
         return
@@ -364,6 +388,8 @@ def main():
     app.bot_data["sales"] = configured_sales()
     app.bot_data["admin_brain"] = configured_admin_brain()
     app.bot_data["choice_memory"] = configured_choice_memory()
+    # Reads the same memories (M2) before it proposes anything.
+    app.bot_data["specialist_router"] = configured_specialist_router(app.bot_data["choice_memory"])
     # The same memory as `ingatan` / `lupa`: names on transfers use the same table and Ya buttons.
     app.bot_data["transfer_proof"] = configured_transfer_proof(app.bot_data["finance"], app.bot_data["sales"],
                                                                app.bot_data["choice_memory"])
@@ -438,6 +464,8 @@ def main():
           + ("enabled" if app.bot_data["photo_recommendation"] is not None else "DISABLED"), flush=True)
     print("Choice memory: " + ("enabled" if app.bot_data["choice_memory"] is not None else "DISABLED"), flush=True)
     print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)
+    print("Specialist router: " + ("enabled (Owner only)" if app.bot_data["specialist_router"] is not None
+                                   else "DISABLED"), flush=True)
     print(
         "Goods export: " + ("enabled" if app.bot_data["goods_export"] is not None else "DISABLED"),
         flush=True,

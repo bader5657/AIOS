@@ -392,6 +392,16 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.transfer_proof", "core.adapters.postgres_goods_receipt"),
                 ("core.adapters.telegram.transfer_proof", "core.adapters.ollama_goods_reader"),
                 ("core.adapters.telegram.main", "core.adapters.telegram.photo_kind"),
+                # Specialist Router (R1b): one door for the Owner; directs only.
+                ("core.adapters.telegram.main", "core.adapters.telegram.specialist_router"),
+                ("core.adapters.telegram.specialist_router", "core.app.specialist_router"),
+                ("core.adapters.telegram.specialist_router", "core.app.customer_registration"),
+                ("core.adapters.telegram.specialist_router", "core.app.transfer_proof"),
+                ("core.adapters.telegram.specialist_router", "core.adapters.telegram.admin_brain"),
+                ("core.adapters.telegram.specialist_router", "core.adapters.telegram.business_members"),
+                ("core.adapters.telegram.specialist_router", "core.adapters.telegram.finance_import"),
+                ("core.adapters.telegram.specialist_router", "core.adapters.telegram.goods_receipt"),
+                ("core.adapters.telegram.specialist_router", "core.adapters.postgres_goods_receipt"),
                 # Menu tombol: a button runs its command as the Otak does.
                 ("core.adapters.telegram.main", "core.adapters.telegram.menu"),
                 ("core.adapters.telegram.menu", "core.adapters.telegram.admin_brain"),
