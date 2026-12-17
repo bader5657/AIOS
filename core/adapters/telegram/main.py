@@ -67,6 +67,11 @@ from core.adapters.telegram.transfer_proof import (
     handle_transfer_proof_callback,
 )
 from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
+from core.adapters.telegram.stock_records import (
+    configured_stock_records,
+    handle_stock_records,
+    handle_stock_records_callback,
+)
 from core.adapters.telegram.products import configured_products, handle_products, handle_products_callback
 from core.adapters.telegram.sales import configured_sales, handle_sales, handle_sales_callback
 from core.adapters.telegram.suppliers import (
@@ -154,6 +159,8 @@ async def route_business(update, context):
     if await handle_transfer_proof(update, getattr(context, "bot_data", {}).get("transfer_proof"), reader):
         return True
     if await handle_finance(update, getattr(context, "bot_data", {}).get("finance")):
+        return True
+    if await handle_stock_records(update, getattr(context, "bot_data", {}).get("stock_records")):
         return True
     if await handle_product_stock(update, getattr(context, "bot_data", {}).get("product_stock")):
         return True
@@ -321,6 +328,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await handle_receipt_correction_callback(update, getattr(context, "bot_data", {}).get("receipt_correction")):
         return
+    if await handle_stock_records_callback(update, getattr(context, "bot_data", {}).get("stock_records")):
+        return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_callback(update, registration):
         return
@@ -385,6 +394,7 @@ def main():
     app.bot_data["purchase_order"] = configured_purchase_order()
     app.bot_data["products"] = configured_products()
     app.bot_data["product_stock"] = configured_product_stock()
+    app.bot_data["stock_records"] = configured_stock_records()
     app.bot_data["sales"] = configured_sales()
     app.bot_data["admin_brain"] = configured_admin_brain()
     app.bot_data["choice_memory"] = configured_choice_memory()

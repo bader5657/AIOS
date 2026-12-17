@@ -5,15 +5,18 @@ from unittest.mock import AsyncMock
 from telegram import ReplyKeyboardMarkup
 
 from core.adapters.telegram.menu import (
+    ACTIONS,
     COMMANDS,
     INFO,
     MAIN_TITLE,
     MENU_BUTTON,
     NOT_ACTIVE,
+    OBJECTS,
     SECTIONS,
     handle_menu,
     handle_menu_callback,
     main_menu,
+    object_menu,
     section_menu,
     show_menu,
 )
@@ -60,14 +63,30 @@ class MenuTests(unittest.IsolatedAsyncioTestCase):
             for button in buttons(section_menu(section)):
                 self.assertLessEqual(len(button.callback_data.encode()), 64)
                 key = button.callback_data[3:]
-                self.assertTrue(key == "main" or key in COMMANDS)
+                self.assertTrue(key == "main" or key in OBJECTS)
+        for key in OBJECTS:
+            for button in buttons(object_menu(key)):
+                self.assertLessEqual(len(button.callback_data.encode()), 64)
         for key, (label, command) in COMMANDS.items():
             self.assertTrue(command is not None or key in INFO)
 
-    def test_produksi_and_beli_jadi_are_separate_buttons(self):
+    def test_every_menu_has_lihat_tambah_ubah_hapus(self):
+        listed = [key for _, _, keys in SECTIONS.values() for key in keys]
+        self.assertEqual(sorted(listed), sorted(OBJECTS))
+        for key, (label, actions) in OBJECTS.items():
+            self.assertEqual(set(actions), set(ACTIONS), key)
+            for kind, value in actions.values():
+                self.assertIn(kind, ("cmd", "info"))
+                self.assertTrue(value.strip())
+            labels = [button.text for button in buttons(object_menu(key))]
+            self.assertEqual(labels, ["📋 Lihat", "➕ Tambah", "✏️ Ubah", "🗑️ Hapus", "⬅️ Kembali"])
+
+    def test_produksi_and_beli_jadi_are_separate_menus(self):
         stok = SECTIONS["stok"][2]
-        self.assertEqual((COMMANDS["produksi"][1], COMMANDS["beli_jadi"][1]), ("produksi", "beli jadi"))
         self.assertLess(stok.index("produksi"), stok.index("beli_jadi"))
+        self.assertEqual(OBJECTS["produksi"][1]["t"], ("cmd", "produksi"))
+        self.assertEqual(OBJECTS["beli_jadi"][1]["t"], ("cmd", "beli jadi"))
+        self.assertEqual(OBJECTS["produksi"][1]["h"], ("cmd", "hapus produksi"))
 
     async def test_section_button_swaps_the_menu(self):
         update, query, _ = press("mn:stok")
@@ -79,6 +98,42 @@ class MenuTests(unittest.IsolatedAsyncioTestCase):
         update, query, _ = press("mn:main")
         await handle_menu_callback(update, route)
         self.assertEqual(query.edit_message_text.await_args.args[0], MAIN_TITLE)
+
+    async def test_menu_button_opens_its_four_actions(self):
+        update, query, _ = press("mo:pelanggan")
+        route = AsyncMock()
+        self.assertTrue(await handle_menu_callback(update, route))
+        text, markup = query.edit_message_text.await_args.args[0], query.edit_message_text.await_args.kwargs
+        self.assertTrue(text.startswith("👥 Pelanggan"))
+        back = buttons(markup["reply_markup"])[-1]
+        self.assertEqual(back.callback_data, "mn:jual")
+        route.assert_not_awaited()
+
+    async def test_action_button_runs_the_command_as_the_person(self):
+        update, query, bot = press("ma:pelanggan:u")
+        route = AsyncMock(return_value=True)
+        self.assertTrue(await handle_menu_callback(update, route))
+        sent = route.await_args.args[0]
+        self.assertEqual(sent.message.text, "ubah pelanggan")
+        self.assertIs(sent.effective_user, query.from_user)
+        bot.send_message.assert_not_awaited()
+
+    async def test_action_without_meaning_says_where_to_go(self):
+        update, _, bot = press("ma:laporan_jual:h")
+        route = AsyncMock()
+        await handle_menu_callback(update, route)
+        route.assert_not_awaited()
+        self.assertIn("Pesanan", bot.send_message.await_args.args[1])
+
+    async def test_unknown_menu_or_action_does_nothing(self):
+        for data in ("mo:rahasia", "ma:rahasia:l", "ma:pelanggan:x"):
+            update, query, bot = press(data)
+            route = AsyncMock()
+            handled = await handle_menu_callback(update, route)
+            route.assert_not_awaited()
+            bot.send_message.assert_not_awaited()
+            query.edit_message_text.assert_not_awaited()
+            self.assertEqual(handled, data != "ma:pelanggan:x")
 
     async def test_command_button_runs_the_command_as_the_person(self):
         update, query, bot = press("mr:stok_barang")

@@ -117,3 +117,44 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 
 Kode Admin usaha dikerjakan di proyek Admin usaha di Duet; Keuangan di
 proyek Keuangan. Satu PR per tahap, Owner yang merge dan memasang.
+
+### M1b-1: sub menu empat tombol dan bagian Stok
+
+- Semua 22 menu di 6 bagian sudah memakai sub menu 📋 Lihat, ➕ Tambah,
+  ✏️ Ubah, 🗑️ Hapus (`core/adapters/telegram/menu.py`). Tombol yang belum
+  punya perintah menjawab cara sementara atau "sedang dibuat"; diisi di
+  M1b-2 sampai M1b-4. Tombol menu lama (`mr:`) di pesan sebelumnya tetap jalan.
+- 🏭 Produksi dan 🛍️ Beli jadi (`core/app/stock_records.py`, migrasi 0033):
+  - `riwayat produksi` / `riwayat beli jadi`: 15 catatan terbaru yang masih
+    berlaku. Semua anggota boleh melihat.
+  - `hapus produksi` / `hapus beli jadi`: pilih catatan (10 terbaru), bot
+    menampilkan stok sebelum dan sesudah, lalu 🗑️ Ya, hapus / ❌ Batal.
+  - `ubah produksi` / `ubah beli jadi`: sama, lalu bot langsung mengirim
+    cara dan form produksi / beli jadi untuk mencatat yang benar.
+  - Hanya Owner dan Admin; Owner diberi tahu bila Admin yang melakukan.
+  - Catatan lama tidak dihapus dari database: pembatalan dicatat sebagai
+    gerakan stok `CANCEL` yang menunjuk catatannya, sekali saja. Beli jadi
+    yang dibatalkan tidak dihitung lagi sebagai pembelian di laporan laba.
+  - Bila stok produk sekarang lebih kecil dari jumlah catatan (sudah
+    terjual atau sudah dihitung ulang), bot menolak dan meminta update stok.
+  - Sebelum migrasi 0033 dipasang: riwayat tetap jalan, hapus / ubah
+    menjawab "belum dipasang di server (migrasi 0033)".
+- Bagian Stok lain: Stok bahan (Lihat `stok`, Ubah `sisa bahan`), Stok barang
+  jadi (Lihat `stok barang`, Ubah `update stok`), Batas stok (Lihat `batas`,
+  Tambah/Ubah `atur batas`, Hapus = tulis 0), Pemakaian (Lihat `pemakaian`).
+
+Pemasangan di server (Owner):
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| MB1 | Backup | `BACKUP OK` |
+| MB2 | Ambil kode terbaru | `KODE OK` |
+| MB3 | Migrasi `0033_product_stock_cancel.up.sql` (tidak ada hak akses baru: bot sudah boleh menambah gerakan stok) | `ALTER TABLE` |
+| MB4 | Restart `aios` | `active` |
+| MB5 | Telegram: 📋 Menu → 📦 Stok → 🏭 Produksi | 4 tombol: Lihat, Tambah, Ubah, Hapus, lalu Kembali |
+| MB6 | 🏭 Produksi → 📋 Lihat | riwayat produksi (atau "Belum ada catatan produksi") |
+| MB7 | 🏭 Produksi → 🗑️ Hapus, pilih catatan uji, tekan ❌ Batal | "Tidak ada yang dihapus."; stok tidak berubah |
+
+Kembali ke semula: `migrations/postgres/0033_product_stock_cancel.down.sql`
+(ditolak bila sudah ada catatan yang dihapus; betulkan stok dengan update stok
+dulu bila 0033 memang harus dilepas).
