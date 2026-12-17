@@ -116,6 +116,13 @@ _DATE_NOTE = re.compile(r"ubah tanggal (?:nota )?n-?\s*0*(?P<note>[0-9]{1,7}) (?
 _DATE_ORDER = re.compile(r"ubah tanggal (?:pesanan )?" + _NUMBER + r" (?P<date>\S+)", re.IGNORECASE)
 CONFIRM = re.compile(r"jn:([0-9a-f]{32})")
 CANCEL = re.compile(r"jnx:([0-9a-f]{32})")
+# A customer picked from the buttons of a bare "ubah pelanggan" (Owner 2026-12-17): token, position.
+PICK = re.compile(r"jnp:([0-9a-f]{16}):([0-9]{1,2})")
+MAX_PICK = 30
+PICK_TEXT = "Pilih pelanggan yang mau diubah. Bot lalu mengirim datanya sebagai form."
+PICK_MORE = ("Yang tampil {shown} dari {total} pelanggan. Pelanggan lain: ketik ubah pelanggan <nama>.")
+NO_CUSTOMERS = "Belum ada pelanggan. Catat dulu dengan: catat pelanggan"
+PICK_STALE = "Pilihan ini sudah tidak berlaku. Ketik ubah pelanggan lagi."
 DRAFT_SECONDS = 15 * 60
 PHOTO_STARTS = {"pesanan": False, "pesanan baru": False, "nota penjualan": False, "baca nota": False,
                 "jual langsung": True}
@@ -432,6 +439,8 @@ class Sales:
         # Forms read from a photo, waiting for Simpan: token -> (user, chat, form, deadline).
         # Kept in memory only: a restart drops them and the photo is simply read again.
         self._drafts, self._lock, self._clock = {}, threading.Lock(), clock
+        # Customer buttons of a bare "ubah pelanggan": token -> (user, chat, customer ids, deadline).
+        self._picks = {}
 
     # Baca foto nota penjualan (No 10b-3).
 
@@ -543,7 +552,10 @@ class Sales:
         return "\n".join(lines)
 
     def press(self, actor, data):
-        """Simpan / Batal on a photo preview; None if the data is not ours."""
+        """Simpan / Batal on a photo preview, or a customer button; None if the data is not ours."""
+        pick = PICK.fullmatch(data) if type(data) is str else None
+        if pick is not None:
+            return self._press_pick(actor, pick.group(1), int(pick.group(2)))
         confirm = CONFIRM.fullmatch(data) if type(data) is str else None
         cancel = CANCEL.fullmatch(data) if type(data) is str else None
         if confirm is None and cancel is None:
@@ -598,12 +610,12 @@ class Sales:
                         "date_note", "date_pay"):
                 if access[0] not in ("owner", "admin"):
                     return [Reply(actor.chat_id, ONLY_CORRECTORS)]
-                if kind == "customer_help":
-                    return [Reply(actor.chat_id, CUSTOMER_HOW)]
                 if kind == "date_help":
                     return [Reply(actor.chat_id, DATE_HOW)]
                 if not tx.corrections_ready():
-                    return [Reply(actor.chat_id, CHANGES_NOT_READY)]
+                    return [Reply(actor.chat_id, CUSTOMER_HOW if kind == "customer_help" else CHANGES_NOT_READY)]
+                if kind == "customer_help":
+                    return self._pick_customer(tx, actor)
                 if kind in ("customer_show", "customer_edit"):
                     return self._edit_customer(tx, actor, text, detail, kind == "customer_edit", access)
                 if kind == "date_note":
@@ -819,11 +831,52 @@ class Sales:
 
     # Ubah pelanggan dan tanggal (No 10b-5).
 
-    def _edit_customer(self, tx, actor, text, written, edit, access):
-        try:
-            customer_id = find_customer(written, tx.customers())[0]
-        except FormError as error:
-            return [Reply(actor.chat_id, f"{error}.")]
+    def _pick_customer(self, tx, actor):
+        """A bare "ubah pelanggan": the customers as buttons; a press sends that customer's form."""
+        customers = tx.customers()
+        if not customers:
+            return [Reply(actor.chat_id, NO_CUSTOMERS)]
+        shown = customers[:MAX_PICK]
+        token = secrets.token_hex(8)
+        with self._lock:
+            now = self._clock()
+            self._picks = {key: pick for key, pick in self._picks.items()
+                           if pick[3] > now and pick[0] != actor.user_id}  # one list per person
+            self._picks[token] = (actor.user_id, actor.chat_id, tuple(c[0] for c in shown), now + DRAFT_SECONDS)
+        rows = tuple(((f"{name} ({city})"[:60], f"jnp:{token}:{number}"),)
+                     for number, (_, name, city) in enumerate(shown))
+        text = PICK_TEXT
+        if len(customers) > len(shown):
+            text += "\n" + PICK_MORE.format(shown=len(shown), total=len(customers))
+        return [Reply(actor.chat_id, text, rows)]
+
+    def _press_pick(self, actor, token, number):
+        if not _private(actor):
+            return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
+        with self._lock:
+            pick = self._picks.get(token)
+            if (pick is None or pick[:2] != (actor.user_id, actor.chat_id) or pick[3] <= self._clock()
+                    or number >= len(pick[2])):
+                return [Reply(actor.chat_id, PICK_STALE)]
+            del self._picks[token]  # one press: the list is used once
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)  # checked again: a role may have changed meanwhile
+            if access is None:
+                return [Reply(actor.chat_id, DENIED)]
+            if access[0] not in ("owner", "admin"):
+                return [Reply(actor.chat_id, ONLY_CORRECTORS)]
+            if not tx.sales_ready() or not tx.corrections_ready():
+                return [Reply(actor.chat_id, CHANGES_NOT_READY)]
+            if tx.customer(pick[2][number]) is None:
+                return [Reply(actor.chat_id, PICK_STALE)]
+            return self._edit_customer(tx, actor, None, None, False, access, customer_id=pick[2][number])
+
+    def _edit_customer(self, tx, actor, text, written, edit, access, customer_id=None):
+        if customer_id is None:
+            try:
+                customer_id = find_customer(written, tx.customers())[0]
+            except FormError as error:
+                return [Reply(actor.chat_id, f"{error}.")]
         current = tx.customer(customer_id)
         title = f"{current['name']} ({current['city']})"
         if not edit:
