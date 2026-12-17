@@ -194,15 +194,14 @@ OBJECTS = {
     "dompet": ("👛 Dompet", {
         "l": cmd("dompet"),
         "t": info("Ketik: buat dompet <nama> <usaha|campuran> <saldo awal>, mis. buat dompet Kas Toko usaha 1,5jt."),
-        "u": info("Belum ada lewat tombol (sedang dibuat)."),
-        "h": info("Belum ada lewat tombol (sedang dibuat)."),
+        "u": cmd("ubah dompet"),
+        "h": cmd("hapus dompet"),
     }),
     "uang": ("🧾 Catatan uang", {
         "l": cmd("catatan uang"),
         "t": cmd("keuangan"),
-        "u": info("Belum ada lewat tombol (sedang dibuat). Sementara: ubah kategori K-<nomor> <kategori> "
-                  "(catatan impor BCA)."),
-        "h": info("Belum ada lewat tombol (sedang dibuat). Sementara ketik: batal uang K-<nomor>."),
+        "u": cmd("ubah uang"),
+        "h": cmd("hapus uang"),
     }),
     # ⚙️ Lainnya
     "ingatan": ("🧠 Ingatan ejaan dan nama", {

@@ -3,7 +3,8 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 from test_telegram_business_members import members_update
-from core.adapters.telegram.finance import configured_finance, handle_finance
+from test_telegram_customer_registration import callback
+from core.adapters.telegram.finance import configured_finance, handle_finance, handle_finance_callback
 from core.app.business_members import Reply
 
 
@@ -45,6 +46,24 @@ class TelegramFinanceTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {"AIOS_GOODS_RECEIPT_ENABLED": "1"}, clear=True), self.assertRaises(ValueError):
             configured_finance()
 
+
+    async def test_menu_buttons(self):
+        service = Mock()
+        service.press.return_value = [Reply(42, "Batalkan?")]
+        event, query, _ = callback("fe:h:3")
+        self.assertTrue(await handle_finance_callback(event, service))
+        query.edit_message_reply_markup.assert_not_called()  # the list stays
+        for data in ("fec:h:3", "fen", "fwc:h:2"):
+            event, query, _ = callback(data)
+            self.assertTrue(await handle_finance_callback(event, service))
+            self.assertEqual(service.press.call_args.args[1], data)
+            query.edit_message_reply_markup.assert_awaited_once_with(reply_markup=None)
+        event, _, _ = callback("kb:" + "a" * 32)
+        self.assertFalse(await handle_finance_callback(event, service))
+        service.press.side_effect = RuntimeError("host=db password=secret")
+        event, _, bot = callback("fec:h:3")
+        self.assertTrue(await handle_finance_callback(event, service))
+        self.assertNotIn("secret", bot.send_message.await_args.args[1])
 
 if __name__ == "__main__":
     unittest.main()

@@ -84,6 +84,12 @@ catatan. Jumlah, tanggal, dompet, dan keterangan tidak bisa diubah. Siapa dan
 kapan kategorinya diubah dicatat di catatan itu (migrasi 0030, trigger di
 database yang menjaga aturan ini).
 
+Lewat menu tombol (rencana M1b-4, `menu_tombol.md`): Hapus dan Ubah catatan
+uang memakai aturan yang sama (batal lalu ketik ulang; catatan impor hanya
+kategorinya). Dompet bisa diganti namanya dan ditutup bila saldonya 0 dan
+tidak menerima pembayaran pesanan (migrasi 0034); dompet yang ditutup tetap
+ada bersama catatannya.
+
 Belum termasuk K1 (tahap berikutnya): laporan (K2), dashboard (K3), dan
 penasihat (K5). Otak belum mengenal
 perintah keuangan, jadi ketik perintahnya langsung.
@@ -315,6 +321,10 @@ Tidak ada perubahan `runtime.env`. Uji: `impor bca`, kirim e-Statement
 Januari, periksa pratinjau, Simpan; lalu `daftar impor` dan `dompet`.
 
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
+
+Diganti 2026-12-17: Owner, "Kita kerjakan disini semua saja". Semua kode,
+termasuk keuangan, kembali dikerjakan di sesi Claude Code. Syarat di bawah
+tetap berlaku.
 
 Owner setuju kode keuangan (bukti transfer masuk atau keluar, dan mutasi bank)
 dikerjakan di proyek **AIOS – Keuangan** di Duet, bukan lagi di sesi Claude

@@ -81,6 +81,12 @@ class MenuTests(unittest.IsolatedAsyncioTestCase):
             labels = [button.text for button in buttons(object_menu(key))]
             self.assertEqual(labels, ["📋 Lihat", "➕ Tambah", "✏️ Ubah", "🗑️ Hapus", "⬅️ Kembali"])
 
+    def test_finance_edits_are_buttons(self):
+        self.assertEqual(OBJECTS["dompet"][1]["u"], ("cmd", "ubah dompet"))
+        self.assertEqual(OBJECTS["dompet"][1]["h"], ("cmd", "hapus dompet"))
+        self.assertEqual(OBJECTS["uang"][1]["u"], ("cmd", "ubah uang"))
+        self.assertEqual(OBJECTS["uang"][1]["h"], ("cmd", "hapus uang"))
+
     def test_supplier_and_memory_edits_are_buttons(self):
         self.assertEqual(OBJECTS["supplier"][1]["u"], ("cmd", "ubah supplier"))
         self.assertEqual(OBJECTS["supplier"][1]["h"], ("cmd", "hapus supplier"))

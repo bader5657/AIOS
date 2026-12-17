@@ -44,7 +44,7 @@ class FakeTx:
     def sales_ready(self):
         return True
 
-    def finance_wallets(self):
+    def finance_wallets(self, include_closed=False):
         return self.s["wallets"]
 
     def finance_categories(self):

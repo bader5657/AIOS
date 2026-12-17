@@ -15,6 +15,16 @@ Owner decisions 2026-12-11 (business only; personal finance is not built):
 Commands: keuangan, dompet, buat dompet, dompet tunai / transfer <nama>,
 masuk, keluar, pindah, kategori, tambah kategori, catatan uang,
 batal uang K-<n>.
+
+The 💰 Keuangan menu (rencana M1b-4) shows records as buttons:
+- `hapus uang` / `batal uang`: pick an entry, Ya / Batal, then it is cancelled.
+- `ubah uang`: pick an entry. A typed one is cancelled after Ya and the bot
+  sends the sentence to type again; an imported one gets category buttons.
+- `ubah dompet` (Owner): pick a wallet; the bot sends
+  `ganti nama dompet <lama> menjadi <lama>` to copy and change.
+- `hapus dompet` (Owner, migration 0034): pick a wallet with nothing left in
+  it and not taking sales payments, Ya / Batal; it is closed (kept with its
+  entries, no longer offered).
 """
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -103,6 +113,18 @@ _NEW_WALLET = re.compile(r"buat dompet\s+(?P<name>.+?)\s+(?P<kind>usaha|campuran
 _SALES_WALLET = re.compile(r"dompet\s+(?P<method>tunai|transfer)\s+(?P<name>.+)", re.IGNORECASE)
 _NEW_CATEGORY = re.compile(r"tambah kategori\s+(?P<side>usaha)\s+(?P<name>.+)", re.IGNORECASE)
 _CANCEL = re.compile(r"batal uang\s+k-?(?P<number>[0-9]{1,9})", re.IGNORECASE)
+_RENAME_WALLET = re.compile(r"ganti nama dompet\s+(?P<old>.+?)\s+menjadi\s+(?P<new>.+)", re.IGNORECASE)
+# Menu buttons (M1b-4): an entry (by number) or a wallet (by id) picked; c = after Ya; fek: a category.
+ENTRY_PICK = re.compile(r"fe:([hu]):([1-9][0-9]{0,8})")
+ENTRY_CONFIRM = re.compile(r"fec:([hu]):([1-9][0-9]{0,8})")
+ENTRY_CATEGORY = re.compile(r"fek:([1-9][0-9]{0,8}):([1-9][0-9]{0,4})")
+WALLET_PICK = re.compile(r"fw:([hu]):([1-9][0-9]{0,4})")
+WALLET_CONFIRM = re.compile(r"fwc:h:([1-9][0-9]{0,4})")
+KEEP = "fen"
+BUTTONS = (ENTRY_PICK, ENTRY_CONFIRM, ENTRY_CATEGORY, WALLET_PICK, WALLET_CONFIRM)
+CATEGORY_BUTTONS = 40
+CHANGES_NOT_READY = "Ubah nama dan hapus dompet belum dipasang di server (migrasi 0034)."
+STALE = "Pilihan ini sudah tidak berlaku (sudah berubah atau dibatalkan). Buka lagi dari menu."
 _RECATEGORIZE = re.compile(r"ubah kategori\s+k-?(?P<number>[0-9]{1,9})\s+(?P<category>.+)", re.IGNORECASE)
 _NUMBER = re.compile(r"(?:rp\.?\s*)?(?P<num>[0-9][0-9.,]*)\s*(?P<unit>rb|ribu|k|jt|juta|m|miliar)?", re.IGNORECASE)
 _SCALE = {"rb": 1000, "ribu": 1000, "k": 1000, "jt": 1_000_000, "juta": 1_000_000,
@@ -150,6 +172,14 @@ def command_kind(text):
         return "sales_wallet"
     if key.startswith("tambah kategori"):
         return "new_category"
+    if key in ("batal uang", "hapus uang", "hapus catatan uang"):
+        return "entry_pick_h"
+    if key in ("ubah uang", "ubah catatan uang"):
+        return "entry_pick_u"
+    if key in ("ubah dompet", "hapus dompet"):
+        return "wallet_pick_" + key[0]
+    if key.startswith("ganti nama dompet "):
+        return "rename_wallet"
     if key.startswith("batal uang"):
         return "cancel"
     if key.startswith("ubah kategori k"):
@@ -313,6 +343,16 @@ class Finance:
                     return [Reply(actor.chat_id, OWNER_ONLY)]
                 if kind == "recategorize":
                     return [Reply(actor.chat_id, self._recategorize(tx, actor, text))]
+                if kind.startswith("entry_pick_"):
+                    return [self._pick_entry(tx, actor, wallets, kind[-1])]
+                if kind.startswith("wallet_pick_") or kind == "rename_wallet":
+                    if not owner:
+                        return [Reply(actor.chat_id, OWNER_ONLY)]
+                    if kind.startswith("wallet_pick_") and not tx.finance_wallet_changes_ready():
+                        return [Reply(actor.chat_id, CHANGES_NOT_READY)]
+                    if kind == "rename_wallet":
+                        return [Reply(actor.chat_id, self._rename_wallet(tx, actor, text, wallets))]
+                    return [self._pick_wallet(actor, wallets, kind[-1])]
                 if kind == "cancel":
                     return self._cancel(tx, actor, text, wallets, access)
                 if kind == "move":
@@ -647,6 +687,172 @@ class Finance:
         body = f"K-{number} ({rupiah(entry['amount'])}, {entry['entry_date']:%d-%m-%Y}) dibatalkan"
         return self._with_notice(actor, access, f"✅ {body}. Saldo sudah dihitung ulang; ketik ulang bila perlu.",
                                  body)
+
+    # Menu buttons (M1b-4).
+
+    @staticmethod
+    def _entry_label(entry_row, names):
+        number, entry_kind, amount, day, wallet_id, to_wallet_id, _side, category, note = entry_row
+        if entry_kind == "TRANSFER":
+            what = f"pindah {rupiah(amount)} → {names.get(to_wallet_id, '?')}"
+        else:
+            what = f"{'masuk' if entry_kind == 'IN' else 'keluar'} {rupiah(amount)} · {category}"
+        return f"K-{number} · {day:%d-%m} · {what}"
+
+    def _pick_entry(self, tx, actor, wallets, action):
+        names = {wallet.wallet_id: wallet.name for wallet in wallets}
+        rows = tx.finance_entries(list(names), RECENT)
+        verb = "dibatalkan" if action == "h" else "diubah"
+        if not rows:
+            return Reply(actor.chat_id, f"Belum ada catatan uang yang bisa {verb}.")
+        text = f"Pilih catatan uang yang mau {verb} (terbaru di atas)."
+        if action == "u":
+            text += (" Catatan ketikan dibatalkan lalu bot mengirim kalimatnya untuk diketik ulang; catatan impor "
+                     "BCA cukup diganti kategorinya.")
+        buttons = tuple(((self._entry_label(row, names)[:60], f"fe:{action}:{row[0]}"),) for row in rows)
+        return Reply(actor.chat_id, text, buttons)
+
+    @staticmethod
+    def _pick_wallet(actor, wallets, action):
+        if not wallets:
+            return Reply(actor.chat_id, "Belum ada dompet.")
+        text = ("Pilih dompet yang mau diganti namanya." if action == "u" else
+                "Pilih dompet yang mau dihapus. Hanya dompet yang saldonya 0 dan tidak menerima pembayaran "
+                "pesanan; catatan lamanya tetap tersimpan.")
+        buttons = tuple(((wallet.name, f"fw:{action}:{wallet.wallet_id}"),) for wallet in wallets)
+        return Reply(actor.chat_id, text, buttons)
+
+    def _rename_wallet(self, tx, actor, text, wallets):
+        if not tx.finance_wallet_changes_ready():
+            return CHANGES_NOT_READY
+        match = _RENAME_WALLET.fullmatch(_SPACES.sub(" ", text.strip()))
+        if not match:
+            raise FinanceError("tulis ganti nama dompet <nama lama> menjadi <nama baru>")
+        wallet = next((w for w in wallets if _key(w.name) == _key(match["old"])), None)
+        if wallet is None:
+            raise FinanceError(f"dompet \"{match['old'].strip()}\" tidak ada; dompet: {_names(wallets)}")
+        new = match["new"].strip()
+        if len(new) > NAME_LIMIT:
+            raise FinanceError(f"nama dompet paling banyak {NAME_LIMIT} huruf")
+        if _key(new) == _key(wallet.name):
+            return "Nama barunya sama; tidak ada yang diubah."
+        if any(_key(row[1]) == _key(new) for row in tx.finance_wallets(include_closed=True)):
+            raise FinanceError(f"sudah ada dompet bernama {new} (juga yang sudah dihapus); pilih nama lain")
+        if not tx.rename_finance_wallet(wallet.wallet_id, new, operator_reference(actor.user_id)):
+            return STALE
+        return f"✅ Dompet {wallet.name} sekarang bernama {new}. Catatan lamanya ikut nama baru."
+
+    def press(self, actor, data):
+        """Replies for a 💰 Keuangan menu button; None if the data is not ours."""
+        if type(data) is not str or (data != KEEP and not any(p.fullmatch(data) for p in BUTTONS)):
+            return None
+        if not _private(actor):
+            chat = getattr(actor, "chat_id", None)
+            return [Reply(chat, DENIED)] if type(chat) is int else []
+        if data == KEEP:
+            return [Reply(actor.chat_id, "Tidak ada yang diubah.")]
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)
+            if access is None or access[0] not in ("owner", "admin"):
+                return [Reply(actor.chat_id, DENIED)]
+            if not tx.finance_ready():
+                return [Reply(actor.chat_id, NOT_READY)]
+            owner = access[0] == "owner"
+            wallets = [Wallet(*row) for row in tx.finance_wallets()]
+            if not owner:
+                wallets = [wallet for wallet in wallets if wallet.kind == "usaha"]
+            try:
+                wallet_pick, wallet_confirm = WALLET_PICK.fullmatch(data), WALLET_CONFIRM.fullmatch(data)
+                if wallet_pick or wallet_confirm:
+                    if not owner:
+                        return [Reply(actor.chat_id, OWNER_ONLY)]
+                    if wallet_pick and wallet_pick[1] == "u":
+                        wallet = next((w for w in wallets if w.wallet_id == int(wallet_pick[2])), None)
+                        if wallet is None:
+                            return [Reply(actor.chat_id, STALE)]
+                        return [Reply(actor.chat_id, "Salin perintah berikut, ganti nama di belakang \"menjadi\", "
+                                                     "lalu kirim."),
+                                Reply(actor.chat_id, f"ganti nama dompet {wallet.name} menjadi {wallet.name}")]
+                    return self._close_wallet(tx, actor, wallets, int((wallet_pick or wallet_confirm)[
+                        2 if wallet_pick else 1]), wallet_confirm is not None)
+                category = ENTRY_CATEGORY.fullmatch(data)
+                if category:
+                    if not owner:
+                        return [Reply(actor.chat_id, OWNER_ONLY)]
+                    name = next((row[1] for row in tx.finance_categories() if row[0] == int(category[2])), None)
+                    if name is None:
+                        return [Reply(actor.chat_id, STALE)]
+                    command = f"ubah kategori K-{category[1]} {name}"
+                    return [Reply(actor.chat_id, self._recategorize(tx, actor, command))]
+                match = ENTRY_PICK.fullmatch(data) or ENTRY_CONFIRM.fullmatch(data)
+                return self._entry_button(tx, actor, access, wallets, match[1], int(match[2]),
+                                          ENTRY_CONFIRM.fullmatch(data) is not None)
+            except FinanceError as error:
+                return [Reply(actor.chat_id, f"Tidak bisa: {error}.")]
+
+    def _entry_button(self, tx, actor, access, wallets, action, number, confirmed):
+        entry = tx.finance_entry(number)
+        names = {wallet.wallet_id: wallet.name for wallet in wallets}
+        if (entry is None or entry["cancelled"] or entry["wallet_id"] not in names
+                or (entry["to_wallet_id"] is not None and entry["to_wallet_id"] not in names)):
+            return [Reply(actor.chat_id, STALE)]
+        amount, day = entry["amount"], entry["entry_date"]
+        if entry["kind"] == "TRANSFER":
+            shown = f"K-{number} · {day:%d-%m-%Y} · pindah {rupiah(amount)} dari {names[entry['wallet_id']]} ke " \
+                    f"{names[entry['to_wallet_id']]}"
+        else:
+            shown = (f"K-{number} · {day:%d-%m-%Y} · {'masuk' if entry['kind'] == 'IN' else 'keluar'} "
+                     f"{rupiah(amount)} · {entry['category']} · {names[entry['wallet_id']]}"
+                     + (f" · {entry['note']}" if entry["note"] else ""))
+        if action == "u" and entry["source"] == "import" and entry["to_wallet_id"] is None:
+            if access[0] != "owner":
+                return [Reply(actor.chat_id, OWNER_ONLY)]
+            rows = [row for row in tx.finance_categories() if row[1] != entry["category"]][:CATEGORY_BUTTONS]
+            buttons = tuple(((name, f"fek:{number}:{category_id}"),) for category_id, name, _ in rows)
+            return [Reply(actor.chat_id, f"{shown}\nCatatan impor BCA: pilih kategori yang benar. Jumlah dan "
+                                         "tanggal tetap.", buttons)]
+        if not confirmed:
+            head = ("🗑️ Batalkan catatan ini?" if action == "h" else
+                    "✏️ Ubah catatan ini? Catatan lama dibatalkan, lalu bot mengirim kalimatnya untuk diketik "
+                    "ulang.")
+            yes = "🗑️ Ya, batalkan" if action == "h" else "✏️ Ya, ubah"
+            return [Reply(actor.chat_id, f"{head}\n{shown}", ((yes, f"fec:{action}:{number}"), ("❌ Batal", KEEP)))]
+        replies = self._cancel(tx, actor, f"batal uang K-{number}", wallets, access)
+        if action == "u":
+            amount_text = format(Decimal(amount), ",f").replace(",", ".")
+            if entry["kind"] == "TRANSFER":
+                again = (f"pindah {amount_text} dari {names[entry['wallet_id']]} ke {names[entry['to_wallet_id']]} "
+                         f"tgl {day:%d-%m-%Y}")
+            else:
+                verb, word = ("masuk", "ke") if entry["kind"] == "IN" else ("keluar", "dari")
+                note = entry["note"] or ""
+                again = " ".join(part for part in (verb, amount_text, note, word, names[entry["wallet_id"]],
+                                                   f"tgl {day:%d-%m-%Y}") if part)
+            replies.insert(1, Reply(actor.chat_id, "Salin kalimat berikut, ganti yang salah, lalu kirim:"))
+            replies.insert(2, Reply(actor.chat_id, again))
+        return replies
+
+    def _close_wallet(self, tx, actor, wallets, wallet_id, confirmed):
+        if not tx.finance_wallet_changes_ready():
+            return [Reply(actor.chat_id, CHANGES_NOT_READY)]
+        wallet = next((w for w in wallets if w.wallet_id == wallet_id), None)
+        if wallet is None:
+            return [Reply(actor.chat_id, STALE)]
+        if wallet.sales_method:
+            return [Reply(actor.chat_id, f"{wallet.name} menerima pembayaran pesanan {wallet.sales_method}. Pindahkan "
+                                         f"dulu: dompet {wallet.sales_method} <dompet lain>.")]
+        balance = Decimal(tx.finance_balances().get(wallet_id, wallet.opening))
+        if balance != 0:
+            return [Reply(actor.chat_id, f"Saldo {wallet.name} masih {rupiah(balance)}. Pindahkan dulu isinya, mis. "
+                                         f"pindah {format(balance, ',f').replace(',', '.')} dari {wallet.name} ke "
+                                         "<dompet lain>, lalu hapus lagi.")]
+        if not confirmed:
+            return [Reply(actor.chat_id, f"🗑️ Hapus dompet {wallet.name}? Saldonya 0. Catatan lamanya tetap "
+                                         "tersimpan; dompet tidak ditawarkan lagi.",
+                          (("🗑️ Ya, hapus", f"fwc:h:{wallet_id}"), ("❌ Batal", KEEP)))]
+        if not tx.close_finance_wallet(wallet_id, operator_reference(actor.user_id)):
+            return [Reply(actor.chat_id, STALE)]
+        return [Reply(actor.chat_id, f"✅ Dompet {wallet.name} dihapus. Catatan lamanya tetap ada.")]
 
     def _uncategorized(self, tx):
         """Imported entries still in lain-lain, newest first, with their numbers for ubah kategori."""

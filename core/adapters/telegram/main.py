@@ -50,7 +50,7 @@ from core.adapters.telegram.stock_count import (
     handle_stock_count_edit,
 )
 from core.adapters.telegram.stock_minimums import configured_stock_minimums, handle_stock_minimums
-from core.adapters.telegram.finance import configured_finance, handle_finance
+from core.adapters.telegram.finance import configured_finance, handle_finance, handle_finance_callback
 from core.adapters.telegram.finance_import import (
     configured_finance_import,
     handle_finance_import,
@@ -339,6 +339,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_stock_records_callback(update, getattr(context, "bot_data", {}).get("stock_records")):
         return
     if await handle_record_edits_callback(update, getattr(context, "bot_data", {}).get("record_edits")):
+        return
+    if await handle_finance_callback(update, getattr(context, "bot_data", {}).get("finance")):
         return
     registration = getattr(context, "bot_data", {}).get("customer_registration")
     if await handle_customer_callback(update, registration):

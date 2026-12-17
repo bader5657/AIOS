@@ -100,8 +100,8 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 | 🛒 Pembelian | PO | ada | koreksi (ada) | ada (batal po) |
 | 🛒 Pembelian | Supplier | dari surat jalan (ada) | ganti nama (M1b-3, tombol) | gabung ke supplier lain (M1b-3, tombol) |
 | 🛒 Pembelian | Harga bahan, laporan pembelian | arahkan | arahkan | arahkan |
-| 💰 Keuangan | Dompet | ada | baru | baru |
-| 💰 Keuangan | Catatan uang | ada | ubah kategori (ada), lainnya baru | ada (batal uang) |
+| 💰 Keuangan | Dompet | ada | ganti nama (M1b-4, tombol) | tutup bila saldo 0 (M1b-4, tombol, migrasi 0034) |
+| 💰 Keuangan | Catatan uang | ada | ketik ulang / kategori impor (M1b-4, tombol) | ada (M1b-4, tombol) |
 | ⚙️ Lainnya | Ingatan ejaan dan nama | lewat Ya | ada (M1b-3, tombol) | ada (M1b-3, tombol) |
 | ⚙️ Lainnya | Ekspor, status | arahkan | arahkan | arahkan |
 
@@ -112,7 +112,7 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 - M1b-1: bentuk sub menu empat tombol untuk semua menu, dan Stok.
 - M1b-2: Penjualan dan Produk.
 - M1b-3: Pembelian dan Lainnya.
-- M1b-4: Keuangan (dikerjakan di proyek Keuangan, tanpa data nyata).
+- M1b-4: Keuangan (tanpa data nyata).
 - M1b-5: Owner mencoba, tombol yang tidak perlu dihilangkan.
 
 Owner 2026-12-17: "Kita kerjakan disini semua saja": semua kode dikerjakan
@@ -233,3 +233,47 @@ Pemasangan di server (Owner):
 | MD5 | 📋 Menu → ⚙️ Lainnya → 🧠 Ingatan → 🗑️ Hapus, pilih satu, tekan ❌ Batal | "Tidak ada yang dihapus."; ingatan tetap ada |
 
 Kembali ke semula: ambil kode sebelumnya lalu restart.
+
+### M1b-4: Keuangan
+
+Kode: `core/app/finance.py` (tombol menu) dan migrasi 0034 (hanya untuk ubah
+nama dan hapus dompet). Tidak ada data uang nyata di kode, tes, atau PR.
+
+- 🧾 Catatan uang → 🗑️ Hapus (`hapus uang` atau `batal uang`): 15 catatan
+  terakhir sebagai tombol; pilih, lalu 🗑️ Ya, batalkan / ❌ Batal. Sama
+  dengan `batal uang K-12`: catatan tetap ada, ditandai batal, saldo
+  dihitung ulang. Owner dan Admin (Admin hanya dompet usaha); Owner diberi
+  tahu.
+- 🧾 Catatan uang → ✏️ Ubah (`ubah uang`): pilih catatan.
+  - Catatan ketikan: setelah Ya, catatan dibatalkan dan bot mengirim
+    kalimatnya (mis. `keluar 10.000 listrik dari Kas tgl 05-12-2026`).
+    Salin, ganti yang salah, kirim: tercatat dengan nomor K baru.
+  - Catatan impor BCA (hanya Owner): bot menampilkan kategori sebagai tombol;
+    tekan yang benar. Jumlah, tanggal, dan nomornya tetap.
+- 👛 Dompet → ✏️ Ubah (`ubah dompet`, hanya Owner): pilih dompet, bot
+  mengirim `ganti nama dompet <lama> menjadi <lama>`. Ganti nama di
+  belakang "menjadi", kirim. Catatan lama ikut nama baru.
+- 👛 Dompet → 🗑️ Hapus (`hapus dompet`, hanya Owner): hanya dompet yang
+  saldonya 0 dan tidak menerima pembayaran pesanan. Bila saldo masih ada,
+  bot menyarankan `pindah` dulu. Dompet ditutup: catatannya tetap ada dan
+  ikut laporan, tetapi tidak ditawarkan lagi.
+- Setiap ganti nama dan tutup dompet dicatat di `finance_wallet_changes`.
+  Sebelum migrasi 0034: ubah dan hapus dompet menjawab "belum dipasang".
+
+Pemasangan di server (Owner). Urutannya penting: kode dulu, lalu migrasi
+dan hak akses, lalu restart segera.
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| ME1 | Backup | `BACKUP OK` |
+| ME2 | Ambil kode terbaru | `KODE OK` |
+| ME3 | Migrasi `0034_finance_wallet_changes.up.sql` | `ALTER TABLE`, `CREATE TABLE` |
+| ME4 | Hak akses `scripts/admin/finance_wallet_changes_runtime_role.sql` | `GRANT` dua kali |
+| ME5 | Restart `aios` | `active` |
+| ME6 | Telegram: 📋 Menu → 💰 Keuangan → 🧾 Catatan uang → 🗑️ Hapus | catatan uang sebagai tombol, atau "Belum ada catatan uang" |
+| ME7 | Pilih satu, tekan ❌ Batal | "Tidak ada yang diubah."; saldo tetap |
+| ME8 | 👛 Dompet → ✏️ Ubah | dompet sebagai tombol |
+
+Kembali ke semula: `migrations/postgres/0034_finance_wallet_changes.down.sql`
+(dompet yang sudah ditutup terbuka lagi; hak ganti nama dicabut), lalu kode
+sebelumnya dan restart.
