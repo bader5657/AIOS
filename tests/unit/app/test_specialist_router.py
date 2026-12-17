@@ -311,11 +311,11 @@ class OwnerDecision4ClaudeFirstLocalFallback(RouterTestCase):
         chain, claude, local = self.chain(answer(perintah=["piutang"]))
         router, _ = self.router(None, model=chain)
         for sentence in ("pesanan P-1 dp 9.999", "P-1 tambah 99999", "P-1 sudah 9999", "P-1 dp 500",
-                         "P-1 diskon 50", "P-2 panjar: 75"):
+                         "P-1 diskon 50", "P-2 panjar: 75", "P-1 totalnya 500", "diskonnya 50"):
             self.assertFalse(private_sentence(sentence), sentence)  # no money word: the old check missed it
             self.think(router, sentence)
         self.assertEqual(claude.asked, [])
-        self.assertEqual(len(local.asked), 6)
+        self.assertEqual(len(local.asked), 8)
 
     def test_a_date_alone_still_goes_to_claude(self):
         chain, claude, local = self.chain(answer(perintah=["piutang"]))
