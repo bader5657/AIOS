@@ -193,7 +193,7 @@ class CustomerRegistrationIntegrationTests(unittest.TestCase):
 
     def test_form_phone_roundtrip_audit_and_restart(self):
         text = "Nama: Pelanggan Fiktif\nAlamat: Jalan Uji 123\nKota: Solo\nNo. Telp: 001234567\nKet:"
-        self.assertIn("Nama:", self.send(1, "catat pelanggan"))
+        self.assertIn("Nama:", self.send(1, "catat pelanggan").followups[0])
         self.assertIn("konfirmasi_pelanggan", self.send(2, text))
         self.assertEqual(self.counts(), (0, 0))
         with self.admin() as connection:

@@ -8,6 +8,9 @@ from core.adapters.telegram.customer_registration import (
     handle_customer_registration,
 )
 
+from core.app.customer_form import HOW, TEMPLATE
+from core.app.customer_registration import Answer
+
 TOKEN = "ab" * 32
 
 
@@ -46,6 +49,15 @@ class TelegramCustomerRegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((actor.user_id, actor.chat_id, actor.chat_type), (42,42,"private"))
         self.assertEqual((message_id, text), (10,event.message.text))
         event.message.reply_text.assert_awaited_once_with("committed", parse_mode=None)
+
+    async def test_start_sends_the_cara_then_the_form_as_its_own_message(self):
+        event = update("catat pelanggan")
+        answer = Answer(HOW)
+        answer.followups = (TEMPLATE,)
+        service = Mock()
+        service.handle.return_value = answer
+        self.assertTrue(await handle_customer_registration(event, service))
+        self.assertEqual([c.args for c in event.message.reply_text.await_args_list], [(HOW,), (TEMPLATE,)])
 
     async def test_forwarded_and_anonymous_sender_never_reach_service(self):
         for field in ("forward_origin", "sender_chat", "via_bot"):

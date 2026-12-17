@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from core.app.customer_application import CustomerApplication
 from core.app.customer_draft import CustomerDraft
-from core.app.customer_form import TEMPLATE, input_kind, parse_form
+from core.app.customer_form import HOW, TEMPLATE, input_kind, parse_form
 from core.domain.customer import CustomerId
 from core.domain.exceptions import DomainValidationError
 
@@ -33,8 +33,12 @@ def _positive_id(value):
 ROLE_NAMES = {"admin": "Admin", "karyawan": "Karyawan"}
 
 class Answer(str):
-    """A reply, plus an optional notice (chat_id, text) for someone else."""
+    """A reply, plus an optional notice (chat_id, text) for someone else.
+
+    followups: texts sent after the reply in the same chat, each its own message.
+    """
     notice = None
+    followups = ()
 
 def _access(tx, user_id):
     """None, or (role, name, owner_id, last draft message ID of this person).
@@ -105,7 +109,12 @@ class CustomerRegistration:
                     return "Pesan lama tidak berlaku; gunakan pesan baru."
                 if message_id > last:
                     tx.advance_draft(actor.user_id, message_id, access[0] == "owner")
-                reply = TEMPLATE if kind == "start" else "Draft pelanggan dibatalkan."
+                if kind == "start":
+                    # Cara first, then the form alone in its own message (easy to copy).
+                    reply = Answer(HOW)
+                    reply.followups = (TEMPLATE,)
+                else:
+                    reply = "Draft pelanggan dibatalkan."
             elif command == "catat_pelanggan" or kind == "form":
                 reply = self._prepare(tx, actor, message_id, text if kind == "form" else payload, last,
                                       form=kind == "form", owner=access[0] == "owner")

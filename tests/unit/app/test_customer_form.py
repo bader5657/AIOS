@@ -1,6 +1,7 @@
 """Form v1 behavior through the existing application transaction contract."""
 import unittest
 from datetime import timedelta
+from core.app.customer_form import HOW, TEMPLATE
 from core.app.customer_registration import Actor, CustomerRegistration
 from core.app.customer_draft import CustomerDraft
 from core.domain.exceptions import DomainValidationError
@@ -29,8 +30,12 @@ class CustomerFormTests(unittest.TestCase):
     def test_start_is_owner_authorized_and_returns_five_field_template(self):
         reply = self.send("catat pelanggan")
         self.assertIsInstance(reply, str)
+        # Two messages: the cara, then the empty form alone (easy to copy).
+        self.assertEqual(reply, HOW)
+        self.assertNotIn("Nama:", reply)
+        self.assertEqual(reply.followups, (TEMPLATE,))
         for label in ("Nama:", "Alamat:", "Kota:", "No. Telp:", "Ket:"):
-            self.assertIn(label, reply)
+            self.assertIn(label, reply.followups[0])
         self.assertFalse(self.tx.customers)
         self.assertFalse(self.tx.rows)
 
