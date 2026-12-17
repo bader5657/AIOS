@@ -3,8 +3,9 @@
 Off unless AIOS_ROUTER_ENABLED=1 (and the Otak, AIOS_BRAIN_ENABLED=1, which
 it shares its models with). Off, every input goes exactly as today.
 
-On, every input of the Owner in a private chat comes through `handle_router`
-first (Owner decision 7); everyone else keeps today's path. The Router only
+On, every input of the Owner or an Admin in a private chat comes through
+`handle_router` first (Owner 2026-12-17: "admin dan owner"); Karyawan and
+others keep today's path. Only the Owner changes data through the Router. The Router only
 directs:
 - a typed command, a captioned photo, a bank PDF or a transfer receipt goes
   through main's business chain as today (`business`); a mutasi or transfer
@@ -44,14 +45,14 @@ def _actor(user, chat):
     return Actor(user.id, chat.id, chat.type, user.is_bot)
 
 
-async def router_owner(update, router):
-    """True when the Router takes this update: it is on and the sender is the Owner in a private chat."""
+async def router_user(update, router):
+    """True when the Router takes this update: it is on and the sender is the Owner or an Admin in a private chat."""
     message = getattr(update, "message", None)
     user, chat = getattr(update, "effective_user", None), getattr(update, "effective_chat", None)
     if router is None or message is None or user is None or chat is None:
         return False
     try:
-        return await asyncio.to_thread(router.owner, _actor(user, chat)) is True
+        return await asyncio.to_thread(router.serves, _actor(user, chat)) is True
     except Exception:
         return False  # today's path still answers
 
@@ -67,7 +68,7 @@ def kind_of(message):
 
 
 async def handle_router(update, router, business, photo):
-    """True when the Router passed the Owner's input on (call `router_owner` first).
+    """True when the Router passed the input on (call `router_user` first).
 
     business(update) -> bool: main's business chain; photo(update) -> bool: the pengenal jenis foto Q1."""
     message, user, chat = update.message, update.effective_user, update.effective_chat

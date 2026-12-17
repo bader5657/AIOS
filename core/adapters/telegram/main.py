@@ -96,7 +96,7 @@ from core.adapters.telegram.specialist_router import (
     configured_specialist_router,
     handle_router,
     handle_router_callback,
-    router_owner,
+    router_user,
 )
 from core.adapters.telegram.menu import handle_menu, handle_menu_callback, show_menu
 from core.adapters.telegram.customer_registration import (
@@ -237,8 +237,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_menu(update):
         return
     router = getattr(context, "bot_data", {}).get("specialist_router")
-    if await router_owner(update, router):
-        # Specialist Router (rencana R1b): one door for the Owner's text, photos and mutasi; off unless enabled.
+    if await router_user(update, router):
+        # Specialist Router (rencana R1b): one door for the Owner's and Admins' text, photos and mutasi; off unless enabled.
         photo_kind = getattr(context, "bot_data", {}).get("photo_kind")
         if await handle_router(update, router,
                                lambda business_update: route_business_offering(business_update, context),
@@ -464,7 +464,7 @@ def main():
           + ("enabled" if app.bot_data["photo_recommendation"] is not None else "DISABLED"), flush=True)
     print("Choice memory: " + ("enabled" if app.bot_data["choice_memory"] is not None else "DISABLED"), flush=True)
     print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)
-    print("Specialist router: " + ("enabled (Owner only)" if app.bot_data["specialist_router"] is not None
+    print("Specialist router: " + ("enabled (Owner and Admin)" if app.bot_data["specialist_router"] is not None
                                    else "DISABLED"), flush=True)
     print(
         "Goods export: " + ("enabled" if app.bot_data["goods_export"] is not None else "DISABLED"),

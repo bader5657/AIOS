@@ -9,8 +9,8 @@ from core.app.choice_memory import Found, apply_to_sentence, find_in_sentence
 from core.app.customer_registration import Actor
 from core.app.finance import private_sentence
 from core.app.specialist_router import (
-    ADVICE, BUSY, CANCELLED, CHOOSE, COMBINED, FAILED, GENERAL, KEUANGAN, ADMIN, MUTASI, FOTO, TEKS, NO_ANSWER,
-    ONLY_OWNER, SCHEMA, STALE, UNKNOWN, SpecialistRouter, agent_for, check, combined_messages, input_kind,
+    ADMIN_CHANGE, ADVICE_INSTRUCTIONS, ADVICE_LEAD, BUSY, CANCELLED, CHOOSE, COMBINED, FAILED, GENERAL, KEUANGAN, ADMIN, MUTASI, FOTO, TEKS, NO_ANSWER,
+    ONLY_OWNER, ONLY_USERS, SCHEMA, STALE, UNKNOWN, SpecialistRouter, agent_for, check, combined_messages, input_kind,
     instructions, parse,
 )
 
@@ -23,11 +23,14 @@ TODAY = date(2026, 12, 17)
 class FakeTx:
     owner_id = 42
 
+    def __init__(self):
+        self.members = {7: ("karyawan", "Contoh A"), 8: ("admin", "Contoh B")}
+
     def owner(self):
         return (self.owner_id, True)
 
     def active_member(self, user_id):
-        return {7: ("karyawan", "Contoh A"), 8: ("admin", "Contoh B")}.get(user_id)
+        return self.members.get(user_id)
 
 
 class FakeModel:
@@ -41,6 +44,22 @@ class FakeModel:
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
+
+
+class SequenceModel(FakeModel):
+    """Answers in turn: the routing answer, then the advice."""
+
+    def __init__(self, *answers):
+        super().__init__(None)
+        self.answers, self.instructions = list(answers), []
+
+    def answer(self, instructions, sentence, schema):
+        self.asked.append(sentence)
+        self.instructions.append(instructions)
+        result = self.answers.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
 
 
 class FakeMemory:
@@ -77,10 +96,10 @@ class RouterTestCase(unittest.TestCase):
         return SpecialistRouter(self.transactions, model, memory=memory, today=lambda: TODAY,
                                 clock=lambda: self.now[0]), model
 
-    def think(self, router, text):
+    def think(self, router, text, actor=OWNER):
         out = io.StringIO()
         with redirect_stdout(out):
-            outcome = router.think(OWNER, text)
+            outcome = router.think(actor, text)
         return outcome, out.getvalue()
 
 
@@ -156,12 +175,34 @@ class OwnerDecision2OnlyOwnerChanges(RouterTestCase):
             self.assertEqual(router.press(OWNER, run[1]).runs, ("batal pesanan P-1",))
         self.assertEqual(router.press(OWNER, run[1]).replies[0].text, STALE)  # used once
 
-    def test_only_the_owner_uses_the_router(self):
+    def test_owner_and_admin_use_the_router_only_the_owner_changes(self):
         router, _ = self.router(answer())
+        self.assertTrue(router.serves(OWNER))
+        self.assertTrue(router.serves(ADMIN_ACTOR))
+        self.assertFalse(router.serves(KARYAWAN))
+        self.assertFalse(router.serves(Actor(42, -5, "group", False)))
         self.assertTrue(router.owner(OWNER))
         self.assertFalse(router.owner(ADMIN_ACTOR))
-        self.assertFalse(router.owner(KARYAWAN))
-        self.assertFalse(router.owner(Actor(42, -5, "group", False)))
+
+    def test_an_admin_reads_but_gets_no_jalankan(self):
+        router, _ = self.router(answer(perintah=["piutang"]))
+        self.assertEqual(self.think(router, "siapa yang belum bayar", ADMIN_ACTOR)[0].runs, ("piutang",))
+        router, _ = self.router(answer(perintah=["batal pesanan P-1"]))
+        outcome, log = self.think(router, "batalkan P-1", ADMIN_ACTOR)
+        self.assertEqual(outcome.runs, ())
+        self.assertEqual(outcome.replies[0].text, ADMIN_CHANGE.format(command="batal pesanan P-1"))
+        self.assertEqual(outcome.replies[0].buttons, ())
+        self.assertEqual(outcome.replies[0].chat_id, ADMIN_ACTOR.chat_id)
+
+    def test_an_admin_choosing_a_change_is_refused(self):
+        router, _ = self.router(answer("tidak_jelas", pilihan=["batal uang K-1", "dompet"]))
+        outcome, _ = self.think(router, "uang K-1", ADMIN_ACTOR)
+        change, look, _ = buttons(outcome.replies[0])
+        pressed = router.press(ADMIN_ACTOR, change[1])
+        self.assertEqual((pressed.replies[0].text, pressed.runs), (ONLY_OWNER, ()))
+        outcome, _ = self.think(router, "uang K-1", ADMIN_ACTOR)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(router.press(ADMIN_ACTOR, buttons(outcome.replies[0])[1][1]).runs, ("dompet",))
 
     def test_someone_else_cannot_press_the_owners_button(self):
         router, _ = self.router(answer(perintah=["batal uang K-2"]))
@@ -174,10 +215,14 @@ class OwnerDecision2OnlyOwnerChanges(RouterTestCase):
         router, _ = self.router(answer(perintah=["batal uang K-1"]))
         outcome, _ = self.think(router, "batalkan catatan uang satu")
         run = buttons(outcome.replies[0])[0][1]
-        self.tx.owner_id = 99  # no longer the Owner
+        self.tx.owner_id = 99  # no longer the Owner: now an Admin
+        self.tx.members[42] = ("admin", "Contoh C")
         pressed = router.press(OWNER, run)
         self.assertEqual(pressed.replies[0].text, ONLY_OWNER)
         self.assertEqual(pressed.runs, ())
+        outcome, _ = self.think(router, "lihat dompet")
+        del self.tx.members[42]  # no longer anyone
+        self.assertEqual(router.press(OWNER, "sr:0:" + "0" * 16).replies[0].text, STALE)
 
     def test_batal_changes_nothing_and_old_buttons_expire(self):
         router, _ = self.router(answer(perintah=["batal pesanan P-1"]))
@@ -279,20 +324,41 @@ class OwnerDecision5BusinessOnly(RouterTestCase):
         self.assertEqual(outcome.runs, ())
         self.assertIn("agent=umum", log)
 
-    def test_advice_is_not_built_yet(self):
-        router, _ = self.router(answer("saran"))
-        outcome, _ = self.think(router, "sebaiknya harga dinaikkan?")
-        self.assertEqual([reply.text for reply in outcome.replies], [ADVICE])
+    def test_business_advice_is_answered(self):
+        model = SequenceModel(answer("saran"), {"saran": "Contoh saran singkat."})
+        router, _ = self.router(None, model=model)
+        outcome, log = self.think(router, "sebaiknya produk contoh dipromosikan bagaimana?")
+        self.assertEqual([reply.text for reply in outcome.replies], [ADVICE_LEAD + "Contoh saran singkat."])
         self.assertEqual(outcome.runs, ())
+        self.assertEqual(model.instructions[1], ADVICE_INSTRUCTIONS)
+        self.assertEqual(model.asked, ["sebaiknya produk contoh dipromosikan bagaimana?"] * 2)
+        self.assertIn("agent=penasihat", log)
+
+    def test_advice_is_kept_short_and_a_bad_answer_says_so(self):
+        router, _ = self.router(None, model=SequenceModel(answer("saran"), {"saran": "x" * 5000}))
+        self.assertLessEqual(len(self.think(router, "saran promosi")[0].replies[0].text), 1600)
+        for bad in ({"saran": ""}, {}, "bukan json", RuntimeError("down")):
+            router, _ = self.router(None, model=SequenceModel(answer("saran"), bad))
+            self.assertEqual(self.think(router, "saran promosi")[0].replies[0].text, FAILED)
+
+    def test_advice_about_money_stays_local(self):
+        claude = SequenceModel()
+        local = SequenceModel(answer("saran"), {"saran": "Contoh saran."})
+        router, _ = self.router(None, model=ModelChain(claude, local, keep_local=private_sentence))
+        outcome, _ = self.think(router, "sebaiknya modal usaha dipakai untuk apa?")
+        self.assertEqual(claude.asked, [])
+        self.assertEqual(len(local.asked), 2)
+        self.assertEqual(outcome.replies[0].text, ADVICE_LEAD + "Contoh saran.")
 
 
-class OwnerDecision7RepliesToTheOwnerOnly(RouterTestCase):
-    def test_every_reply_goes_to_the_owners_chat(self):
-        for result in (answer(perintah=["stok", "dompet"]), answer(perintah=["batal pesanan P-1"]),
-                       answer("tidak_jelas", pilihan=["stok", "dompet"]), answer("umum")):
-            router, _ = self.router(result)
-            outcome, _ = self.think(router, "contoh kalimat")
-            self.assertEqual({reply.chat_id for reply in outcome.replies}, {OWNER.chat_id})
+class OwnerDecision7RepliesToTheSender(RouterTestCase):
+    def test_every_reply_goes_to_the_senders_own_chat(self):
+        for actor in (OWNER, ADMIN_ACTOR):
+            for result in (answer(perintah=["stok", "dompet"]), answer(perintah=["batal pesanan P-1"]),
+                           answer("tidak_jelas", pilihan=["stok", "dompet"]), answer("umum")):
+                router, _ = self.router(result)
+                outcome, _ = self.think(router, "contoh kalimat", actor)
+                self.assertEqual({reply.chat_id for reply in outcome.replies}, {actor.chat_id})
 
 
 class OwnerDecision8DecisionLog(RouterTestCase):

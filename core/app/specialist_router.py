@@ -13,10 +13,13 @@ Owner decisions 2026-12-17 for R1b:
 4. Text: Claude first, the local AI as fallback (as the Otak O1); a
    sentence about money is answered by the local AI only.
 5. Business only: a general question gets one sentence that it is not
-   available yet. (Penasihat is not built; R1e.)
+   available yet. Business advice is answered now (Owner 2026-12-17, "2
+   iya") by the same models; it is told only the sentence, never business
+   data, and it changes nothing.
 6. No Chief of Staff.
-7. Router answers go to the Owner only: the Router serves the Owner, everyone
-   else keeps today's path.
+7. Router answers go to the Owner only; changed by the Owner 2026-12-17
+   ("rubah menjadi admin dan owner"): the Router serves the Owner and Admins,
+   each answered in their own chat. Karyawan keep today's path.
 8. Every decision is logged: the kind of input and the agent chosen. Never
    the sentence, an amount, an account or an address.
 9. Memories (M2, `ingat <kata> = <arti>`) are read before a proposal.
@@ -54,12 +57,24 @@ THINKING = admin_brain.THINKING
 BUSY = admin_brain.BUSY
 FAILED = admin_brain.FAILED
 GENERAL = "🧠 Pertanyaan umum belum tersedia; saat ini saya hanya melayani urusan usaha."
-ADVICE = "🧠 Saran usaha belum tersedia; Penasihat belum dibuat, jadi pakai perintah biasa dulu."
+ADVICE_LEAD = "💡 Saran usaha (pendapat AI, tidak mengubah data):\n"
+MAX_ADVICE = 1500
+ADVICE_SCHEMA = {"type": "object", "properties": {"saran": {"type": "string"}}, "required": ["saran"]}
+ADVICE_INSTRUCTIONS = (
+    "Kamu penasihat untuk pemilik usaha kecil (pabrik dan toko kardus) di Indonesia. Jawab pertanyaan saran "
+    "usaha dengan bahasa Indonesia sederhana, singkat (paling banyak 6 kalimat atau 5 butir), praktis, dan "
+    "jujur bila ada risiko. Kamu tidak punya data usaha ini; jangan mengarang angka, nama, atau data. Bila "
+    "perlu data, sarankan perintah yang bisa diketik (mis. laporan penjualan, hpp, piutang, dompet). Hanya "
+    "urusan usaha. Jawab hanya JSON: {\"saran\": \"...\"}")
 UNKNOWN = ("🧠 Maaf, saya belum paham maksudnya. Saya baru mengerti urusan Admin usaha dan Keuangan, mis.:\n"
            "- \"piutang siapa saja?\"\n- \"stok bahan sekarang\"\n- \"saldo dompet\"\nAtau pakai perintah biasa.")
 STALE = "Tombol ini sudah tidak berlaku (lebih dari 10 menit atau sudah dipakai). Kirim kalimatnya lagi."
 CANCELLED = "Dibatalkan. Tidak ada yang diubah."
-ONLY_OWNER = "Specialist Router hanya untuk Owner. Mengubah data lewat Router hanya bisa oleh Owner."
+USERS = {"owner", "admin"}
+ONLY_USERS = "Specialist Router hanya untuk Owner dan Admin."
+ONLY_OWNER = "Mengubah data lewat Specialist Router hanya bisa oleh Owner."
+ADMIN_CHANGE = ("🧠 Maksud Anda:\n{command}\n\nPerintah ini mengubah data. Lewat Router hanya Owner yang bisa "
+                "mengubah data. Bila Anda berhak, ketik sendiri perintahnya.")
 COMBINED = "🧠 Jawaban gabungan"
 NO_ANSWER = "(tidak ada jawaban)"
 CHOOSE = "🧠 Saya belum yakin maksudnya. Pilih salah satu:"
@@ -236,13 +251,21 @@ class SpecialistRouter:
         self._lock = threading.Lock()
         self._thinking = threading.Lock()  # one sentence at a time, like the Otak
 
-    def owner(self, actor):
-        """True when this person is the Owner in a private chat (Owner decisions 2 and 7)."""
+    def role(self, actor):
+        """'owner' or 'admin' for someone the Router serves in a private chat, else None (decision 7)."""
         if not _private(actor):
-            return False
+            return None
         with self._transactions() as tx:
             access = _access(tx, actor.user_id)
-        return access is not None and access[0] == "owner"
+        return access[0] if access is not None and access[0] in USERS else None
+
+    def serves(self, actor):
+        """True for the Owner and Admins in a private chat."""
+        return self.role(actor) is not None
+
+    def owner(self, actor):
+        """True for the Owner only: the only one who changes data through the Router (decision 2)."""
+        return self.role(actor) == "owner"
 
     def _recall(self, actor, sentence):
         if self._memory is None:
@@ -253,7 +276,7 @@ class SpecialistRouter:
             return []  # memories are a help; the sentence goes on without them
 
     def think(self, actor, text):
-        """Outcome for a sentence no command understood (call `owner` first)."""
+        """Outcome for a sentence no command understood (call `serves` first)."""
         sentence = admin_brain._plain(text or "")[:MAX_SENTENCE]
         # Decided on the sentence as written, before memories change any word: money talk stays here.
         private = finance.private_sentence(sentence)
@@ -269,27 +292,30 @@ class SpecialistRouter:
                                                for item in found) + "\n"
         if not self._thinking.acquire(blocking=False):
             return Outcome((Reply(actor.chat_id, BUSY),))
-        started = self._clock()
         try:
-            ask = self._model.answer
-            if private and hasattr(self._model, "answer_local"):
-                ask = self._model.answer_local
-            answer = ask(instructions(self._today()), sentence, SCHEMA)
+            answer = self._model_answer(instructions(self._today()), sentence, SCHEMA, private)
+            part, commands, options, first = parse(answer)
+            if part == "saran":
+                advice = self._model_answer(ADVICE_INSTRUCTIONS, sentence, ADVICE_SCHEMA, private)
         except Exception as error:
-            print(f"Specialist router: model failed ({type(error).__name__}) after "
-                  f"{self._clock() - started:.0f} s", flush=True)
+            print(f"Specialist router: model failed ({type(error).__name__})", flush=True)
             record(TEKS, "gagal")
             return Outcome((Reply(actor.chat_id, FAILED),))
         finally:
             self._thinking.release()
-        print(f"Specialist router: answered in {self._clock() - started:.0f} s", flush=True)
-        part, commands, options, first = parse(answer)
         if part == "umum":
             record(TEKS, "umum")
             return Outcome((Reply(actor.chat_id, GENERAL),))
         if part == "saran":
-            record(TEKS, "saran")
-            return Outcome((Reply(actor.chat_id, ADVICE),))
+            text = advice.get("saran") if isinstance(advice, dict) else None
+            if type(text) is not str or not text.strip():
+                record(TEKS, "gagal")
+                return Outcome((Reply(actor.chat_id, FAILED),))
+            text = text.strip()
+            if len(text) > MAX_ADVICE:
+                text = text[:MAX_ADVICE - 1] + "…"
+            record(TEKS, "penasihat")
+            return Outcome((Reply(actor.chat_id, note + ADVICE_LEAD + text),))
         if part == "perintah" and commands:
             return self._commands(actor, commands, note)
         if part == "perintah" and first is not None:
@@ -303,6 +329,21 @@ class SpecialistRouter:
             return self._ask(actor, options, note)
         record(TEKS, "tidak_paham")
         return Outcome((Reply(actor.chat_id, note + UNKNOWN),))
+
+    def _model_answer(self, instructions, sentence, schema, private):
+        """The model's answer; a sentence about money goes to the local model only (decision 4)."""
+        started = self._clock()
+        ask = self._model.answer
+        if private and hasattr(self._model, "answer_local"):
+            ask = self._model.answer_local
+        answer = ask(instructions, sentence, schema)
+        print(f"Specialist router: answered in {self._clock() - started:.0f} s", flush=True)
+        if isinstance(answer, str):
+            try:
+                answer = json.loads(answer)
+            except ValueError:
+                return None
+        return answer
 
     def _commands(self, actor, commands, note):
         checked = [(command,) + check(command) for command in commands]
@@ -324,6 +365,9 @@ class SpecialistRouter:
 
     def _propose(self, actor, command, agent, note):
         record(TEKS, agent)
+        if not self.owner(actor):
+            # Owner decision 2: an Admin sees the command but gets no [Jalankan] here.
+            return Outcome((Reply(actor.chat_id, note + ADMIN_CHANGE.format(command=command)),), agents=(agent,))
         token = self._keep(actor, ("jalan", (command,)))
         return Outcome((Reply(
             actor.chat_id,
@@ -366,13 +410,16 @@ class SpecialistRouter:
             del self._pending[match.group(2)]
         if number is None:
             return Outcome((Reply(actor.chat_id, CANCELLED),))
-        if not self.owner(actor):
-            return Outcome((Reply(actor.chat_id, ONLY_OWNER),))  # Owner decision 2
+        role = self.role(actor)
+        if role is None:
+            return Outcome((Reply(actor.chat_id, ONLY_USERS),))
         command = commands[number]
         checked = check(command)
         if checked is None:
             return Outcome((Reply(actor.chat_id, STALE),))
         agent, kind = checked
+        if kind == "write" and role != "owner":
+            return Outcome((Reply(actor.chat_id, ONLY_OWNER),))  # Owner decision 2
         if mode == "pilih" and kind == "write":
             # A chosen change is still shown first with [Jalankan].
             return self._propose(actor, command, agent, "")
