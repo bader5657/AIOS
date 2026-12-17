@@ -5,8 +5,8 @@ import unittest
 
 from core.app.customer_registration import Actor
 from core.app import finance_import
-from core.app.finance import (HELP_GROUPS, HOW, NOT_READY, OWNER_ONLY, Finance, FinanceError, command_kind,
-                              parse_amount, private_sentence)
+from core.app.finance import (CHANGES_NOT_READY, HELP_GROUPS, HOW, KEEP, NOT_READY, OWNER_ONLY, STALE, Finance,
+                              FinanceError, command_kind, parse_amount, private_sentence)
 from core.app.goods_receipt import operator_reference
 
 OWNER = Actor(42, 42, "private", False)
@@ -38,7 +38,7 @@ class FakeTx:
     def finance_ready(self):
         return self.s["ready"]
 
-    def finance_wallets(self):
+    def finance_wallets(self, include_closed=False):
         return [tuple(w) for w in self.s["wallets"]]
 
     def sales_payments_between(self, start, end):
@@ -127,7 +127,8 @@ class FakeTx:
                 return dict(entry_id=number, amount=e["amount"], entry_date=e["day"], wallet_id=e["wallet_id"],
                             to_wallet_id=e["to_wallet_id"], cancelled=e["cancelled"],
                             source=e.get("source", "manual"),
-                            side="usaha" if e["category_id"] else None)
+                            side="usaha" if e["category_id"] else None, kind=e["kind"], note=e["note"],
+                            category=cats[e["category_id"]][1] if e["category_id"] else None)
         return None
 
     def cancel_finance_entry(self, entry_id, reference):
@@ -521,6 +522,112 @@ class UncategorizedTests(unittest.TestCase):
         self.assertEqual(self.app.handle(OWNER, "belum dikategorikan")[0].text,
                          "Tidak ada catatan impor yang belum dikategorikan.")
 
+
+
+class MenuTx(FakeTx):
+    """FakeTx with migration 0034: wallets renamed and closed."""
+
+    def finance_wallet_changes_ready(self):
+        return self.s.get("changes_ready", True)
+
+    def finance_wallets(self, include_closed=False):
+        closed = self.s.setdefault("closed", set())
+        return [tuple(w) for w in self.s["wallets"] if include_closed or w[0] not in closed]
+
+    def rename_finance_wallet(self, wallet_id, name, reference):
+        wallet = next(w for w in self.s["wallets"] if w[0] == wallet_id)
+        wallet[1] = name
+        return True
+
+    def close_finance_wallet(self, wallet_id, reference):
+        if wallet_id in self.s.setdefault("closed", set()):
+            return False
+        self.s["closed"].add(wallet_id)
+        return True
+
+
+class FinanceMenuTests(unittest.TestCase):
+    """💰 Keuangan → ✏️ Ubah / 🗑️ Hapus (rencana M1b-4). Made-up amounts only."""
+
+    def setUp(self):
+        self.store = {"owner": (42, True), "ready": True, "members": {7: ("karyawan", "Budi"), 8: ("admin", "Ani")},
+                      "wallets": [], "categories": list(CATEGORIES), "entries": [], "sales": {}}
+
+        @contextmanager
+        def transactions():
+            yield MenuTx(self.store)
+
+        self.app = Finance(transactions, today=lambda: TODAY)
+        self.app.handle(OWNER, "buat dompet Kas Uji usaha 100rb")
+        self.app.handle(OWNER, "buat dompet Bank Uji campuran 0")
+        self.app.handle(OWNER, "keluar 10rb listrik dari Kas Uji tgl 05-12-2026")
+
+    def test_command_kinds(self):
+        for text, kind in (("hapus uang", "entry_pick_h"), ("batal uang", "entry_pick_h"),
+                           ("Ubah  uang", "entry_pick_u"), ("ubah dompet", "wallet_pick_u"),
+                           ("hapus dompet", "wallet_pick_h"), ("ganti nama dompet A menjadi B", "rename_wallet")):
+            self.assertEqual(command_kind(text), kind)
+
+    def test_hapus_uang_picks_asks_then_cancels(self):
+        (pick,) = self.app.handle(ADMIN, "hapus uang")
+        self.assertEqual([row[0][1] for row in pick.buttons], ["fe:h:1"])
+        (ask,) = self.app.press(ADMIN, "fe:h:1")
+        self.assertEqual(ask.buttons, (("🗑️ Ya, batalkan", "fec:h:1"), ("❌ Batal", KEEP)))
+        self.assertFalse(self.store["entries"][0]["cancelled"])
+        done = self.app.press(ADMIN, "fec:h:1")
+        self.assertTrue(self.store["entries"][0]["cancelled"])
+        self.assertIn("dibatalkan", done[0].text)
+        self.assertEqual(done[-1].chat_id, 42)  # the Owner is told
+        self.assertEqual([r.text for r in self.app.press(ADMIN, "fec:h:1")], [STALE])
+
+    def test_ubah_uang_cancels_then_sends_the_sentence_again(self):
+        replies = self.app.press(OWNER, "fec:u:1")
+        self.assertTrue(self.store["entries"][0]["cancelled"])
+        again = replies[2].text
+        self.assertEqual(again, "keluar 10.000 listrik dari Kas Uji tgl 05-12-2026")
+        self.assertIn("K-2 tercatat", self.app.handle(OWNER, again)[0].text)
+        self.assertEqual(self.store["entries"][1]["amount"], Decimal(10000))
+        self.assertEqual(self.store["entries"][1]["day"], date(2026, 12, 5))
+
+    def test_ubah_uang_of_an_import_offers_categories(self):
+        self.store["entries"][0]["source"] = "import"
+        (ask,) = self.app.press(OWNER, "fe:u:1")
+        self.assertNotIn("listrik", [row[0][0] for row in ask.buttons])
+        self.assertIn(("bahan baku", "fek:1:1"), [row[0] for row in ask.buttons])
+        self.assertIn("pindah ke kategori bahan baku", self.app.press(OWNER, "fek:1:1")[0].text)
+        self.assertEqual(self.store["entries"][0]["category_id"], 1)
+        self.assertEqual([r.text for r in self.app.press(ADMIN, "fe:u:1")], [OWNER_ONLY])
+
+    def test_ubah_dompet_sends_the_rename_command(self):
+        (pick,) = self.app.handle(OWNER, "ubah dompet")
+        self.assertEqual([row[0][1] for row in pick.buttons], ["fw:u:1", "fw:u:2"])
+        command = self.app.press(OWNER, "fw:u:1")[1].text
+        self.assertEqual(command, "ganti nama dompet Kas Uji menjadi Kas Uji")
+        self.assertIn("sama", self.app.handle(OWNER, command)[0].text)
+        self.assertIn("sudah ada dompet", self.app.handle(OWNER, "ganti nama dompet Kas Uji menjadi bank uji")[0].text)
+        renamed = self.app.handle(OWNER, "ganti nama dompet kas uji menjadi Kas Baru")[0].text
+        self.assertIn("sekarang bernama Kas Baru", renamed)
+        self.assertEqual(self.store["wallets"][0][1], "Kas Baru")
+        self.assertEqual(self.app.handle(ADMIN, "ubah dompet")[0].text, OWNER_ONLY)
+
+    def test_hapus_dompet_only_when_empty_and_not_for_sales(self):
+        self.assertIn("Saldo Kas Uji masih Rp90.000", self.app.press(OWNER, "fw:h:1")[0].text)
+        self.app.handle(OWNER, "dompet transfer Bank Uji")
+        self.assertIn("menerima pembayaran pesanan", self.app.press(OWNER, "fw:h:2")[0].text)
+        self.app.handle(OWNER, "dompet transfer Kas Uji")
+        (ask,) = self.app.press(OWNER, "fw:h:2")
+        self.assertEqual(ask.buttons[0][1], "fwc:h:2")
+        self.assertIn("dihapus", self.app.press(OWNER, "fwc:h:2")[0].text)
+        self.assertNotIn("Bank Uji", self.app.handle(OWNER, "dompet")[0].text)
+        self.assertEqual([r.text for r in self.app.press(OWNER, "fwc:h:2")], [STALE])
+        self.store["changes_ready"] = False
+        self.assertEqual([r.text for r in self.app.handle(OWNER, "hapus dompet")], [CHANGES_NOT_READY])
+
+    def test_not_ours_and_keep(self):
+        self.assertIsNone(self.app.press(OWNER, "sr:h:1"))
+        self.assertEqual([r.text for r in self.app.press(OWNER, KEEP)], ["Tidak ada yang diubah."])
+        group = Actor(42, -5, "group", False)
+        self.assertEqual([r.text for r in self.app.press(group, "fec:h:1")], ["Akses ditolak."])
 
 if __name__ == "__main__":
     unittest.main()

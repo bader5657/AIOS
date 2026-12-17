@@ -167,12 +167,20 @@ class PostgresGoodsReceiptTransactions:
                                                            'UPDATE'), FALSE)
                       -- Keuangan (0028): wallets and categories are never removed; only a
                       -- wallet's sales method changes; entries are add-only, only marked cancelled.
+                      -- With 0034 a wallet is also renamed and closed, each change kept.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('finance_wallets'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR EXISTS (SELECT 1 FROM pg_attribute a
                                  WHERE a.attrelid = to_regclass('finance_wallets') AND a.attnum > 0
-                                   AND NOT a.attisdropped AND a.attname <> 'sales_method'
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('sales_method', 'closed_at', 'closed_by_actor_reference')
+                                   AND NOT (a.attname = 'name'
+                                            AND to_regclass('finance_wallet_changes') IS NOT NULL)
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('finance_wallet_changes'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('finance_wallet_changes'),
+                                                           'UPDATE'), FALSE)
                       OR COALESCE(has_table_privilege(current_user, to_regclass('finance_categories'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR COALESCE(has_any_column_privilege(current_user, to_regclass('finance_categories'),
@@ -1763,12 +1771,45 @@ class _Transaction:
         """Whether migration 0028 (keuangan) is applied."""
         return self.connection.execute("SELECT to_regclass('finance_entries') IS NOT NULL").fetchone()[0]
 
-    def finance_wallets(self):
+    def finance_wallets(self, include_closed=False):
         """(wallet_id, name, kind, opening balance, opened on, sales method), in the order made.
-        Personal wallets (kind pribadi, never made by the bot since the business-only decision) are left out."""
+        Personal wallets (kind pribadi, never made by the bot since the business-only decision) are left out;
+        so are closed wallets (0034) unless include_closed (names of old entries)."""
+        closed = "" if include_closed or not self.finance_wallet_changes_ready() else " AND closed_at IS NULL"
         return self.connection.execute(
             "SELECT wallet_id, name, kind, opening_balance, opened_on, sales_method FROM finance_wallets "
-            "WHERE kind IN ('usaha', 'campuran') ORDER BY wallet_id").fetchall()
+            f"WHERE kind IN ('usaha', 'campuran'){closed} ORDER BY wallet_id").fetchall()
+
+    def finance_wallet_changes_ready(self):
+        """Whether migration 0034 (ubah nama dan hapus dompet) is applied."""
+        return self.connection.execute("SELECT to_regclass('finance_wallet_changes') IS NOT NULL").fetchone()[0]
+
+    def rename_finance_wallet(self, wallet_id, new_name, actor_reference):
+        """Rename an open wallet and keep the change; False if it is closed or gone."""
+        row = self.connection.execute(
+            "SELECT name FROM finance_wallets WHERE wallet_id = %s AND closed_at IS NULL FOR UPDATE",
+            (wallet_id,)).fetchone()
+        if row is None:
+            return False
+        self.connection.execute("UPDATE finance_wallets SET name = %s WHERE wallet_id = %s", (new_name, wallet_id))
+        self.connection.execute(
+            "INSERT INTO finance_wallet_changes (wallet_id, change, old_name, new_name, changed_at, "
+            "changed_by_actor_reference) VALUES (%s, 'rename', %s, %s, clock_timestamp(), %s)",
+            (wallet_id, row[0], new_name, actor_reference))
+        return True
+
+    def close_finance_wallet(self, wallet_id, actor_reference):
+        """Close an open wallet that takes no sales payments, keeping the change; False otherwise."""
+        row = self.connection.execute(
+            "UPDATE finance_wallets SET closed_at = clock_timestamp(), closed_by_actor_reference = %s "
+            "WHERE wallet_id = %s AND closed_at IS NULL AND sales_method IS NULL RETURNING name",
+            (actor_reference, wallet_id)).fetchone()
+        if row is None:
+            return False
+        self.connection.execute(
+            "INSERT INTO finance_wallet_changes (wallet_id, change, old_name, changed_at, changed_by_actor_reference) "
+            "VALUES (%s, 'close', %s, clock_timestamp(), %s)", (wallet_id, row[0], actor_reference))
+        return True
 
     def finance_balances(self):
         """{wallet_id: balance}: opening, live entries, and sales payments of live orders going to
@@ -1900,7 +1941,7 @@ class _Transaction:
         (kept from before the business-only decision) are not business entries: they read as None."""
         return self._one(
             """SELECT e.entry_id, e.amount, e.entry_date, e.wallet_id, e.to_wallet_id, e.source, c.side,
-                      e.cancelled_at IS NOT NULL AS cancelled
+                      e.cancelled_at IS NOT NULL AS cancelled, e.kind, e.note, c.name AS category
                FROM finance_entries e LEFT JOIN finance_categories c USING (category_id)
                WHERE e.entry_number = %s AND (c.side IS NULL OR c.side = 'usaha')
                FOR UPDATE OF e""", (number,))

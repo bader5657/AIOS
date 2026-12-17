@@ -420,7 +420,7 @@ class FinanceImport:
     # Owner commands.
 
     def _list(self, tx):
-        names = {row[0]: row[1] for row in tx.finance_wallets()}
+        names = {row[0]: row[1] for row in tx.finance_wallets(include_closed=True)}
         rows = tx.finance_imports()
         if not rows:
             return "Belum ada e-Statement yang diimpor.\n\n" + HOW
@@ -456,7 +456,7 @@ class FinanceImport:
         wallet_id = found[0][0]
         count = tx.cancel_finance_import(wallet_id, period, operator_reference(actor.user_id))
         balance = Decimal(tx.finance_balances().get(wallet_id, 0))
-        wallet = next((row[1] for row in tx.finance_wallets() if row[0] == wallet_id), "?")
+        wallet = next((row[1] for row in tx.finance_wallets(include_closed=True) if row[0] == wallet_id), "?")
         return (f"✅ Impor {name} dibatalkan: {count} catatan dibatalkan. Saldo {wallet} sekarang {rupiah(balance)}.\n"
                 "Kirim lagi PDF-nya bila perlu (ketik impor bca dulu).")
 
