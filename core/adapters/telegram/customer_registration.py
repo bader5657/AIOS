@@ -62,6 +62,8 @@ async def handle_customer_registration(update, registration):
     else:
         try:
             await message.reply_text(reply, parse_mode=None)
+            for followup in getattr(reply, "followups", ()):
+                await message.reply_text(followup, parse_mode=None)
         finally:
             # The save is committed: tell the Owner even if this reply failed.
             await _notify(message, reply)

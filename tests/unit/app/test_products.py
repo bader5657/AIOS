@@ -6,7 +6,8 @@ from uuid import uuid4
 
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
-from core.app.products import ONLY_DECIDERS, ONLY_OWNER, FormError, Products, command_kind, parse_product
+from core.app.products import (HOW, ONLY_DECIDERS, ONLY_OWNER, TEMPLATE, FormError, Products, command_kind,
+                               parse_product)
 
 OWNER = Actor(42, 42, "private", False)
 ADMIN = Actor(8, 8, "private", False)
@@ -159,8 +160,10 @@ class ProductsTests(unittest.TestCase):
                 parse_product(text, materials)
 
     def test_owner_adds_shows_changes_and_removes(self):
-        (listing,) = self.text(OWNER, "produk")
+        listing, form = self.text(OWNER, "produk")
         self.assertTrue(listing.startswith("Belum ada produk.\n\nTambah atau ubah produk"))
+        self.assertNotIn("Nama:", listing)
+        self.assertEqual(form, TEMPLATE)
         (saved,) = self.text(OWNER, FORM)
         self.assertTrue(saved.startswith("✅ Produk tersimpan.\n📦 Box Nasi\nUkuran: 20x20x8 cm\nHarga jual: Rp2.500\n"
                                          f"Bahan:\n- {SHEET}: out 2 (0,5 lembar per pcs)\n- Lem: 0,01 kg per pcs\n\n"
@@ -199,6 +202,18 @@ class ProductsTests(unittest.TestCase):
         for command in (FORM, "hapus produk Box Nasi"):
             self.assertEqual(self.text(KARYAWAN, command), [ONLY_DECIDERS])
         self.assertTrue(all(p["active"] for p in self.store["products"].values()))
+
+    def test_add_command_sends_the_cara_then_the_form_alone(self):
+        self.assertEqual(command_kind("tambah produk"), "how")
+        self.assertEqual(command_kind(" Ubah  Produk "), "how")
+        for actor in (OWNER, ADMIN):
+            self.assertEqual(self.text(actor, "tambah produk"), [HOW, TEMPLATE])
+        self.assertNotIn("Nama:", HOW)
+        self.assertTrue(TEMPLATE.startswith("Produk:\nNama:"))
+        self.assertEqual(self.text(KARYAWAN, "tambah produk"), [ONLY_DECIDERS])
+        self.app.handle(OWNER, FORM)
+        (listing,) = self.text(OWNER, "produk")
+        self.assertIn("Tambah atau ubah produk: ketik tambah produk.", listing)
 
     def test_a_bad_form_saves_nothing_and_shows_an_example(self):
         (reply,) = self.text(OWNER, "Produk:\nNama: A\nBahan:\nKardus; 1 pcs")

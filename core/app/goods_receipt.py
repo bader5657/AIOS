@@ -161,7 +161,10 @@ class GoodsReceipt:
             if kind == "stock":
                 return self._stock(tx.stock(), low_stock(tx.minimums()) if self._minimums else ())
             if kind == "start":
-                return HELP + "\n\n" + TEMPLATE
+                # Cara first, then the form alone in its own message (easy to copy).
+                answer = Answer(HELP)
+                answer.notices = (Reply(actor.chat_id, TEMPLATE),)
+                return answer
             if kind == "cancel":
                 if message_id > tx.last_message_id(actor.user_id):
                     tx.supersede_pending(actor.user_id)

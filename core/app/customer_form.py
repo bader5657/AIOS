@@ -1,5 +1,8 @@
 """Narrow, stateless text format for the existing customer registration flow."""
 
+# Cara and form are two messages: the form (TEMPLATE) alone is easy to copy.
+HOW = ("Catat pelanggan: salin form berikut, isi, lalu kirim. "
+       "Nama, Alamat dan Kota wajib diisi; No. Telp dan Ket boleh dikosongkan.")
 TEMPLATE = "Masukkan data pelanggan:\n\nNama:\nAlamat:\nKota:\nNo. Telp:\nKet:"
 LABELS = {"nama": "name", "alamat": "address", "kota": "city", "no. telp": "phone", "ket": "notes"}
 

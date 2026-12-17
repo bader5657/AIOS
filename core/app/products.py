@@ -34,6 +34,7 @@ from core.app.product_photo import drafts, loose_text
 from core.app.product_units import MAX_BUNDLE, SINGLE, UnitError, per_piece, price_text, rounded, split_price_unit
 
 HEADINGS = ("produk:", "produk baru:")
+HOW_COMMANDS = ("tambah produk", "ubah produk")
 LABELS = {"nama": "name", "ukuran": "size", "harga jual": "price", "harga": "price", "bahan": "materials",
           "sambungan": "joining", "beli jadi": "buy", "harga beli": "buy", "kerja": "work",
           "isi ikat": "bundle", "isi coli": "bundle", "isi": "bundle"}
@@ -60,7 +61,8 @@ TEMPLATE = ("Produk:\n"
             "Lem; 0,01 kg\n"
             "Kerja:\n"
             "Pond; 2.000 per hari")
-HOW = ("Tambah atau ubah produk: kirim form seperti ini (nama yang sama = mengubah):\n\n" + TEMPLATE + "\n\n"
+# Cara and form are two messages: the form alone is easy to copy.
+HOW = ("Tambah atau ubah produk: salin form berikut, ganti isinya, lalu kirim (nama yang sama = mengubah).\n\n"
        "Bahan ditulis persis seperti di daftar stok. Lembaran: out 1 atau out 2 (1 lembar jadi 1 atau 2 pcs); "
        "bahan lain: jumlah per pcs. Sambungan: lem, stitching atau langsung. Kerja: pekerjaan dari daftar biaya "
        "dan berapa pcs selesai sehari. Produk yang dibeli jadi: Beli jadi: <harga per pcs> (Bahan boleh kosong). "
@@ -89,7 +91,7 @@ def _key(name):
 
 
 def command_kind(text):
-    """'list', 'show', 'remove', 'form', 'costs', 'cost', 'hpp' or None."""
+    """'list', 'show', 'how', 'remove', 'form', 'costs', 'cost', 'hpp' or None."""
     if type(text) is not str:
         return None
     cost = costs.command_kind(text)
@@ -101,6 +103,8 @@ def command_kind(text):
     plain = _key(text)
     if plain == "produk":
         return "list"
+    if plain in HOW_COMMANDS:
+        return "how"
     if plain.startswith("hapus produk "):
         return "remove"
     if plain.startswith("produk ") and "\n" not in text.strip():
@@ -506,11 +510,13 @@ class Products:
                     return [Reply(actor.chat_id, self._set_cost(tx, actor, text))]
                 return [Reply(actor.chat_id, self._hpp(tx))]
             if kind == "list":
-                return [Reply(actor.chat_id, self._list(tx, decider))]
+                return [Reply(actor.chat_id, part) for part in self._list(tx, decider)]
             if kind == "show":
                 return [Reply(actor.chat_id, self._show(tx, " ".join(text.split())[len("produk "):], role))]
             if not decider:
                 return [Reply(actor.chat_id, ONLY_DECIDERS)]
+            if kind == "how":
+                return [Reply(actor.chat_id, HOW), Reply(actor.chat_id, TEMPLATE)]
             if kind == "remove":
                 return self._remove(tx, actor, " ".join(text.split())[len("hapus produk "):], access)
             return self._save(tx, actor, text, access)
@@ -529,9 +535,8 @@ class Products:
 
     def _list(self, tx, decider):
         rows = tx.products()
-        tail = "\n\n" + HOW if decider else ""
         if not rows:
-            return "Belum ada produk." + tail
+            return ["Belum ada produk.\n\n" + HOW, TEMPLATE] if decider else ["Belum ada produk."]
         recipes = self._grouped(tx.product_lines())
         units = _units(tx)
         lines, size = [f"Produk ({len(rows)}):"], 0
@@ -549,7 +554,8 @@ class Products:
             lines.append(line)
             size += 1 + len(line)
         lines.append("Ketik produk <nama> untuk melihat bahannya.")
-        return "\n".join(lines) + ("\n\nHapus produk: hapus produk <nama>" if decider else "")
+        return ["\n".join(lines) + ("\n\nTambah atau ubah produk: ketik tambah produk. Hapus produk: hapus produk <nama>"
+                                     if decider else "")]
 
     def _detail(self, tx, product_id, role):
         product = next(row for row in tx.products() if row[0] == product_id)

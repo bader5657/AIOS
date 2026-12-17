@@ -170,6 +170,20 @@ class TelegramGoodsReceiptTests(unittest.IsolatedAsyncioTestCase):
         typed_bot.send_message.assert_awaited_once_with(
             99, answer.notices[0].text, reply_markup=None, parse_mode=None)
 
+    async def test_start_sends_the_cara_then_the_form_as_its_own_message(self):
+        from core.app.goods_receipt import Answer
+        from core.app.goods_receipt_form import HELP, TEMPLATE
+        answer = Answer(HELP)
+        answer.notices = (Reply(42, TEMPLATE),)
+        event = update("catat barang masuk")
+        bot = SimpleNamespace(send_message=AsyncMock())
+        event.message.get_bot = lambda: bot
+        service = Mock()
+        service.handle.return_value = answer
+        self.assertTrue(await handle_goods_receipt(event, service))
+        event.message.reply_text.assert_awaited_once_with(HELP, parse_mode=None)
+        bot.send_message.assert_awaited_once_with(42, TEMPLATE, reply_markup=None, parse_mode=None)
+
     async def test_supplier_questions_carry_buttons_and_one_failure_spares_the_rest(self):
         from core.app.goods_receipt import Answer
         answer = Answer("Barang masuk tersimpan")

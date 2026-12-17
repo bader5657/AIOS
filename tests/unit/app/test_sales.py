@@ -7,7 +7,8 @@ from core.app.customer_form import input_kind as customer_input_kind
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
 from core.app.sales import (
-    NOT_READY, ONLY_CORRECTORS, ONLY_DECIDERS, ONLY_PAYERS, FormError, Sales, command_kind, find_customer, parse_order,
+    HOW, NOT_READY, ONLY_CORRECTORS, ONLY_DECIDERS, ONLY_PAYERS, TEMPLATE, FormError, Sales, command_kind, find_customer,
+    parse_order,
 )
 
 OWNER = Actor(42, 42, "private", False)
@@ -250,7 +251,18 @@ class SalesTests(unittest.TestCase):
         (detail,) = self.text(OWNER, "pesanan P-1")
         self.assertIn("Nota: N-0001 10-12 dikirim 1.000 pcs, N-0002 10-12 diambil 1.500 pcs", detail)
         self.assertIn("Bayar: 10-12 Rp4.000.000 tunai, 10-12 Rp3.000.000 transfer\nLunas.", detail)
-        self.assertTrue(self.text(OWNER, "pesanan")[0].startswith("Semua 1 pesanan sudah diserahkan dan lunas."))
+        done, form = self.text(OWNER, "pesanan")
+        self.assertTrue(done.startswith("Semua 1 pesanan sudah diserahkan dan lunas.\n\nCatat pesanan:"))
+        self.assertEqual(form, TEMPLATE)
+
+    def test_record_order_sends_the_cara_then_the_form_alone(self):
+        self.assertEqual(command_kind("catat pesanan"), ("help", None))
+        for actor in (OWNER, ADMIN, KARYAWAN):
+            self.assertEqual(self.text(actor, "Catat  Pesanan"), [HOW, TEMPLATE])
+        self.assertNotIn("Pelanggan:", HOW)
+        self.assertTrue(TEMPLATE.startswith("Pesanan:\nPelanggan:"))
+        self.assertEqual(self.text(OWNER, "nota"), [HOW, TEMPLATE])
+        self.assertEqual(customer_input_kind("catat pesanan"), None)
 
     def test_direct_sale_hands_over_and_is_paid_at_once(self):
         replies = self.app.handle(KARYAWAN, "Jual langsung:\nPelanggan: Toko Jaya (Malang)\nBarang:\nBox Nasi; 100\n"

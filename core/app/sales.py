@@ -81,11 +81,12 @@ TEMPLATE = ("Pesanan:\n"
             "Box Nasi; 2.000\n"
             "Kardus Pizza; 500; 2.800\n"
             "Inner EF Pelangi; 40 kodi; 30.000")
-HOW = ("Catat pesanan: kirim form seperti ini (harga otomatis dari harga jual produk; tulis harga di belakang "
-       "untuk mengganti; jumlah boleh pcs, kodi (20 lembar) atau ikat/coli, mis. \"16 coli isi 50\", "
-       "dan harga mengikuti satuan yang ditulis; Tempo: tunai, 30 hari, 1 bulan, 2 bulan; "
-       "Tanggal dan Catatan boleh ditulis):\n\n"
-       + TEMPLATE + "\n\n"
+# Cara and form are two messages: the form (TEMPLATE) alone is easy to copy.
+HOW = ("Catat pesanan: salin form berikut, ganti isinya, lalu kirim. Harga otomatis dari harga jual produk; "
+       "tulis harga di belakang untuk mengganti.\n\n"
+       "Jumlah boleh pcs, kodi (20 lembar) atau ikat/coli, mis. \"16 coli isi 50\", "
+       "dan harga mengikuti satuan yang ditulis. Tempo: tunai, 30 hari, 1 bulan, 2 bulan. "
+       "Tanggal dan Catatan boleh ditulis.\n"
        "Jual langsung (barang diambil dan dibayar saat itu): sama, tetapi baris pertama \"Jual langsung:\" "
        "dan \"Bayar: tunai\" atau \"Bayar: transfer\".\n"
        "Serahkan barang: nota P-7 ambil, atau nota P-7 kirim (semua sisa). Sebagian: \"Nota P-7 kirim:\" "
@@ -162,7 +163,7 @@ def command_kind(text):
         return "note", match
     if len(lines) != 1:
         return None
-    if first in ("pesanan", "jual langsung", "nota", "bayar"):
+    if first in ("pesanan", "jual langsung", "nota", "bayar", "catat pesanan"):
         return "help", None if first != "pesanan" else "list"
     if first in ("pelanggan", "daftar pelanggan"):
         return "customers", None
@@ -578,9 +579,9 @@ class Sales:
                 return [Reply(actor.chat_id, NOT_READY)]
             today = tx.clock().astimezone(WIB).date()
             if kind == "help" and detail is None:
-                return [Reply(actor.chat_id, HOW)]
+                return [Reply(actor.chat_id, HOW), Reply(actor.chat_id, TEMPLATE)]
             if kind == "help":
-                return [Reply(actor.chat_id, self._list(tx, today))]
+                return [Reply(actor.chat_id, part) for part in self._list(tx, today)]
             if kind == "customer":
                 return [Reply(actor.chat_id, self._customer(tx, detail, today))]
             if kind == "customers":
@@ -1017,9 +1018,9 @@ class Sales:
         rows = tx.sales_summaries()
         open_rows = [s for s in rows if owed(s) > 0 or s["delivered"] < s["ordered"]]
         if not rows:
-            return "Belum ada pesanan.\n\n" + HOW
+            return ["Belum ada pesanan.\n\n" + HOW, TEMPLATE]
         if not open_rows:
-            return f"Semua {len(rows)} pesanan sudah diserahkan dan lunas.\n\n" + HOW
+            return [f"Semua {len(rows)} pesanan sudah diserahkan dan lunas.\n\n" + HOW, TEMPLATE]
         unpaid = sum((owed(s) for s in open_rows), Decimal(0))
         lines = [f"Pesanan berjalan ({len(open_rows)}), belum lunas {rupiah(unpaid)}:"]
         size = len(lines[0])
@@ -1030,8 +1031,8 @@ class Sales:
                 break
             lines.append(line)
             size += 1 + len(line)
-        lines.append("Rincian: pesanan P-7. Per pelanggan: pesanan <nama>. Cara pakai: ketik jual langsung.")
-        return "\n".join(lines)
+        lines.append("Rincian: pesanan P-7. Per pelanggan: pesanan <nama>. Pesanan baru: ketik catat pesanan.")
+        return ["\n".join(lines)]
 
     def _customer(self, tx, written, today):
         try:

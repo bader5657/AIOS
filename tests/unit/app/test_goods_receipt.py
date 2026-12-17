@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import GoodsReceipt, operator_reference
+from core.app.goods_receipt_form import TEMPLATE
 
 OWNER = Actor(42, 42, "private", False)
 FORM = "Supplier: Suplier Box\nBarang:\nLem Pelangi; 200 kg; 31.000; 40 coli\nKertas; 10 lembar"
@@ -247,8 +248,10 @@ class GoodsReceiptTests(unittest.TestCase):
 
     def test_start_shows_help_and_form(self):
         reply = self.app.handle(OWNER, 1, "catat barang masuk")
-        self.assertIn("Masukkan barang masuk:", reply)
+        # Two messages: the cara, then the empty form alone (easy to copy).
         self.assertIn("Lem Pelangi; 200 kg", reply)
+        self.assertNotIn("Masukkan barang masuk:", reply)
+        self.assertEqual([(n.chat_id, n.text) for n in reply.notices], [(OWNER.chat_id, TEMPLATE)])
 
     def test_preview_then_confirm_posts_once_and_retry_is_stable(self):
         preview = self.app.handle(OWNER, 1, FORM)
@@ -490,7 +493,8 @@ class GoodsReceiptMemberTests(unittest.TestCase):
     def test_members_use_stock_start_and_photo_check(self):
         worker = Actor(7, 7, "private", False)
         self.assertIn("Stok masih kosong", self.app.handle(worker, 1, "stok"))
-        self.assertIn("Supplier:", self.app.handle(worker, 2, "catat barang masuk"))
+        self.assertEqual([(n.chat_id, n.text) for n in self.app.handle(worker, 2, "catat barang masuk").notices],
+                         [(7, TEMPLATE)])
         self.assertTrue(self.app.authorized(worker, 3))
 
     def test_a_member_cannot_press_someone_elses_preview(self):
