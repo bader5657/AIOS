@@ -25,6 +25,16 @@ catatan produksi menyusul di No 10.
 
 ## Cara pakai (Owner)
 
+Form kosong (Owner 2026-12-17): ketik `atur biaya` (atau `Biaya:`). Bot mengirim dua pesan: cara mengisi, lalu
+form saja. Satu biaya per baris; tiap baris dibaca seperti `biaya <baris>`:
+
+```
+Biaya:
+Pond: 135.000 per hari
+```
+
+Perintah satu baris di bawah tetap bisa dipakai.
+
 | Ketik di Telegram | Hasil |
 |---|---|
 | `biaya` | Daftar biaya (upah per hari, listrik per bulan) |

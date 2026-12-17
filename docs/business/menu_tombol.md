@@ -15,7 +15,7 @@ pengaturan baru di `runtime.env`.
 
 | Bagian | Tombol → perintah yang dijalankan |
 |---|---|
-| 📦 Stok | Stok bahan `stok`, Stok barang jadi `stok barang`, Update stok `update stok`, Catat produksi / beli jadi `produksi`, Pemakaian bahan `pemakaian` |
+| 📦 Stok | Stok bahan `stok`, Stok barang jadi `stok barang`, Update stok `update stok`, Catat produksi `produksi`, Catat beli jadi `beli jadi`, Pemakaian bahan `pemakaian` |
 | 🧾 Penjualan | Pesanan `pesanan`, Piutang `piutang`, Daftar pelanggan `pelanggan`, Tambah pelanggan `catat pelanggan`, Laporan penjualan `laporan penjualan` |
 | 🏷️ Produk | Daftar dan tambah produk `produk`, Baca produk dari foto (penjelasan saja), HPP `hpp` |
 | 🛒 Pembelian | Catat barang masuk `catat barang masuk`, Catat PO `catat po`, Sisa PO `sisa po`, Laporan pembelian `laporan pembelian`, Harga bahan `harga`, Daftar supplier `supplier` |

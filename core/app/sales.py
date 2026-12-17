@@ -65,13 +65,13 @@ CUSTOMER_LABELS = (("Nama", "name"), ("Alamat", "address"), ("Kota", "city"), ("
 CUSTOMER_KEYS = {_label.casefold(): _field for _label, _field in CUSTOMER_LABELS} | {"no telp": "phone",
                                                                                     "telp": "phone"}
 CUSTOMER_LIMITS = {"name": 128, "address": 300, "city": 64, "phone": 64, "notes": 500}
-DATE_HOW = ("Ubah tanggal (Owner atau Admin):\n"
-            "- ubah tanggal P-7 15-06-2026 (tanggal pesanan)\n"
-            "- ubah tanggal N-3 15-06-2026 (tanggal nota, barang diserahkan)\n"
-            "- ubah tanggal bayar P-7 15-06-2026 (bila ada beberapa pembayaran: ubah tanggal bayar P-7 2 "
-            "15-06-2026)\n"
-            "Saat mencatat, tanggal boleh ditulis di belakang: nota P-7 kirim 15-06-2026, "
-            "bayar P-7 5.000.000 transfer 15-06-2026.")
+# Cara and form are two messages: the form alone is easy to copy (Owner 2026-12-17).
+DATE_HOW = "Ubah tanggal (Owner atau Admin). Kirim form di bawah; isi nomor dan tanggal."
+DATE_TEMPLATE = ("Ubah tanggal:\n"
+                 "Nomor: P-7\n"
+                 "Tanggal: 15-06-2026")
+DATE_BAD = ("Form ubah tanggal tidak bisa dibaca. Nomor: P-7 (pesanan), N-3 (nota) atau bayar P-7 "
+            "(pembayaran; bayar P-7 2 bila ada beberapa). Tanggal: seperti 15-06-2026.")
 CUSTOMER_HOW = ("Ubah data pelanggan (Owner atau Admin): ketik ubah pelanggan <nama>, mis. "
                 "\"ubah pelanggan Toko Makmur\". Bot mengirim datanya sebagai form; salin, ganti yang perlu, lalu kirim.")
 TEMPLATE = ("Pesanan:\n"
@@ -187,6 +187,8 @@ def command_kind(text):
     match = _NOTE.fullmatch(first)
     if match is not None:
         return "note", match
+    if first == "ubah tanggal:" and len(lines) > 1:
+        return date_form(lines[1:])
     if len(lines) != 1:
         return None
     if first in ("pesanan", "jual langsung", "nota", "bayar", "catat pesanan"):
@@ -208,6 +210,26 @@ def command_kind(text):
     if first.startswith(("nota p", "bayar p")):
         return "help", None
     return None
+
+
+def date_form(body):
+    """The `Ubah tanggal:` form (Nomor, Tanggal) read as the one-line command it stands for:
+    (kind, match), or ('date_help', 'bad') when it cannot be read."""
+    fields = {}
+    for line in body:
+        label, colon, value = line.partition(":")
+        label = _key(label)
+        if not colon or label not in ("nomor", "tanggal") or label in fields:
+            return "date_help", "bad"
+        fields[label] = " ".join(value.split())
+    if not fields.get("nomor") or not fields.get("tanggal") or " " in fields["tanggal"]:
+        return "date_help", "bad"
+    command = _key(f"ubah tanggal {fields['nomor']} {fields['tanggal']}")
+    for pattern, kind in ((_DATE_PAY, "date_pay"), (_DATE_NOTE, "date_note"), (_DATE_ORDER, "date_order")):
+        match = pattern.fullmatch(command)
+        if match is not None:
+            return kind, match
+    return "date_help", "bad"
 
 
 def photo_kind(caption):
@@ -639,7 +661,8 @@ class Sales:
                 if access[0] not in ("owner", "admin"):
                     return [Reply(actor.chat_id, ONLY_CORRECTORS)]
                 if kind == "date_help":
-                    return [Reply(actor.chat_id, DATE_HOW)]
+                    return [Reply(actor.chat_id, DATE_BAD if detail == "bad" else DATE_HOW),
+                            Reply(actor.chat_id, DATE_TEMPLATE)]
                 if not tx.corrections_ready():
                     return [Reply(actor.chat_id, CUSTOMER_HOW if kind == "customer_help" else CHANGES_NOT_READY)]
                 if kind == "customer_help":

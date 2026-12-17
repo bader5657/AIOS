@@ -19,6 +19,23 @@ Keputusan Owner 2026-12-10:
 
 ## Cara pakai
 
+Form kosong (Owner 2026-12-17): ketik `produksi` atau `beli jadi`. Bot mengirim dua pesan: cara mengisi, lalu
+form saja (mudah disalin):
+
+```
+Produksi:
+Box Nasi: 2.000
+Inner EF: 40 kodi
+```
+
+```
+Beli jadi:
+Kardus Pizza: 500 harga 2.000
+Inner EF: 16 coli isi 50 harga 75.000
+```
+
+Perintah satu baris di bawah tetap bisa dipakai. Menu 📦 Stok punya tombol terpisah: Catat produksi dan Catat beli jadi.
+
 | Ketik di Telegram | Hasil |
 |---|---|
 | `stok barang` | Stok barang jadi per produk |

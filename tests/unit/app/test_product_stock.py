@@ -4,7 +4,8 @@ import unittest
 
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
-from core.app.product_stock import NOT_READY, FormError, ProductStock, command_kind, parse_record
+from core.app.product_stock import (NOT_READY, PRODUCTION_FORM, PRODUCTION_HOW, PURCHASE_FORM, PURCHASE_HOW,
+                                    FormError, ProductStock, command_kind, parse_record)
 
 OWNER = Actor(42, 42, "private", False)
 ADMIN = Actor(8, 8, "private", False)
@@ -112,9 +113,36 @@ class ProductStockTests(unittest.TestCase):
         self.assertTrue(listing.startswith("Stok barang jadi (2 produk):\n- Box Nasi · 20x20x8 cm: 500 pcs\n"
                                            "- Kardus Pizza 20: 0 pcs\n"))
         self.assertTrue(self.text(ADMIN, "produksi")[0].startswith("Catat hasil produksi"))
-        (error,) = self.text(OWNER, "produksi Kotak 5")
+        error, form = self.text(OWNER, "produksi Kotak 5")
         self.assertTrue(error.startswith("Produksi tidak bisa dibaca: produk \"Kotak\" tidak ada"))
+        self.assertEqual(form, PRODUCTION_FORM)
         self.assertEqual(self.store["moves"], [])
+
+    def test_produksi_and_beli_jadi_send_the_cara_then_the_form_alone(self):
+        # Two messages: the cara, then the empty form alone (easy to copy).
+        for actor in (OWNER, ADMIN, KARYAWAN):
+            for command in ("produksi", "Produksi:"):
+                self.assertEqual(self.text(actor, command), [PRODUCTION_HOW, PRODUCTION_FORM])
+            for command in ("beli jadi", "Beli jadi:"):
+                self.assertEqual(self.text(actor, command), [PURCHASE_HOW, PURCHASE_FORM])
+        self.assertEqual(PRODUCTION_FORM, "Produksi:\nBox Nasi: 2.000\nInner EF: 40 kodi")
+        self.assertEqual(PURCHASE_FORM, "Beli jadi:\nKardus Pizza: 500 harga 2.000\n"
+                                        "Inner EF: 16 coli isi 50 harga 75.000")
+        self.assertNotIn("Produksi:", PRODUCTION_HOW)
+        self.assertNotIn("Beli jadi:", PURCHASE_HOW)
+        self.assertEqual(self.store["moves"], [])
+
+    def test_the_forms_read_back_when_filled_in(self):
+        self.store["products"]["p3"] = ("Inner EF Contoh", None, 0)
+        self.store["bundles"] = {"p3": 50}
+        filled = PRODUCTION_FORM.replace("Box Nasi: 2.000", "Box Nasi: 20").replace("Inner EF:", "Inner EF Contoh:")
+        (reply,) = self.text(OWNER, filled)
+        self.assertIn("- Box Nasi: +20 pcs", reply)
+        self.assertIn("- Inner EF Contoh: +40 kodi = 800 pcs", reply)
+        filled = PURCHASE_FORM.replace("Kardus Pizza:", "Kardus Pizza 20:").replace("Inner EF:", "Inner EF Contoh:")
+        (reply,) = self.text(OWNER, filled)
+        self.assertIn("- Kardus Pizza 20: +500 pcs", reply)
+        self.assertIn("- Inner EF Contoh: +16 ikat", reply)
 
     def test_access_and_readiness(self):
         for actor in (Actor(43, 43, "private", False), Actor(42, -100, "group", False)):

@@ -64,6 +64,11 @@ class MenuTests(unittest.IsolatedAsyncioTestCase):
         for key, (label, command) in COMMANDS.items():
             self.assertTrue(command is not None or key in INFO)
 
+    def test_produksi_and_beli_jadi_are_separate_buttons(self):
+        stok = SECTIONS["stok"][2]
+        self.assertEqual((COMMANDS["produksi"][1], COMMANDS["beli_jadi"][1]), ("produksi", "beli jadi"))
+        self.assertLess(stok.index("produksi"), stok.index("beli_jadi"))
+
     async def test_section_button_swaps_the_menu(self):
         update, query, _ = press("mn:stok")
         route = AsyncMock()

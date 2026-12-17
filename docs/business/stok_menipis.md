@@ -9,6 +9,16 @@ siapa yang boleh mengatur batas, atau kapan peringatan dikirim.
 
 ## Cara pakai
 
+Form kosong (Owner 2026-12-17): Owner atau Admin ketik `atur batas`. Bot mengirim dua pesan: cara mengisi, lalu
+form saja. Satu bahan per baris; bila ada satu baris salah, tidak ada yang disimpan:
+
+```
+Batas stok:
+SH EF 600x1000: 500
+```
+
+Perintah satu baris di bawah tetap bisa dipakai.
+
 | Ketik di Telegram | Hasil | Siapa |
 |---|---|---|
 | `batas stok` (atau `batas`) | Daftar batas minimum dan stok sekarang; yang menipis diberi ⚠️ | Owner, Admin, Karyawan |

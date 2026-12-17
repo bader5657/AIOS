@@ -275,6 +275,31 @@ class ProductsTests(unittest.TestCase):
         self.assertIn("Total HPP sementara: Rp0\n⚠️ Harga belum ada untuk:", shown)
         self.assertNotIn("Laba:", shown)
 
+    def test_atur_biaya_sends_the_cara_then_the_form_alone(self):
+        from core.app import product_costs as costs
+        # Two messages: the cara, then the empty form alone (easy to copy).
+        self.assertEqual(costs.HOW, "Atur biaya per hari untuk produk. Kirim form di bawah.")
+        self.assertEqual(costs.TEMPLATE, "Biaya:\nPond: 135.000 per hari")
+        for command in ("atur biaya", "Biaya:"):
+            self.assertEqual(self.text(OWNER, command), [costs.HOW, costs.TEMPLATE])
+        self.assertEqual(self.text(OWNER, "biaya"), ["Belum ada biaya.\n\n" + costs.HOW, costs.TEMPLATE])
+        for actor in (ADMIN, KARYAWAN):
+            self.assertEqual(self.text(actor, "atur biaya"), [ONLY_OWNER])
+        self.assertEqual(self.store["rates"], {})
+
+    def test_the_cost_form_sets_each_line(self):
+        from core.app import product_costs as costs
+        self.assertEqual(command_kind(costs.TEMPLATE), "cost_form")
+        (reply,) = self.text(OWNER, costs.TEMPLATE + "\nListrik: 1.000.000 per bulan")
+        self.assertEqual(reply, "Biaya tersimpan: Pond: Rp135.000 per hari. Ketik biaya untuk melihat semua.\n"
+                                "Biaya tersimpan: Listrik: Rp1.000.000 per bulan (20 hari kerja). "
+                                "Ketik biaya untuk melihat semua.")
+        (listing,) = self.text(OWNER, "biaya")
+        self.assertIn("Atur biaya: ketik atur biaya.", listing)
+        (reply,) = self.text(OWNER, "Biaya:\nPond: banyak")
+        self.assertTrue(reply.startswith("Perintah biaya tidak bisa dibaca"))
+        self.assertEqual(len(self.store["rates"]), 2)
+
     def test_only_the_owner_handles_costs(self):
         for actor in (ADMIN, KARYAWAN):
             for command in ("biaya", "hpp", "biaya Pond: 1.000 per hari"):

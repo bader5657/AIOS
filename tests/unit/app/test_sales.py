@@ -583,6 +583,30 @@ class SalesTests(unittest.TestCase):
         self.assertEqual([c[0] for c in self.store["changes"]],
                          ["note_date", "payment_date", "order_date", "note_date", "payment_date"])
 
+    def test_ubah_tanggal_sends_the_cara_then_the_form_alone(self):
+        from core.app.sales import DATE_BAD, DATE_HOW, DATE_TEMPLATE
+        # Two messages: the cara, then the empty form alone (easy to copy).
+        self.assertEqual(DATE_HOW, "Ubah tanggal (Owner atau Admin). Kirim form di bawah; isi nomor dan tanggal.")
+        self.assertEqual(DATE_TEMPLATE, "Ubah tanggal:\nNomor: P-7\nTanggal: 15-06-2026")
+        for actor in (OWNER, ADMIN):
+            for command in ("ubah tanggal", "Ubah tanggal:"):
+                self.assertEqual(self.text(actor, command), [DATE_HOW, DATE_TEMPLATE])
+        self.assertEqual(self.text(KARYAWAN, "ubah tanggal"), [ONLY_CORRECTORS])
+        self.assertEqual(self.text(OWNER, "Ubah tanggal:\nNomor: P-1"), [DATE_BAD, DATE_TEMPLATE])
+        self.assertEqual(self.text(OWNER, "Ubah tanggal:\nNomor: X-1\nTanggal: 15-06-2026"), [DATE_BAD, DATE_TEMPLATE])
+
+    def test_the_date_form_reads_as_the_one_line_command(self):
+        self.assertEqual(command_kind("Ubah tanggal:\nNomor: P-7\nTanggal: 15-06-2026")[0], "date_order")
+        self.assertEqual(command_kind("Ubah tanggal:\nNomor: N-3\nTanggal: 15-06-2026")[1]["note"], "3")
+        self.assertEqual(command_kind("Ubah tanggal:\nNomor: bayar P-7 2\nTanggal: 15-06-2026")[1]["index"], "2")
+        self.text(OWNER, ORDER.replace("Tempo: 30 hari", "Tanggal: 09-06-2026"))
+        self.text(OWNER, "nota P-1 kirim")
+        (moved,) = self.text(OWNER, "Ubah tanggal:\nNomor: P-1\nTanggal: 01-07-2026")
+        self.assertIn("tanggal pesanan 09-06-2026 → 01-07-2026", moved)
+        replies = self.app.handle(ADMIN, "Ubah tanggal:\nNomor: N-1\nTanggal: 15-06-2026")
+        self.assertTrue(replies[0].text.startswith("✅ Tanggal nota diubah."))
+        self.assertEqual(self.text(KARYAWAN, "Ubah tanggal:\nNomor: N-1\nTanggal: 16-06-2026"), [ONLY_CORRECTORS])
+
     def test_a_direct_sale_moves_its_note_and_payment_with_its_day(self):
         self.text(OWNER, "Jual langsung:\nPelanggan: Toko Makmur\nTanggal: 09-06-2026\nBarang:\nBox Nasi; 10")
         self.assertEqual(self.store["notes"][0]["day"], date(2026, 6, 9))
