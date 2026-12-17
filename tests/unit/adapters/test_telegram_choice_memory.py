@@ -91,6 +91,17 @@ class TelegramChoiceMemoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(memory.press.call_args.args[1], "mi:y:" + "a" * 24)
         self.assertEqual(bot.send_message.await_args.args[1], "✅ Diingat")
 
+    async def test_menu_edit_buttons_go_to_the_service(self):
+        memory = Mock()
+        memory.press.return_value = [Reply(7, "Hapus?")]
+        event, _ = press("mi:f:3")
+        self.assertTrue(await handle_choice_memory_callback(event, memory))
+        event.callback_query.edit_message_reply_markup.assert_not_awaited()  # the list stays
+        event, _ = press("mi:c:3")
+        self.assertTrue(await handle_choice_memory_callback(event, memory))
+        self.assertEqual(memory.press.call_args.args[1], "mi:c:3")
+        event.callback_query.edit_message_reply_markup.assert_awaited_once_with(reply_markup=None)
+
     async def test_commands(self):
         event, bot = members_update("ingatan")
         memory = Mock()

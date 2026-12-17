@@ -98,11 +98,11 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 | 🏷️ Produk | Biaya per hari (HPP) | ada | ada | ada (M1b-2, tombol) |
 | 🛒 Pembelian | Barang masuk | ada | koreksi (ada) | ada (batal) |
 | 🛒 Pembelian | PO | ada | koreksi (ada) | ada (batal po) |
-| 🛒 Pembelian | Supplier | baru | ganti nama (ada) | baru |
+| 🛒 Pembelian | Supplier | dari surat jalan (ada) | ganti nama (M1b-3, tombol) | gabung ke supplier lain (M1b-3, tombol) |
 | 🛒 Pembelian | Harga bahan, laporan pembelian | arahkan | arahkan | arahkan |
 | 💰 Keuangan | Dompet | ada | baru | baru |
 | 💰 Keuangan | Catatan uang | ada | ubah kategori (ada), lainnya baru | ada (batal uang) |
-| ⚙️ Lainnya | Ingatan ejaan dan nama | lewat Ya | baru | ada (lupa) |
+| ⚙️ Lainnya | Ingatan ejaan dan nama | lewat Ya | ada (M1b-3, tombol) | ada (M1b-3, tombol) |
 | ⚙️ Lainnya | Ekspor, status | arahkan | arahkan | arahkan |
 
 "arahkan" = tombol menjawab ke menu mana harus pergi.
@@ -203,3 +203,33 @@ Pemasangan di server (Owner), setelah MB1–MB7:
 
 Kembali ke semula: ambil kode sebelumnya lalu restart; tidak ada data yang
 perlu dikembalikan.
+
+### M1b-3: Pembelian dan Lainnya
+
+Tanpa migrasi baru. Barang masuk dan PO sudah punya Ubah / Hapus lewat
+koreksi (ada sebelumnya); Harga bahan mengikuti PO dan barang masuk.
+
+- 🏢 Supplier → ✏️ Ubah (`ubah supplier`): daftar supplier sebagai tombol;
+  tekan satu, bot bertanya nama barunya (balas pesan itu).
+- 🏢 Supplier → 🗑️ Hapus (`hapus supplier` atau `gabung supplier`): pilih
+  supplier, lalu pilih supplier yang benar. Surat jalan tidak hilang: semuanya
+  dihitung untuk supplier yang dipilih, nama lama tidak tampil lagi. Hanya
+  Owner dan Admin; Owner diberi tahu bila Admin yang melakukan.
+- 🧠 Ingatan → 🗑️ Hapus (`hapus ingatan` atau `lupa`): pilih ingatan, lalu
+  🗑️ Ya, hapus / ❌ Batal. Hanya Owner.
+- 🧠 Ingatan → ✏️ Ubah (`ubah ingatan`): pilih ingatan, bot mengirim
+  perintah `ingat <jenis> <kata> = <arti>`. Salin, ganti arti di belakang
+  `=`, kirim, lalu tekan Ya. Ingatan lama diganti. Hanya Owner.
+- Ekspor dan Status hanya untuk dilihat; tombol lainnya menjelaskan itu.
+
+Pemasangan di server (Owner):
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| MD1 | Backup | `BACKUP OK` |
+| MD2 | Ambil kode terbaru | `KODE OK` |
+| MD3 | Restart `aios` (tidak ada migrasi) | `active` |
+| MD4 | Telegram: 📋 Menu → 🛒 Pembelian → 🏢 Supplier → ✏️ Ubah | daftar supplier sebagai tombol |
+| MD5 | 📋 Menu → ⚙️ Lainnya → 🧠 Ingatan → 🗑️ Hapus, pilih satu, tekan ❌ Batal | "Tidak ada yang dihapus."; ingatan tetap ada |
+
+Kembali ke semula: ambil kode sebelumnya lalu restart.

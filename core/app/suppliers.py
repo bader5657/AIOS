@@ -22,6 +22,11 @@ from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
 from core.app.supplier_match import question_buttons, question_text, similar
 
 COMMANDS = {"supplier", "daftar supplier"}
+# Bare commands of the 🏢 Supplier menu (rencana M1b-3): pick a supplier from buttons.
+PICKERS = {"ubah supplier": "ubah", "hapus supplier": "pilih", "gabung supplier": "pilih"}
+PICK_TEXT = {"ubah": "Pilih supplier yang mau diganti namanya.",
+             "pilih": ("Pilih supplier yang mau dihapus. Surat jalannya tidak ikut hilang: supplier digabung ke "
+                       "supplier lain yang benar, lalu namanya tidak tampil lagi di daftar.")}
 RENAME = re.compile(r"ganti nama supplier (.+?) menjadi (.+)", re.IGNORECASE)
 MERGE = re.compile(r"gabung supplier (.+)", re.IGNORECASE)
 CALLBACK = re.compile(r"sp:(baru|sama|gabung|ubah|pilih):([1-9][0-9]{0,17})(?::([1-9][0-9]{0,17}))?")
@@ -55,6 +60,8 @@ def command_kind(text):
         return None
     if text.casefold() in COMMANDS:
         return "list"
+    if text.casefold() in PICKERS:
+        return "pick"
     if RENAME.fullmatch(text):
         return "rename"
     if MERGE.fullmatch(text):
@@ -87,6 +94,8 @@ class Suppliers:
             if access[0] not in DECIDERS:
                 return [Reply(actor.chat_id, "Hanya Owner dan Admin yang bisa mengganti nama atau "
                                              "menggabungkan supplier.")]
+            if kind == "pick":
+                return self._pick(tx, actor, PICKERS[_text(text).casefold()])
             if kind == "rename":
                 old, new = RENAME.fullmatch(_text(text)).groups()
                 return self._rename(tx, actor, access, old, new)
@@ -156,6 +165,21 @@ class Suppliers:
             if current is None:
                 return [Reply(actor.chat_id, NOT_FOUND)]
             return self._renamed(tx, actor, access, (supplier_id, current), text)
+
+    @staticmethod
+    def _pick(tx, actor, action):
+        suppliers = tx.suppliers()
+        if not suppliers:
+            return [Reply(actor.chat_id, "Daftar supplier masih kosong. Supplier masuk daftar saat "
+                                         "barang masuk disimpan.")]
+        if action == "pilih" and len(suppliers) < 2:
+            return [Reply(actor.chat_id, "Baru ada satu supplier, jadi belum ada yang bisa dihapus (digabung).")]
+        text = PICK_TEXT[action]
+        if len(suppliers) > BUTTON_ROWS:
+            text += f" (Hanya {BUTTON_ROWS} yang ditampilkan; yang lain lewat daftar: ketik supplier.)"
+        rows = tuple(((_label(name, 40), f"sp:{action}:{supplier_id}"),)
+                     for supplier_id, name in suppliers[:BUTTON_ROWS])
+        return [Reply(actor.chat_id, text, rows)]
 
     def _merge_choices(self, tx, actor, source_id):
         source = tx.supplier(source_id)
