@@ -310,3 +310,26 @@ migrasi dan hak akses, lalu restart segera.
 Kembali ke semula: `migrations/postgres/0035_sales_payment_cancel.down.sql`
 (ditolak bila sudah ada pembayaran yang dibatalkan), lalu kode sebelumnya dan
 restart.
+
+### M1b: pasang sekaligus (M1b-1 sampai hapus pembayaran)
+
+Semua tahap M1b sudah di-merge (PR #473–#476). Bila belum ada yang
+dipasang, cukup langkah ini (menggantikan MB, MC, MD, ME, MF). Dijalankan
+Owner di `aios-prod-01` sebagai `aiosadmin`, satu langkah sekali.
+
+Urutan penting: kode baru diambil tanpa restart, lalu migrasi dan hak akses,
+lalu restart segera. Bot lama yang masih jalan menolak hak akses baru,
+jadi jarak MP4 ke MP7 sebaiknya singkat.
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| MP1 | Cek migrasi mana yang sudah ada (hanya membaca) | tiga baris `0033`, `0034`, `0035` dengan `t` (sudah) atau `f` (belum) |
+| MP2 | Backup | `BACKUP OK` |
+| MP3 | Ambil kode terbaru, tanpa restart | `KODE OK` |
+| MP4 | Migrasi 0033 (lewati bila MP1 `t`) | `ALTER TABLE` |
+| MP5 | Migrasi 0034 dan hak aksesnya (lewati bila MP1 `t`) | `ALTER TABLE`, `CREATE TABLE`, `GRANT` dua kali |
+| MP6 | Migrasi 0035 dan hak aksesnya (lewati bila MP1 `t`) | `ALTER TABLE`, `CREATE FUNCTION`, `CREATE TRIGGER`, `GRANT` |
+| MP7 | Restart `aios` | `active` |
+| MP8 | Telegram: 📋 Menu | enam bagian; setiap menu punya Lihat, Tambah, Ubah, Hapus |
+
+Setelah MP8: M1b-5, Owner mencoba semua tombol dan menyebut yang tidak perlu.
