@@ -11,7 +11,7 @@ from core.adapters.claude import ClaudeAdminBrainModel
 from core.adapters.ollama_admin_brain import OllamaAdminBrainModel
 from core.adapters.telegram import main
 from core.adapters.telegram.specialist_router import (
-    configured_specialist_router, handle_router, handle_router_callback, router_owner,
+    configured_specialist_router, handle_router, handle_router_callback, router_user,
 )
 from core.app.admin_brain import ModelChain
 from core.app.business_members import Reply
@@ -31,7 +31,7 @@ def owner_update(text="stok"):
 class NeverClaude:
     """A router whose model must never be asked (bukti transfer, mutasi)."""
 
-    def owner(self, actor):
+    def serves(self, actor):
         return True
 
     def think(self, actor, text):
@@ -83,16 +83,16 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
     async def photo_off(self, update):
         return False
 
-    async def test_router_owner_only_when_on_and_owner(self):
+    async def test_router_user_only_when_on_and_owner(self):
         event, _ = owner_update()
-        self.assertFalse(await router_owner(event, None))
+        self.assertFalse(await router_user(event, None))
         router = Mock()
-        router.owner.return_value = False
-        self.assertFalse(await router_owner(event, router))
-        router.owner.side_effect = RuntimeError("host=db")
-        self.assertFalse(await router_owner(event, router))
-        router.owner.side_effect, router.owner.return_value = None, True
-        self.assertTrue(await router_owner(event, router))
+        router.serves.return_value = False
+        self.assertFalse(await router_user(event, router))
+        router.serves.side_effect = RuntimeError("host=db")
+        self.assertFalse(await router_user(event, router))
+        router.serves.side_effect, router.serves.return_value = None, True
+        self.assertTrue(await router_user(event, router))
 
     async def test_a_typed_command_goes_through_the_business_chain_as_today(self):
         event, _ = owner_update("dompet")
@@ -206,10 +206,10 @@ class MainRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(submit.stop)
         return names
 
-    async def test_others_keep_the_otak_as_today(self):
+    async def test_karyawan_keep_today(self):
         mocks = self.patches()
         router = Mock()
-        router.owner.return_value = False  # an Admin
+        router.serves.return_value = False  # a Karyawan
         event, _ = members_update("siapa yang masih utang?")
         await main.handle_update(event, self.context(router))
         mocks["handle_admin_brain"].assert_awaited_once()
@@ -226,7 +226,7 @@ class MainRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_owner_goes_through_the_router(self):
         mocks = self.patches()
         router = Mock()
-        router.owner.return_value = True
+        router.serves.return_value = True
         event, _ = owner_update("siapa yang masih utang?")
         await main.handle_update(event, self.context(router))
         mocks["handle_router"].assert_awaited_once()
@@ -238,7 +238,7 @@ class MainRoutingTests(unittest.IsolatedAsyncioTestCase):
         mocks = self.patches(handle_router=AsyncMock(return_value=False))
         mocks["ingest_telegram_message"].return_value = SimpleNamespace(register_handoff_ready=False)
         router = Mock()
-        router.owner.return_value = True
+        router.serves.return_value = True
         event, _ = owner_update(None)
         await main.handle_update(event, self.context(router))
         mocks["ingest_telegram_message"].assert_awaited_once()

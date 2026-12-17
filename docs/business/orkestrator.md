@@ -29,7 +29,7 @@ Proyek "AIOS – Otak" di Duet tidak dipakai sebagai router; itu tetap tempat ra
 | Admin usaha | Surat jalan, nota, PO, pesanan, stok, pembelian, penjualan | sudah ada (perintah, Q1 dan Q2 foto) |
 | Keuangan | Transfer masuk dan keluar, mutasi bank, dompet, laporan keuangan | sudah ada sebagian (K1 dan K2, impor PDF, kata kunci transfer) |
 | Otak | Memahami kalimat teks biasa yang tidak dikenali perintah | sudah ada (O1) |
-| Penasihat | Saran usaha, hanya membahas usaha | belum ada |
+| Penasihat | Saran usaha, hanya membahas usaha | dasar di Router (saran usaha dijawab AI, 2026-12-17) |
 | Pengarah | Menyusun arahan dan mengatur urutan kerja staf | rancangan (PR #423, belum digabung) |
 | Ingatan | Menyimpan pilihan Owner dan contohnya | sebagian (memori kata, M2) |
 
@@ -87,14 +87,18 @@ Proyek "AIOS – Otak" di Duet tidak dipakai sebagai router; itu tetap tempat ra
 8. **Catatan keputusan:** jenis dan agent yang dipilih, tanpa nominal. Disetujui.
 9. **Ingatan (M2 dan M3) dibaca dulu** sebelum Router mengusulkan tindakan. Disetujui.
 
+Perubahan Owner (2026-12-17, setelah PR #458): Router melayani **Admin dan Owner** ("rubah menjadi admin dan
+owner"); aturan 2 tetap, hanya Owner yang mengubah data lewat Router. **Saran usaha langsung dijawab** ("2 iya");
+pertanyaan umum tetap "belum tersedia".
+
 ## Cara kerja R1b (kode)
 
 - Saklar: `AIOS_ROUTER_ENABLED=1` di `runtime.env`, dengan Otak yang sudah aktif
   (`AIOS_BRAIN_ENABLED=1`, `AIOS_GOODS_RECEIPT_ENABLED=1`). Tanpa saklar, semua persis seperti sebelumnya.
-  Journal: `Specialist router: enabled (Owner only)`. Tanpa migrasi.
-- Hanya **Owner** di chat pribadi yang lewat Router (keputusan 2 dan 7). Admin dan Karyawan tetap
-  memakai jalur sekarang, termasuk Otak O1 dengan izin seperti sekarang.
-- Urutan untuk Owner:
+  Journal: `Specialist router: enabled (Owner and Admin)`. Tanpa migrasi.
+- **Owner dan Admin** di chat pribadi lewat Router; jawaban ke chat pengirimnya sendiri. Karyawan tetap
+  memakai jalur sekarang. Perintah yang diketik langsung tetap dengan izin seperti sekarang.
+- Urutan:
   1. Perintah yang sudah ada, foto berketerangan, PDF e-Statement, dan bukti transfer: jalur
      `route_business` seperti sekarang. Mutasi dan bukti transfer tetap dibaca AI lokal (Keuangan),
      tidak pernah ke Claude.
@@ -103,12 +107,14 @@ Proyek "AIOS – Otak" di Duet tidak dipakai sebagai router; itu tetap tempat ra
      kalimat soal uang hanya AI lokal). Perintah yang dipilih (Admin usaha atau Keuangan) dijalankan
      lewat jalur yang sama dengan perintah yang diketik.
 - Melihat: langsung dijalankan. Dua bagian (mis. `stok` dan `dompet`): satu jawaban gabungan.
-- Mengubah: "Maksud Anda" dengan Jalankan / Batal (10 menit, sekali pakai). Owner diperiksa lagi saat
-  tombol ditekan.
+- Mengubah: "Maksud Anda" dengan Jalankan / Batal (10 menit, sekali pakai), hanya untuk Owner. Owner
+  diperiksa lagi saat tombol ditekan. Admin melihat perintahnya tanpa tombol Jalankan, dan bisa
+  mengetiknya sendiri bila berhak.
 - Tidak yakin: paling banyak 4 tombol (3 pilihan + Batal). Pilihan yang mengubah data tetap ditampilkan
   dulu dengan Jalankan.
-- Pertanyaan umum: satu kalimat "belum tersedia". Saran usaha: satu kalimat "belum tersedia" (Penasihat
-  belum dibuat, R1e).
+- Pertanyaan umum: satu kalimat "belum tersedia".
+- Saran usaha: dijawab AI (Claude dulu, cadangan AI lokal; soal uang hanya AI lokal), singkat, dengan
+  tanda "pendapat AI, tidak mengubah data". AI hanya diberi kalimatnya, tidak diberi isi database.
 - Catatan journal: `Specialist router: input=<teks|foto|mutasi> agent=<...>`, tanpa isi kalimat,
   nominal, rekening, atau alamat.
 - Kode: `core/app/specialist_router.py`, `core/adapters/telegram/specialist_router.py`.
