@@ -123,16 +123,15 @@ OBJECTS = {
     "pesanan": ("🧾 Pesanan dan nota", {
         "l": cmd("pesanan"),
         "t": cmd("catat pesanan"),
-        "u": info("Belum ada lewat tombol (sedang dibuat). Sementara: ubah tanggal lewat 🧾 Pembayaran → ✏️ Ubah; "
-                  "isi pesanan: batalkan lalu catat ulang."),
-        "h": info("Belum ada lewat tombol (sedang dibuat). Sementara ketik: batal pesanan P-<nomor>, "
-                  "mis. batal pesanan P-7."),
+        "u": cmd("ubah pesanan"),
+        "h": cmd("hapus pesanan"),
     }),
     "bayar": ("💵 Pembayaran", {
         "l": cmd("piutang"),
         "t": cmd("bayar"),
         "u": cmd("ubah tanggal"),
-        "h": info("Belum ada lewat tombol (sedang dibuat)."),
+        "h": info("Hapus pembayaran sedang dibuat (perlu pemasangan khusus di server). Tanggal pembayaran "
+                  "yang salah: 🧾 Pembayaran → ✏️ Ubah."),
     }),
     "pelanggan": ("👥 Pelanggan", {
         "l": cmd("pelanggan"),
@@ -151,7 +150,7 @@ OBJECTS = {
         "l": cmd("produk"),
         "t": cmd("tambah produk"),
         "u": cmd("ubah produk"),
-        "h": info("Belum ada lewat tombol (sedang dibuat). Sementara ketik: hapus produk <nama>."),
+        "h": cmd("hapus produk"),
     }),
     "foto_produk": ("📷 Baca produk dari foto", {
         "l": info(INFO["baca_produk"]),
@@ -163,7 +162,7 @@ OBJECTS = {
         "l": cmd("hpp"),
         "t": cmd("atur biaya"),
         "u": cmd("atur biaya"),
-        "h": info("Belum ada lewat tombol (sedang dibuat)."),
+        "h": cmd("hapus biaya"),
     }),
     # 🛒 Pembelian
     "barang_masuk": ("🚚 Barang masuk", {

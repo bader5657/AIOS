@@ -90,12 +90,12 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 | 📦 Stok | Catatan produksi dan beli jadi | ada | baru | baru (batal catatan) |
 | 📦 Stok | Batas stok bahan | ada | ada | baru |
 | 📦 Stok | Pemakaian bahan | arahkan | arahkan | arahkan |
-| 🧾 Penjualan | Pesanan dan nota | ada | baru | ada (batal pesanan) |
-| 🧾 Penjualan | Pembayaran | ada | ubah tanggal (ada) | baru |
+| 🧾 Penjualan | Pesanan dan nota | ada | ada (M1b-2) | ada (M1b-2, tombol) |
+| 🧾 Penjualan | Pembayaran | ada | ubah tanggal (ada) | baru (tahap sendiri, perlu migrasi) |
 | 🧾 Penjualan | Pelanggan | ada | ada, judul dengan kunci tetap | ada |
 | 🧾 Penjualan | Piutang, laporan penjualan | arahkan | arahkan | arahkan |
-| 🏷️ Produk | Produk dan resep | ada | ada, plus tombol jenis produksi / beli jadi dan isi ikat | ada |
-| 🏷️ Produk | Biaya per hari (HPP) | ada | ada | baru |
+| 🏷️ Produk | Produk dan resep | ada | ada (M1b-2: pilih, form terisi) | ada (M1b-2, tombol) |
+| 🏷️ Produk | Biaya per hari (HPP) | ada | ada | ada (M1b-2, tombol) |
 | 🛒 Pembelian | Barang masuk | ada | koreksi (ada) | ada (batal) |
 | 🛒 Pembelian | PO | ada | koreksi (ada) | ada (batal po) |
 | 🛒 Pembelian | Supplier | baru | ganti nama (ada) | baru |
@@ -115,8 +115,9 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 - M1b-4: Keuangan (dikerjakan di proyek Keuangan, tanpa data nyata).
 - M1b-5: Owner mencoba, tombol yang tidak perlu dihilangkan.
 
-Kode Admin usaha dikerjakan di proyek Admin usaha di Duet; Keuangan di
-proyek Keuangan. Satu PR per tahap, Owner yang merge dan memasang.
+Owner 2026-12-17: "Kita kerjakan disini semua saja": semua kode dikerjakan
+di sesi Claude Code ini, bukan di Duet. Satu PR per tahap, Owner yang merge
+dan memasang.
 
 ### M1b-1: sub menu empat tombol dan bagian Stok
 
@@ -158,3 +159,47 @@ Pemasangan di server (Owner):
 Kembali ke semula: `migrations/postgres/0033_product_stock_cancel.down.sql`
 (ditolak bila sudah ada catatan yang dihapus; betulkan stok dengan update stok
 dulu bila 0033 memang harus dilepas).
+
+### M1b-2: Penjualan dan Produk
+
+Kode: `core/app/record_edits.py` (tanpa migrasi baru). Setiap tombol
+menampilkan pilihan sebagai tombol, jadi tidak perlu mengetik nama atau nomor.
+
+- 🏷️ Produk → ✏️ Ubah (`ubah produk`): pilih produk, bot mengirim formnya
+  yang sudah terisi (nama, ukuran, harga jual, sambungan, beli jadi, isi
+  ikat, bahan, kerja). Salin, ganti yang perlu, kirim. Nama jangan diganti:
+  nama lain menjadi produk baru. `ubah produk <nama>` langsung mengirim form.
+  Jenis produk (dibuat sendiri / beli jadi) dibetulkan di sini: isi atau
+  kosongkan `Beli jadi:` dan `Bahan:`.
+- 🏷️ Produk → 🗑️ Hapus (`hapus produk`): pilih produk, lalu 🗑️ Ya, hapus /
+  ❌ Batal. Produk tidak tampil lagi; catatan lamanya tetap.
+- 🧾 Pesanan → 🗑️ Hapus (`hapus pesanan`): pilih pesanan (15 terbaru yang
+  belum punya nota dan pembayaran), bot menampilkan rinciannya, lalu Ya /
+  Batal. Pesanan dibatalkan dengan jejak, sama dengan `batal pesanan P-7`.
+- 🧾 Pesanan → ✏️ Ubah (`ubah pesanan`): sama, lalu bot mengirim form
+  `Pesanan:` dengan isi lama (pelanggan, tanggal, tempo, catatan, barang
+  dengan harganya). Ganti yang perlu dan kirim: tercatat sebagai pesanan
+  baru dengan nomor baru.
+- 🧮 HPP → 🗑️ Hapus (`hapus biaya`, hanya Owner): pilih biaya, lalu Ya.
+  Biaya yang masih dipakai di bagian Kerja produk ditolak dengan nama
+  produknya.
+- Owner dan Admin mengubah produk dan pesanan; Owner diberi tahu bila Admin
+  yang melakukan. Karyawan ditolak. Setiap tekan diperiksa lagi ke database.
+- Belum: 🗑️ Hapus pembayaran. Perlu migrasi sendiri dan menyentuh laporan
+  dan keuangan, jadi dibuat sebagai tahap tersendiri. Sementara tombolnya
+  menjawab "sedang dibuat".
+
+Pemasangan di server (Owner), setelah MB1–MB7:
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| MC1 | Backup | `BACKUP OK` |
+| MC2 | Ambil kode terbaru | `KODE OK` |
+| MC3 | Restart `aios` (tidak ada migrasi) | `active` |
+| MC4 | Telegram: 📋 Menu → 🏷️ Produk → ✏️ Ubah | daftar produk sebagai tombol |
+| MC5 | Tekan satu produk | dua pesan: petunjuk, lalu form produk yang sudah terisi |
+| MC6 | 📋 Menu → 🧾 Penjualan → 🧾 Pesanan → 🗑️ Hapus | daftar pesanan sebagai tombol, atau "Tidak ada pesanan yang bisa dihapus" |
+| MC7 | Tekan satu pesanan, lalu ❌ Batal | "Tidak ada yang diubah."; pesanan tetap ada |
+
+Kembali ke semula: ambil kode sebelumnya lalu restart; tidak ada data yang
+perlu dikembalikan.
