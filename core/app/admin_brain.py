@@ -218,6 +218,10 @@ class ModelChain:
                       flush=True)
         return self._models[-1].answer(instructions, sentence, schema)
 
+    def answer_local(self, instructions, sentence, schema):
+        """The local (last) model only: for a sentence the caller already knows must stay on this server."""
+        return self._models[-1].answer(instructions, sentence, schema)
+
 
 @dataclass(frozen=True)
 class Outcome:

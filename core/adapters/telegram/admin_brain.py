@@ -17,8 +17,14 @@ def configured_admin_brain():
     # (the fallback when an Anthropic key makes Claude answer first).
     if os.environ.get("AIOS_BRAIN_ENABLED") != "1" or os.environ.get("AIOS_GOODS_RECEIPT_ENABLED") != "1":
         return None
-    from core.adapters.ollama_admin_brain import OllamaAdminBrainModel
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
+    return AdminBrain(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
+                      brain_model())
+
+
+def brain_model():
+    """The local model, behind Claude when an Anthropic key is set (also used by the Specialist Router)."""
+    from core.adapters.ollama_admin_brain import OllamaAdminBrainModel
     model = OllamaAdminBrainModel(
         os.environ.get("AIOS_BRAIN_OLLAMA_URL") or os.environ.get("AIOS_GOODS_RECEIPT_PHOTO_OLLAMA_URL"),
         os.environ.get("AIOS_BRAIN_MODEL"), keep_alive=os.environ.get("AIOS_BRAIN_KEEP_ALIVE"))
@@ -30,7 +36,7 @@ def configured_admin_brain():
         from core.app.finance import private_sentence
         model = ModelChain(ClaudeAdminBrainModel(key, os.environ.get("AIOS_ANTHROPIC_MODEL")), model,
                            keep_local=private_sentence)
-    return AdminBrain(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")), model)
+    return model
 
 
 class CommandMessage:

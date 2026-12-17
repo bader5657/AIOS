@@ -1,6 +1,6 @@
 # Specialist Router di AIOS Brain (rencana R1)
 
-Status: **usulan**, belum disetujui. Belum ada kode. Dicatat 2026-12-17; diubah 2026-12-17.
+Status: R1a diputuskan Owner (2026-12-17). **R1b: kode di PR, mati sampai `AIOS_ROUTER_ENABLED=1`**, belum diuji di server. Lihat "Cara kerja R1b" di bawah.
 
 Konsep ini sudah ada di `docs/AIOS_ARCHITECTURE_v1.md` sebagai **Specialist Router**, bagian dari
 **AIOS Brain** (bersama Chief of Staff, Advisor, Decision Engine). Perilaku Brain di
@@ -86,3 +86,29 @@ Proyek "AIOS – Otak" di Duet tidak dipakai sebagai router; itu tetap tempat ra
 7. **Jawaban hanya ke Owner** untuk sekarang. Bisa dibahas lagi setelah sistem dinilai sudah baik.
 8. **Catatan keputusan:** jenis dan agent yang dipilih, tanpa nominal. Disetujui.
 9. **Ingatan (M2 dan M3) dibaca dulu** sebelum Router mengusulkan tindakan. Disetujui.
+
+## Cara kerja R1b (kode)
+
+- Saklar: `AIOS_ROUTER_ENABLED=1` di `runtime.env`, dengan Otak yang sudah aktif
+  (`AIOS_BRAIN_ENABLED=1`, `AIOS_GOODS_RECEIPT_ENABLED=1`). Tanpa saklar, semua persis seperti sebelumnya.
+  Journal: `Specialist router: enabled (Owner only)`. Tanpa migrasi.
+- Hanya **Owner** di chat pribadi yang lewat Router (keputusan 2 dan 7). Admin dan Karyawan tetap
+  memakai jalur sekarang, termasuk Otak O1 dengan izin seperti sekarang.
+- Urutan untuk Owner:
+  1. Perintah yang sudah ada, foto berketerangan, PDF e-Statement, dan bukti transfer: jalur
+     `route_business` seperti sekarang. Mutasi dan bukti transfer tetap dibaca AI lokal (Keuangan),
+     tidak pernah ke Claude.
+  2. Foto tanpa keterangan: pengenal jenis Q1, tidak berubah. Setelah Ya, jalur Q1/Q2 yang sudah ada.
+  3. Kalimat lain: Router membaca Ingatan (M2) dulu, lalu bertanya ke Claude (cadangan AI lokal;
+     kalimat soal uang hanya AI lokal). Perintah yang dipilih (Admin usaha atau Keuangan) dijalankan
+     lewat jalur yang sama dengan perintah yang diketik.
+- Melihat: langsung dijalankan. Dua bagian (mis. `stok` dan `dompet`): satu jawaban gabungan.
+- Mengubah: "Maksud Anda" dengan Jalankan / Batal (10 menit, sekali pakai). Owner diperiksa lagi saat
+  tombol ditekan.
+- Tidak yakin: paling banyak 4 tombol (3 pilihan + Batal). Pilihan yang mengubah data tetap ditampilkan
+  dulu dengan Jalankan.
+- Pertanyaan umum: satu kalimat "belum tersedia". Saran usaha: satu kalimat "belum tersedia" (Penasihat
+  belum dibuat, R1e).
+- Catatan journal: `Specialist router: input=<teks|foto|mutasi> agent=<...>`, tanpa isi kalimat,
+  nominal, rekening, atau alamat.
+- Kode: `core/app/specialist_router.py`, `core/adapters/telegram/specialist_router.py`.
