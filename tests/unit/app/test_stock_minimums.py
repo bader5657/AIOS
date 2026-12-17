@@ -5,7 +5,7 @@ import unittest
 from core.app.customer_registration import Actor
 from core.app.goods_receipt import operator_reference
 from core.app.stock_minimums import (
-    INVALID, ONLY_DECIDERS, StockMinimums, command_kind, parse_setting,
+    HOW, INVALID, ONLY_DECIDERS, TEMPLATE, StockMinimums, command_kind, parse_setting,
 )
 
 OWNER = Actor(42, 42, "private", False)
@@ -61,6 +61,7 @@ class StockMinimumsTests(unittest.TestCase):
         self.assertEqual(command_kind(" Batas  Stok "), "list")
         self.assertEqual(command_kind("batas"), "list")
         self.assertEqual(command_kind("batas SH EF 600x1000: 500"), "set")
+        self.assertEqual(command_kind("atur batas"), "how")
         for text in ("stok", "batasan: 1", "batas lem", "Sisa bahan:\nLem: 1", None, "Supplier: batas"):
             self.assertIsNone(command_kind(text), text)
         self.assertIsNone(self.app.handle(OWNER, "stok"))
@@ -82,9 +83,7 @@ class StockMinimumsTests(unittest.TestCase):
                 parse_setting(bad, materials)
 
     def test_owner_sets_lists_and_removes(self):
-        self.assertEqual(self.text(OWNER, "batas stok"),
-                         ["Belum ada batas stok.\n\nAtur batas: batas <nama bahan>: <jumlah>, misalnya "
-                          "\"batas SH EF 600x1000: 500\".\nHapus batas: batas <nama bahan>: 0"])
+        self.assertEqual(self.text(OWNER, "batas stok"), ["Belum ada batas stok.\n\n" + HOW, TEMPLATE])
         (reply,) = self.text(OWNER, "batas SH EF 600x1000: 500")
         self.assertEqual(reply, "Batas stok SH EF 600x1000: 500 lembar. Stok sekarang 400 lembar.\n"
                                 "⚠️ Stok sudah menipis: pesan bahan ini.\n"
@@ -101,6 +100,33 @@ class StockMinimumsTests(unittest.TestCase):
                                                                "Ketik batas stok untuk melihat semua batas."])
         self.assertEqual(self.text(OWNER, "batas Lem: 0 kg"), ["Lem belum punya batas stok."])
         self.assertEqual(list(self.store["minimums"]), ["m1"])
+
+    def test_atur_batas_sends_the_cara_then_the_form_alone(self):
+        # Two messages: the cara, then the empty form alone (easy to copy).
+        self.assertEqual(HOW, "Atur batas stok bahan. Kirim form di bawah; satu bahan per baris.")
+        self.assertEqual(TEMPLATE, "Batas stok:\nSH EF 600x1000: 500")
+        for actor in (OWNER, ADMIN):
+            for command in ("atur batas", "Atur  batas stok", "Batas stok:"):
+                self.assertEqual(self.text(actor, command), [HOW, TEMPLATE])
+        self.assertEqual(self.text(KARYAWAN, "atur batas"), [ONLY_DECIDERS])
+        self.assertEqual(self.store["minimums"], {})
+
+    def test_the_form_sets_every_line_or_none(self):
+        self.assertEqual(command_kind(TEMPLATE), "form")
+        (reply,) = self.text(OWNER, TEMPLATE + "\nLem: 10 kg")
+        self.assertEqual(reply, "Batas stok SH EF 600x1000: 500 lembar. Stok sekarang 400 lembar.\n"
+                                "⚠️ Stok sudah menipis: pesan bahan ini.\n"
+                                "Batas stok Lem: 10 kg. Stok sekarang 12,5 kg.\n"
+                                "Ketik batas stok untuk melihat semua batas.")
+        self.assertEqual(self.store["minimums"], {"m1": Decimal(500), "m2": Decimal(10)})
+        for bad in ("Batas stok:\nLem: 1 kg\nKardus: 5", "Batas stok:\nLem: 1 kg\nLem: banyak kg",
+                    "Batas stok:\nLem: 1 kg\nLem: 2 kg"):
+            with self.subTest(bad=bad):
+                self.text(OWNER, bad)
+                self.assertEqual(self.store["minimums"], {"m1": Decimal(500), "m2": Decimal(10)})
+        replies = self.app.handle(ADMIN, "Batas stok:\nLem: 0 kg")
+        self.assertEqual([r.chat_id for r in replies], [8, 42])
+        self.assertEqual(self.store["minimums"], {"m1": Decimal(500)})
 
     def test_admin_sets_and_the_owner_is_told(self):
         replies = self.app.handle(ADMIN, "batas Lem: 20 kg")

@@ -10,6 +10,18 @@ Owner menyetujui perbaikannya pada 2026-12-10.
 
 ## Cara pakai
 
+Form kosong ubah tanggal (Owner 2026-12-17): ketik `ubah tanggal`. Bot mengirim dua pesan: cara mengisi, lalu
+form saja:
+
+```
+Ubah tanggal:
+Nomor: P-7
+Tanggal: 15-06-2026
+```
+
+Nomor boleh `P-7` (tanggal pesanan), `N-3` (tanggal nota) atau `bayar P-7` / `bayar P-7 2` (tanggal
+pembayaran). Perintah satu baris di bawah tetap bisa dipakai.
+
 | Ketik di Telegram | Hasil | Siapa |
 |---|---|---|
 | `pelanggan` | Daftar pelanggan (nama dan kota) | Semua |

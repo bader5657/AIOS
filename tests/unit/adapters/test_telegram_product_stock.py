@@ -22,6 +22,14 @@ class TelegramProductStockTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(service.handle.call_args.args[1], text)
             self.assertEqual(bot.send_message.await_args.args[1], "✅ Produksi tercatat:")
 
+    async def test_the_cara_then_the_form_go_out_as_two_messages_in_order(self):
+        from core.app.product_stock import PRODUCTION_FORM, PRODUCTION_HOW
+        event, bot = members_update("produksi")
+        service = Mock()
+        service.handle.return_value = [Reply(7, PRODUCTION_HOW), Reply(7, PRODUCTION_FORM)]
+        self.assertTrue(await handle_product_stock(event, service))
+        self.assertEqual([c.args[1] for c in bot.send_message.await_args_list], [PRODUCTION_HOW, PRODUCTION_FORM])
+
     async def test_other_text_disabled_forwarded_and_failure(self):
         for text in ("stok", "produk", None, "update stok"):
             event, _ = members_update(text)

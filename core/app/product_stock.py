@@ -32,14 +32,17 @@ MAX_PIECES = 10_000_000
 FORM_LIMIT = 3000
 LIST_BUDGET = 3500
 NOT_READY = "Stok barang jadi belum dipasang di server (migrasi 0024)."
-HOW = ("Catat hasil produksi: produksi <nama produk> <jumlah>, mis. \"produksi Box Nasi 2.000\".\n"
-       "Catat barang beli jadi yang masuk: beli jadi <nama produk> <jumlah> harga <harga per pcs>, "
-       "mis. \"beli jadi Kardus Pizza 500 harga 2.000\" (harga boleh tidak ditulis).\n"
-       "Jumlah boleh kodi (20 lembar) atau ikat/coli: \"produksi Inner EF 40 kodi\", "
-       "\"beli jadi Inner EF 16 coli isi 50 harga 75.000\" (harga mengikuti satuan yang ditulis).\n"
-       "Beberapa produk sekaligus: tulis \"Produksi:\" atau \"Beli jadi:\" lalu satu produk per baris, "
-       "mis. \"Box Nasi: 2.000\".\n"
-       "Lihat stok: stok barang. Hitung ulang stok barang dan bahan: update stok.")
+# Cara and form are two messages: the form alone is easy to copy (Owner 2026-12-17).
+PRODUCTION_HOW = ("Catat hasil produksi. Kirim form di bawah; satu produk per baris. "
+                  "Jumlah boleh pcs, kodi (20 lembar) atau ikat/coli.")
+PRODUCTION_FORM = ("Produksi:\n"
+                   "Box Nasi: 2.000\n"
+                   "Inner EF: 40 kodi")
+PURCHASE_HOW = "Catat barang beli jadi yang masuk. Kirim form di bawah; harga per pcs boleh dikosongkan."
+PURCHASE_FORM = ("Beli jadi:\n"
+                 "Kardus Pizza: 500 harga 2.000\n"
+                 "Inner EF: 16 coli isi 50 harga 75.000")
+FORMS = {"PRODUCTION": (PRODUCTION_HOW, PRODUCTION_FORM), "PURCHASE": (PURCHASE_HOW, PURCHASE_FORM)}
 _PRICE_SUFFIX = re.compile(r"\s+(?:harga|@)\s*(?P<price>\S+(?:\s+per\s+[a-z]+)?)$", re.IGNORECASE)
 _UNIT_WORDS = "|".join(sorted(UNITS, key=len, reverse=True))
 _AMOUNT_SUFFIX = re.compile(r"(?:^|\s)(?P<amount>[0-9][0-9.,]*(?:\s*(?:" + _UNIT_WORDS + r"))?"
@@ -177,14 +180,15 @@ class ProductStock:
             if kind == "list":
                 return [Reply(actor.chat_id, self._list(tx))]
             if kind == "help":
-                return [Reply(actor.chat_id, HOW)]
+                return [Reply(actor.chat_id, text) for text in FORMS[record]]
             return self._record(tx, actor, text, record, access)
 
     @staticmethod
     def _list(tx):
         rows = tx.product_stock()
         if not rows:
-            return "Belum ada produk. Ketik produk untuk cara menambah.\n\n" + HOW
+            return ("Belum ada produk. Ketik produk untuk cara menambah.\n"
+                    "Catat produksi: ketik produksi. Catat beli jadi: ketik beli jadi.")
         lines, size, kodi = [f"Stok barang jadi ({len(rows)} produk):"], 0, _kodi(tx)
         for shown, (product_id, name, product_size, stock, bundle) in enumerate(rows):
             line = (f"- {name}" + (f" · {product_size}" if product_size else "")
@@ -195,7 +199,7 @@ class ProductStock:
                 break
             lines.append(line)
             size += 1 + len(line)
-        lines.append("Stok bahan: ketik stok. Catat produksi atau beli jadi: ketik produksi.")
+        lines.append("Stok bahan: ketik stok. Catat produksi: ketik produksi. Catat beli jadi: ketik beli jadi.")
         return "\n".join(lines)
 
     @staticmethod
@@ -203,7 +207,9 @@ class ProductStock:
         try:
             rows = parse_record(text, tx.product_stock(), kind)
         except FormError as error:
-            return [Reply(actor.chat_id, f"{TITLES[kind]} tidak bisa dibaca: {error}.\n\n{HOW}")]
+            how, form = FORMS[kind]
+            return [Reply(actor.chat_id, f"{TITLES[kind]} tidak bisa dibaca: {error}.\n\n{how}"),
+                    Reply(actor.chat_id, form)]
         reference = operator_reference(actor.user_id)
         prices = kind == "PURCHASE" and tx.costs_ready()
         units, kodi = tx.units_ready(), _kodi(tx)

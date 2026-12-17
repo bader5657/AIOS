@@ -501,11 +501,15 @@ class Products:
                 return [Reply(actor.chat_id, DENIED)]
             role = access[0]
             decider = role in DECIDERS
-            if kind in ("costs", "cost", "hpp"):
+            if kind in ("costs", "cost_how", "cost_form", "cost", "hpp"):
                 if role != "owner":
                     return [Reply(actor.chat_id, ONLY_OWNER)]
                 if kind == "costs":
-                    return [Reply(actor.chat_id, self._costs(tx))]
+                    return [Reply(actor.chat_id, part) for part in self._costs(tx)]
+                if kind == "cost_how":
+                    return [Reply(actor.chat_id, costs.HOW), Reply(actor.chat_id, costs.TEMPLATE)]
+                if kind == "cost_form":
+                    return [Reply(actor.chat_id, self._cost_form(tx, actor, text))]
                 if kind == "cost":
                     return [Reply(actor.chat_id, self._set_cost(tx, actor, text))]
                 return [Reply(actor.chat_id, self._hpp(tx))]
@@ -616,10 +620,20 @@ class Products:
 
     @staticmethod
     def _costs(tx):
+        """The list; with no rates the cara and the form follow, each its own message."""
         rates = tx.cost_rates()
         if not rates:
-            return "Belum ada biaya.\n\n" + costs.HOW
-        return "Biaya:\n" + "\n".join(costs.rate_text(rate) for rate in rates) + "\n\n" + costs.HOW
+            return ["Belum ada biaya.\n\n" + costs.HOW, costs.TEMPLATE]
+        return ["Biaya:\n" + "\n".join(costs.rate_text(rate) for rate in rates) + "\n\n" + costs.LIST_TAIL]
+
+    @staticmethod
+    def _cost_form(tx, actor, text):
+        """Each line of the `Biaya:` form, as if typed `biaya <line>`; one answer per line."""
+        try:
+            commands = costs.form_lines(text)
+        except ValueError:
+            return f"Paling banyak {costs.MAX_LINES} biaya sekali kirim."
+        return "\n".join(Products._set_cost(tx, actor, command) for command in commands)
 
     @staticmethod
     def _set_cost(tx, actor, text):

@@ -23,13 +23,19 @@ from core.app.goods_receipt_form import UNITS, quantity_text
 from core.app.stock_count import _number
 
 LIST_COMMANDS = ("batas", "batas stok")
+HOW_COMMANDS = ("atur batas", "atur batas stok", "batas stok:", "batas:")
+FORM_HEADINGS = ("batas stok:", "batas:")
+MAX_LINES = 30
 COMMAND = re.compile(r"batas\b", re.IGNORECASE)
 TEXT_LIMIT = 300
 LIST_BUDGET = 3500
 DECIDERS = {"owner", "admin"}
 ONLY_DECIDERS = "Hanya Owner dan Admin yang bisa mengubah batas stok."
-HOW = ("Atur batas: batas <nama bahan>: <jumlah>, misalnya \"batas SH EF 600x1000: 500\".\n"
-       "Hapus batas: batas <nama bahan>: 0")
+# Cara and form are two messages: the form alone is easy to copy (Owner 2026-12-17).
+HOW = "Atur batas stok bahan. Kirim form di bawah; satu bahan per baris."
+TEMPLATE = ("Batas stok:\n"
+            "SH EF 600x1000: 500")
+LIST_TAIL = "Atur batas: ketik atur batas. Hapus batas: tulis jumlah 0."
 INVALID = ("Perintah batas tidak bisa dibaca. Tulis: batas <nama bahan>: <jumlah>, misalnya "
            "\"batas SH EF 600x1000: 500\". Jumlah lembar harus bulat; 0 untuk menghapus.")
 NOT_FOUND = "Bahan \"{}\" tidak ada di stok. Tulis namanya persis seperti di daftar stok (ketik stok)."
@@ -41,12 +47,17 @@ def _key(name):
 
 
 def command_kind(text):
-    """'list', 'set' or None."""
+    """'list', 'how', 'form', 'set' or None."""
     if type(text) is not str:
         return None
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) > 1 and " ".join(lines[0].split()).casefold() in FORM_HEADINGS:
+        return "form"
     plain = " ".join(text.split())
     if plain.casefold() in LIST_COMMANDS:
         return "list"
+    if plain.casefold() in HOW_COMMANDS:
+        return "how"
     if COMMAND.match(plain) and ":" in plain:
         return "set"
     return None
@@ -100,16 +111,21 @@ class StockMinimums:
             if access is None:
                 return [Reply(actor.chat_id, DENIED)]
             if kind == "list":
-                return [Reply(actor.chat_id, self._list(tx.minimums(), access[0] in DECIDERS))]
+                return [Reply(actor.chat_id, part) for part in self._list(tx.minimums(), access[0] in DECIDERS)]
             if access[0] not in DECIDERS:
                 return [Reply(actor.chat_id, ONLY_DECIDERS)]
+            if kind == "how":
+                return [Reply(actor.chat_id, HOW), Reply(actor.chat_id, TEMPLATE)]
+            if kind == "form":
+                return self._form(tx, actor, text, access)
             return self._set(tx, actor, text, access)
 
     @staticmethod
     def _list(rows, decider):
-        tail = "\n\n" + HOW if decider else ""
+        """The list; with no rows a decider also gets the cara and the form, each its own message."""
+        tail = "\n\n" + LIST_TAIL if decider else ""
         if not rows:
-            return "Belum ada batas stok." + tail
+            return ["Belum ada batas stok.\n\n" + HOW, TEMPLATE] if decider else ["Belum ada batas stok."]
         lines, size = ["Batas stok minimum:"], 0
         for shown, (_, name, unit, stock, minimum) in enumerate(rows):
             line = f"- {name}: batas {quantity_text(minimum, unit)}, stok {quantity_text(stock, unit)}"
@@ -120,7 +136,7 @@ class StockMinimums:
                 break
             lines.append(line)
             size += 1 + len(line)
-        return "\n".join(lines) + tail
+        return ["\n".join(lines) + tail]
 
     @staticmethod
     def _set(tx, actor, text, access):
@@ -130,16 +146,51 @@ class StockMinimums:
             return [Reply(actor.chat_id, str(error))]
         except ValueError:
             return [Reply(actor.chat_id, INVALID)]
+        done = StockMinimums._apply(tx, actor, material, minimum)
+        if done is None:
+            return [Reply(actor.chat_id, f"{material[1]} belum punya batas stok.")]
+        return StockMinimums._done(actor, access, done)
+
+    @staticmethod
+    def _form(tx, actor, text, access):
+        """`Batas stok:` then one `<nama bahan>: <jumlah>` per line. Nothing is saved unless every line reads."""
+        body = [line for line in text.splitlines() if line.strip()][1:]
+        if len(body) > MAX_LINES:
+            return [Reply(actor.chat_id, f"Paling banyak {MAX_LINES} bahan sekali kirim.")]
+        materials, settings, seen = tx.active_materials(), [], set()
+        for line in body:
+            try:
+                material, minimum = parse_setting("batas " + line.strip(), materials)
+            except LookupError as error:
+                return [Reply(actor.chat_id, str(error)), Reply(actor.chat_id, TEMPLATE)]
+            except ValueError:
+                return [Reply(actor.chat_id, f"Baris \"{' '.join(line.split())}\" tidak bisa dibaca. "
+                                             "Tulis <nama bahan>: <jumlah>; jumlah lembar harus bulat, "
+                                             "0 untuk menghapus."), Reply(actor.chat_id, TEMPLATE)]
+            if material[0] in seen:
+                return [Reply(actor.chat_id, f"Bahan \"{material[1]}\" ditulis dua kali.")]
+            seen.add(material[0])
+            settings.append((material, minimum))
+        done = "\n".join(StockMinimums._apply(tx, actor, material, minimum) or f"{material[1]} belum punya batas stok."
+                          for material, minimum in settings)
+        return StockMinimums._done(actor, access, done)
+
+    @staticmethod
+    def _apply(tx, actor, material, minimum):
+        """The saved line; None when a minimum to remove was not there."""
         material_id, name, unit, stock = material
         if minimum == 0:
             if not tx.clear_minimum(material_id):
-                return [Reply(actor.chat_id, f"{name} belum punya batas stok.")]
-            done = f"Batas stok {name} dihapus."
-        else:
-            tx.set_minimum(material_id, minimum, operator_reference(actor.user_id))
-            done = f"Batas stok {name}: {quantity_text(minimum, unit)}. Stok sekarang {quantity_text(stock, unit)}."
-            if stock <= minimum:
-                done += "\n⚠️ Stok sudah menipis: pesan bahan ini."
+                return None
+            return f"Batas stok {name} dihapus."
+        tx.set_minimum(material_id, minimum, operator_reference(actor.user_id))
+        done = f"Batas stok {name}: {quantity_text(minimum, unit)}. Stok sekarang {quantity_text(stock, unit)}."
+        if stock <= minimum:
+            done += "\n⚠️ Stok sudah menipis: pesan bahan ini."
+        return done
+
+    @staticmethod
+    def _done(actor, access, done):
         replies = [Reply(actor.chat_id, done + "\nKetik batas stok untuk melihat semua batas.")]
         role, member, owner_id = access
         if role != "owner":

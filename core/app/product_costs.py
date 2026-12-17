@@ -26,12 +26,17 @@ NAME_LIMIT = 40
 COMMAND = re.compile(r"biaya\b", re.IGNORECASE)
 _SETTING = re.compile(r"(?P<amount>[^ ]+)(?: per (?P<period>hari|bulan)(?: (?P<days>[0-9]{1,2}) hari)?)?",
                       re.IGNORECASE)
-HOW = ("Atur biaya: biaya <nama>: <jumlah> per hari, mis. \"biaya Pond: 135.000 per hari\" (upah per hari "
-       "masuk), atau per bulan, mis. \"biaya Listrik: 1.000.000 per bulan\" (dibagi 20 hari kerja; "
-       "tulis \"per bulan 26 hari\" untuk jumlah hari lain).\n"
-       "Hapus biaya: biaya <nama>: 0\n"
-       "Di form produk, tulis pekerjaan harian di bagian Kerja, mis. \"Pond; 2.000 per hari\" "
-       "(berapa pcs selesai sehari). Biaya per bulan dibagi otomatis.")
+# Cara and form are two messages: the form alone is easy to copy (Owner 2026-12-17).
+HOW = "Atur biaya per hari untuk produk. Kirim form di bawah."
+TEMPLATE = ("Biaya:\n"
+            "Pond: 135.000 per hari")
+HOW_COMMANDS = ("atur biaya", "biaya:")
+MAX_LINES = 30
+# Shown under the list: the rest of the old help, one line each.
+LIST_TAIL = ("Atur biaya: ketik atur biaya. Biaya per bulan: \"Listrik: 1.000.000 per bulan\" (dibagi 20 hari "
+             "kerja; \"per bulan 26 hari\" untuk jumlah hari lain). Hapus: tulis jumlah 0.\n"
+             "Di form produk, tulis pekerjaan harian di bagian Kerja, mis. \"Pond; 2.000 per hari\" "
+             "(berapa pcs selesai sehari).")
 INVALID = ("Perintah biaya tidak bisa dibaca. Tulis: biaya <nama>: <jumlah> per hari, atau per bulan, "
            "mis. \"biaya Pond: 135.000 per hari\". 0 untuk menghapus.")
 
@@ -41,10 +46,15 @@ def _key(name):
 
 
 def command_kind(text):
-    """'costs', 'cost', 'hpp' or None."""
+    """'costs', 'cost_how', 'cost_form', 'cost', 'hpp' or None."""
     if type(text) is not str:
         return None
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) > 1 and " ".join(lines[0].split()).casefold() == "biaya:":
+        return "cost_form"
     plain = " ".join(text.split())
+    if plain.casefold() in HOW_COMMANDS:
+        return "cost_how"
     if plain.casefold() == "biaya":
         return "costs"
     if plain.casefold() == "hpp":
@@ -74,6 +84,14 @@ def parse_cost(text):
     if days is not None and not 1 <= days <= 31:
         raise ValueError("days")
     return name, amount, per_month, days
+
+
+def form_lines(text):
+    """`Biaya:` then one `<nama>: <jumlah> per hari` per line, as single `biaya ...` commands."""
+    body = [line for line in text.splitlines() if line.strip()][1:]
+    if len(body) > MAX_LINES:
+        raise ValueError("too many lines")
+    return ["biaya " + " ".join(line.split()) for line in body]
 
 
 def rate_text(rate):
