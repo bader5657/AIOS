@@ -156,7 +156,22 @@ Di 👥 **Pengguna web** (khusus Owner):
   Admin yang memakai Telegram.
 
 Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart (`KODE OK`,
-`active`).
+`active`). Dipasang 2026-12-18, Tambah orang tampil.
+
+## W5: Ringkasan yang lebih lengkap
+
+🏠 Ringkasan sekarang menampilkan:
+
+- Kartu **Penjualan bulan ini** (total pesanan bulan berjalan) dan **Lewat jatuh
+  tempo** (sisa tagihan yang sudah lewat tempo), selain produk, bahan, pesanan
+  berjalan, piutang, pelanggan, supplier.
+- Tabel **⏰ Tagihan lewat jatuh tempo** (10 terlama: nomor, pelanggan, sisa,
+  berapa hari lewat).
+- Tabel **🚨 Stok bahan menipis** (bahan yang stoknya sudah di bawah atau sama
+  dengan batas).
+
+Karyawan hanya melihat stok bahan menipis, tanpa angka uang. Tanpa migrasi.
+Pemasangan: ambil kode terbaru lalu restart.
 
 ## Pemasangan di server (Owner)
 

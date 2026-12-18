@@ -50,6 +50,10 @@ class FakeTx:
     def suppliers(self):
         return [("s", "Supplier Uji")]
 
+    def minimums(self):
+        return [("m1", "Bahan Uji", "kg", Decimal("12.50"), Decimal("20")),
+                ("m2", "Bahan Cukup", "kg", Decimal("50"), Decimal("20"))]
+
     def finance_ready(self):
         return True
 
@@ -85,6 +89,15 @@ class WebDataTests(unittest.TestCase):
         cards = {label: value for label, value, _ in self.data.summary()}
         self.assertEqual(cards["Pesanan berjalan"], "1")
         self.assertEqual(cards["Piutang"], "Rp60.000")
+        self.assertEqual(cards["Penjualan bulan ini"], "Rp100.000")  # P-2 (December); P-1 is November.
+        self.assertEqual(cards["Lewat jatuh tempo"], "Rp60.000")  # P-2: 7 days from 1 December.
+
+    def test_attention(self):
+        late, low = self.data.attention()
+        self.assertEqual(late.rows, [("P-2", "Toko Uji (Kota Uji)", "Rp60.000", "10 hari")])
+        self.assertEqual(low.rows, [("Bahan Uji", "12,5 kg", "20 kg")])
+        (only_stock,) = self.data.attention(money=False)
+        self.assertEqual(only_stock.title, low.title)
 
     def test_record_form(self):
         self.assertEqual(self.data.record_names("produksi"), ["Produk Uji A"])
