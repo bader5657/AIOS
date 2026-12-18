@@ -294,6 +294,14 @@ class WebTablesTests(Base, unittest.TestCase):
         self.call("POST", "/m/uang/catat", {"c": csrf, "jenis": "keluar", "jumlah": "850rb", "keterangan": "listrik",
                                             "dompet": "Kas%20Uji"}, sid)
         self.assertEqual(self.typed[-1], "keluar 850rb listrik dari Kas Uji")
+        self.assertIn('name="alamat"', self.page(sid, "/m/pelanggan?isi=1"))
+        self.call("POST", "/m/pelanggan/catat", {"c": csrf, "nama": "Toko%20Baru", "alamat": "Jalan%20Uji%202",
+                                                 "kota": "Kota%20Uji"}, sid)
+        self.assertTrue(self.typed[-1].startswith("Masukkan data pelanggan:\nNama: Toko Baru"))
+        self.assertIn('list="bahan_daftar"', self.page(sid, "/m/produk?isi=1"))
+        self.call("POST", "/m/produk/catat", {"c": csrf, "nama": "Produk%20Uji%20C", "harga": "2.800",
+                                              "bahan": "Bahan%20Uji", "takaran": "out%204"}, sid)
+        self.assertTrue(self.typed[-1].endswith("Bahan:\nBahan Uji; out 4"))
 
 
 class WebAccountTests(Base, unittest.TestCase):

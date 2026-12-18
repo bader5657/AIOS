@@ -144,5 +144,31 @@ class WebFormTests(unittest.TestCase):
         self.assertIsNotNone(self.text("uang", {"jenis": "keluar", "jumlah": "1jt", "dompet": "Kas Uji"})[1])
 
 
+class WebFormTests2(unittest.TestCase):
+    def text(self, key, values, rows=()):
+        return WebData.form_text(key, values.get, rows)
+
+    def test_customer_form_is_the_chats_own(self):
+        from core.app.customer_form import parse_form
+        text, problem = self.text("pelanggan", {"nama": "Toko Uji", "alamat": "Jalan Uji 1", "kota": "Kota Uji"})
+        self.assertIsNone(problem)
+        self.assertEqual(parse_form(text), {"name": "Toko Uji", "address": "Jalan Uji 1", "city": "Kota Uji",
+                                            "phone": None, "notes": None})
+        self.assertIsNotNone(self.text("pelanggan", {"nama": "T", "alamat": "Jalan Uji 1", "kota": "Kota"})[1])
+
+    def test_product_form_is_the_chats_own(self):
+        self.assertEqual(WebData(transactions).form_options("produk"), {"materials": ["Bahan Uji"]})
+        text, problem = self.text("produk", {"nama": "Produk Uji C", "ukuran": "M", "harga": "2.800",
+                                             "sambungan": "lem"},
+                                  [("Bahan Uji", "out 4", ""), ("", "", ""), ("Bahan Lain", "", "")])
+        self.assertIsNone(problem)
+        self.assertEqual(text, "Produk:\nNama: Produk Uji C\nUkuran: M\nHarga jual: 2.800\nSambungan: lem\n"
+                               "Beli jadi: \nIsi ikat: \nBahan:\nBahan Uji; out 4")
+        self.assertIsNotNone(self.text("produk", {"nama": "Produk Uji C"}, [])[1])
+        self.assertIsNone(self.text("produk", {"nama": "Produk Uji D", "beli": "3.000", "sambungan": "palsu"})[1])
+        self.assertIn("Sambungan: \n", self.text("produk", {"nama": "Produk Uji D", "beli": "3.000",
+                                                            "sambungan": "palsu"})[0])
+
+
 if __name__ == "__main__":
     unittest.main()

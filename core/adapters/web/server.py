@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
-from core.app.web_data import METHODS, TEMPOS
+from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
 
 COOKIE = "aios_sesi"
@@ -34,7 +34,7 @@ PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")
 FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
 CHAT = "chat"
 RECORD_KEYS = ("produksi", "beli_jadi")
-FORM_KEYS = ("pesanan", "bayar", "uang")  # Rencana W3: isian berkolom.
+FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk")  # Rencana W3: isian berkolom.
 MONEY_LABELS = {"keluar": "Uang keluar", "masuk": "Uang masuk", "pindah": "Pindah dompet"}
 UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
 # Kinds of upload the readers take, by their first bytes (the browser's own type is not trusted).
@@ -378,7 +378,10 @@ class WebServer:
     async def _entry(self, session, key, page, form):
         """A W3 form, sent as the chat's own text: the bot answers and asks to confirm as in the chat."""
         field = lambda name: (form.get(name) or [""])[0]
-        names, amounts, prices = form.get("nama", []), form.get("jumlah_barang", []), form.get("harga", [])
+        if key == "produk":
+            names, amounts, prices = form.get("bahan", []), form.get("takaran", []), []
+        else:
+            names, amounts, prices = form.get("nama", []), form.get("jumlah_barang", []), form.get("harga", [])
         rows = [(name, amounts[n] if n < len(amounts) else "", prices[n] if n < len(prices) else "")
                 for n, name in enumerate(names[:300])]
         text, problem = self.data.form_text(key, field, rows)
@@ -564,6 +567,28 @@ class WebServer:
                     + label("cara", "Cara bayar") + choose("cara", [(m, m) for m in METHODS])
                     + label("tanggal", "Tanggal (kosong = hari ini)")
                     + '<input id="tanggal" name="tanggal" type="date"></div>' + end)
+        text_field = lambda name, text, extra="": (label(name, text) + f'<input id="{name}" name="{name}"{extra}>'
+                                                   + "</div>")
+        if key == "pelanggan":
+            return (start + text_field("nama", "Nama", " required") + text_field("alamat", "Alamat", " required")
+                    + text_field("kota", "Kota", " required") + text_field("telp", "No. Telp (boleh kosong)")
+                    + text_field("ket", "Keterangan (boleh kosong)") + end)
+        if key == "produk":
+            materials = "".join(f'<option value="{_e(name)}">' for name in options["materials"])
+            rows = "".join('<tr><td><input name="bahan" list="bahan_daftar"></td>'
+                           '<td><input name="takaran" placeholder="mis. out 4 atau 0,2 kg"></td></tr>'
+                           for _ in range(MATERIAL_ROWS))
+            return (start + text_field("nama", "Nama produk", " required") + text_field("ukuran", "Ukuran")
+                    + text_field("harga", "Harga jual (mis. 2.800 atau 50rb/kodi)", ' inputmode="decimal"')
+                    + label("sambungan", "Sambungan") + choose("sambungan", [(j, j or "—") for j in JOININGS])
+                    + text_field("beli", "Harga beli (hanya bila dibeli jadi)", ' inputmode="decimal"')
+                    + text_field("ikat", "Isi per ikat (boleh kosong)", ' inputmode="numeric"')
+                    + '</div><h2>Bahan per produk</h2><div class="kotak"><table><thead><tr><th>Bahan</th>'
+                    '<th>Takaran: <b>out N</b> untuk lembaran (1 lembar jadi N), atau jumlah per pcs</th></tr>'
+                    f'</thead><tbody>{rows}</tbody></table></div><datalist id="bahan_daftar">{materials}'
+                    '</datalist><div>' + end
+                    + '<p class="cat">Nama yang sama dengan produk lama menggantikan isinya. Biaya kerja harian '
+                      'tetap lewat form di chat (✏️ Ubah).</p>')
         wallets = [(name, name) for name in options["wallets"]]
         if not wallets:
             return '<p class="cat">Belum ada dompet. Buat dulu di 👛 Dompet.</p>'
