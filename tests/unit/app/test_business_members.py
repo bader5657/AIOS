@@ -3,7 +3,8 @@ from datetime import datetime, timedelta, timezone
 import unittest
 
 from core.app.business_members import (
-    MAX_PENDING, WELCOME, BusinessMembers, Reply, clean_name, command_kind, pending_buttons,
+    DENIED, MAX_PENDING, WEB_ID_BASE, WELCOME, BusinessMembers, Reply, clean_name, command_kind, pending_buttons,
+    web_only,
 )
 from core.app.customer_registration import Actor
 
@@ -203,6 +204,36 @@ class BusinessMembersTests(unittest.TestCase):
                      "pg:admin:" + str(2**63) + ":1", "pg:admin:7", "pg:admin:7:0",
                      "pg:admin:7:" + str(2**31)):
             self.assertIsNone(self.app.decide(OWNER, data))
+
+
+class WebPeopleTests(unittest.TestCase):
+    def setUp(self):
+        self.tx = FakeTransactions()
+        self.app = BusinessMembers(self.tx)
+
+    def test_the_owner_adds_someone_without_telegram(self):
+        user_id, problem = self.app.add_web_person(42, "  Karyawan  Uji ", "karyawan")
+        self.assertIsNone(problem)
+        self.assertTrue(web_only(user_id))
+        self.assertFalse(web_only(7) or web_only(2 ** 52))
+        self.assertLess(user_id, 2 ** 63)
+        row = self.tx.member(user_id)
+        self.assertEqual((row["display_name"], row["status"], row["role"]), ("Karyawan Uji", "active", "karyawan"))
+        self.assertEqual(self.tx.events, [(user_id, "request", None, 42), (user_id, "approve", "karyawan", 42)])
+
+    def test_only_the_owner_and_only_admin_or_karyawan(self):
+        self.assertEqual(self.app.add_web_person(7, "Uji", "admin"), (None, DENIED))
+        self.assertIsNotNone(self.app.add_web_person(42, "Uji", "owner")[1])
+        self.assertIsNotNone(self.app.add_web_person(42, "", "admin")[1])
+        self.assertEqual(self.tx.rows, {})
+
+    def test_revoke(self):
+        user_id, _ = self.app.add_web_person(42, "Admin Uji", "admin")
+        self.assertEqual(self.app.revoke(7, user_id), DENIED)
+        self.assertIsNone(self.app.revoke(42, user_id))
+        self.assertEqual(self.tx.member(user_id)["status"], "revoked")
+        self.assertIsNotNone(self.app.revoke(42, user_id))  # Already out.
+        self.assertGreaterEqual(user_id, WEB_ID_BASE)
 
 
 if __name__ == "__main__":

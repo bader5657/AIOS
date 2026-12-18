@@ -7,6 +7,8 @@ the Owner told of an Admin's change) still goes out through the real bot.
 """
 import itertools
 
+from core.app.business_members import web_only
+
 MAX_ENTRIES = 200
 MAX_FILES = 20
 
@@ -74,13 +76,13 @@ class WebBot:
     async def send_message(self, chat_id, text, reply_markup=None, **options):
         if chat_id == self.chat_id:
             return _SentMessage(self.page.add("bot", text, button_rows(reply_markup)), WebChat(chat_id))
-        if self.real is None:
+        if self.real is None or web_only(chat_id):
             return None
         return await self.real.send_message(chat_id, text, reply_markup=reply_markup, **options)
 
     async def send_document(self, chat_id, document=None, filename=None, caption=None, **options):
         if chat_id != self.chat_id:
-            if self.real is None:
+            if self.real is None or web_only(chat_id):
                 return None
             return await self.real.send_document(chat_id, document=document, filename=filename,
                                                  caption=caption, **options)

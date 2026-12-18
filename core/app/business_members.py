@@ -12,6 +12,7 @@ send after the transaction commits.
 from dataclasses import dataclass, field
 from datetime import timedelta
 import re
+import secrets
 import unicodedata
 
 from core.app.customer_registration import Actor
@@ -52,6 +53,18 @@ def command_kind(text):
     if command in LIST_COMMANDS:
         return "list"
     return None
+
+
+# Rencana W4: people added on the web have no Telegram account. Their number is taken from a range no
+# Telegram account uses (Telegram's are below 2**52), so every rule keyed by the person number stays the
+# same, and nothing is ever sent to them through Telegram.
+WEB_ID_BASE = 9_000_000_000_000_000
+WEB_ROLES = ("admin", "karyawan")
+
+
+def web_only(user_id):
+    """Whether a person number belongs to someone added on the web (no Telegram)."""
+    return type(user_id) is int and user_id >= WEB_ID_BASE
 
 
 def clean_name(name):
@@ -137,6 +150,43 @@ class BusinessMembers:
             tx.event(user_id, "approve", action, actor.user_id)
             return [Reply(actor.chat_id, f"{name} sekarang terdaftar sebagai {role}."),
                     Reply(user_id, f"Akses Anda disetujui Owner. Anda terdaftar sebagai {role}.\n" + WELCOME)]
+
+    # ---- The web's Pengguna page (W4) ----
+    def add_web_person(self, owner_user_id, name, role):
+        """The Owner adds an Admin or Karyawan who has no Telegram. (person number, None) or (None, problem)."""
+        name = clean_name(name)
+        if role not in WEB_ROLES:
+            return None, "Pilih peran: Admin atau Karyawan."
+        if name == "Tanpa nama" or len(name) < 2:
+            return None, "Isi nama orangnya."
+        with self._transactions() as tx:
+            if owner_user_id != self._owner(tx):
+                return None, DENIED
+            user_id = None
+            for _ in range(5):
+                found = WEB_ID_BASE + secrets.randbelow(10 ** 14)
+                if tx.member(found) is None:
+                    user_id = found
+                    break
+            if user_id is None:
+                return None, "Coba lagi."
+            tx.save_request(user_id, name)
+            tx.event(user_id, "request", None, owner_user_id)
+            tx.decide(user_id, "active", role)
+            tx.event(user_id, "approve", role, owner_user_id)
+        return user_id, None
+
+    def revoke(self, owner_user_id, user_id):
+        """The Owner removes someone's access (as Cabut in the chat). None, or the problem."""
+        with self._transactions() as tx:
+            if owner_user_id != self._owner(tx):
+                return DENIED
+            member = tx.member(user_id) if _positive_id(user_id) else None
+            if member is None or member["status"] != "active":
+                return "Orang itu tidak aktif."
+            tx.decide(user_id, "revoked", member["role"])
+            tx.event(user_id, "revoke", member["role"], owner_user_id)
+        return None
 
     @staticmethod
     def _owner(tx):

@@ -158,9 +158,9 @@ class WebServer:
     """`answer_text(update, bot)` and `answer_press(update, bot)` are main's chains; True when answered.
     `data` (core.app.web_data.WebData) fills the tables; without it the pages show the chat's answers."""
 
-    def __init__(self, login, answer_text, answer_press, real_bot=None, data=None):
+    def __init__(self, login, answer_text, answer_press, real_bot=None, data=None, members=None):
         self.login, self.answer_text, self.answer_press = login, answer_text, answer_press
-        self.real_bot, self.data = real_bot, data
+        self.real_bot, self.data, self.members = real_bot, data, members
         self._server = None
 
     async def start(self, host, port):
@@ -281,6 +281,8 @@ class WebServer:
             return await self._save_account(session, form)
         if path == PEOPLE and session.role == "owner":
             return await self._give_password(session, form)
+        if path in (PEOPLE + "/tambah", PEOPLE + "/cabut") and session.role == "owner" and self.members is not None:
+            return await (self._add_person if path.endswith("tambah") else self._revoke)(session, form)
         found = PAGE_PATH.fullmatch(path)
         if found is None or found.group(2) is None or not self._known(found.group(1), session):
             return self._missing()
@@ -721,7 +723,10 @@ class WebServer:
         people = await asyncio.to_thread(self.login.people, session)
         given = session.state.pop("given", None)
         problem = session.state.pop("problem", None)
+        notice = session.state.pop("notice", None)
         content = "<h1>👥 Pengguna web</h1>"
+        if notice:
+            content += f'<div class="baik">{_e(notice)}</div>'
         if given:
             name, username, password = given
             content += (f'<div class="baik">Kata sandi sementara untuk <b>{_e(name)}</b> (nama pengguna '
@@ -738,16 +743,52 @@ class WebServer:
                           f'{_hidden("id", user_id)}<input name="u" value="{_e(username or "")}" '
                           'placeholder="nama pengguna" autocapitalize="none" required>'
                           '<button type="submit" class="kecil">Beri kata sandi sementara</button></form>')
+                if self.members is not None:
+                    action += (f'<form method="post" action="{PEOPLE}/cabut">{_hidden("c", session.csrf)}'
+                               f'{_hidden("id", user_id)}<label class="cat"><input type="checkbox" name="yakin" '
+                               'value="1"> yakin</label><button type="submit" class="kecil">Cabut akses</button>'
+                               '</form>')
             rows += (f"<tr><td>{_e(name)}</td><td>{_e(role)}</td><td>{_e(username or '—')}</td>"
                      f"<td>{action}</td></tr>")
         if not rows:
             rows = '<tr><td colspan="4">Belum ada orang.</td></tr>'
         content += ('<p class="cat">Admin dan Karyawan masuk ke web dengan nama pengguna dan kata sandi. Beri '
                     'kata sandi sementara di sini; kata sandi lama dan semua sesinya langsung tidak berlaku. '
-                    'Orang baru ditambah lewat ⚙️ Lainnya seperti biasa.</p>'
+                    'Cabut akses: orang itu langsung keluar dari web.</p>'
                     '<div class="kotak"><table><thead><tr><th>Nama</th><th>Peran</th><th>Nama pengguna</th>'
-                    f'<th>Kata sandi</th></tr></thead><tbody>{rows}</tbody></table></div>')
+                    f'<th>Kata sandi dan akses</th></tr></thead><tbody>{rows}</tbody></table></div>')
+        if self.members is not None:
+            content += ('<h2>➕ Tambah orang</h2><p class="cat">Untuk Admin atau Karyawan baru, tanpa perlu '
+                        'Telegram. Setelah Simpan, kata sandi sementaranya tampil sekali di atas.</p>'
+                        f'<form method="post" action="{PEOPLE}/tambah">{_hidden("c", session.csrf)}'
+                        '<div class="kolom"><div><label for="nama">Nama</label><input id="nama" name="nama" '
+                        'required></div><div><label for="peran">Peran</label><select id="peran" name="peran">'
+                        '<option value="karyawan">Karyawan (hanya Stok)</option><option value="admin">Admin'
+                        '</option></select></div><div><label for="u">Nama pengguna</label><input id="u" name="u" '
+                        'autocapitalize="none" required></div></div><button type="submit" class="utama">'
+                        '💾 Simpan</button></form>')
         return self._layout(session, "Pengguna web", content, PEOPLE)
+
+    async def _add_person(self, session, form):
+        """W4: the Owner adds an Admin or Karyawan who has no Telegram, with a temporary password."""
+        value = lambda name: (form.get(name) or [""])[0]
+        user_id, problem = await asyncio.to_thread(self.members.add_web_person, session.user_id,
+                                                   value("nama")[:80], value("peran"))
+        if user_id is None:
+            session.state["problem"] = problem
+            return self._redirect(PEOPLE)
+        return await self._give_password(session, {"id": [str(user_id)], "u": [value("u")]})
+
+    async def _revoke(self, session, form):
+        value = lambda name: (form.get(name) or [""])[0]
+        user_id = int(value("id")) if value("id").isdigit() and len(value("id")) < 20 else 0
+        if not value("yakin"):
+            session.state["problem"] = "Centang kotak yakin dulu untuk mencabut akses."
+            return self._redirect(PEOPLE)
+        name = next((row[2] for row in await asyncio.to_thread(self.login.people, session) if row[0] == user_id), "")
+        problem = await asyncio.to_thread(self.members.revoke, session.user_id, user_id)
+        session.state["problem" if problem else "notice"] = problem or f"Akses {name} sudah dicabut."
+        return self._redirect(PEOPLE)
 
     async def _give_password(self, session, form):
         value = lambda name: (form.get(name) or [""])[0]
