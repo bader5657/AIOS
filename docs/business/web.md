@@ -188,7 +188,8 @@ Owner 2026-12-18: "Ubah dan Hapus berkolom di web".
 - Judul kotak diambil dari pesan bot, bukan dari browser.
 - 🗑️ Hapus tetap seperti sekarang: pilih dari daftar tombol, lalu konfirmasi.
 
-Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart. Dipasang 2026-12-18
+(WE1: KODE OK dan active).
 
 ## Pemasangan di server (Owner)
 
