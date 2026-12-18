@@ -18,6 +18,7 @@ from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, quote, urlsplit
 
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS
+from core.adapters.web import forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
 from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
@@ -30,7 +31,7 @@ READ_SECONDS = 15
 UPLOAD_MAX = 20 * 1024 * 1024
 UPLOAD_SECONDS = 180
 SESSION_SECONDS = 12 * 3600
-PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")
+PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")  # aksi, kirim, tekan, isi, ubah, catat, ...
 FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
 CHAT = "chat"
 RECORD_KEYS = ("produksi", "beli_jadi")
@@ -90,6 +91,7 @@ padding:8px 12px;margin:10px 0}.sandi{font:20px/1.4 ui-monospace,monospace;lette
 .siapa{padding:0 10px 8px;font-size:13px;color:#8fa3c0}td form{display:flex;gap:6px;margin:0}td form input{width:150px}
 .kolom{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;max-width:900px;
 background:#fff;border-radius:12px;padding:12px 16px;box-shadow:0 1px 2px rgba(0,0,0,.08);margin-bottom:12px}
+.lebar td input{width:100%;min-width:110px}.lebar td:first-child input{min-width:220px}
 .kolom label{display:block;margin:6px 0 4px;font-size:13px;color:#5b677a}.kolom input,.kolom select{width:100%}
 .tengah{max-width:420px;margin:12vh auto;background:#fff;border-radius:14px;padding:24px;text-align:center;
 box-shadow:0 1px 3px rgba(0,0,0,.1)}.tengah button{background:#1f4f8a;color:#fff;margin-top:12px}
@@ -305,6 +307,13 @@ class WebServer:
                 if entry is not None:
                     session.state.setdefault("drafts", {})[key] = entry["text"]
                 return self._redirect(f"/m/{key}#kotak")
+            elif action == "ubah":
+                entry = page.entry(int(value(form, "m"))) if value(form, "m").isdigit() else None
+                parsed = forms.parse(entry["text"]) if entry is not None and entry["who"] == "bot" else None
+                if parsed is None:
+                    page.add("bot", "Isian itu sudah tidak ada. Muat ulang halaman ini.")
+                else:
+                    await self._typed(session, page, forms.rebuild(parsed, lambda name: value(form, name)))
             elif action == "catat" and key in RECORD_KEYS:
                 await self._record(session, key, page, form)
             elif action == "catat" and key in FORM_KEYS and self.data is not None:
@@ -473,7 +482,12 @@ class WebServer:
                 table = await asyncio.to_thread(self.data.table, key)
             except Exception:
                 content += f'<p class="cat">{FAILURE}</p>'
-        if key in RECORD_KEYS and query.get("isi") and self.data is not None:
+        editing = (query.get("ubah") or [""])[0]
+        entry = page.entry(int(editing)) if editing.isdigit() and len(editing) < 10 else None
+        parsed = forms.parse(entry["text"]) if entry is not None and entry["who"] == "bot" else None
+        if parsed is not None:
+            content += self._edit_form(session, key, entry["id"], parsed)
+        elif key in RECORD_KEYS and query.get("isi") and self.data is not None:
             content += await self._record_form(session, key)
         elif key in FORM_KEYS and query.get("isi") and self.data is not None:
             content += await self._entry_form(session, key)
@@ -618,6 +632,33 @@ class WebServer:
                 + label("dompet", "Dompet (dari / ke)") + choose("dompet", wallets)
                 + label("ke", "Ke dompet (hanya untuk pindah)") + choose("ke", [("", "—")] + wallets) + end)
 
+    def _edit_form(self, session, key, entry_id, parsed):
+        """W6: a form from the bot as fields and tables, filled with what the bot wrote."""
+        heading, items = parsed
+        fields, tables = "", ""
+        for number, item in enumerate(items):
+            if item[0] == "field":
+                fields += (f'<div><label for="f{number}">{_e(item[1])}</label><input id="f{number}" '
+                           f'name="f{number}" value="{_e(item[2])}"></div>')
+            elif item[0] == "section":
+                width = forms.columns(item)
+                head = "".join(f"<th>{_e(name)}</th>" for name in forms.header(item))
+                body = ""
+                for row in range(min(len(item[2]) + forms.EXTRA_ROWS, forms.MAX_ROWS)):
+                    cells = item[2][row] if row < len(item[2]) else []
+                    body += "<tr>" + "".join(
+                        f'<td><input name="s{number}_{row}_{col}" '
+                        f'value="{_e(cells[col] if col < len(cells) else "")}"></td>' for col in range(width)) + "</tr>"
+                tables += (f'<h2>{_e(item[1])}</h2><div class="kotak"><table class="lebar"><thead><tr>{head}</tr></thead>'
+                           f'<tbody>{body}</tbody></table></div>')
+        return (f'<div id="isian"><h2>✏️ {_e(heading.rstrip(":"))}</h2>'
+                f'<form method="post" action="/m/{key}/ubah">{_hidden("c", session.csrf)}{_hidden("m", entry_id)}'
+                + (f'<div class="kolom">{fields}</div>' if fields else "") + tables
+                + '<div class="aksi atas"><button type="submit" class="utama">💾 Kirim</button>'
+                f'<a href="/m/{key}#hasil"><button type="button">Batal</button></a></div></form>'
+                '<p class="cat">Baris yang jumlahnya dikosongkan tidak dikirim. Bot membaca isian ini seperti form di '
+                'chat, lalu menampilkan ringkasan dan tombol simpan di bagian Hasil.</p></div>')
+
     def _conversation(self, session, key, page, main_part):
         parts = ['<h2 id="hasil">' + ("Percakapan" if key == CHAT else "Hasil") + "</h2>" if (
             page.entries or main_part or key == CHAT) else '<div id="hasil"></div>']
@@ -629,7 +670,12 @@ class WebServer:
             rows = "".join('<div class="row">' + "".join(
                 self._button(session, f"/m/{key}/tekan", label, (("m", entry["id"]), ("d", data)), "kecil")
                 for label, data in row) + "</div>" for row in entry["rows"])
-            if entry["who"] == "bot" and _looks_like_form(entry["text"]):
+            if entry["who"] == "bot" and forms.parse(entry["text"]) is not None:
+                rows += (f'<div class="row"><a href="/m/{key}?ubah={entry["id"]}#isian"><button type="button" '
+                         'class="kecil utama">✏️ Isi / ubah di isian</button></a>'
+                         + self._button(session, f"/m/{key}/isi", "Isi ke kotak ketik", (("m", entry["id"]),),
+                                        "kecil") + "</div>")
+            elif entry["who"] == "bot" and _looks_like_form(entry["text"]):
                 rows += '<div class="row">' + self._button(session, f"/m/{key}/isi", "✏️ Isi ke kotak di bawah",
                                                            (("m", entry["id"]),), "kecil") + "</div>"
             parts.append(f'<div class="m {entry["who"]}">{text}{rows}</div>')

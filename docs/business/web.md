@@ -173,6 +173,23 @@ Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart (`KODE OK`,
 Karyawan hanya melihat stok bahan menipis, tanpa angka uang. Tanpa migrasi.
 Pemasangan: ambil kode terbaru lalu restart. Dipasang 2026-12-18, kartu tampil.
 
+## W6: Ubah berkolom
+
+Owner 2026-12-18: "Ubah dan Hapus berkolom di web".
+
+- Setiap form yang dikirim bot untuk diisi atau diubah (✏️ Ubah pesanan,
+  produk, pelanggan, ubah tanggal, form produksi/beli jadi, dan lainnya) punya
+  tombol **✏️ Isi / ubah di isian**. Tombol ini membuka isian berkolom yang sudah
+  terisi data lama: kotak untuk setiap baris `Nama: isi`, dan tabel untuk daftar
+  seperti Barang, Bahan, Kerja (dengan 3 baris kosong untuk tambahan).
+- Kirim menyusun form yang sama persis lalu mengirimnya ke bot, jadi aturan,
+  peringatan, dan tombol simpan tetap dari bot. Baris yang jumlahnya
+  dikosongkan tidak dikirim.
+- Judul kotak diambil dari pesan bot, bukan dari browser.
+- 🗑️ Hapus tetap seperti sekarang: pilih dari daftar tombol, lalu konfirmasi.
+
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
+
 ## Pemasangan di server (Owner)
 
 Dijalankan di `aios-prod-01` sebagai `aiosadmin`, satu langkah sekali.
