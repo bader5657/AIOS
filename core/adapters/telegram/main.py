@@ -67,7 +67,8 @@ from core.adapters.telegram.transfer_proof import (
     handle_transfer_proof_callback,
 )
 from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
-from core.adapters.telegram.web_login import configured_web_login, handle_web_login, web_address
+from core.adapters.telegram.web_login import (configured_web_data, configured_web_login, handle_web_login,
+                                              web_address)
 from core.adapters.web.server import WebServer
 from core.adapters.telegram.record_edits import (
     configured_record_edits,
@@ -412,7 +413,7 @@ async def start_web(app):
         await handle_callback(update, context)
         return True
 
-    server = WebServer(login, answer_text, answer_press, app.bot)
+    server = WebServer(login, answer_text, answer_press, app.bot, configured_web_data())
     host, port = web_address()
     try:
         await server.start(host, port)

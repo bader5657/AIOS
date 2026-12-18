@@ -37,7 +37,7 @@ class Context:
         self.bot_data = bot_data
 
 
-class WebServerTests(unittest.TestCase):
+class Base:
     def setUp(self):
         self.login = WebLogin(transactions, "https://aios.contoh.test")
         self.real = RealBot()
@@ -49,6 +49,9 @@ class WebServerTests(unittest.TestCase):
             if update.message.text == "kabari owner":
                 await bot.send_message(OWNER, "Admin mengubah sesuatu.", parse_mode=None)
                 await update.message.reply_text("Owner sudah diberi tahu. <b>tebal</b>")
+                return True
+            if update.message.text == "form uji":
+                await update.message.reply_text("Produksi:\nProduk Uji A:")
                 return True
             if update.message.text == "excel":
                 await bot.send_document(update.effective_chat.id, document=b"PK-data", filename="Laporan Uji.xlsx",
@@ -82,42 +85,69 @@ class WebServerTests(unittest.TestCase):
         self.assertEqual(self.call("POST", "/masuk", {"t": token}).status, 403)  # Used once.
         return sid, self.login.session(sid).csrf
 
-    def page(self, sid):
-        response = self.call("GET", "/", cookie=sid)
+    def page(self, sid, path="/m/chat"):
+        response = self.call("GET", path, cookie=sid)
         self.assertEqual(response.status, 200)
         return response.body.decode()
 
+
+
+class WebServerTests(Base, unittest.TestCase):
     def test_signed_out_sees_how_to_sign_in_and_nothing_else(self):
         self.assertIn("ketik <b>web</b>", self.call("GET", "/").body.decode())
-        self.assertEqual(self.call("POST", "/kirim", {"teks": "stok"}).status, 303)
+        self.assertEqual(self.call("POST", "/m/chat/kirim", {"teks": "stok"}).status, 303)
         self.assertEqual(self.typed, [])
         self.assertEqual(self.call("GET", "/", cookie="palsu").status, 200)
         self.assertEqual(self.call("GET", "/gaya.css").status, 200)
 
     def test_menu_and_buttons_work_like_the_chat(self):
         sid, csrf = self.sign_in(OWNER)
-        self.assertEqual(self.call("POST", "/kirim", {"c": csrf, "teks": "menu"}, sid).status, 303)
+        self.assertEqual(self.call("POST", "/m/chat/kirim", {"c": csrf, "teks": "menu"}, sid).status, 303)
         body = self.page(sid)
         self.assertIn("📦 Stok", body)
         entry = re.search(r'name="m" value="(\d+)"><input type="hidden" name="d" value="mn:stok"', body)
         self.assertIsNotNone(entry)
-        self.call("POST", "/tekan", {"c": csrf, "m": entry.group(1), "d": "mn:stok"}, sid)
+        self.call("POST", "/m/chat/tekan", {"c": csrf, "m": entry.group(1), "d": "mn:stok"}, sid)
         body = self.page(sid)
         self.assertIn("▶ 📦 Stok", body)
         self.assertIn("mo:", body)  # The same message now shows the Stok menus.
-        self.call("POST", "/tekan", {"c": csrf, "m": entry.group(1), "d": "palsu:1"}, sid)
+        self.call("POST", "/m/chat/tekan", {"c": csrf, "m": entry.group(1), "d": "palsu:1"}, sid)
         self.assertIn("Tombol itu sudah tidak berlaku", self.page(sid))
+
+    def test_every_menu_is_a_page_with_its_four_actions(self):
+        sid, csrf = self.sign_in(OWNER)
+        home = self.page(sid, "/")
+        self.assertIn('href="/m/pesanan"', home)
+        self.assertIn("Ringkasan", home)
+        body = self.page(sid, "/m/pelanggan")
+        for label in ("📋 Lihat", "➕ Tambah", "✏️ Ubah", "🗑️ Hapus"):
+            self.assertIn(label, body)
+        self.assertIn("pelanggan", self.typed)  # Without a table the page shows the chat's own list.
+        self.call("POST", "/m/supplier/aksi", {"c": csrf, "a": "t"}, sid)
+        self.assertIn("Supplier baru tercatat dari surat jalan", self.page(sid, "/m/supplier"))
+        self.call("POST", "/m/pesanan/aksi", {"c": csrf, "a": "h"}, sid)
+        self.assertEqual(self.typed[-1], "hapus pesanan")
+        self.assertEqual(self.call("GET", "/m/tidakada", cookie=sid).status, 404)
+        self.assertEqual(self.call("POST", "/m/pesanan/lain", {"c": csrf}, sid).status, 404)
+
+    def test_a_form_from_the_bot_can_be_put_in_the_box(self):
+        sid, csrf = self.sign_in(OWNER)
+        self.call("POST", "/m/chat/kirim", {"c": csrf, "teks": "form%20uji"}, sid)
+        entry = re.search(r'action="/m/chat/isi"><input type="hidden" name="c" value="[^"]+">'
+                          r'<input type="hidden" name="m" value="(\d+)"', self.page(sid)).group(1)
+        self.call("POST", "/m/chat/isi", {"c": csrf, "m": entry}, sid)
+        self.assertIn("&gt;Produksi:\nProduk Uji A:</textarea>".replace("&gt;", ">"), self.page(sid))
 
     def test_unknown_text_messages_for_others_files_and_escaping(self):
         sid, csrf = self.sign_in(ADMIN)
-        self.call("POST", "/kirim", {"c": csrf, "teks": "halo%20aios"}, sid)
+        self.call("POST", "/m/chat/kirim", {"c": csrf, "teks": "halo%20aios"}, sid)
         self.assertIn(UNKNOWN, self.page(sid))
-        self.call("POST", "/kirim", {"c": csrf, "teks": "kabari%20owner"}, sid)
+        self.call("POST", "/m/chat/kirim", {"c": csrf, "teks": "kabari%20owner"}, sid)
         self.assertEqual(self.real.sent, [(OWNER, "Admin mengubah sesuatu.")])
         body = self.page(sid)
         self.assertIn("&lt;b&gt;tebal&lt;/b&gt;", body)
-        self.call("POST", "/kirim", {"c": csrf, "teks": "excel"}, sid)
-        link = re.search(r'href="(/berkas/\d+)"', self.page(sid)).group(1)
+        self.call("POST", "/m/chat/kirim", {"c": csrf, "teks": "excel"}, sid)
+        link = re.search(r'href="(/berkas/chat/\d+)"', self.page(sid)).group(1)
         file = self.call("GET", link, cookie=sid)
         self.assertEqual(file.body, b"PK-data")
         self.assertIn("attachment", dict(file.headers)["Content-Disposition"])
@@ -125,13 +155,13 @@ class WebServerTests(unittest.TestCase):
 
     def test_a_post_without_the_page_token_is_refused(self):
         sid, csrf = self.sign_in(OWNER)
-        self.assertEqual(self.call("POST", "/kirim", {"c": "salah", "teks": "menu"}, sid).status, 403)
+        self.assertEqual(self.call("POST", "/m/chat/kirim", {"c": "salah", "teks": "menu"}, sid).status, 403)
         self.assertEqual(self.typed, [])
 
     def test_sign_out(self):
         sid, csrf = self.sign_in(OWNER)
         self.call("POST", "/keluar", {"c": csrf}, sid)
-        self.assertIn("ketik <b>web</b>", self.page(sid))
+        self.assertIn("ketik <b>web</b>", self.page(sid, "/"))
 
     def test_over_a_real_socket(self):
         async def run():
@@ -156,6 +186,36 @@ class WebServerTests(unittest.TestCase):
         self.assertIn(b"X-Frame-Options: DENY", page)
         self.assertTrue(broken.startswith(b"HTTP/1.1 400"))
         self.assertTrue(too_big.startswith(b"HTTP/1.1 400"))
+
+
+class WebTablesTests(Base, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+        from test_web_data import transactions as data_transactions
+        from core.app.web_data import WebData
+        self.server.data = WebData(data_transactions)
+
+    def test_tables_search_and_the_production_form(self):
+        sid, csrf = self.sign_in(OWNER)
+        self.assertIn("Piutang", self.page(sid, "/"))
+        body = self.page(sid, "/m/barang")
+        self.assertIn("<td>Produk Uji A</td>", body)
+        self.assertNotIn("stok barang", self.typed)  # A table instead of the chat's list.
+        body = self.page(sid, "/m/barang?cari=uji%20b")
+        self.assertIn("Produk Uji B", body)
+        self.assertNotIn("<td>Produk Uji A</td>", body)
+        form = self.page(sid, "/m/produksi?isi=1")
+        self.assertIn('value="Produk Uji A"', form)
+        self.assertNotIn("Produk Uji B", form)  # Bought ready-made: on the Beli jadi form.
+        self.call("POST", "/m/produksi/catat", {"c": csrf, "nama": "Produk%20Uji%20A", "jumlah": "84",
+                                                "satuan": "ikat", "isi": "50"}, sid)
+        self.assertEqual(self.typed[-1], "Produksi:\nProduk Uji A: 84 ikat isi 50")
+        self.call("POST", "/m/produksi/catat", {"c": csrf, "nama": "Produk%20Uji%20A", "jumlah": "",
+                                                "satuan": "pcs", "isi": ""}, sid)
+        self.assertIn("Belum ada jumlah yang diisi.", self.page(sid, "/m/produksi"))
 
 
 class TelegramWebCommandTests(unittest.TestCase):

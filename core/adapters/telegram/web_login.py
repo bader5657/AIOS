@@ -18,6 +18,15 @@ def configured_web_login():
                     os.environ.get("AIOS_WEB_URL"))
 
 
+def configured_web_data():
+    """The web's tables (rencana W1b): on with the web."""
+    if os.environ.get("AIOS_WEB_ENABLED") != "1":
+        return None
+    from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
+    from core.app.web_data import WebData
+    return WebData(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")))
+
+
 def web_address():
     """(host, port) the web listens on: AIOS_WEB_BIND, default 127.0.0.1:8090."""
     host, _, port = (os.environ.get("AIOS_WEB_BIND") or "127.0.0.1:8090").rpartition(":")

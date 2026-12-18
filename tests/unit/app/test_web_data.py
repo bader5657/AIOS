@@ -1,0 +1,94 @@
+import unittest
+from contextlib import contextmanager
+from datetime import date
+from decimal import Decimal
+
+from core.app.web_data import WebData
+
+OWNER = 101
+P1, P2 = "p-1", "p-2"
+
+
+class FakeTx:
+    def owner(self):
+        return (OWNER, True)
+
+    def active_member(self, user_id):
+        return None
+
+    def products(self):
+        return [(P1, "Produk Uji A", "M", 10000, None, None), (P2, "Produk Uji B", None, 5000, None, 3000)]
+
+    def product_lines(self):
+        return [(P1, 1, "Bahan Uji", "kg", 1, 1)]
+
+    def product_stock_ready(self):
+        return True
+
+    def product_stock(self):
+        return [(P1, "Produk Uji A", "M", 120, 50), (P2, "Produk Uji B", None, 7, None)]
+
+    def units_ready(self):
+        return False
+
+    def stock(self):
+        return [("Bahan Uji", Decimal("12.50"), "kg")]
+
+    def sales_ready(self):
+        return True
+
+    def sales_summaries(self, customer_id=None, limit=2000):
+        base = {"customer": "Toko Uji", "city": "Kota Uji", "customer_id": "c", "direct": False}
+        return [dict(base, number="P-2", order_date=date(2026, 12, 1), tempo_days=7, total=100000, paid=40000,
+                     ordered=10, delivered=10),
+                dict(base, number="P-1", order_date=date(2026, 11, 1), tempo_days=0, total=50000, paid=50000,
+                     ordered=5, delivered=5)]
+
+    def customers(self):
+        return [("c", "Toko Uji", "Kota Uji")]
+
+    def suppliers(self):
+        return [("s", "Supplier Uji")]
+
+
+@contextmanager
+def transactions():
+    yield FakeTx()
+
+
+class WebDataTests(unittest.TestCase):
+    def setUp(self):
+        self.data = WebData(transactions, today=lambda: date(2026, 12, 18))
+
+    def test_tables(self):
+        stock = self.data.table("barang")
+        self.assertEqual(stock.rows[0][0], "Produk Uji A")
+        self.assertEqual(stock.rows[0][3], "50")
+        self.assertEqual(self.data.table("bahan").rows, [("Bahan Uji", "12,5 kg")])
+        products = self.data.table("produk").rows
+        self.assertEqual(products[0][2], "Produksi")
+        self.assertEqual(products[1][2:5], ("Beli jadi", "Rp5.000", "Rp3.000"))
+        (order,) = self.data.table("pesanan").rows  # The paid and sent order is done.
+        self.assertEqual(order[0], "P-2")
+        self.assertEqual(order[5], "Rp60.000")
+        self.assertEqual(order[7], "lewat 10 hari")
+        self.assertIsNone(self.data.table("hpp"))  # Owner-only and other menus keep the chat's answer.
+
+    def test_summary(self):
+        cards = {label: value for label, value, _ in self.data.summary()}
+        self.assertEqual(cards["Pesanan berjalan"], "1")
+        self.assertEqual(cards["Piutang"], "Rp60.000")
+
+    def test_record_form(self):
+        self.assertEqual(self.data.record_names("produksi"), ["Produk Uji A"])
+        self.assertEqual(self.data.record_names("beli_jadi"), ["Produk Uji B"])
+        text = self.data.record_text("produksi", [("Produk Uji A", "84", "ikat", "50", "999"),
+                                                  ("Produk Uji B", "", "pcs", "", "")])
+        self.assertEqual(text, "Produksi:\nProduk Uji A: 84 ikat isi 50")
+        self.assertEqual(self.data.record_text("beli_jadi", [("Produk Uji B", "500", "pcs", "", "2.000")]),
+                         "Beli jadi:\nProduk Uji B: 500 harga 2.000")
+        self.assertIsNone(self.data.record_text("produksi", [("Produk Uji A", " ", "pcs", "", "")]))
+
+
+if __name__ == "__main__":
+    unittest.main()

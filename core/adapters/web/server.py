@@ -1,9 +1,13 @@
-"""Server web AIOS (rencana W1a, docs/business/web.md): satu halaman percakapan di browser.
+"""Aplikasi web AIOS (rencana W1a dan W1b, docs/business/web.md): menu samping, tabel, isian.
 
 Standard library only, inside the bot's own process and event loop, so the web uses the same
-handlers, database connections and checks as the chat. It listens on a private address only;
-Traefik on the server adds HTTPS and forwards aios.<domain> here. Pages are rendered on the
-server; there is no JavaScript and nothing is loaded from other sites.
+handlers, database connections and checks as the chat. Every menu of the chat's 📋 Menu is a
+page with its own 📋 Lihat, ➕ Tambah, ✏️ Ubah, 🗑️ Hapus; the main lists are tables, and
+Produksi / Beli jadi have a table form. Whatever the page sends or presses goes through the
+bot's own handlers, so the rules and the answers are exactly the chat's.
+
+It listens on a private address only; Traefik on the server adds HTTPS and forwards
+aios.<domain> here. Pages are rendered on the server: no JavaScript, nothing from other sites.
 """
 import asyncio
 import html
@@ -11,35 +15,54 @@ import re
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, quote, urlsplit
 
+from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS
 from core.adapters.web.bridge import Page, pressed, typed
 
 COOKIE = "aios_sesi"
 MAX_HEADER = 16 * 1024
-MAX_BODY = 64 * 1024
+MAX_BODY = 256 * 1024
 MAX_TEXT = 4000
 READ_SECONDS = 15
-FILE_PATH = re.compile(r"/berkas/([0-9]{1,9})")
-UNKNOWN = "Perintah tidak dikenal. Tekan 📋 Menu, atau ketik perintah seperti di chat Telegram."
+SESSION_SECONDS = 12 * 3600
+PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")
+FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
+CHAT = "chat"
+RECORD_KEYS = ("produksi", "beli_jadi")
+UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
+UNKNOWN = "Perintah tidak dikenal. Pakai tombol di atas, atau ketik perintah seperti di chat Telegram."
 FAILURE = "Maaf, terjadi gangguan. Coba lagi sebentar lagi."
 TITLE = "AIOS"
 
 STYLE = """
-*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-background:#f4f5f7;color:#1d2330}header{position:sticky;top:0;background:#1f3a5f;color:#fff;padding:10px 14px;
-display:flex;gap:8px;align-items:center;flex-wrap:wrap}header b{flex:1;font-size:18px}
-header form{margin:0}main{max-width:760px;margin:0 auto;padding:12px 12px 140px}
-.m{background:#fff;border-radius:12px;padding:10px 12px;margin:8px 0;white-space:pre-wrap;
-box-shadow:0 1px 2px rgba(0,0,0,.08);word-wrap:break-word}.aku{background:#dfeaff;margin-left:15%}
-.bot{margin-right:5%}.rows{margin-top:8px}.row{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
-.row form{flex:1;margin:0}button{font:inherit;border:0;border-radius:9px;padding:9px 12px;cursor:pointer;
-background:#e9edf3;color:#1d2330;width:100%}button:hover{background:#d9e0ea}
-header button{background:#2f5687;color:#fff;width:auto}.kirim{position:fixed;bottom:0;left:0;right:0;
-background:#fff;border-top:1px solid #dde2ea;padding:10px}.kirim form{max-width:760px;margin:0 auto;
-display:flex;gap:8px}textarea{flex:1;font:inherit;padding:9px;border:1px solid #c8d0dc;border-radius:9px;
-min-height:46px;max-height:40vh;resize:vertical}.kirim button{width:auto;background:#1f3a5f;color:#fff}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+background:#f3f5f8;color:#1c2430}a{color:#1f4f8a;text-decoration:none}a:hover{text-decoration:underline}
+.app{display:flex;min-height:100vh}.side{width:250px;flex:none;background:#172a45;color:#d9e2ef;padding:14px 10px;
+position:sticky;top:0;height:100vh;overflow-y:auto}.side a{color:#d9e2ef;display:block;padding:6px 10px;
+border-radius:8px}.side a:hover,.side a.on{background:#25406a;color:#fff;text-decoration:none}
+.brand{font-size:20px;font-weight:700;color:#fff;padding:4px 10px 10px}.grp{margin-top:10px;font-size:12px;
+text-transform:uppercase;letter-spacing:.05em;color:#8fa3c0;padding:4px 10px}.side form{margin:14px 10px 0}
+.side button{background:#25406a;color:#fff}.isi{flex:1;min-width:0;padding:18px 22px 40px;max-width:1150px}
+.mob{display:none}h1{font-size:22px;margin:0 0 12px}h2{font-size:17px;margin:22px 0 8px}
+.aksi{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.aksi form{margin:0}.atas{margin-top:12px}
+button{font:inherit;border:0;border-radius:8px;padding:8px 13px;cursor:pointer;background:#e4e9f0;color:#1c2430}
+button:hover{background:#d3dbe6}button.utama{background:#1f4f8a;color:#fff}button.utama:hover{background:#18406f}
+.kartu{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.kartu a{background:#fff;border-radius:12px;padding:14px;box-shadow:0 1px 2px rgba(0,0,0,.08);color:#1c2430}
+.kartu b{display:block;font-size:22px;margin-top:4px}.kartu .cat{display:block}.kotak{background:#fff;border-radius:12px;padding:12px;
+box-shadow:0 1px 2px rgba(0,0,0,.08);overflow-x:auto}table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid #e7ebf0;white-space:nowrap}th{font-size:13px;
+color:#5b677a;background:#f7f9fb;position:sticky;top:0}td.n,th.n{text-align:right}tr:hover td{background:#f7faff}
+.cari{display:flex;gap:8px;margin-bottom:10px}.cari input{flex:1;max-width:340px}input,select,textarea{font:inherit;
+padding:7px 9px;border:1px solid #c6cfdb;border-radius:8px;background:#fff}td input{width:90px}td select{width:90px}
+.m{background:#fff;border-radius:10px;padding:9px 12px;margin:8px 0;white-space:pre-wrap;word-wrap:break-word;
+box-shadow:0 1px 2px rgba(0,0,0,.07)}.aku{background:#dfeaff;margin-left:12%}.row{display:flex;gap:6px;
+margin-top:6px;flex-wrap:wrap}.row form{margin:0}.kirim{display:flex;gap:8px;margin-top:10px}.kirim textarea{flex:1;
+min-height:90px}.cat{color:#5b677a;font-size:13px;margin:6px 0}.kecil{font-size:13px;padding:5px 9px}
 .tengah{max-width:420px;margin:12vh auto;background:#fff;border-radius:14px;padding:24px;text-align:center;
-box-shadow:0 1px 3px rgba(0,0,0,.1)}.tengah button{background:#1f3a5f;color:#fff;margin-top:12px}
-a{color:#1f3a5f}
+box-shadow:0 1px 3px rgba(0,0,0,.1)}.tengah button{background:#1f4f8a;color:#fff;margin-top:12px}
+@media (max-width:860px){.app{display:block}.side{display:none}.mob{display:block;background:#172a45;color:#fff;
+padding:10px 14px}.mob summary{cursor:pointer;font-weight:700}.mob a{color:#d9e2ef;display:block;padding:5px 0}
+.isi{padding:14px 12px 40px}}
 """
 SECURITY_HEADERS = (
     ("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; "
@@ -57,23 +80,35 @@ class Response:
         self.status, self.body, self.content_type, self.headers = status, body, content_type, list(headers)
 
 
-def _page(title, body):
+def _e(value):
+    return html.escape(str(value), quote=True)
+
+
+def _document(title, body):
     return (f'<!doctype html><html lang="id"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<meta name="robots" content="noindex"><title>{html.escape(title)}</title>'
+            f'<meta name="robots" content="noindex"><title>{_e(title)} · AIOS</title>'
             f'<link rel="stylesheet" href="/gaya.css"></head><body>{body}</body></html>').encode()
 
 
 def _hidden(name, value):
-    return f'<input type="hidden" name="{name}" value="{html.escape(str(value), quote=True)}">'
+    return f'<input type="hidden" name="{name}" value="{_e(value)}">'
+
+
+def _looks_like_form(text):
+    """A bot message meant to be filled in and sent back (e.g. `Produksi:` and one `<nama>:` per line)."""
+    lines = [line.rstrip() for line in (text or "").splitlines() if line.strip()]
+    return len(lines) >= 2 and lines[0].endswith(":") and sum(line.endswith(":") or ": " in line
+                                                              for line in lines[1:]) >= 1
 
 
 class WebServer:
-    """`answer_text(update, bot)` and `answer_press(update, bot)` are main's chains; True when answered."""
+    """`answer_text(update, bot)` and `answer_press(update, bot)` are main's chains; True when answered.
+    `data` (core.app.web_data.WebData) fills the tables; without it the pages show the chat's answers."""
 
-    def __init__(self, login, answer_text, answer_press, real_bot=None):
+    def __init__(self, login, answer_text, answer_press, real_bot=None, data=None):
         self.login, self.answer_text, self.answer_press = login, answer_text, answer_press
-        self.real_bot = real_bot
+        self.real_bot, self.data = real_bot, data
         self._server = None
 
     async def start(self, host, port):
@@ -98,7 +133,7 @@ class WebServer:
                 try:
                     response = await self.respond(*request)
                 except Exception:
-                    response = Response(500, _page(TITLE, f'<div class="tengah">{FAILURE}</div>'))
+                    response = Response(500, _document(TITLE, f'<div class="tengah">{FAILURE}</div>'))
             writer.write(self._encode(response))
             await writer.drain()
         except (ConnectionError, asyncio.CancelledError):
@@ -115,7 +150,6 @@ class WebServer:
         parts = lines[0].split(" ")
         if len(parts) != 3:
             raise ValueError("request line")
-        method, target = parts[0], parts[1]
         headers = {}
         for line in lines[1:]:
             if ":" in line:
@@ -125,7 +159,7 @@ class WebServer:
         if not length.isdigit() or int(length) > MAX_BODY:
             raise ValueError("body")
         body = await reader.readexactly(int(length)) if int(length) else b""
-        return method, target, headers, body
+        return parts[0], parts[1], headers, body
 
     @staticmethod
     def _encode(response):
@@ -140,11 +174,9 @@ class WebServer:
     # ---- Routes ----
     async def respond(self, method, target, headers, body):
         url = urlsplit(target)
-        path = url.path
-        query = parse_qs(url.query)
-        form = parse_qs(body.decode("utf-8", "replace")) if method == "POST" else {}
+        path, query = url.path, parse_qs(url.query)
+        form = parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True) if method == "POST" else {}
         value = lambda source, name: (source.get(name) or [""])[0]
-        session = self.login.session(self._cookie(headers))
         if path == "/gaya.css" and method == "GET":
             return Response(200, STYLE.encode(), "text/css; charset=utf-8")
         if path == "/masuk":
@@ -153,40 +185,62 @@ class WebServer:
             if method == "POST":
                 return self._sign_in(value(form, "t"))
             return Response(405)
+        session = await asyncio.to_thread(self.login.session, self._cookie(headers))
         if session is None:
             if method == "GET" and path == "/":
                 return self._signed_out()
             return self._redirect("/")
-        if method == "GET" and path == "/":
-            return Response(200, self._chat(session))
-        found = FILE_PATH.fullmatch(path)
-        if method == "GET" and found:
-            return self._file(session, found.group(1))
+        if method == "GET":
+            if path == "/":
+                return Response(200, await self._home(session))
+            found = FILE_PATH.fullmatch(path)
+            if found:
+                return self._file(session, *found.groups())
+            found = PAGE_PATH.fullmatch(path)
+            if found and found.group(2) is None and self._known(found.group(1)):
+                return Response(200, await self._object(session, found.group(1), query))
+            return self._missing()
         if method != "POST":
-            return Response(404, _page(TITLE, '<div class="tengah">Halaman tidak ada. <a href="/">Kembali</a></div>'))
+            return Response(405)
         if value(form, "c") != session.csrf:
-            return Response(403, _page(TITLE, '<div class="tengah">Halaman kedaluwarsa. <a href="/">Buka lagi</a></div>'))
+            return Response(403, _document(TITLE, '<div class="tengah">Halaman kedaluwarsa. '
+                                                  '<a href="/">Buka lagi</a></div>'))
         if path == "/keluar":
             self.login.end(session.sid)
             return self._redirect("/", (("Set-Cookie", f"{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; "
                                                        "SameSite=Lax"),))
-        page = session.state.setdefault("page", Page())
-        lock = session.state.setdefault("lock", asyncio.Lock())
-        async with lock:
-            if path == "/kirim":
+        found = PAGE_PATH.fullmatch(path)
+        if found is None or found.group(2) is None or not self._known(found.group(1)):
+            return self._missing()
+        key, action = found.groups()
+        page = self._page(session, key)
+        async with session.state.setdefault("lock", asyncio.Lock()):
+            if action == "aksi":
+                await self._action(session, key, page, value(form, "a"))
+            elif action == "kirim":
                 text = value(form, "teks").strip()[:MAX_TEXT]
+                session.state.setdefault("drafts", {}).pop(key, None)
                 if text:
                     await self._typed(session, page, text)
-            elif path == "/tekan":
+            elif action == "tekan":
                 entry_id = value(form, "m")
                 if entry_id.isdigit():
                     await self._pressed(session, page, int(entry_id), value(form, "d"))
-            elif path == "/bersih":
+            elif action == "isi":
+                entry = page.entry(int(value(form, "m"))) if value(form, "m").isdigit() else None
+                if entry is not None:
+                    session.state.setdefault("drafts", {})[key] = entry["text"]
+                return self._redirect(f"/m/{key}#kotak")
+            elif action == "catat" and key in RECORD_KEYS:
+                await self._record(session, key, page, form)
+            elif action == "bersih":
                 page.clear()
+                session.state.setdefault("drafts", {}).pop(key, None)
             else:
-                return Response(404)
-        return self._redirect("/#akhir")
+                return self._missing()
+        return self._redirect(f"/m/{key}#hasil")
 
+    # ---- Running the bot's handlers ----
     async def _typed(self, session, page, text):
         update, bot = typed(page, session.user_id, text, self.real_bot)
         try:
@@ -198,7 +252,7 @@ class WebServer:
     async def _pressed(self, session, page, entry_id, data):
         update, bot = pressed(page, session.user_id, entry_id, data, self.real_bot)
         if update is None:
-            page.add("bot", "Tombol itu sudah tidak berlaku. Tekan 📋 Menu.")
+            page.add("bot", "Tombol itu sudah tidak berlaku. Muat ulang halaman ini.")
             return
         label = next((label for row in page.entry(entry_id)["rows"] for label, value in row if value == data), "")
         page.add("aku", f"▶ {label}")
@@ -207,7 +261,174 @@ class WebServer:
         except Exception:
             page.add("bot", FAILURE)
 
+    async def _action(self, session, key, page, action):
+        """One of the menu's four buttons, as the chat's menu runs it."""
+        if key == CHAT or action not in ACTIONS:
+            return
+        kind, value = OBJECTS[key][1][action]
+        if kind == "info":
+            page.add("aku", f"▶ {ACTIONS[action]}")
+            page.add("bot", value)
+        else:
+            await self._typed(session, page, value)
+
+    async def _record(self, session, key, page, form):
+        """The Produksi / Beli jadi table form, sent as the chat's own form."""
+        names = form.get("nama", [])
+        columns = [form.get(name, []) for name in ("jumlah", "satuan", "isi", "harga")]
+        rows = [(name,) + tuple(column[number] if number < len(column) else "" for column in columns)
+                for number, name in enumerate(names[:200])]
+        text = self.data.record_text(key, rows) if self.data is not None else None
+        if text is None:
+            page.add("bot", "Belum ada jumlah yang diisi.")
+            return
+        await self._typed(session, page, text)
+
     # ---- Pages ----
+    @staticmethod
+    def _known(key):
+        return key == CHAT or key in OBJECTS
+
+    @staticmethod
+    def _page(session, key):
+        return session.state.setdefault("pages", {}).setdefault(key, Page())
+
+    def _layout(self, session, title, content, current=None):
+        links = ['<div class="brand">AIOS</div>',
+                 f'<a href="/" class="{"on" if current is None else ""}">🏠 Ringkasan</a>']
+        for section, (label, _, keys) in SECTIONS.items():
+            links.append(f'<div class="grp">{_e(label)}</div>')
+            links += [f'<a href="/m/{key}" class="{"on" if key == current else ""}">{_e(OBJECTS[key][0])}</a>'
+                      for key in keys]
+        links.append(f'<a href="/m/{CHAT}" class="{"on" if current == CHAT else ""}">💬 Ketik perintah</a>')
+        sign_out = (f'<form method="post" action="/keluar">{_hidden("c", session.csrf)}'
+                    f'<button type="submit" class="kecil">Keluar</button></form>')
+        mobile = ('<details class="mob"><summary>☰ AIOS · ' + _e(title) + '</summary>'
+                  + "".join(link for link in links[1:] if link.startswith("<a")) + sign_out + "</details>")
+        return _document(title, f'{mobile}<div class="app"><nav class="side">{"".join(links)}{sign_out}</nav>'
+                                f'<main class="isi">{content}</main></div>')
+
+    async def _home(self, session):
+        content = "<h1>🏠 Ringkasan</h1>"
+        if self.data is not None:
+            try:
+                cards = await asyncio.to_thread(self.data.summary)
+                content += '<div class="kartu">' + "".join(
+                    f'<a href="/m/{key}">{_e(label)}<b>{_e(value)}</b></a>' for label, value, key in cards) + "</div>"
+            except Exception:
+                content += f'<p class="cat">{FAILURE}</p>'
+        content += "<h2>Menu</h2>" + '<div class="kartu">' + "".join(
+            f'<a href="/m/{keys[0]}">{_e(label)}<span class="cat">'
+            + _e(", ".join(OBJECTS[key][0].split(" ", 1)[-1] for key in keys)) + "</span></a>"
+            for label, _, keys in SECTIONS.values()) + "</div>"
+        content += ('<p class="cat">Foto (surat jalan, nota, bukti transfer, e-Statement) tetap dikirim lewat '
+                    'Telegram.</p>')
+        return self._layout(session, "Ringkasan", content)
+
+    async def _object(self, session, key, query):
+        page = self._page(session, key)
+        title = "💬 Ketik perintah" if key == CHAT else OBJECTS[key][0]
+        content = f"<h1>{_e(title)}</h1>"
+        if key != CHAT:
+            content += '<div class="aksi">' + "".join(
+                self._button(session, f"/m/{key}/aksi", label, (("a", action),),
+                             "utama" if action == "t" else "")
+                if not (action == "t" and key in RECORD_KEYS)
+                else f'<a href="/m/{key}?isi=1"><button type="button" class="utama">{_e(label)}</button></a>'
+                for action, label in ACTIONS.items()) + "</div>"
+        table = None
+        if self.data is not None and key != CHAT:
+            try:
+                table = await asyncio.to_thread(self.data.table, key)
+            except Exception:
+                content += f'<p class="cat">{FAILURE}</p>'
+        if key in RECORD_KEYS and query.get("isi") and self.data is not None:
+            content += await self._record_form(session, key)
+        elif table is not None:
+            content += self._table(table, (query.get("cari") or [""])[0], key)
+        elif not page.entries and key != CHAT and OBJECTS[key][1]["l"][0] == "cmd":
+            async with session.state.setdefault("lock", asyncio.Lock()):
+                if not page.entries:
+                    await self._typed(session, page, OBJECTS[key][1]["l"][1])
+        content += self._conversation(session, key, page, table is None)
+        return self._layout(session, title, content, key)
+
+    def _table(self, table, search, key):
+        if table.note and not table.columns:
+            return f'<p class="cat">{_e(table.note)}</p>'
+        rows = table.rows
+        if search.strip():
+            words = search.casefold().split()
+            rows = [row for row in rows if all(word in " ".join(map(str, row)).casefold() for word in words)]
+        css = lambda number: ' class="n"' if number in table.numeric else ""
+        head = "".join(f"<th{css(number)}>{_e(column)}</th>" for number, column in enumerate(table.columns))
+        body = "".join("<tr>" + "".join(f"<td{css(number)}>{_e(cell)}</td>" for number, cell in enumerate(row))
+                       + "</tr>" for row in rows)
+        if not rows:
+            body = f'<tr><td colspan="{len(table.columns)}">Tidak ada data.</td></tr>'
+        find = (f'<form class="cari" method="get" action="/m/{key}"><input name="cari" value="{_e(search)}" '
+                f'placeholder="Cari…"><button type="submit">Cari</button></form>')
+        note = f'<p class="cat">{_e(table.note)}</p>' if table.note else ""
+        return (find + note + f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody>'
+                f'</table></div><p class="cat">{len(rows)} baris.</p>')
+
+    async def _record_form(self, session, key):
+        try:
+            names = await asyncio.to_thread(self.data.record_names, key)
+        except Exception:
+            return f'<p class="cat">{FAILURE}</p>'
+        if names is None:
+            return '<p class="cat">Stok barang jadi belum dipasang di server.</p>'
+        if not names:
+            return '<p class="cat">Belum ada produk untuk dicatat di sini. Tambah dulu di 🏷️ Produk.</p>'
+        purchase = key == "beli_jadi"
+        units = "".join(f'<option value="{unit}">{unit}</option>' for unit in UNIT_CHOICES)
+        rows = "".join(
+            f'<tr><td>{_e(name)}{_hidden("nama", name)}</td><td><input name="jumlah" inputmode="decimal"></td>'
+            f'<td><select name="satuan">{units}</select></td><td><input name="isi" inputmode="numeric"></td>'
+            + ('<td><input name="harga" inputmode="numeric"></td>' if purchase else "") + "</tr>"
+            for name in names)
+        head = "<th>Produk</th><th>Jumlah</th><th>Satuan</th><th>Isi per ikat</th>" + (
+            "<th>Harga per pcs</th>" if purchase else "")
+        return (f'<p class="cat">Isi jumlah pada produk yang {"dibeli" if purchase else "selesai dibuat"}; '
+                f'baris kosong dilewati. Isi per ikat hanya bila satuannya ikat dan isinya belum tercatat. '
+                f'Tersimpan langsung setelah Simpan; salah angka dibetulkan dengan ✏️ Ubah.</p>'
+                f'<form method="post" action="/m/{key}/catat">{_hidden("c", session.csrf)}'
+                f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>'
+                f'<div class="aksi atas"><button type="submit" class="utama">💾 Simpan</button>'
+                f'<a href="/m/{key}"><button type="button">Batal</button></a></div></form>')
+
+    def _conversation(self, session, key, page, main_part):
+        parts = ['<h2 id="hasil">' + ("Percakapan" if key == CHAT else "Hasil") + "</h2>" if (
+            page.entries or main_part or key == CHAT) else '<div id="hasil"></div>']
+        for entry in page.entries:
+            text = _e(entry["text"])
+            if entry["file"] is not None:
+                file_id, filename = entry["file"]
+                text += f'\n<a href="/berkas/{key}/{file_id}">⬇️ Unduh {_e(filename)}</a>'
+            rows = "".join('<div class="row">' + "".join(
+                self._button(session, f"/m/{key}/tekan", label, (("m", entry["id"]), ("d", data)), "kecil")
+                for label, data in row) + "</div>" for row in entry["rows"])
+            if entry["who"] == "bot" and _looks_like_form(entry["text"]):
+                rows += '<div class="row">' + self._button(session, f"/m/{key}/isi", "✏️ Isi ke kotak di bawah",
+                                                           (("m", entry["id"]),), "kecil") + "</div>"
+            parts.append(f'<div class="m {entry["who"]}">{text}{rows}</div>')
+        draft = session.state.get("drafts", {}).get(key, "")
+        parts.append(f'<form id="kotak" class="kirim" method="post" action="/m/{key}/kirim">'
+                     f'{_hidden("c", session.csrf)}<textarea name="teks" placeholder="Ketik perintah atau isi '
+                     f'form…">{_e(draft)}</textarea><button type="submit" class="utama">Kirim</button></form>')
+        if page.entries:
+            parts.append('<div class="aksi atas">'
+                         + self._button(session, f"/m/{key}/bersih", "🧹 Bersihkan hasil", (), "kecil") + "</div>")
+        return "".join(parts)
+
+    @staticmethod
+    def _button(session, action, label, fields=(), css=""):
+        hidden = _hidden("c", session.csrf) + "".join(_hidden(name, value) for name, value in fields)
+        return (f'<form method="post" action="{action}">{hidden}'
+                f'<button type="submit" class="{css}">{_e(label)}</button></form>')
+
+    # ---- Sign-in and small pages ----
     @staticmethod
     def _cookie(headers):
         cookie = SimpleCookie()
@@ -222,68 +443,38 @@ class WebServer:
         return Response(303, b"", headers=(("Location", location),) + tuple(headers))
 
     @staticmethod
+    def _missing():
+        return Response(404, _document(TITLE, '<div class="tengah">Halaman tidak ada. <a href="/">Kembali</a></div>'))
+
+    @staticmethod
     def _signed_out():
-        return Response(200, _page(TITLE, '<div class="tengah"><h2>AIOS</h2><p>Untuk masuk, ketik '
-                                          '<b>web</b> di chat bot AIOS di Telegram, lalu buka tautan '
-                                          'yang dikirim bot.</p></div>'))
+        return Response(200, _document(TITLE, '<div class="tengah"><h2>AIOS</h2><p>Untuk masuk, ketik '
+                                              '<b>web</b> di chat bot AIOS di Telegram, lalu buka tautan '
+                                              'yang dikirim bot.</p></div>'))
 
     @staticmethod
     def _sign_in_page(token):
         # A button, not an automatic sign-in: link previews and scanners open GET links too.
-        return Response(200, _page(TITLE, '<div class="tengah"><h2>Masuk ke AIOS</h2>'
-                                          '<form method="post" action="/masuk">' + _hidden("t", token)
-                                   + '<button type="submit">Masuk</button></form></div>'))
+        return Response(200, _document(TITLE, '<div class="tengah"><h2>Masuk ke AIOS</h2>'
+                                              '<form method="post" action="/masuk">' + _hidden("t", token)
+                                       + '<button type="submit">Masuk</button></form></div>'))
 
     def _sign_in(self, token):
         session = self.login.redeem(token)
         if session is None:
-            return Response(403, _page(TITLE, '<div class="tengah"><h2>Tautan tidak berlaku</h2><p>Tautan '
-                                              'sudah dipakai atau lewat 10 menit. Ketik <b>web</b> lagi di '
-                                              'bot untuk tautan baru.</p></div>'))
-        cookie = f"{COOKIE}={session.sid}; Path=/; Max-Age={12 * 3600}; Secure; HttpOnly; SameSite=Lax"
+            return Response(403, _document(TITLE, '<div class="tengah"><h2>Tautan tidak berlaku</h2><p>Tautan '
+                                                  'sudah dipakai atau lewat 10 menit. Ketik <b>web</b> lagi di '
+                                                  'bot untuk tautan baru.</p></div>'))
+        cookie = f"{COOKIE}={session.sid}; Path=/; Max-Age={SESSION_SECONDS}; Secure; HttpOnly; SameSite=Lax"
         return self._redirect("/", (("Set-Cookie", cookie),))
 
-    @staticmethod
-    def _button(session, action, label, fields=(), css=""):
-        hidden = _hidden("c", session.csrf) + "".join(_hidden(name, value) for name, value in fields)
-        return (f'<form method="post" action="{action}">{hidden}'
-                f'<button type="submit"{css}>{html.escape(label)}</button></form>')
-
-    def _chat(self, session):
-        page = session.state.setdefault("page", Page())
-        header = ("<header><b>AIOS</b>" + self._button(session, "/kirim", "📋 Menu", (("teks", "menu"),))
-                  + self._button(session, "/bersih", "🧹 Bersihkan")
-                  + self._button(session, "/keluar", "Keluar") + "</header>")
-        parts = []
-        if not page.entries:
-            parts.append('<div class="m bot">Selamat datang. Tekan 📋 Menu, atau ketik perintah seperti di '
-                         'chat Telegram (mis. <b>stok</b>, <b>pesanan</b>). Foto tetap dikirim lewat '
-                         'Telegram.</div>')
-        for entry in page.entries:
-            text = html.escape(entry["text"])
-            if entry["file"] is not None:
-                file_id, filename = entry["file"]
-                text += (f'\n<a href="/berkas/{file_id}">⬇️ Unduh {html.escape(filename)}</a>')
-            rows = "".join('<div class="row">' + "".join(
-                self._button(session, "/tekan", label, (("m", entry["id"]), ("d", data))) for label, data in row)
-                + "</div>" for row in entry["rows"])
-            rows = f'<div class="rows">{rows}</div>' if rows else ""
-            parts.append(f'<div class="m {entry["who"]}">{text}{rows}</div>')
-        send = ('<div class="kirim"><form method="post" action="/kirim">' + _hidden("c", session.csrf)
-                + '<textarea name="teks" placeholder="Ketik perintah atau isi form…" required></textarea>'
-                + '<button type="submit">Kirim</button></form></div>')
-        return _page(TITLE, header + "<main>" + "".join(parts) + '<div id="akhir"></div></main>' + send)
-
-    @staticmethod
-    def _file(session, file_id):
-        page = session.state.setdefault("page", Page())
-        found = page.files.get(file_id)
+    def _file(self, session, key, file_id):
+        found = self._page(session, key).files.get(file_id) if self._known(key) else None
         if found is None:
-            return Response(404, _page(TITLE, '<div class="tengah">Berkas sudah tidak ada. '
-                                              '<a href="/">Kembali</a></div>'))
+            return Response(404, _document(TITLE, '<div class="tengah">Berkas sudah tidak ada. '
+                                                  '<a href="/">Kembali</a></div>'))
         filename, data = found
         kind = ("application/pdf" if filename.lower().endswith(".pdf")
                 else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 if filename.lower().endswith(".xlsx") else "application/octet-stream")
-        disposition = f"attachment; filename*=UTF-8''{quote(filename)}"
-        return Response(200, data, kind, (("Content-Disposition", disposition),))
+        return Response(200, data, kind, (("Content-Disposition", f"attachment; filename*=UTF-8''{quote(filename)}"),))
