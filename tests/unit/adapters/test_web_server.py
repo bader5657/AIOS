@@ -303,6 +303,36 @@ class WebTablesTests(Base, unittest.TestCase):
         self.assertNotIn("Piutang per pelanggan", body)
         self.assertNotIn("Penjualan dan uang masuk", body)
 
+    def test_tables_and_charts_download_as_excel(self):
+        import io
+        import zipfile
+        sid, _ = self.sign_in(OWNER)
+        self.assertIn('href="/m/barang/excel?cari=uji%20b"', self.page(sid, "/m/barang?cari=uji%20b"))
+        response = self.call("GET", "/m/pesanan/excel", cookie=sid)
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.content_type, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        self.assertIn("attachment; filename*=UTF-8''aios-pesanan-", dict(response.headers)["Content-Disposition"])
+        sheet = zipfile.ZipFile(io.BytesIO(response.body)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn("<v>60000</v>", sheet)  # Sisa as a number, not "Rp60.000".
+        self.assertIn("Toko Uji", sheet)
+        found = self.call("GET", "/m/barang/excel?cari=uji%20b", cookie=sid)
+        sheet = zipfile.ZipFile(io.BytesIO(found.body)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn("Produk Uji B", sheet)
+        self.assertNotIn("Produk Uji A", sheet)
+        self.assertIn("<v>7</v>", sheet)
+        self.assertIn('href="/grafik/excel"', self.page(sid, "/grafik"))
+        charts = zipfile.ZipFile(io.BytesIO(self.call("GET", "/grafik/excel", cookie=sid).body))
+        names = charts.read("xl/workbook.xml").decode()
+        for name in ("Penjualan per bulan", "Produk terlaris", "Piutang", "Stok dan batas"):
+            self.assertIn(name, names)
+        self.assertEqual(self.call("GET", "/m/chat/excel", cookie=sid).status, 404)
+        self.assertNotEqual(self.call("GET", "/m/pesanan/excel").status, 200)  # Not signed in.
+        worker, _ = self.sign_in(WORKER)
+        self.assertEqual(self.call("GET", "/m/pesanan/excel", cookie=worker).status, 404)
+        self.assertEqual(self.call("GET", "/m/bahan/excel", cookie=worker).status, 200)
+        charts = zipfile.ZipFile(io.BytesIO(self.call("GET", "/grafik/excel", cookie=worker).body))
+        self.assertNotIn("Piutang", charts.read("xl/workbook.xml").decode())
+
     def test_column_forms_send_the_chats_own_text(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertIn('href="/m/pesanan?isi=1"', self.page(sid, "/m/pesanan"))

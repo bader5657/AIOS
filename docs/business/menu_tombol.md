@@ -9,6 +9,7 @@ pengaturan baru di `runtime.env`.
 > bot hanya mengirim laporan dan tautan `web`.
 > Di web juga ada menu **📊 Grafik** (W7): penjualan per bulan, produk terlaris,
 > piutang per pelanggan, dan stok bahan dibanding batas.
+> Setiap tabel web dan halaman Grafik punya tombol **📥 Unduh Excel** (W8).
 
 ## Cara membuka
 

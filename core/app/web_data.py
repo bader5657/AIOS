@@ -26,8 +26,12 @@ NOT_READY = "Belum tersedia di server."
 
 
 class Table:
-    def __init__(self, title, columns, rows, numeric=(), note=None):
+    """A web table. sheet: (header, rows) for its Excel file (rencana W8), one row per shown row, with
+    numbers and dates as values; None: the shown text."""
+
+    def __init__(self, title, columns, rows, numeric=(), note=None, sheet=None):
         self.title, self.columns, self.rows, self.numeric, self.note = title, columns, rows, set(numeric), note
+        self.sheet = sheet
 
 
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
@@ -43,10 +47,11 @@ class Chart:
     kind "batang": rows [(label, [stacked values], text)]."""
 
     def __init__(self, title, kind, label, series, rows, classes=(), row_classes=None, scale=None, mark=None,
-                 note=None, empty="Belum ada data."):
+                 note=None, empty="Belum ada data.", sheet=None):
         self.title, self.kind, self.label, self.series, self.rows = title, kind, label, list(series), rows
         self.classes, self.row_classes, self.scale, self.mark = list(classes), row_classes, scale, mark
         self.note, self.empty = note, empty
+        self.sheet = sheet  # (name, header, rows) for the Excel file (rencana W8).
 
 
 def _month_start(day, back=0):
@@ -151,6 +156,8 @@ class WebData:
                       classes=("s0", "s1"), note="Penjualan: nilai pesanan menurut tanggal pesanan. Uang masuk: "
                                                  "pembayaran pelanggan menurut tanggal bayar. 12 bulan terakhir.",
                       empty="Belum ada penjualan.")
+        sales.sheet = ("Penjualan per bulan", ("Bulan", "Penjualan", "Uang masuk"),
+                       [(label, sold, paid) for label, (sold, paid), _ in months])
         if not any(sold or paid for _, (sold, paid), _ in months):
             sales.rows = []
         top_start = _month_start(today, TOP_PRODUCT_MONTHS - 1)
@@ -162,7 +169,8 @@ class WebData:
         products = Chart("🏆 Produk terlaris", "batang", "Produk", ("Terjual",),
                          [(name, [count], f"{_count(count)} pcs") for name, count in best], classes=("s0",),
                          note=f"Jumlah pcs dipesan sejak {top_start.strftime('%d-%m-%Y')}, 10 teratas.",
-                         empty="Belum ada pesanan dalam 3 bulan terakhir.")
+                         empty="Belum ada pesanan dalam 3 bulan terakhir.",
+                         sheet=("Produk terlaris", ("Produk", "Dipesan (pcs)"), best))
         debts = {}
         for row in tx.sales_summaries(limit=None):
             left = row["total"] - row["paid"]
@@ -177,23 +185,29 @@ class WebData:
                      [(name, [past, now], rupiah(past + now), [rupiah(past), rupiah(now)])
                       for name, (now, past) in worst],
                      classes=("merah", "s0"), note=f"{TOP_ROWS} pelanggan dengan sisa tagihan terbesar."
-                     if len(debts) > TOP_ROWS else None, empty="Tidak ada piutang. 👍")
+                     if len(debts) > TOP_ROWS else None, empty="Tidak ada piutang. 👍",
+                     sheet=("Piutang", ("Pelanggan", "Lewat jatuh tempo", "Belum jatuh tempo", "Jumlah"),
+                            [(name, past, now, past + now) for name, (now, past) in
+                             sorted(debts.items(), key=lambda item: (-sum(item[1]), item[0]))]))
         return [sales, products, debt]
 
     @staticmethod
     def _stock_chart(tx):
-        rows, classes = [], []
+        rows, classes, cells = [], [], []
         found = sorted(tx.minimums(), key=lambda row: (row[3] / row[4] if row[4] else STOCK_SCALE, row[1]))
         for _, name, unit, stock, minimum in found[:STOCK_ROWS]:
             ratio = float(stock / minimum) if minimum else STOCK_SCALE
             rows.append((name, [min(max(ratio, 0), STOCK_SCALE)],
                          f"{quantity_text(stock, unit)} / batas {quantity_text(minimum, unit)}"))
             classes.append("merah" if stock <= minimum else "kuning" if ratio < 1.5 else "hijau")
+        for _, name, unit, stock, minimum in found:
+            cells.append((name, stock, minimum, unit, "di bawah batas" if stock <= minimum else None))
         return Chart("📦 Stok bahan dibanding batas", "batang", "Bahan", ("Stok / batas",), rows, classes=("s0",),
                      row_classes=classes, scale=STOCK_SCALE, mark=1,
                      note="Garis tegak = batas minimum. Merah: di bawah batas; kuning: kurang dari 1,5 kali batas. "
                           f"{STOCK_ROWS} bahan paling sedikit.",
-                     empty="Belum ada batas stok bahan. Atur di menu Batas stok.")
+                     empty="Belum ada batas stok bahan. Atur di menu Batas stok.",
+                     sheet=("Stok dan batas", ("Bahan", "Stok", "Batas", "Satuan", "Keterangan"), cells))
 
     def record_names(self, key):
         """Product names for the Produksi / Beli jadi form, as the chat's form lists them."""
@@ -307,55 +321,67 @@ class WebData:
     # ---- Tables ----
     @staticmethod
     def _bahan(tx):
-        rows = [(name, quantity_text(qty, unit)) for name, qty, unit in tx.stock()]
-        return Table("Stok bahan", ("Bahan", "Stok"), rows, numeric=(1,))
+        stock = tx.stock()
+        rows = [(name, quantity_text(qty, unit)) for name, qty, unit in stock]
+        return Table("Stok bahan", ("Bahan", "Stok"), rows, numeric=(1,),
+                     sheet=(("Bahan", "Stok", "Satuan"), [(name, qty, unit) for name, qty, unit in stock]))
 
     @staticmethod
     def _barang(tx):
         if not tx.product_stock_ready():
             return Table("Stok barang jadi", (), [], note=NOT_READY)
         kodi = _kodi(tx)
+        found = tx.product_stock()
         rows = [(name, size or "", pieces_text(stock, bundle, product_id in kodi), _count(bundle) if bundle else "")
-                for product_id, name, size, stock, bundle in tx.product_stock()]
-        return Table("Stok barang jadi", ("Produk", "Ukuran", "Stok", "Isi ikat"), rows, numeric=(2, 3))
+                for product_id, name, size, stock, bundle in found]
+        return Table("Stok barang jadi", ("Produk", "Ukuran", "Stok", "Isi ikat"), rows, numeric=(2, 3),
+                     sheet=(("Produk", "Ukuran", "Stok (pcs)", "Isi ikat"),
+                            [(name, size or None, stock, bundle or None) for _, name, size, stock, bundle in found]))
 
     @staticmethod
     def _produk(tx):
         materials = {}
         for line in tx.product_lines():
             materials[line[0]] = materials.get(line[0], 0) + 1
-        rows = []
+        rows, cells = [], []
         for product_id, name, size, sale, joining, buy in tx.products():
             kind = "Beli jadi" if product_names.is_purchase(buy, materials.get(product_id, 0)) else "Produksi"
             rows.append((name, size or "", kind, rupiah(sale) if sale is not None else "",
                          rupiah(buy) if buy is not None else "", _count(materials.get(product_id, 0))))
-        return Table("Produk", ("Produk", "Ukuran", "Jenis", "Harga jual", "Harga beli", "Bahan"), rows,
-                     numeric=(3, 4, 5))
+            cells.append((name, size or None, kind, sale, buy, materials.get(product_id, 0)))
+        header = ("Produk", "Ukuran", "Jenis", "Harga jual", "Harga beli", "Bahan")
+        return Table("Produk", header, rows, numeric=(3, 4, 5), sheet=(header, cells))
 
     def _pesanan(self, tx):
         if not tx.sales_ready():
             return Table("Pesanan berjalan", (), [], note=NOT_READY)
         today = self._today()
-        rows = []
+        rows, cells = [], []
         for row in tx.sales_summaries(limit=None):
             if not _open(row):
                 continue
-            due = ""
+            due, late = "", None
             if row["tempo_days"] and row["total"] > row["paid"]:
                 late = (today - row["order_date"]).days - row["tempo_days"]
                 due = f"lewat {late} hari" if late > 0 else ""
+            left = max(row["total"] - row["paid"], 0)
             rows.append((row["number"], row["order_date"].strftime("%d-%m-%Y"), f"{row['customer']} ({row['city']})",
-                         rupiah(row["total"]), rupiah(row["paid"]), rupiah(max(row["total"] - row["paid"], 0)),
+                         rupiah(row["total"]), rupiah(row["paid"]), rupiah(left),
                          f"{_count(row['delivered'])}/{_count(row['ordered'])}", due))
+            cells.append((row["number"], row["order_date"], row["customer"], row["city"], row["total"], row["paid"],
+                          left, row["ordered"], row["delivered"], late if late and late > 0 else None))
         return Table("Pesanan berjalan", ("Nomor", "Tanggal", "Pelanggan", "Total", "Dibayar", "Sisa", "Dikirim",
                                           "Jatuh tempo"), rows, numeric=(3, 4, 5, 6),
-                     note="Pesanan yang belum lunas atau belum terkirim semua.")
+                     note="Pesanan yang belum lunas atau belum terkirim semua.",
+                     sheet=(("Nomor", "Tanggal", "Pelanggan", "Kota", "Total", "Dibayar", "Sisa", "Dipesan (pcs)",
+                             "Dikirim (pcs)", "Lewat jatuh tempo (hari)"), cells))
 
     @staticmethod
     def _pelanggan(tx):
         if not tx.sales_ready():
             return Table("Pelanggan", (), [], note=NOT_READY)
-        return Table("Pelanggan", ("Nama", "Kota"), [(name, city) for _, name, city in tx.customers()])
+        rows = [(name, city) for _, name, city in tx.customers()]
+        return Table("Pelanggan", ("Nama", "Kota"), rows, sheet=(("Nama", "Kota"), rows))
 
     @staticmethod
     def _supplier(tx):

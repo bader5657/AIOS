@@ -212,6 +212,27 @@ Setiap grafik punya **Lihat angka** (tabel angkanya). Karyawan hanya melihat
 grafik stok. Grafik digambar di server (SVG), tanpa skrip. Angka keuangan
 pribadi, HPP dan laba tidak ada di sini.
 
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart. Dipasang 2026-12-18
+(WF1: KODE OK, active, grafik tampil).
+
+## W8: Unduh Excel
+
+Owner 2026-12-18: "Ekspor Excel dari web".
+
+- Setiap tabel di web (Stok bahan, Stok barang jadi, Produk, Pesanan,
+  Pelanggan, Supplier) punya tombol **📥 Unduh Excel** di samping Cari. Bila
+  sedang mencari, yang diunduh hanya baris hasil carian.
+- Angka, harga dan tanggal masuk sebagai angka dan tanggal asli di Excel, bukan
+  teks seperti "Rp100.000", jadi bisa langsung dijumlah. Pesanan juga punya
+  kolom Kota, Dipesan, Dikirim, dan Lewat jatuh tempo (hari).
+- Halaman **📊 Grafik** punya **📥 Unduh Excel** berisi satu lembar per
+  grafik: Penjualan per bulan, Produk terlaris, Piutang (semua pelanggan), dan
+  Stok dan batas (semua bahan yang punya batas).
+- Karyawan hanya bisa mengunduh tabel stok dan grafik stok.
+- Ekspor lengkap pembelian (Rekap, PO, Barang masuk, dan lainnya) tetap lewat
+  menu ⚙️ Lainnya → 📥 Ekspor Excel. Berkasnya muncul di halaman itu untuk
+  diunduh.
+
 Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
 
 ## Pemasangan di server (Owner)
