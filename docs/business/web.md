@@ -235,6 +235,14 @@ Owner 2026-12-18: "Ekspor Excel dari web".
 
 Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
 
+## Muat ulang sendiri dan pengenal jenis foto (Q1d)
+
+Owner 2026-12-18: "Lakukan semua bertahap". Kalau bot sedang membaca foto atau
+PDF di latar belakang, halaman dimuat ulang sendiri tiap 5 detik sampai
+hasilnya muncul (tanpa skrip, memakai `meta refresh`). Foto tanpa keterangan di
+💬 Ketik perintah dibaca pengenal jenis foto bila sudah dinyalakan
+(`pengenal_jenis_foto.md`, PK1–PK4).
+
 ## Pemasangan di server (Owner)
 
 Dijalankan di `aios-prod-01` sebagai `aiosadmin`, satu langkah sekali.
