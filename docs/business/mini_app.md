@@ -1,6 +1,7 @@
 # Mini App Telegram (rencana W1)
 
-Status: ditunda (Owner 2026-12-17: "Sementara pakai telegram seperti awal saja").
+Status: diganti web di browser biasa (Owner 2026-12-18: "Sudah sekarang buat lewat web saja"),
+lihat `web.md`. Sebelumnya ditunda (Owner 2026-12-17: "Sementara pakai telegram seperti awal saja").
 Tambah, Ubah, Hapus di semua menu dikerjakan dulu di chat Telegram: M1b di
 `menu_tombol.md`. Belum ada kode.
 

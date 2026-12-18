@@ -373,6 +373,13 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.main", "core.adapters.telegram.product_stock"),
                 ("core.adapters.telegram.main", "core.adapters.telegram.stock_records"),
                 ("core.adapters.telegram.main", "core.adapters.telegram.record_edits"),
+                # Web AIOS (rencana W1a, docs/business/web.md): the same handlers in a browser.
+                ("core.adapters.telegram.main", "core.adapters.telegram.web_login"),
+                ("core.adapters.telegram.main", "core.adapters.web.server"),
+                ("core.adapters.telegram.web_login", "core.app.web_login"),
+                ("core.adapters.telegram.web_login", "core.app.customer_registration"),
+                ("core.adapters.telegram.web_login", "core.adapters.telegram.business_members"),
+                ("core.adapters.telegram.web_login", "core.adapters.postgres_goods_receipt"),
                 ("core.adapters.telegram.finance", "core.app.finance"),
                 ("core.adapters.telegram.finance", "core.app.customer_registration"),
                 ("core.adapters.telegram.finance", "core.adapters.telegram.business_members"),

@@ -1,0 +1,27 @@
+# Web AIOS lewat Traefik yang sudah ada (rencana W1a, docs/business/web.md).
+# Traefik (milik n8n) mengurus HTTPS; wadah kecil ini hanya meneruskan ke web AIOS
+# di host (AIOS_WEB_BIND, alamat gateway jaringan n8n_default). Tidak ada data di sini.
+# Jalankan: docker compose -p aios-web --env-file /opt/aios/runtime/config/web.env \
+#           -f /opt/aios-src/deploy/web/docker-compose.yml up -d
+services:
+  aios-web-proxy:
+    image: alpine/socat:1.8.1.3
+    command: ["tcp-listen:8090,fork,reuseaddr", "tcp-connect:${AIOS_WEB_UPSTREAM:?}"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [n8n]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: n8n_default
+      traefik.http.routers.aios.rule: Host(`${AIOS_WEB_HOST:?}`)
+      traefik.http.routers.aios.entrypoints: web,websecure
+      traefik.http.routers.aios.tls: "true"
+      traefik.http.routers.aios.tls.certresolver: mytlschallenge
+      traefik.http.services.aios.loadbalancer.server.port: "8090"
+
+networks:
+  n8n:
+    external: true
+    name: n8n_default
