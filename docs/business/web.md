@@ -88,6 +88,12 @@ saja, jadi semua running di web".
 - Dimatikan: hapus baris `AIOS_TELEGRAM_REPORTS_ONLY=1` lalu restart; Telegram
   kembali seperti biasa.
 
+Perbaikan 2026-12-18: menyimpan Akun saya (dan masuk dengan kata sandi) membuka
+transaksi database kedua di dalam yang pertama; karena setiap transaksi memegang
+kunci yang sama, keduanya saling menunggu selamanya, dan bot ikut tertahan (tidak
+membalas di Telegram). Sekarang semuanya dibaca dalam satu transaksi, dan tesnya
+menolak transaksi di dalam transaksi.
+
 ### Pemasangan W2 (Owner)
 
 | Kode | Langkah | Hasil yang benar |

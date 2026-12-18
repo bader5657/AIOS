@@ -83,6 +83,16 @@ def clean_username(username):
     return name if USERNAME.fullmatch(name) else None
 
 
+def _person(tx, user_id):
+    """(role, name) of someone on the business, read in the caller's transaction; else None."""
+    if type(user_id) is not int or user_id <= 0:
+        return None
+    access = _access(tx, user_id)
+    if access is None or access[0] not in ROLES:
+        return None
+    return access[0], access[1] or ROLE_LABELS[access[0]]
+
+
 def _hash_token(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -136,10 +146,7 @@ class WebLogin:
         if type(user_id) is not int or user_id <= 0:
             return None
         with self._transactions() as tx:
-            access = _access(tx, user_id)
-        if access is None or access[0] not in ROLES:
-            return None
-        return access[0], access[1] or ROLE_LABELS[access[0]]
+            return _person(tx, user_id)
 
     def allowed(self, user_id):
         return self.person(user_id) is not None
@@ -183,7 +190,9 @@ class WebLogin:
             if not check_password(password or "", account[2]):
                 tx.web_login_failed(account[0], LOCK_AFTER, LOCK_MINUTES)
                 return None, WRONG
-            person = self.person(account[0])
+            # The same transaction: every transaction holds one lock, so a second one here would wait
+            # for this one forever (and with it the bot).
+            person = _person(tx, account[0])
             if person is None:
                 return None, WRONG
             tx.web_login_passed(account[0])
@@ -265,7 +274,9 @@ class WebLogin:
                 return None, "Nama pengguna itu sudah dipakai orang lain."
             tx.save_web_account(session.user_id, name, hash_password(new), False,
                                 operator_reference(session.user_id))
-            person = self.person(session.user_id)
+            person = _person(tx, session.user_id)
+            if person is None:
+                return None, DENIED
             self._sessions.pop(session.sid, None)
             fresh = self._stored(tx, session.user_id, person, False)
         fresh.state = session.state

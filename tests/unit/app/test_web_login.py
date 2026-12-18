@@ -82,9 +82,18 @@ class WebLoginTests(unittest.TestCase):
         self.store = Store()
         self.clock = Clock()
 
+        open_now = []
+
         @contextmanager
         def transactions():
-            yield FakeTx(self.store)
+            # Like the database: one lock per transaction, so a second one while the first is open would
+            # wait forever. Here it fails at once.
+            self.assertFalse(open_now, "a transaction inside a transaction waits for itself forever")
+            open_now.append(True)
+            try:
+                yield FakeTx(self.store)
+            finally:
+                open_now.pop()
 
         self.transactions = transactions
         self.login = WebLogin(transactions, "https://aios.contoh.test/", self.clock)
