@@ -171,7 +171,7 @@ Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart (`KODE OK`,
   dengan batas).
 
 Karyawan hanya melihat stok bahan menipis, tanpa angka uang. Tanpa migrasi.
-Pemasangan: ambil kode terbaru lalu restart.
+Pemasangan: ambil kode terbaru lalu restart. Dipasang 2026-12-18, kartu tampil.
 
 ## Pemasangan di server (Owner)
 
