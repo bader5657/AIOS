@@ -42,9 +42,19 @@ class Base:
         self.login = WebLogin(transactions, "https://aios.contoh.test")
         self.real = RealBot()
         self.typed = []
+        self.uploads = []
         context = Context({"web_login": self.login})
 
         async def answer_text(update, bot):
+            message = update.message
+            if message.photo or message.document:
+                file = message.photo[-1] if message.photo else message.document
+                data = bytes(await (await file.get_file()).download_as_bytearray())
+                self.uploads.append((message.caption, "photo" if message.photo else file.mime_type, data[:4]))
+                if message.caption == "catat barang masuk":
+                    await message.reply_text("Pratinjau barang masuk.")
+                    return True
+                return False
             self.typed.append(update.message.text)
             if update.message.text == "kabari owner":
                 await bot.send_message(OWNER, "Admin mengubah sesuatu.", parse_mode=None)
@@ -64,6 +74,16 @@ class Base:
             return True
 
         self.server = WebServer(self.login, answer_text, answer_press, self.real)
+
+    def upload(self, path, csrf, sid, data, caption, filename="foto.jpg"):
+        boundary = "batasuji"
+        parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="c"\r\n\r\n{csrf}\r\n'.encode(),
+                 f'--{boundary}\r\nContent-Disposition: form-data; name="keterangan"\r\n\r\n{caption}\r\n'.encode(),
+                 (f'--{boundary}\r\nContent-Disposition: form-data; name="berkas"; filename="{filename}"\r\n'
+                  f'Content-Type: application/octet-stream\r\n\r\n').encode() + data + b"\r\n",
+                 f"--{boundary}--\r\n".encode()]
+        headers = {"cookie": f"{COOKIE}={sid}", "content-type": f"multipart/form-data; boundary={boundary}"}
+        return asyncio.run(self.server.respond("POST", path, headers, b"".join(parts)))
 
     def call(self, method, path, form=None, cookie=None):
         body = "&".join(f"{k}={v}" for k, v in (form or {}).items()).encode()
@@ -152,6 +172,25 @@ class WebServerTests(Base, unittest.TestCase):
         self.assertEqual(file.body, b"PK-data")
         self.assertIn("attachment", dict(file.headers)["Content-Disposition"])
         self.assertEqual(self.call("GET", link).status, 303)  # Not without a session.
+
+    def test_photos_and_pdfs_go_to_the_readers_with_their_caption(self):
+        sid, csrf = self.sign_in(OWNER)
+        self.assertIn('enctype="multipart/form-data"', self.page(sid, "/m/barang_masuk"))
+        self.assertIn('value="catat barang masuk"', self.page(sid, "/m/barang_masuk"))
+        jpeg = b"\xff\xd8\xff\xe0" + b"0" * 100
+        self.assertEqual(self.upload("/m/barang_masuk/unggah", csrf, sid, jpeg, "catat barang masuk").status, 303)
+        self.assertEqual(self.uploads[-1], ("catat barang masuk", "photo", b"\xff\xd8\xff\xe0"))
+        body = self.page(sid, "/m/barang_masuk")
+        self.assertIn("📎 foto.jpg\ncatat barang masuk", body)
+        self.assertIn("Pratinjau barang masuk.", body)
+        self.upload("/m/uang/unggah", csrf, sid, b"%PDF-1.7 uji", "impor bca", "rekening.pdf")
+        self.assertEqual(self.uploads[-1], ("impor bca", "application/pdf", b"%PDF"))
+        self.assertIn("tidak ada yang membacanya", self.page(sid, "/m/uang"))
+        before = len(self.uploads)
+        self.upload("/m/uang/unggah", csrf, sid, b"MZ bukan foto", "impor bca", "x.exe")
+        self.assertEqual(len(self.uploads), before)
+        self.assertIn("Berkas tidak bisa dibaca", self.page(sid, "/m/uang"))
+        self.assertEqual(self.upload("/m/uang/unggah", "salah", sid, jpeg, "").status, 403)
 
     def test_a_post_without_the_page_token_is_refused(self):
         sid, csrf = self.sign_in(OWNER)
