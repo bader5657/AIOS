@@ -10,8 +10,10 @@ from telegram.ext import (
     Application,
     CallbackQueryHandler,
     CommandHandler,
+    ApplicationHandlerStop,
     ContextTypes,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 
@@ -67,7 +69,8 @@ from core.adapters.telegram.transfer_proof import (
     handle_transfer_proof_callback,
 )
 from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
-from core.adapters.telegram.web_login import (configured_web_data, configured_web_login, handle_web_login,
+from core.adapters.telegram.web_login import (configured_reports_only, configured_web_data, configured_web_login,
+                                              answer_reports_only, handle_web_login,
                                               web_address)
 from core.adapters.web.server import WebServer
 from core.adapters.telegram.record_edits import (
@@ -388,10 +391,18 @@ async def handle_error(update, context: ContextTypes.DEFAULT_TYPE):
 
 async def set_commands(app):
     """The commands in Telegram's own Menu button next to the chat box."""
+    commands = ([("web", "Tautan masuk web AIOS")] if app.bot_data.get("telegram_reports_only")
+                else [("menu", "Buka menu tombol"), ("start", "Cek bot dan buka menu")])
     try:
-        await app.bot.set_my_commands([("menu", "Buka menu tombol"), ("start", "Cek bot dan buka menu")])
+        await app.bot.set_my_commands(commands)
     except Exception as error:
         print(f"Bot commands not set ({type(error).__name__}); /menu still works.", flush=True)
+
+
+async def reports_only_gate(update, context):
+    """Rencana W2: with AIOS_TELEGRAM_REPORTS_ONLY=1 the chat only sends reports; the rest is on the web."""
+    if await answer_reports_only(update, getattr(context, "bot_data", {})):
+        raise ApplicationHandlerStop
 
 
 class _WebContext:
@@ -441,6 +452,8 @@ def main():
     app.bot_data["goods_photo_reader"] = configured_goods_photo_reader()
     app.bot_data["business_members"] = configured_members()
     app.bot_data["web_login"] = configured_web_login()
+    # Rencana W2: everything on the web; the chat only sends reports (and the `web` link).
+    app.bot_data["telegram_reports_only"] = configured_reports_only()
     app.bot_data["suppliers"] = configured_suppliers()
     app.bot_data["stock_count"] = configured_stock_count()
     app.bot_data["receipt_correction"] = configured_receipt_correction()
@@ -466,6 +479,8 @@ def main():
                                                                app.bot_data["choice_memory"])
     app.bot_data["photo_kind"] = configured_photo_kind()
     app.bot_data["photo_recommendation"] = configured_photo_recommendation()
+    # Before everything else: in reports-only mode nothing below runs for chat input.
+    app.add_handler(TypeHandler(Update, reports_only_gate), group=-1)
     # All edits, including slash-command edits, invalidate before command routing.
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE, handle_update))
     app.add_handler(CallbackQueryHandler(handle_callback))
@@ -475,6 +490,8 @@ def main():
     app.add_error_handler(handle_error)
 
     print("AIOS Telegram Adapter Online...", flush=True)
+    print("Telegram: " + ("REPORTS ONLY (everything on the web)" if app.bot_data["telegram_reports_only"]
+                          else "full menu"), flush=True)
     # Visible in journalctl, so a missing runtime.env line is noticed early.
     # flush: under systemd stdout is block-buffered while polling runs.
     print(

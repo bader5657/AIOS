@@ -4,6 +4,10 @@ Owner 2026-12-15: "buatkan menunya biar saya tinggal klik". Perintah Admin
 usaha yang sudah ada sekarang bisa dipilih lewat tombol. Tanpa migrasi, tanpa
 pengaturan baru di `runtime.env`.
 
+> Sejak W2 (`web.md`) semua menu ini dipakai di web AIOS. Bila
+> `AIOS_TELEGRAM_REPORTS_ONLY=1` dipasang, menu di Telegram tidak muncul lagi:
+> bot hanya mengirim laporan dan tautan `web`.
+
 ## Cara membuka
 
 - Ketik `/start` atau `/menu`, atau ketik `menu`.
