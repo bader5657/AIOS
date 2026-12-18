@@ -19,7 +19,7 @@ biasa (laptop dan HP). Menggantikan rencana Mini App di dalam Telegram
   yang sama (`core/adapters/web/`). Pemberitahuan ke orang lain (mis. Owner
   diberi tahu perubahan Admin) tetap lewat Telegram.
 - Berkas (Excel, nota PDF) muncul sebagai tautan Unduh.
-- Foto (surat jalan, nota, bukti transfer, e-Statement) tetap lewat Telegram.
+- Foto dan PDF bisa dikirim dari web sejak W1b (lihat di bawah).
 - Keamanan: tidak ada JavaScript dan tidak ada yang dimuat dari situs lain;
   cookie sesi HttpOnly dan Secure; setiap tombol membawa token halaman;
   tautan masuk dan sesi hanya di memori (restart = masuk lagi).
@@ -44,6 +44,13 @@ Owner 2026-12-18: "Aplikasi web penuh" (bukan percakapan seperti chat).
   satuan, isi per ikat, harga untuk beli jadi), lalu 💾 Simpan. Isinya
   dikirim sebagai form chat yang sama, jadi aturan dan pesannya sama.
 - 💬 Ketik perintah: kotak ketik bebas, seperti chat.
+- 📎 Kirim foto / PDF di setiap halaman (Owner 2026-12-18: "mengirim pesan
+  membaca gambar dan mengirim pdf dan membaca pdf"): foto JPG/PNG atau PDF,
+  paling besar 20 MB, dengan keterangan seperti di Telegram (catat barang
+  masuk, catat po, baca nota, bukti transfer, impor bca, baca produk; terisi
+  sendiri sesuai halaman). Dibaca oleh pembaca yang sama di server sendiri;
+  e-Statement dan bukti transfer tetap hanya dibaca AI lokal. Jenis berkas
+  diperiksa dari isinya, bukan dari namanya.
 - Tidak ada migrasi dan tidak ada setelan baru; cukup ambil kode dan restart.
 
 Tahap berikutnya: isian berkolom untuk pesanan, pembayaran, produk, dan

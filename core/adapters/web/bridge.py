@@ -88,15 +88,32 @@ class WebBot:
         return _SentMessage(self.page.add_file(filename or "berkas", bytes(data), caption), WebChat(chat_id))
 
 
+class WebFile:
+    """An uploaded photo or PDF, read the way the handlers read a Telegram file."""
+
+    def __init__(self, data, file_name=None, mime_type=None):
+        self._data, self.file_name, self.mime_type = bytes(data), file_name, mime_type
+        self.file_size = len(self._data)
+
+    async def get_file(self):
+        return self
+
+    async def download_as_bytearray(self):
+        return bytearray(self._data)
+
+
 class WebMessage:
     """A message on the page: what the person typed, or the bot's message a button sits on."""
 
     caption = photo = document = reply_to_message = None
     forward_origin = sender_chat = via_bot = None
 
-    def __init__(self, bot, user, text, message_id=0):
+    def __init__(self, bot, user, text, message_id=0, photo=None, document=None):
         self._bot, self.from_user, self.text, self.message_id = bot, user, text, message_id
         self.chat = WebChat(user.id)
+        if photo is not None or document is not None:
+            # As in Telegram: a photo or file carries its words as a caption, not as text.
+            self.photo, self.document, self.caption, self.text = photo, document, text or None, None
 
     def get_bot(self):
         return self._bot
@@ -142,6 +159,16 @@ def typed(page, user_id, text, real_bot):
     bot, user = WebBot(page, user_id, real_bot), WebUser(user_id)
     entry = page.add("aku", text)
     return WebUpdate(user, message=WebMessage(bot, user, text, entry["id"])), bot
+
+
+def uploaded(page, user_id, file, caption, real_bot):
+    """The update for an uploaded photo (a JPG/PNG/WEBP picture) or PDF, with its caption."""
+    bot, user = WebBot(page, user_id, real_bot), WebUser(user_id)
+    entry = page.add("aku", f"📎 {file.file_name}" + (f"\n{caption}" if caption else ""))
+    picture = file.mime_type != "application/pdf"
+    message = WebMessage(bot, user, caption, entry["id"], photo=[file] if picture else None,
+                         document=None if picture else file)
+    return WebUpdate(user, message=message), bot
 
 
 def pressed(page, user_id, entry_id, data, real_bot):

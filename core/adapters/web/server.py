@@ -12,23 +12,38 @@ aios.<domain> here. Pages are rendered on the server: no JavaScript, nothing fro
 import asyncio
 import html
 import re
+from email import policy
+from email.parser import BytesParser
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, quote, urlsplit
 
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS
-from core.adapters.web.bridge import Page, pressed, typed
+from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
 
 COOKIE = "aios_sesi"
 MAX_HEADER = 16 * 1024
 MAX_BODY = 256 * 1024
 MAX_TEXT = 4000
 READ_SECONDS = 15
+UPLOAD_MAX = 20 * 1024 * 1024
+UPLOAD_SECONDS = 180
 SESSION_SECONDS = 12 * 3600
 PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")
 FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
 CHAT = "chat"
 RECORD_KEYS = ("produksi", "beli_jadi")
 UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
+# Kinds of upload the readers take, by their first bytes (the browser's own type is not trusted).
+UPLOAD_KINDS = ((b"\xff\xd8\xff", "image/jpeg", ".jpg"), (b"\x89PNG\r\n\x1a\n", "image/png", ".png"),
+                (b"%PDF-", "application/pdf", ".pdf"))
+CAPTIONS = ("catat barang masuk", "catat po", "baca nota", "jual langsung", "bukti transfer", "pemasukan",
+            "pengeluaran", "impor bca", "baca produk")
+PAGE_CAPTIONS = {"barang_masuk": "catat barang masuk", "po": "catat po", "pesanan": "baca nota",
+                 "bayar": "bukti transfer", "uang": "impor bca", "produk": "baca produk",
+                 "foto_produk": "baca produk"}
+BAD_UPLOAD = "Berkas tidak bisa dibaca: kirim foto JPG atau PNG, atau PDF, paling besar 20 MB."
+UNREAD_UPLOAD = ("Berkas diterima tetapi tidak ada yang membacanya. Isi keterangan, mis. catat barang masuk, "
+                 "baca nota, bukti transfer, impor bca, atau baca produk.")
 UNKNOWN = "Perintah tidak dikenal. Pakai tombol di atas, atau ketik perintah seperti di chat Telegram."
 FAILURE = "Maaf, terjadi gangguan. Coba lagi sebentar lagi."
 TITLE = "AIOS"
@@ -56,7 +71,7 @@ color:#5b677a;background:#f7f9fb;position:sticky;top:0}td.n,th.n{text-align:righ
 padding:7px 9px;border:1px solid #c6cfdb;border-radius:8px;background:#fff}td input{width:90px}td select{width:90px}
 .m{background:#fff;border-radius:10px;padding:9px 12px;margin:8px 0;white-space:pre-wrap;word-wrap:break-word;
 box-shadow:0 1px 2px rgba(0,0,0,.07)}.aku{background:#dfeaff;margin-left:12%}.row{display:flex;gap:6px;
-margin-top:6px;flex-wrap:wrap}.row form{margin:0}.kirim{display:flex;gap:8px;margin-top:10px}.kirim textarea{flex:1;
+margin-top:6px;flex-wrap:wrap}.row form{margin:0}.kirim{display:flex;gap:8px;margin-top:10px}.unggah{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}.kirim textarea{flex:1;
 min-height:90px}.cat{color:#5b677a;font-size:13px;margin:6px 0}.kecil{font-size:13px;padding:5px 9px}
 .tengah{max-width:420px;margin:12vh auto;background:#fff;border-radius:14px;padding:24px;text-align:center;
 box-shadow:0 1px 3px rgba(0,0,0,.1)}.tengah button{background:#1f4f8a;color:#fff;margin-top:12px}
@@ -95,6 +110,25 @@ def _hidden(name, value):
     return f'<input type="hidden" name="{name}" value="{_e(value)}">'
 
 
+def _multipart(content_type, body):
+    """({field: [text]}, {field: (filename, bytes)}) of a multipart/form-data body."""
+    message = BytesParser(policy=policy.HTTP).parsebytes(
+        b"Content-Type: " + content_type.encode("latin-1") + b"\r\n\r\n" + body)
+    form, files = {}, {}
+    if not message.is_multipart():
+        return form, files
+    for part in message.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        if not name:
+            continue
+        data = part.get_payload(decode=True) or b""
+        if part.get_filename() is not None:
+            files.setdefault(name, (part.get_filename(), data))
+        else:
+            form.setdefault(name, []).append(data.decode("utf-8", "replace"))
+    return form, files
+
+
 def _looks_like_form(text):
     """A bot message meant to be filled in and sent back (e.g. `Produksi:` and one `<nama>:` per line)."""
     lines = [line.rstrip() for line in (text or "").splitlines() if line.strip()]
@@ -124,7 +158,7 @@ class WebServer:
     async def _connection(self, reader, writer):
         try:
             try:
-                request = await asyncio.wait_for(self._read(reader), READ_SECONDS)
+                request = await self._read(reader)
             except (asyncio.TimeoutError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
                 request = None
             if request is None:
@@ -143,7 +177,7 @@ class WebServer:
 
     @staticmethod
     async def _read(reader):
-        head = await reader.readuntil(b"\r\n\r\n")
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), READ_SECONDS)
         if len(head) > MAX_HEADER:
             raise ValueError("header")
         lines = head.decode("latin-1").split("\r\n")
@@ -155,10 +189,12 @@ class WebServer:
             if ":" in line:
                 name, value = line.split(":", 1)
                 headers[name.strip().lower()] = value.strip()
+        upload = urlsplit(parts[1]).path.endswith("/unggah")
         length = headers.get("content-length", "0")
-        if not length.isdigit() or int(length) > MAX_BODY:
+        if not length.isdigit() or int(length) > (UPLOAD_MAX + 64 * 1024 if upload else MAX_BODY):
             raise ValueError("body")
-        body = await reader.readexactly(int(length)) if int(length) else b""
+        body = (await asyncio.wait_for(reader.readexactly(int(length)), UPLOAD_SECONDS if upload else READ_SECONDS)
+                if int(length) else b"")
         return parts[0], parts[1], headers, body
 
     @staticmethod
@@ -175,7 +211,11 @@ class WebServer:
     async def respond(self, method, target, headers, body):
         url = urlsplit(target)
         path, query = url.path, parse_qs(url.query)
-        form = parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True) if method == "POST" else {}
+        files = {}
+        if method == "POST" and headers.get("content-type", "").startswith("multipart/form-data"):
+            form, files = _multipart(headers["content-type"], body)
+        else:
+            form = parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True) if method == "POST" else {}
         value = lambda source, name: (source.get(name) or [""])[0]
         if path == "/gaya.css" and method == "GET":
             return Response(200, STYLE.encode(), "text/css; charset=utf-8")
@@ -233,6 +273,8 @@ class WebServer:
                 return self._redirect(f"/m/{key}#kotak")
             elif action == "catat" and key in RECORD_KEYS:
                 await self._record(session, key, page, form)
+            elif action == "unggah":
+                await self._upload(session, page, files.get("berkas"), value(form, "keterangan").strip()[:MAX_TEXT])
             elif action == "bersih":
                 page.clear()
                 session.state.setdefault("drafts", {}).pop(key, None)
@@ -258,6 +300,21 @@ class WebServer:
         page.add("aku", f"▶ {label}")
         try:
             await self.answer_press(update, bot)
+        except Exception:
+            page.add("bot", FAILURE)
+
+    async def _upload(self, session, page, found, caption):
+        """A photo or PDF from the page, handed to the bot's readers as if sent in the chat."""
+        name, data = found if found is not None else ("", b"")
+        kind = next(((mime, suffix) for magic, mime, suffix in UPLOAD_KINDS if data.startswith(magic)), None)
+        if not data or len(data) > UPLOAD_MAX or kind is None:
+            page.add("bot", BAD_UPLOAD)
+            return
+        name = re.sub(r"[^\w .()-]", "", name or "")[:80] or "berkas" + kind[1]
+        update, bot = uploaded(page, session.user_id, WebFile(data, name, kind[0]), caption, self.real_bot)
+        try:
+            if not await self.answer_text(update, bot):
+                page.add("bot", UNREAD_UPLOAD)
         except Exception:
             page.add("bot", FAILURE)
 
@@ -321,8 +378,8 @@ class WebServer:
             f'<a href="/m/{keys[0]}">{_e(label)}<span class="cat">'
             + _e(", ".join(OBJECTS[key][0].split(" ", 1)[-1] for key in keys)) + "</span></a>"
             for label, _, keys in SECTIONS.values()) + "</div>"
-        content += ('<p class="cat">Foto (surat jalan, nota, bukti transfer, e-Statement) tetap dikirim lewat '
-                    'Telegram.</p>')
+        content += ('<p class="cat">Foto dan PDF (surat jalan, nota, bukti transfer, e-Statement, daftar produk): '
+                    'buka halaman menunya, lalu 📎 Kirim foto / PDF.</p>')
         return self._layout(session, "Ringkasan", content)
 
     async def _object(self, session, key, query):
@@ -417,6 +474,16 @@ class WebServer:
         parts.append(f'<form id="kotak" class="kirim" method="post" action="/m/{key}/kirim">'
                      f'{_hidden("c", session.csrf)}<textarea name="teks" placeholder="Ketik perintah atau isi '
                      f'form…">{_e(draft)}</textarea><button type="submit" class="utama">Kirim</button></form>')
+        caption = PAGE_CAPTIONS.get(key, "")
+        parts.append(f'<form class="unggah" method="post" action="/m/{key}/unggah" enctype="multipart/form-data">'
+                     f'{_hidden("c", session.csrf)}<input type="file" name="berkas" '
+                     f'accept="image/jpeg,image/png,application/pdf" required>'
+                     f'<input name="keterangan" list="keterangan" value="{_e(caption)}" '
+                     f'placeholder="Keterangan, mis. catat barang masuk"><datalist id="keterangan">'
+                     + "".join(f'<option value="{_e(option)}">' for option in CAPTIONS)
+                     + '</datalist><button type="submit">📎 Kirim foto / PDF</button></form>'
+                     '<p class="cat">Foto JPG/PNG atau PDF, paling besar 20 MB. Dibaca di server sendiri, '
+                     'sama seperti dikirim lewat Telegram.</p>')
         if page.entries:
             parts.append('<div class="aksi atas">'
                          + self._button(session, f"/m/{key}/bersih", "🧹 Bersihkan hasil", (), "kecil") + "</div>")
