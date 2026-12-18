@@ -16,7 +16,9 @@ from core.app.product_stock import TITLES, _kodi, form_names, pieces_text
 TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier")
 KINDS = {"produksi": "PRODUCTION", "beli_jadi": "PURCHASE"}
 # Rencana W3: the ➕ Tambah of these pages is a form with columns; what it sends is the chat's own text.
-FORM_KEYS = ("pesanan", "bayar", "uang")
+FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk")
+JOININGS = ("", "lem", "stitching", "langsung")
+MATERIAL_ROWS = 6
 TEMPOS = ("30 hari", "tunai", "1 bulan", "2 bulan")
 METHODS = ("transfer", "tunai")
 MONEY_KINDS = ("keluar", "masuk", "pindah")
@@ -109,6 +111,10 @@ class WebData:
                 if not tx.finance_ready():
                     return None
                 return {"wallets": [row[1] for row in tx.finance_wallets()]}
+            if key == "pelanggan":
+                return {} if tx.sales_ready() else None
+            if key == "produk":
+                return {"materials": [row[0] for row in tx.stock()]}
         return None
 
     @staticmethod
@@ -149,6 +155,23 @@ class WebData:
             if not one("keterangan"):
                 return None, "Isi keterangan, mis. listrik atau modal."
             return f"{kind} {amount} {one('keterangan')} {'dari' if kind == 'keluar' else 'ke'} {wallet}", None
+        if key == "pelanggan":
+            if len(one("nama")) < 2 or len(one("kota")) < 2 or len(one("alamat")) < 5:
+                return None, "Nama dan Kota paling sedikit 2 huruf, Alamat paling sedikit 5."
+            return ("Masukkan data pelanggan:\n" + "\n".join(
+                f"{label}: {one(name)}" for label, name in (("Nama", "nama"), ("Alamat", "alamat"), ("Kota", "kota"),
+                                                          ("No. Telp", "telp"), ("Ket", "ket")))), None
+        if key == "produk":
+            if not one("nama"):
+                return None, "Isi nama produk."
+            materials = [f"{one_value(name)}; {one_value(amount)}" for name, amount, _ in rows
+                         if one_value(name) and one_value(amount)]
+            if not materials and not one("beli"):
+                return None, "Isi bahan (nama dan takaran), atau harga beli bila produk dibeli jadi."
+            joining = one("sambungan") if one("sambungan") in JOININGS else ""
+            return "\n".join(["Produk:", f"Nama: {one('nama')}", f"Ukuran: {one('ukuran')}",
+                              f"Harga jual: {one('harga')}", f"Sambungan: {joining}", f"Beli jadi: {one('beli')}",
+                              f"Isi ikat: {one('ikat')}", "Bahan:"] + materials), None
         return None, "Isian ini tidak ada."
 
     # ---- Tables ----

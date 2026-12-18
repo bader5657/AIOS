@@ -130,11 +130,16 @@ Pengganti form ketik di web untuk ➕ Tambah:
 - 🧾 **Catatan uang**: uang keluar, uang masuk, atau pindah dompet, dengan
   dompet dipilih dari daftar.
 
+- 👥 **Pelanggan**: nama, alamat, kota, no. telp, keterangan (W3b).
+- 🏷️ **Produk**: nama, ukuran, harga jual, sambungan, harga beli (beli jadi),
+  isi ikat, dan tabel bahan (pilih bahan, takaran `out 4` atau per pcs) (W3b).
+
 Isian dikirim sebagai form chat yang sama, jadi bot menampilkan ringkasan,
 peringatan, dan tombol simpan seperti biasa di bagian Hasil. Tanpa migrasi.
 
 Pemasangan: ambil kode terbaru lalu restart (`KODE OK`, `active`), lalu buka
-🧾 Pesanan dan nota → ➕ Tambah.
+🧾 Pesanan dan nota → ➕ Tambah. W3 (pesanan, pembayaran, catatan uang)
+dipasang 2026-12-18, isian tampil.
 
 ## Pemasangan di server (Owner)
 
