@@ -50,6 +50,13 @@ class FakeTx:
     def suppliers(self):
         return [("s", "Supplier Uji")]
 
+    def finance_ready(self):
+        return True
+
+    def finance_wallets(self, include_closed=False):
+        return [("w1", "Kas Uji", "BUSINESS", 0, date(2026, 12, 1), None), ("w2", "Bank Uji", "BUSINESS", 0,
+                                                                            date(2026, 12, 1), None)]
+
 
 @contextmanager
 def transactions():
@@ -88,6 +95,53 @@ class WebDataTests(unittest.TestCase):
         self.assertEqual(self.data.record_text("beli_jadi", [("Produk Uji B", "500", "pcs", "", "2.000")]),
                          "Beli jadi:\nProduk Uji B: 500 harga 2.000")
         self.assertIsNone(self.data.record_text("produksi", [("Produk Uji A", " ", "pcs", "", "")]))
+
+
+
+class WebFormTests(unittest.TestCase):
+    def setUp(self):
+        self.data = WebData(transactions)
+
+    def text(self, key, values, rows=()):
+        return WebData.form_text(key, values.get, rows)
+
+    def test_options(self):
+        self.assertEqual(self.data.form_options("pesanan"),
+                         {"customers": ["Toko Uji (Kota Uji)"], "products": ["Produk Uji A", "Produk Uji B"]})
+        (order,) = self.data.form_options("bayar")["orders"]  # P-1 is paid: not offered.
+        self.assertEqual(order[0], "P-2")
+        self.assertIn("sisa", order[1])
+        self.assertEqual(self.data.form_options("uang"), {"wallets": ["Kas Uji", "Bank Uji"]})
+
+    def test_order_form_text(self):
+        text, problem = self.text("pesanan", {"jenis": "pesanan", "pelanggan": "Toko Uji (Kota Uji)",
+                                              "tanggal": "2026-12-15", "tempo": "1 bulan", "catatan": "Uji; satu"},
+                                  [("Produk Uji A", "2.000", ""), ("Produk Uji B", "", "9"), ("Produk Uji C", "3 kodi",
+                                                                                          "2.800")])
+        self.assertIsNone(problem)
+        self.assertEqual(text, "Pesanan:\nPelanggan: Toko Uji (Kota Uji)\nTanggal: 15-12-2026\nTempo: 1 bulan\n"
+                               "Catatan: Uji satu\nBarang:\nProduk Uji A; 2.000\nProduk Uji C; 3 kodi; 2.800")
+        text, _ = self.text("pesanan", {"jenis": "jual langsung", "pelanggan": "Toko Uji", "bayar": "transfer"},
+                            [("Produk Uji A", "5", "")])
+        self.assertEqual(text, "Jual langsung:\nPelanggan: Toko Uji\nBayar: transfer\nBarang:\nProduk Uji A; 5")
+        self.assertIsNotNone(self.text("pesanan", {"pelanggan": "Toko Uji"}, [("Produk Uji A", "", "")])[1])
+        self.assertIsNotNone(self.text("pesanan", {}, [("Produk Uji A", "5", "")])[1])
+
+    def test_payment_and_money_text(self):
+        self.assertEqual(self.text("bayar", {"nomor": "P-2", "jumlah": "60.000", "cara": "tunai",
+                                             "tanggal": "2026-12-16"})[0], "bayar P-2 60.000 tunai 16-12-2026")
+        self.assertEqual(self.text("bayar", {"nomor": "P-2", "jumlah": "5jt", "tanggal": "bukan"})[0],
+                         "bayar P-2 5jt transfer")
+        self.assertIsNotNone(self.text("bayar", {"nomor": "P-2"})[1])
+        self.assertEqual(self.text("uang", {"jenis": "keluar", "jumlah": "850rb", "keterangan": "listrik\nlain",
+                                            "dompet": "Kas Uji"})[0], "keluar 850rb listrik lain dari Kas Uji")
+        self.assertEqual(self.text("uang", {"jenis": "masuk", "jumlah": "2jt", "keterangan": "modal",
+                                            "dompet": "Bank Uji"})[0], "masuk 2jt modal ke Bank Uji")
+        self.assertEqual(self.text("uang", {"jenis": "pindah", "jumlah": "1jt", "dompet": "Bank Uji",
+                                            "ke": "Kas Uji"})[0], "pindah 1jt dari Bank Uji ke Kas Uji")
+        self.assertIsNotNone(self.text("uang", {"jenis": "pindah", "jumlah": "1jt", "dompet": "Kas Uji",
+                                                "ke": "Kas Uji"})[1])
+        self.assertIsNotNone(self.text("uang", {"jenis": "keluar", "jumlah": "1jt", "dompet": "Kas Uji"})[1])
 
 
 if __name__ == "__main__":

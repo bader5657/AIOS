@@ -274,6 +274,27 @@ class WebTablesTests(Base, unittest.TestCase):
                                                 "satuan": "pcs", "isi": ""}, sid)
         self.assertIn("Belum ada jumlah yang diisi.", self.page(sid, "/m/produksi"))
 
+    def test_column_forms_send_the_chats_own_text(self):
+        sid, csrf = self.sign_in(OWNER)
+        self.assertIn('href="/m/pesanan?isi=1"', self.page(sid, "/m/pesanan"))
+        form = self.page(sid, "/m/pesanan?isi=1")
+        self.assertIn('<option value="Toko Uji (Kota Uji)">', form)
+        self.assertIn('name="jumlah_barang"', form)
+        self.call("POST", "/m/pesanan/catat", {"c": csrf, "jenis": "pesanan", "pelanggan": "Toko%20Uji",
+                                               "tempo": "30%20hari", "nama": "Produk%20Uji%20A",
+                                               "jumlah_barang": "10", "harga": ""}, sid)
+        self.assertEqual(self.typed[-1], "Pesanan:\nPelanggan: Toko Uji\nTempo: 30 hari\nBarang:\nProduk Uji A; 10")
+        self.call("POST", "/m/pesanan/catat", {"c": csrf, "pelanggan": "", "nama": "Produk%20Uji%20A",
+                                               "jumlah_barang": "10"}, sid)
+        self.assertIn("Pilih atau ketik pelanggan.", self.page(sid, "/m/pesanan"))
+        self.assertIn('<option value="P-2">', self.page(sid, "/m/bayar?isi=1"))
+        self.call("POST", "/m/bayar/catat", {"c": csrf, "nomor": "P-2", "jumlah": "60.000", "cara": "tunai"}, sid)
+        self.assertEqual(self.typed[-1], "bayar P-2 60.000 tunai")
+        self.assertIn("Kas Uji", self.page(sid, "/m/uang?isi=1"))
+        self.call("POST", "/m/uang/catat", {"c": csrf, "jenis": "keluar", "jumlah": "850rb", "keterangan": "listrik",
+                                            "dompet": "Kas%20Uji"}, sid)
+        self.assertEqual(self.typed[-1], "keluar 850rb listrik dari Kas Uji")
+
 
 class WebAccountTests(Base, unittest.TestCase):
     ready = True

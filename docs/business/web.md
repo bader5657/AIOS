@@ -118,6 +118,24 @@ di layar server, tidak tampil, hanya hash yang disimpan):
 python3 /opt/aios-src/scripts/admin/web_owner_account.py | docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction
 ```
 
+## W3: isian berkolom
+
+Pengganti form ketik di web untuk ➕ Tambah:
+
+- 🧾 **Pesanan**: jenis (pesanan tempo atau jual langsung), pelanggan (pilih
+  dari daftar atau ketik), tanggal, tempo atau cara bayar, catatan, lalu tabel
+  produk: jumlah dan harga (kosong = harga jual).
+- 💵 **Pembayaran**: pilih pesanan yang belum lunas (dengan sisanya), jumlah,
+  tunai/transfer, tanggal.
+- 🧾 **Catatan uang**: uang keluar, uang masuk, atau pindah dompet, dengan
+  dompet dipilih dari daftar.
+
+Isian dikirim sebagai form chat yang sama, jadi bot menampilkan ringkasan,
+peringatan, dan tombol simpan seperti biasa di bagian Hasil. Tanpa migrasi.
+
+Pemasangan: ambil kode terbaru lalu restart (`KODE OK`, `active`), lalu buka
+🧾 Pesanan dan nota → ➕ Tambah.
+
 ## Pemasangan di server (Owner)
 
 Dijalankan di `aios-prod-01` sebagai `aiosadmin`, satu langkah sekali.

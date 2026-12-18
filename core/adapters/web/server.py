@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
+from core.app.web_data import METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
 
 COOKIE = "aios_sesi"
@@ -33,6 +34,8 @@ PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")
 FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
 CHAT = "chat"
 RECORD_KEYS = ("produksi", "beli_jadi")
+FORM_KEYS = ("pesanan", "bayar", "uang")  # Rencana W3: isian berkolom.
+MONEY_LABELS = {"keluar": "Uang keluar", "masuk": "Uang masuk", "pindah": "Pindah dompet"}
 UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
 # Kinds of upload the readers take, by their first bytes (the browser's own type is not trusted).
 UPLOAD_KINDS = ((b"\xff\xd8\xff", "image/jpeg", ".jpg"), (b"\x89PNG\r\n\x1a\n", "image/png", ".png"),
@@ -85,6 +88,9 @@ box-shadow:0 1px 2px rgba(0,0,0,.08)}.isian button{margin-top:14px}.salah{backgr
 border-radius:8px;padding:8px 12px;margin:10px 0}.baik{background:#e6f4ea;color:#1d5e2c;border-radius:8px;
 padding:8px 12px;margin:10px 0}.sandi{font:20px/1.4 ui-monospace,monospace;letter-spacing:.05em}
 .siapa{padding:0 10px 8px;font-size:13px;color:#8fa3c0}td form{display:flex;gap:6px;margin:0}td form input{width:150px}
+.kolom{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;max-width:900px;
+background:#fff;border-radius:12px;padding:12px 16px;box-shadow:0 1px 2px rgba(0,0,0,.08);margin-bottom:12px}
+.kolom label{display:block;margin:6px 0 4px;font-size:13px;color:#5b677a}.kolom input,.kolom select{width:100%}
 .tengah{max-width:420px;margin:12vh auto;background:#fff;border-radius:14px;padding:24px;text-align:center;
 box-shadow:0 1px 3px rgba(0,0,0,.1)}.tengah button{background:#1f4f8a;color:#fff;margin-top:12px}
 @media (max-width:860px){.app{display:block}.side{display:none}.mob{display:block;background:#172a45;color:#fff;
@@ -299,6 +305,8 @@ class WebServer:
                 return self._redirect(f"/m/{key}#kotak")
             elif action == "catat" and key in RECORD_KEYS:
                 await self._record(session, key, page, form)
+            elif action == "catat" and key in FORM_KEYS and self.data is not None:
+                await self._entry(session, key, page, form)
             elif action == "unggah":
                 await self._upload(session, page, files.get("berkas"), value(form, "keterangan").strip()[:MAX_TEXT])
             elif action == "bersih":
@@ -367,6 +375,18 @@ class WebServer:
             return
         await self._typed(session, page, text)
 
+    async def _entry(self, session, key, page, form):
+        """A W3 form, sent as the chat's own text: the bot answers and asks to confirm as in the chat."""
+        field = lambda name: (form.get(name) or [""])[0]
+        names, amounts, prices = form.get("nama", []), form.get("jumlah_barang", []), form.get("harga", [])
+        rows = [(name, amounts[n] if n < len(amounts) else "", prices[n] if n < len(prices) else "")
+                for n, name in enumerate(names[:300])]
+        text, problem = self.data.form_text(key, field, rows)
+        if text is None:
+            page.add("bot", problem)
+            return
+        await self._typed(session, page, text)
+
     # ---- Pages ----
     @staticmethod
     def _known(key, session=None):
@@ -432,7 +452,7 @@ class WebServer:
             content += '<div class="aksi">' + "".join(
                 self._button(session, f"/m/{key}/aksi", label, (("a", action),),
                              "utama" if action == "t" else "")
-                if not (action == "t" and key in RECORD_KEYS)
+                if not (action == "t" and (key in RECORD_KEYS or key in FORM_KEYS) and self.data is not None)
                 else f'<a href="/m/{key}?isi=1"><button type="button" class="utama">{_e(label)}</button></a>'
                 for action, label in ACTIONS.items()) + "</div>"
         table = None
@@ -443,6 +463,8 @@ class WebServer:
                 content += f'<p class="cat">{FAILURE}</p>'
         if key in RECORD_KEYS and query.get("isi") and self.data is not None:
             content += await self._record_form(session, key)
+        elif key in FORM_KEYS and query.get("isi") and self.data is not None:
+            content += await self._entry_form(session, key)
         elif table is not None:
             content += self._table(table, (query.get("cari") or [""])[0], key)
         elif not page.entries and key != CHAT and OBJECTS[key][1]["l"][0] == "cmd":
@@ -496,6 +518,62 @@ class WebServer:
                 f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>'
                 f'<div class="aksi atas"><button type="submit" class="utama">💾 Simpan</button>'
                 f'<a href="/m/{key}"><button type="button">Batal</button></a></div></form>')
+
+    async def _entry_form(self, session, key):
+        try:
+            options = await asyncio.to_thread(self.data.form_options, key)
+        except Exception:
+            return f'<p class="cat">{FAILURE}</p>'
+        if options is None:
+            return '<p class="cat">Bagian ini belum dipasang di server.</p>'
+        label = lambda name, text: f'<div><label for="{name}">{_e(text)}</label>'
+        choose = lambda name, values, chosen="": (
+            f'<select id="{name}" name="{name}">' + "".join(
+                f'<option value="{_e(value)}"{" selected" if value == chosen else ""}>{_e(text)}</option>'
+                for value, text in values) + "</select></div>")
+        start = f'<form method="post" action="/m/{key}/catat">{_hidden("c", session.csrf)}<div class="kolom">'
+        end = (f'</div><div class="aksi atas"><button type="submit" class="utama">💾 Kirim</button>'
+               f'<a href="/m/{key}"><button type="button">Batal</button></a></div></form>'
+               '<p class="cat">Bot membaca isian ini seperti form di chat, lalu menampilkan ringkasan dan '
+               'tombol untuk menyimpan di bagian Hasil.</p>')
+        if key == "pesanan":
+            customers = "".join(f'<option value="{_e(name)}">' for name in options["customers"])
+            rows = "".join(f'<tr><td>{_e(name)}{_hidden("nama", name)}</td>'
+                           '<td><input name="jumlah_barang" inputmode="decimal"></td>'
+                           '<td><input name="harga" inputmode="numeric"></td></tr>' for name in options["products"])
+            if not options["products"]:
+                rows = '<tr><td colspan="3">Belum ada produk. Tambah dulu di 🏷️ Produk.</td></tr>'
+            return (start + label("jenis", "Jenis") + choose("jenis", (("pesanan", "Pesanan (tempo)"),
+                                                                       ("jual langsung", "Jual langsung (lunas)")))
+                    + label("pelanggan", "Pelanggan") + '<input id="pelanggan" name="pelanggan" list="daftar" '
+                    f'required><datalist id="daftar">{customers}</datalist></div>'
+                    + label("tanggal", "Tanggal (kosong = hari ini)") + '<input id="tanggal" name="tanggal" '
+                    'type="date"></div>'
+                    + label("tempo", "Tempo (pesanan)") + choose("tempo", [(t, t) for t in TEMPOS])
+                    + label("bayar", "Bayar (jual langsung)") + choose("bayar", [(m, m) for m in METHODS])
+                    + label("catatan", "Catatan") + '<input id="catatan" name="catatan"></div>'
+                    + '</div><div class="kotak"><table><thead><tr><th>Produk</th><th>Jumlah (mis. 2.000 atau '
+                    '3 kodi)</th><th>Harga per pcs (kosong = harga jual)</th></tr></thead>'
+                    f'<tbody>{rows}</tbody></table></div><div>' + end)
+        if key == "bayar":
+            if not options["orders"]:
+                return '<p class="cat">Tidak ada pesanan yang belum lunas.</p>'
+            return (start + label("nomor", "Pesanan") + choose("nomor", options["orders"])
+                    + label("jumlah", "Jumlah dibayar (mis. 5.000.000 atau 5jt)")
+                    + '<input id="jumlah" name="jumlah" inputmode="decimal" required></div>'
+                    + label("cara", "Cara bayar") + choose("cara", [(m, m) for m in METHODS])
+                    + label("tanggal", "Tanggal (kosong = hari ini)")
+                    + '<input id="tanggal" name="tanggal" type="date"></div>' + end)
+        wallets = [(name, name) for name in options["wallets"]]
+        if not wallets:
+            return '<p class="cat">Belum ada dompet. Buat dulu di 👛 Dompet.</p>'
+        return (start + label("jenis", "Jenis") + choose("jenis", list(MONEY_LABELS.items()))
+                + label("jumlah", "Jumlah (mis. 850rb, 1,5jt)")
+                + '<input id="jumlah" name="jumlah" inputmode="decimal" required></div>'
+                + label("keterangan", "Keterangan (mis. listrik, modal)")
+                + '<input id="keterangan" name="keterangan"></div>'
+                + label("dompet", "Dompet (dari / ke)") + choose("dompet", wallets)
+                + label("ke", "Ke dompet (hanya untuk pindah)") + choose("ke", [("", "—")] + wallets) + end)
 
     def _conversation(self, session, key, page, main_part):
         parts = ['<h2 id="hasil">' + ("Percakapan" if key == CHAT else "Hasil") + "</h2>" if (

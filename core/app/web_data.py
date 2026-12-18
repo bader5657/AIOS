@@ -15,6 +15,11 @@ from core.app.product_stock import TITLES, _kodi, form_names, pieces_text
 
 TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier")
 KINDS = {"produksi": "PRODUCTION", "beli_jadi": "PURCHASE"}
+# Rencana W3: the ➕ Tambah of these pages is a form with columns; what it sends is the chat's own text.
+FORM_KEYS = ("pesanan", "bayar", "uang")
+TEMPOS = ("30 hari", "tunai", "1 bulan", "2 bulan")
+METHODS = ("transfer", "tunai")
+MONEY_KINDS = ("keluar", "masuk", "pindah")
 NOT_READY = "Belum tersedia di server."
 
 
@@ -85,6 +90,67 @@ class WebData:
             lines.append(line)
         return "\n".join([TITLES[KINDS[key]] + ":"] + lines) if lines else None
 
+    # ---- Forms (W3) ----
+    def form_options(self, key):
+        """What the form of a page chooses from; None when that part is not on the server yet."""
+        with self._transactions() as tx:
+            if key == "pesanan":
+                if not tx.sales_ready():
+                    return None
+                return {"customers": [f"{name} ({city})" for _, name, city in tx.customers()],
+                        "products": [row[1] for row in tx.products()]}
+            if key == "bayar":
+                if not tx.sales_ready():
+                    return None
+                orders = [row for row in tx.sales_summaries(limit=None) if row["paid"] < row["total"]]
+                return {"orders": [(row["number"], f"{row['number']} · {row['customer']} ({row['city']}) · sisa "
+                                    f"{rupiah(row['total'] - row['paid'])}") for row in orders]}
+            if key == "uang":
+                if not tx.finance_ready():
+                    return None
+                return {"wallets": [row[1] for row in tx.finance_wallets()]}
+        return None
+
+    @staticmethod
+    def form_text(key, field, rows=()):
+        """The chat text a filled form stands for: (text, None) or (None, what is missing).
+        field(name) gives one value; rows: [(product name, amount, price)] of the order form."""
+        one = lambda name: " ".join((field(name) or "").replace(";", " ").split())[:200]
+        if key == "pesanan":
+            direct = one("jenis") == "jual langsung"
+            lines = [f"{name}; {one_value(amount)}" + (f"; {one_value(price)}" if one_value(price) else "")
+                     for name, amount, price in rows if one_value(amount)]
+            if not one("pelanggan"):
+                return None, "Pilih atau ketik pelanggan."
+            if not lines:
+                return None, "Belum ada jumlah barang yang diisi."
+            text = ["Jual langsung:" if direct else "Pesanan:", f"Pelanggan: {one('pelanggan')}"]
+            if _day(one("tanggal")):
+                text.append(f"Tanggal: {_day(one('tanggal'))}")
+            text.append(f"Bayar: {one('bayar') if one('bayar') in METHODS else 'tunai'}" if direct
+                        else f"Tempo: {one('tempo') or '30 hari'}")
+            if one("catatan"):
+                text.append(f"Catatan: {one('catatan')}")
+            return "\n".join(text + ["Barang:"] + lines), None
+        if key == "bayar":
+            if not one("nomor") or not one("jumlah"):
+                return None, "Pilih pesanan dan isi jumlah yang dibayar."
+            method = one("cara") if one("cara") in METHODS else "transfer"
+            day = _day(one("tanggal"))
+            return f"bayar {one('nomor')} {one('jumlah')} {method}" + (f" {day}" if day else ""), None
+        if key == "uang":
+            kind, amount, wallet = one("jenis"), one("jumlah"), one("dompet")
+            if kind not in MONEY_KINDS or not amount or not wallet:
+                return None, "Isi jenis, jumlah dan dompet."
+            if kind == "pindah":
+                if not one("ke") or one("ke") == wallet:
+                    return None, "Pilih dompet tujuan yang lain."
+                return f"pindah {amount} dari {wallet} ke {one('ke')}", None
+            if not one("keterangan"):
+                return None, "Isi keterangan, mis. listrik atau modal."
+            return f"{kind} {amount} {one('keterangan')} {'dari' if kind == 'keluar' else 'ke'} {wallet}", None
+        return None, "Isian ini tidak ada."
+
     # ---- Tables ----
     @staticmethod
     def _bahan(tx):
@@ -141,6 +207,18 @@ class WebData:
     @staticmethod
     def _supplier(tx):
         return Table("Supplier", ("Nama",), [(name,) for _, name in tx.suppliers()])
+
+
+def one_value(value):
+    return " ".join((value or "").replace(";", " ").split())[:40]
+
+
+def _day(value):
+    """dd-mm-yyyy of a browser date (yyyy-mm-dd); '' when empty or not a date."""
+    try:
+        return date.fromisoformat(value).strftime("%d-%m-%Y") if value else ""
+    except ValueError:
+        return ""
 
 
 def _open(row):
