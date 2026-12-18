@@ -10,6 +10,7 @@ pengaturan baru di `runtime.env`.
 > Di web juga ada menu **📊 Grafik** (W7): penjualan per bulan, produk terlaris,
 > piutang per pelanggan, dan stok bahan dibanding batas.
 > Setiap tabel web dan halaman Grafik punya tombol **📥 Unduh Excel** (W8).
+> Di HP ada menu bawah (Ringkasan, Grafik, Ketik, Menu); ☰ Menu berisi semua halaman (W9).
 
 ## Cara membuka
 

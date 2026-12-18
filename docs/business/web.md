@@ -244,6 +244,23 @@ hasilnya muncul (tanpa skrip, memakai `meta refresh`). Foto tanpa keterangan di
 💬 Ketik perintah dibaca pengenal jenis foto bila sudah dinyalakan
 (`pengenal_jenis_foto.md`, PK1–PK4).
 
+## W9: Tampilan di HP
+
+Owner 2026-12-18: "Lakukan semua bertahap" (tampilan web di HP dirapikan).
+
+- **Menu bawah** di HP: 🏠 Ringkasan, 📊 Grafik, 💬 Ketik, ☰ Menu. Halaman
+  **☰ Menu** (`/menu`) berisi semua halaman yang boleh dibuka orang itu,
+  per bagian, ditambah Akun dan Keluar.
+- Kartu Ringkasan dua kolom. Kotak Cari selebar layar, dengan tombol Cari dan
+  Unduh Excel di bawahnya.
+- Tabel lebar bisa digeser ke samping, dengan petunjuk "↔ Geser tabel". Kolom
+  pertama tetap terlihat saat digeser.
+- Isian satu kolom. Huruf isian 16 px supaya HP tidak memperbesar layar
+  sendiri. Tombol lebih tinggi supaya mudah ditekan.
+- Di komputer tampilannya tetap seperti sebelumnya.
+
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
+
 ## Pemasangan di server (Owner)
 
 Dijalankan di `aios-prod-01` sebagai `aiosadmin`, satu langkah sekali.
