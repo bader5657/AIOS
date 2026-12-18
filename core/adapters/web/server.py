@@ -56,6 +56,7 @@ KARYAWAN_KEYS = frozenset({"bahan", "barang", "produksi", "beli_jadi", "batas", 
 ACCOUNT = "/akun"
 PEOPLE = "/pengguna"
 CHARTS = "/grafik"  # Rencana W7: laporan bergrafik.
+MENU = "/menu"  # Rencana W9: the whole menu on one page, for phones.
 SAVED = "✅ Nama pengguna dan kata sandi tersimpan."
 UNKNOWN = "Perintah tidak dikenal. Pakai tombol di atas, atau ketik perintah seperti di chat Telegram."
 FAILURE = "Maaf, terjadi gangguan. Coba lagi sebentar lagi."
@@ -108,9 +109,20 @@ a.tombol:hover{background:#d2ecd9;text-decoration:none}
 .kolom label{display:block;margin:6px 0 4px;font-size:13px;color:#5b677a}.kolom input,.kolom select{width:100%}
 .tengah{max-width:420px;margin:12vh auto;background:#fff;border-radius:14px;padding:24px;text-align:center;
 box-shadow:0 1px 3px rgba(0,0,0,.1)}.tengah button{background:#1f4f8a;color:#fff;margin-top:12px}
+.hp{display:none}.bawah{display:none;position:fixed;left:0;right:0;bottom:0;background:#172a45;z-index:5;
+justify-content:space-around;padding:4px 2px calc(4px + env(safe-area-inset-bottom))}.bawah a{color:#d9e2ef;
+font-size:12px;text-align:center;padding:4px 6px;border-radius:8px;flex:1;line-height:1.25}.bawah a b{display:block;
+font-size:20px;font-weight:400}.bawah a.on{background:#25406a;color:#fff;text-decoration:none}.menu-hp .kartu a{display:block}
 @media (max-width:860px){.app{display:block}.side{display:none}.mob{display:block;background:#172a45;color:#fff;
 padding:10px 14px}.mob summary{cursor:pointer;font-weight:700}.mob a{color:#d9e2ef;display:block;padding:5px 0}
-.isi{padding:14px 12px 40px}}
+.isi{padding:14px 12px 90px}.kartu{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kartu a{padding:10px 12px}
+.kartu b{font-size:18px;overflow-wrap:anywhere}.cari{flex-wrap:wrap;align-items:center}.cari input{flex:1 1 100%;
+max-width:none}input,select,textarea,button{font-size:16px}button,a.tombol{min-height:42px}.aksi button{padding:9px 12px}
+.kotak{padding:6px}th,td{padding:8px 7px}.kotak td:first-child,.kotak th:first-child{position:sticky;left:0;
+background:#fff;z-index:1;box-shadow:1px 0 0 #e7ebf0}.kotak th:first-child{background:#f7f9fb}.hp{display:block}
+.aku{margin-left:6%}.kolom{grid-template-columns:1fr;padding:10px 12px}.lebar td input{min-width:80px}
+.lebar td:first-child input{min-width:150px}.kirim{flex-direction:column}.kirim textarea{min-height:110px}
+.bawah{display:flex}h1{font-size:20px}.tengah{margin:6vh 12px}}
 """
 SECURITY_HEADERS = (
     ("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; "
@@ -130,6 +142,12 @@ class Response:
 
 def _e(value):
     return html.escape(str(value), quote=True)
+
+
+def _swipe(table):
+    """On a phone, a note that a wide table slides sideways (hidden on a computer)."""
+    return ('<p class="cat hp">↔ Geser tabel ke samping untuk melihat semua kolom.</p>'
+            if len(table.columns) > 3 else "")
 
 
 def _matching(table, search):
@@ -299,6 +317,8 @@ class WebServer:
                 return Response(200, await self._home(session))
             if path == CHARTS:
                 return Response(200, await self._charts_page(session))
+            if path == MENU:
+                return Response(200, self._menu_page(session))
             if path == CHARTS + "/excel":
                 return await self._charts_excel(session)
             found = FILE_PATH.fullmatch(path)
@@ -471,6 +491,11 @@ class WebServer:
                     f'<button type="submit" class="kecil">Keluar</button></form>')
         mobile = ('<details class="mob"><summary>☰ AIOS · ' + _e(title) + '</summary>'
                   + "".join(link for link in links if link.startswith("<a")) + sign_out + "</details>")
+        bottom = [("/", "🏠", "Ringkasan", None), (f"/m/{CHAT}", "💬", "Ketik", CHAT), (MENU, "☰", "Menu", MENU)]
+        if self.data is not None:
+            bottom.insert(1, (CHARTS, "📊", "Grafik", CHARTS))
+        mobile += ('<nav class="bawah">' + "".join(f'<a href="{href}" class="{on(key)}"><b>{icon}</b>{label}</a>'
+                                                   for href, icon, label, key in bottom) + "</nav>")
         return _document(title, f'{mobile}<div class="app"><nav class="side">{"".join(links)}{sign_out}</nav>'
                                 f'<main class="isi">{content}</main></div>', refresh)
 
@@ -482,6 +507,19 @@ class WebServer:
             if keys:
                 found.append((section, (label, title, keys)))
         return found
+
+    def _menu_page(self, session):
+        """Every page this person may open, by section: the phone's ☰ Menu."""
+        content = '<h1>☰ Menu</h1><div class="menu-hp">'
+        for _, (label, _, keys) in self._sections(session):
+            content += f"<h2>{_e(label)}</h2>" + '<div class="kartu">' + "".join(
+                f'<a href="/m/{key}">{_e(OBJECTS[key][0])}</a>' for key in keys) + "</div>"
+        content += "<h2>Akun</h2>" + '<div class="kartu">' + f'<a href="{ACCOUNT}">🔑 Akun saya</a>'
+        if session.role == "owner":
+            content += f'<a href="{PEOPLE}">👥 Pengguna web</a>'
+        content += (f'</div><form method="post" action="/keluar" class="atas">{_hidden("c", session.csrf)}'
+                    '<button type="submit">Keluar</button></form></div>')
+        return self._layout(session, "Menu", content, MENU)
 
     async def _home(self, session):
         content = "<h1>🏠 Ringkasan</h1>"
@@ -591,7 +629,8 @@ class WebServer:
         body = "".join("<tr>" + "".join(f"<td{css(number)}>{_e(cell)}</td>" for number, cell in enumerate(row))
                        + "</tr>" for row in table.rows)
         note = f'<p class="cat">{_e(table.note)}</p>' if table.note else ""
-        return f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
+        return (_swipe(table) + f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody>'
+                f'</table></div>{note}')
 
     def _table(self, table, search, key):
         if table.note and not table.columns:
@@ -608,7 +647,7 @@ class WebServer:
                 f'placeholder="Cari…"><button type="submit">Cari</button>'
                 f'<a class="tombol" href="{_e(excel)}">📥 Unduh Excel</a></form>')
         note = f'<p class="cat">{_e(table.note)}</p>' if table.note else ""
-        return (find + note + f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody>'
+        return (find + note + _swipe(table) + f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody>'
                 f'</table></div><p class="cat">{len(rows)} baris.</p>')
 
     async def _record_form(self, session, key):
@@ -775,7 +814,9 @@ class WebServer:
                      + "".join(f'<option value="{_e(option)}">' for option in CAPTIONS)
                      + '</datalist><button type="submit">📎 Kirim foto / PDF</button></form>'
                      '<p class="cat">Foto JPG/PNG atau PDF, paling besar 20 MB. Dibaca di server sendiri, '
-                     'sama seperti dikirim lewat Telegram.</p>')
+                     'sama seperti dikirim lewat Telegram.'
+                     + (' Foto tanpa keterangan: bot menebak jenisnya (surat jalan, nota, PO, bukti transfer) '
+                        'bila pengenal jenis foto sudah dinyalakan.' if key == CHAT else '') + '</p>')
         if page.entries:
             parts.append('<div class="aksi atas">'
                          + self._button(session, f"/m/{key}/bersih", "🧹 Bersihkan hasil", (), "kecil") + "</div>")

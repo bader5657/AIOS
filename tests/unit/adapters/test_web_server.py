@@ -344,6 +344,21 @@ class WebTablesTests(Base, unittest.TestCase):
         page.add("bot", "Pratinjau nota.")
         self.assertNotIn('http-equiv="refresh"', self.page(sid, "/m/pesanan"))
 
+    def test_the_phone_menu(self):
+        sid, _ = self.sign_in(OWNER)
+        home = self.page(sid, "/")
+        self.assertIn('<nav class="bawah">', home)
+        self.assertIn('href="/menu"', home)
+        menu = self.page(sid, "/menu")
+        self.assertIn('href="/m/pesanan"', menu)
+        self.assertIn('href="/pengguna"', menu)
+        worker, _ = self.sign_in(WORKER)
+        menu = self.page(worker, "/menu")
+        self.assertIn('href="/m/bahan"', menu)
+        self.assertNotIn('href="/m/pesanan"', menu)
+        self.assertNotIn('href="/pengguna"', menu)
+        self.assertIn("Geser tabel", self.page(sid, "/m/pesanan"))
+
     def test_column_forms_send_the_chats_own_text(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertIn('href="/m/pesanan?isi=1"', self.page(sid, "/m/pesanan"))
