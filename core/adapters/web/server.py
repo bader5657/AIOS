@@ -12,6 +12,7 @@ aios.<domain> here. Pages are rendered on the server: no JavaScript, nothing fro
 import asyncio
 import html
 import re
+from datetime import date
 from email import policy
 from email.parser import BytesParser
 from http.cookies import SimpleCookie
@@ -22,6 +23,7 @@ from core.adapters.web import charts, forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
 from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
+from core.app.xlsx import workbook
 
 COOKIE = "aios_sesi"
 MAX_HEADER = 16 * 1024
@@ -98,6 +100,8 @@ background:#fff;border-radius:12px;padding:12px 16px;box-shadow:0 1px 2px rgba(0
 .merah{fill:#d64545}.kuning{fill:#e3a32b}.hijau{fill:#3c9a5f}.legenda{display:flex;gap:16px;font-size:13px;
 color:#5b677a}.legenda span{display:flex;align-items:center;gap:6px}.titik{width:11px;height:11px}
 .angka{margin-top:8px}.angka summary{cursor:pointer;color:#1f4f8a;font-size:13px}.angka table{margin-top:6px}
+a.tombol{display:inline-block;border-radius:8px;padding:8px 13px;background:#e6f4ea;color:#1d5e2c}
+a.tombol:hover{background:#d2ecd9;text-decoration:none}
 .lebar td input{width:100%;min-width:110px}.lebar td:first-child input{min-width:220px}
 .kolom label{display:block;margin:6px 0 4px;font-size:13px;color:#5b677a}.kolom input,.kolom select{width:100%}
 .tengah{max-width:420px;margin:12vh auto;background:#fff;border-radius:14px;padding:24px;text-align:center;
@@ -124,6 +128,26 @@ class Response:
 
 def _e(value):
     return html.escape(str(value), quote=True)
+
+
+def _matching(table, search):
+    """Indexes of the table's rows that have every word searched for."""
+    words = search.casefold().split()
+    return [index for index, row in enumerate(table.rows)
+            if all(word in " ".join(map(str, row)).casefold() for word in words)]
+
+
+def _excel_file(name, sheets):
+    """An .xlsx download: sheets [(title, header, rows)]; columns as wide as their text (10 to 45)."""
+    parts = []
+    for title, header, rows in sheets or [("Kosong", ("Tidak ada data",), [])]:
+        widths = [min(max([len(str(column)) + 2] + [len(str(row[index])) + 2 for row in rows
+                                                    if index < len(row) and row[index] is not None] + [10]), 45)
+                  for index, column in enumerate(header)]
+        parts.append((title[:31], header, rows, widths))
+    filename = f"{name}-{date.today().strftime('%Y-%m-%d')}.xlsx"
+    return Response(200, workbook(parts), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    (("Content-Disposition", f"attachment; filename*=UTF-8''{quote(filename)}"),))
 
 
 def _document(title, body):
@@ -272,12 +296,16 @@ class WebServer:
                 return Response(200, await self._home(session))
             if path == CHARTS:
                 return Response(200, await self._charts_page(session))
+            if path == CHARTS + "/excel":
+                return await self._charts_excel(session)
             found = FILE_PATH.fullmatch(path)
             if found:
                 return self._file(session, *found.groups())
             found = PAGE_PATH.fullmatch(path)
             if found and found.group(2) is None and self._known(found.group(1), session):
                 return Response(200, await self._object(session, found.group(1), query))
+            if found and found.group(2) == "excel" and self._known(found.group(1), session):
+                return await self._table_excel(found.group(1), (query.get("cari") or [""])[0])
             return self._missing()
         if method != "POST":
             return Response(405)
@@ -477,8 +505,34 @@ class WebServer:
                     'buka halaman menunya, lalu 📎 Kirim foto / PDF.</p>')
         return self._layout(session, "Ringkasan", content)
 
+    async def _table_excel(self, key, search):
+        """The page's table as an .xlsx file (rencana W8); with ?cari=, only the rows found."""
+        table = None
+        if self.data is not None:
+            try:
+                table = await asyncio.to_thread(self.data.table, key)
+            except Exception:
+                return Response(500, _document(TITLE, f'<div class="tengah">{FAILURE} <a href="/m/{key}">Kembali</a>'
+                                                      "</div>"))
+        if table is None or not table.columns:
+            return self._missing()
+        header, cells = table.sheet or (table.columns, table.rows)
+        rows = [cells[index] for index in _matching(table, search)]
+        return _excel_file(f"aios-{key}", [(table.title, header, rows)])
+
+    async def _charts_excel(self, session):
+        if self.data is None:
+            return self._missing()
+        try:
+            found = await asyncio.to_thread(self.data.charts, session.role != "karyawan")
+        except Exception:
+            return Response(500, _document(TITLE, f'<div class="tengah">{FAILURE} <a href="{CHARTS}">Kembali</a>'
+                                                  "</div>"))
+        return _excel_file("aios-grafik", [chart.sheet for chart in found if chart.sheet is not None])
+
     async def _charts_page(self, session):
-        content = "<h1>📊 Grafik</h1>"
+        content = ('<h1>📊 Grafik</h1><div class="aksi"><a class="tombol" href="/grafik/excel">📥 Unduh Excel</a>'
+                   "</div>")
         if self.data is None:
             content += f'<p class="cat">{FAILURE}</p>'
         else:
@@ -536,18 +590,17 @@ class WebServer:
     def _table(self, table, search, key):
         if table.note and not table.columns:
             return f'<p class="cat">{_e(table.note)}</p>'
-        rows = table.rows
-        if search.strip():
-            words = search.casefold().split()
-            rows = [row for row in rows if all(word in " ".join(map(str, row)).casefold() for word in words)]
+        rows = [table.rows[index] for index in _matching(table, search)]
         css = lambda number: ' class="n"' if number in table.numeric else ""
         head = "".join(f"<th{css(number)}>{_e(column)}</th>" for number, column in enumerate(table.columns))
         body = "".join("<tr>" + "".join(f"<td{css(number)}>{_e(cell)}</td>" for number, cell in enumerate(row))
                        + "</tr>" for row in rows)
         if not rows:
             body = f'<tr><td colspan="{len(table.columns)}">Tidak ada data.</td></tr>'
+        excel = f"/m/{key}/excel" + (f"?cari={quote(search.strip())}" if search.strip() else "")
         find = (f'<form class="cari" method="get" action="/m/{key}"><input name="cari" value="{_e(search)}" '
-                f'placeholder="Cari…"><button type="submit">Cari</button></form>')
+                f'placeholder="Cari…"><button type="submit">Cari</button>'
+                f'<a class="tombol" href="{_e(excel)}">📥 Unduh Excel</a></form>')
         note = f'<p class="cat">{_e(table.note)}</p>' if table.note else ""
         return (find + note + f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody>'
                 f'</table></div><p class="cat">{len(rows)} baris.</p>')
