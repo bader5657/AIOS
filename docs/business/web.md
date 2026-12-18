@@ -1,4 +1,4 @@
-# Web AIOS (rencana W1)
+# Web AIOS (rencana W1 dan W2)
 
 Owner 2026-12-18: "Sudah sekarang buat lewat web saja", dibuka di browser
 biasa (laptop dan HP). Menggantikan rencana Mini App di dalam Telegram
@@ -62,6 +62,44 @@ keuangan, menggantikan form ketik.
 |---|---|---|
 | WC1 | Ambil kode terbaru dan restart | `KODE OK`, `active` |
 | WC2 | Buka alamat web (masuk lagi lewat `web` bila diminta) | menu samping dan 🏠 Ringkasan |
+
+## W2: semua di web, Telegram hanya laporan
+
+Owner 2026-12-18: "buat tanpa telegram sama sekali, buat web se profesional
+mungkin sekarang, kontrol penuh di website, telegram hanya menerima laporan
+saja, jadi semua running di web".
+
+- Masuk dengan **nama pengguna dan kata sandi** (migrasi 0036). Kata sandi
+  disimpan hanya sebagai hash scrypt; 5 kali salah, akun dikunci 15 menit.
+  Sesi disimpan di database (hash), jadi restart tidak membuat keluar.
+- 🔑 **Akun saya**: setiap orang memilih nama pengguna dan kata sandinya
+  sendiri. Wajib diisi saat pertama masuk.
+- 👥 **Pengguna web** (khusus Owner): memberi Admin dan Karyawan kata sandi
+  sementara (tampil sekali). Kata sandi lama dan semua sesinya langsung tidak
+  berlaku.
+- Karyawan hanya melihat halaman Stok; Ringkasan angka dan Pengguna web tidak
+  tampil. Setiap tombol tetap diperiksa lagi oleh aturan yang sama.
+- Nama dan peran tampil di menu samping.
+- **Telegram hanya laporan** (`AIOS_TELEGRAM_REPORTS_ONLY=1`): rekap pagi,
+  pemberitahuan, dan peringatan tetap dikirim bot. Pesan dan tombol di chat
+  pribadi dijawab dengan alamat web; di grup tidak dijawab. `web` tetap
+  dijawab dengan tautan masuk sekali pakai (jalan masuk pertama Owner dan
+  jalan kembali bila lupa kata sandi). Menu bot hanya berisi `web`.
+- Dimatikan: hapus baris `AIOS_TELEGRAM_REPORTS_ONLY=1` lalu restart; Telegram
+  kembali seperti biasa.
+
+### Pemasangan W2 (Owner)
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| WD1 | Cadangan database | `BACKUP OK` |
+| WD2 | Ambil kode terbaru | `KODE OK` |
+| WD3 | Migrasi 0036 (akun web) | `CREATE TABLE`, tanpa `ERROR` |
+| WD4 | Izin akun web untuk bot | dua baris `GRANT` |
+| WD5 | Cadangan `runtime.env`, lalu tambah `AIOS_TELEGRAM_REPORTS_ONLY=1` | satu baris tampil |
+| WD6 | Restart, lalu lihat log | `active` dan `Telegram: REPORTS ONLY` |
+| WD7 | Owner: ketik `web` di bot, buka tautan, isi 🔑 Akun saya | `✅ Nama pengguna dan kata sandi tersimpan.` |
+| WD8 | Owner: 👥 Pengguna web, beri kata sandi sementara Admin/Karyawan | kata sandi tampil sekali |
 
 ## Pemasangan di server (Owner)
 

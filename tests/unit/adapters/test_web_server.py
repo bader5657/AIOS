@@ -1,27 +1,25 @@
 import asyncio
 import re
+import sys
 import unittest
 from contextlib import contextmanager
+from pathlib import Path
+from urllib.parse import quote
 
 from core.adapters.telegram import main
+from core.adapters.web.server import COOKIE, SAVED, UNKNOWN, WebServer
 from core.app.customer_registration import Actor
-from core.adapters.web.server import COOKIE, UNKNOWN, WebServer
-from core.app.web_login import WebLogin
+from core.app.web_login import LOCKED, WRONG, WebLogin
 
-OWNER, ADMIN = 101, 202
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+from test_web_login import ADMIN, OWNER, WORKER, FakeTx, Store  # noqa: E402
 
-
-class FakeTx:
-    def owner(self):
-        return (OWNER, True)
-
-    def active_member(self, user_id):
-        return ("admin", "Admin Uji") if user_id == ADMIN else None
+STORE = Store(ready=False)
 
 
 @contextmanager
 def transactions():
-    yield FakeTx()
+    yield FakeTx(STORE)
 
 
 class RealBot:
@@ -38,8 +36,17 @@ class Context:
 
 
 class Base:
+    ready = False
+
     def setUp(self):
-        self.login = WebLogin(transactions, "https://aios.contoh.test")
+        self.store = Store(ready=self.ready)
+
+        @contextmanager
+        def accounts():
+            yield FakeTx(self.store)
+
+        self.accounts = accounts
+        self.login = WebLogin(accounts, "https://aios.contoh.test")
         self.real = RealBot()
         self.typed = []
         self.uploads = []
@@ -86,11 +93,12 @@ class Base:
         return asyncio.run(self.server.respond("POST", path, headers, b"".join(parts)))
 
     def call(self, method, path, form=None, cookie=None):
-        body = "&".join(f"{k}={v}" for k, v in (form or {}).items()).encode()
+        body = "&".join(f"{k}={quote(str(v)) if k in ('u', 'p', 's', 'b', 'b2') else v}"
+                        for k, v in (form or {}).items()).encode()
         headers = {"cookie": f"{COOKIE}={cookie}"} if cookie else {}
         return asyncio.run(self.server.respond(method, path, headers, body))
 
-    def sign_in(self, user_id):
+    def link_sign_in(self, user_id):
         (reply,) = self.login.handle(Actor(user_id, user_id, "private", False), "web")
         token = reply.text.split("/masuk?t=")[1].split()[0]
         shown = self.call("GET", f"/masuk?t={token}")
@@ -98,11 +106,21 @@ class Base:
         self.assertIn(b'action="/masuk"', shown.body)  # A button: GET alone does not sign in.
         done = self.call("POST", "/masuk", {"t": token})
         self.assertEqual(done.status, 303)
-        cookie = dict(done.headers)["Set-Cookie"]
+        self.check_once(token)
+        return self.cookie_of(done)
+
+    def check_once(self, token):
+        self.assertEqual(self.call("POST", "/masuk", {"t": token}).status, 403)  # Used once.
+        return None
+
+    def cookie_of(self, response):
+        cookie = dict(response.headers)["Set-Cookie"]
         self.assertIn("HttpOnly", cookie)
         self.assertIn("Secure", cookie)
-        sid = cookie.split(";")[0].split("=", 1)[1]
-        self.assertEqual(self.call("POST", "/masuk", {"t": token}).status, 403)  # Used once.
+        return cookie.split(";")[0].split("=", 1)[1]
+
+    def sign_in(self, user_id):
+        sid = self.link_sign_in(user_id)
         return sid, self.login.session(sid).csrf
 
     def page(self, sid, path="/m/chat"):
@@ -114,7 +132,7 @@ class Base:
 
 class WebServerTests(Base, unittest.TestCase):
     def test_signed_out_sees_how_to_sign_in_and_nothing_else(self):
-        self.assertIn("ketik <b>web</b>", self.call("GET", "/").body.decode())
+        self.assertIn('name="p" type="password"', self.call("GET", "/").body.decode())
         self.assertEqual(self.call("POST", "/m/chat/kirim", {"teks": "stok"}).status, 303)
         self.assertEqual(self.typed, [])
         self.assertEqual(self.call("GET", "/", cookie="palsu").status, 200)
@@ -200,7 +218,7 @@ class WebServerTests(Base, unittest.TestCase):
     def test_sign_out(self):
         sid, csrf = self.sign_in(OWNER)
         self.call("POST", "/keluar", {"c": csrf}, sid)
-        self.assertIn("ketik <b>web</b>", self.page(sid, "/"))
+        self.assertIn('name="p" type="password"', self.page(sid, "/"))
 
     def test_over_a_real_socket(self):
         async def run():
@@ -257,6 +275,68 @@ class WebTablesTests(Base, unittest.TestCase):
         self.assertIn("Belum ada jumlah yang diisi.", self.page(sid, "/m/produksi"))
 
 
+class WebAccountTests(Base, unittest.TestCase):
+    ready = True
+
+    def choose(self, sid, csrf, username, new, current=""):
+        return self.call("POST", "/akun", {"c": csrf, "u": username, "s": current, "b": new, "b2": new}, sid)
+
+    def test_the_owner_chooses_an_account_then_signs_in_with_it(self):
+        sid = self.link_sign_in(OWNER)
+        self.assertEqual(self.call("GET", "/", cookie=sid).headers, [("Location", "/akun")])  # Account first.
+        csrf = self.login.session(sid).csrf
+        self.assertIn("Pilih nama pengguna", self.page(sid, "/akun"))
+        self.assertEqual(self.choose(sid, csrf, "owner.uji", "1234").status, 400)
+        saved = self.choose(sid, csrf, "owner.uji", "kunci-uji-77")
+        self.assertEqual(saved.status, 303)
+        sid = self.cookie_of(saved)
+        self.assertIn(SAVED, self.page(sid, "/akun"))
+        self.assertIn("Ringkasan", self.page(sid, "/"))
+        self.assertIn("Kata sandi sekarang", self.page(sid, "/akun"))  # Asked from now on.
+        wrong = self.call("POST", "/masuk", {"u": "owner.uji", "p": "salah-sekali"})
+        self.assertEqual(wrong.status, 403)
+        self.assertIn(WRONG, wrong.body.decode())
+        right = self.call("POST", "/masuk", {"u": "Owner.Uji", "p": "kunci-uji-77"})
+        self.assertEqual(right.status, 303)
+        self.assertEqual(dict(right.headers)["Location"], "/")
+        restarted = WebLogin(self.accounts, "https://aios.contoh.test")  # After a restart.
+        self.assertIsNotNone(restarted.session(self.cookie_of(right)))
+
+    def test_the_owner_gives_a_worker_a_temporary_password(self):
+        sid = self.link_sign_in(OWNER)
+        sid = self.cookie_of(self.choose(sid, self.login.session(sid).csrf, "owner.uji", "kunci-uji-77"))
+        csrf = self.login.session(sid).csrf
+        people = self.page(sid, "/pengguna")
+        self.assertIn("Karyawan Uji", people)
+        self.call("POST", "/pengguna", {"c": csrf, "id": WORKER, "u": "karyawan1"}, sid)
+        shown = self.page(sid, "/pengguna")
+        password = re.search(r'<div class="sandi">([^<]+)</div>', shown).group(1)
+        self.assertNotIn(password, self.page(sid, "/pengguna"))  # Shown once.
+        self.call("POST", "/pengguna", {"c": csrf, "id": WORKER, "u": "owner.uji"}, sid)
+        self.assertIn("sudah dipakai", self.page(sid, "/pengguna"))
+        first = self.call("POST", "/masuk", {"u": "karyawan1", "p": password})
+        self.assertEqual(dict(first.headers)["Location"], "/akun")
+        worker = self.cookie_of(first)
+        self.assertEqual(self.call("GET", "/m/bahan", cookie=worker).status, 303)  # Account first.
+        worker = self.cookie_of(self.choose(worker, self.login.session(worker).csrf, "karyawan1", "milik-saya-9"))
+        home = self.page(worker, "/")
+        self.assertIn('href="/m/bahan"', home)
+        self.assertNotIn('href="/m/pesanan"', home)  # Karyawan: the stock pages only.
+        self.assertNotIn("/pengguna", home)
+        self.assertEqual(self.call("GET", "/m/pesanan", cookie=worker).status, 404)
+        self.assertEqual(self.call("GET", "/pengguna", cookie=worker).status, 404)
+        self.assertEqual(self.call("POST", "/pengguna", {"c": self.login.session(worker).csrf, "id": ADMIN,
+                                                         "u": "admin1"}, worker).status, 404)
+
+    def test_five_wrong_passwords_lock_the_account(self):
+        sid = self.link_sign_in(OWNER)
+        self.choose(sid, self.login.session(sid).csrf, "owner.uji", "kunci-uji-77")
+        for _ in range(5):
+            self.call("POST", "/masuk", {"u": "owner.uji", "p": "salah-sekali"})
+        locked = self.call("POST", "/masuk", {"u": "owner.uji", "p": "kunci-uji-77"})
+        self.assertIn(LOCKED.split(".")[0], locked.body.decode())
+
+
 class TelegramWebCommandTests(unittest.TestCase):
     def test_the_link_is_sent_without_a_preview(self):
         from core.adapters.telegram.web_login import handle_web_login
@@ -295,6 +375,84 @@ class TelegramWebCommandTests(unittest.TestCase):
         sent.clear()
         self.assertTrue(asyncio.run(handle_web_login(Update(), None)))
         self.assertIn("belum diaktifkan", sent[0][1])
+
+
+class ReportsOnlyTests(unittest.TestCase):
+    def setUp(self):
+        from core.adapters.telegram import web_login as module
+        self.module = module
+        self.sent = []
+        sent = self.sent
+
+        class Bot:
+            async def send_message(self, chat_id, text, **options):
+                sent.append((chat_id, text))
+
+        class Message:
+            forward_origin = sender_chat = via_bot = None
+
+            def __init__(self, text):
+                self.text = text
+
+            def get_bot(self):
+                return Bot()
+
+            async def reply_text(self, text, **options):
+                sent.append(("balas", text))
+
+        class User:
+            id, is_bot = OWNER, False
+
+        class Chat:
+            def __init__(self, kind):
+                self.id, self.type = OWNER, kind
+
+        class Query:
+            async def answer(self, text, **options):
+                sent.append(("tombol", text))
+
+        class Update:
+            def __init__(self, text=None, kind="private", query=None):
+                self.message = Message(text) if text is not None else None
+                self.callback_query, self.edited_message = query, None
+                self.effective_user, self.effective_chat = User(), Chat(kind)
+
+        self.Update, self.Query = Update, Query
+        self.context = Context({"telegram_reports_only": "https://aios.contoh.test",
+                                "web_login": WebLogin(transactions, "https://aios.contoh.test")})
+
+    def gate(self, update, context=None):
+        from telegram.ext import ApplicationHandlerStop
+        try:
+            asyncio.run(main.reports_only_gate(update, context or self.context))
+        except ApplicationHandlerStop:
+            return True
+        return False
+
+    def test_everything_goes_to_the_web_except_the_link(self):
+        self.assertTrue(self.gate(self.Update("stok")))
+        self.assertIn("https://aios.contoh.test", self.sent[-1][1])
+        self.assertTrue(self.gate(self.Update("web")))
+        self.assertIn("/masuk?t=", self.sent[-1][1])
+        self.assertTrue(self.gate(self.Update(query=self.Query())))
+        self.assertEqual(self.sent[-1][0], "tombol")
+        before = len(self.sent)
+        self.assertTrue(self.gate(self.Update("stok", "group")))  # Groups: stopped, no answer.
+        self.assertEqual(len(self.sent), before)
+
+    def test_off_by_default(self):
+        self.assertFalse(self.gate(self.Update("stok"), Context({"telegram_reports_only": None})))
+        self.assertEqual(self.sent, [])
+
+    def test_configuration(self):
+        from unittest import mock
+        on = {"AIOS_TELEGRAM_REPORTS_ONLY": "1", "AIOS_WEB_ENABLED": "1", "AIOS_WEB_URL": "https://aios.contoh.test/"}
+        with mock.patch.dict("os.environ", on):
+            self.assertEqual(self.module.configured_reports_only(), "https://aios.contoh.test")
+        with mock.patch.dict("os.environ", {**on, "AIOS_WEB_ENABLED": "0"}):
+            self.assertIsNone(self.module.configured_reports_only())
+        with mock.patch.dict("os.environ", {**on, "AIOS_TELEGRAM_REPORTS_ONLY": ""}):
+            self.assertIsNone(self.module.configured_reports_only())
 
 
 if __name__ == "__main__":

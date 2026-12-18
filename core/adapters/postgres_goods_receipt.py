@@ -203,6 +203,13 @@ class PostgresGoodsReceiptTransactions:
                                    AND NOT a.attisdropped
                                    AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference')
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      -- Akun web (0036): accounts are never deleted; sessions never rewritten.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('web_accounts'),
+                                                      'DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('web_sessions'),
+                                                      'UPDATE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('web_sessions'),
+                                                           'UPDATE'), FALSE)
                       -- Memori pilihan (0031): added, counted and removed; never rewritten.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('choice_memories'),
                                                       'TRUNCATE'), FALSE)
@@ -269,6 +276,71 @@ class _Transaction:
             "WHERE telegram_user_id = %s AND status = 'active'",
             (user_id,),
         ).fetchone()
+
+    # ---- Akun web (0036) ----
+    def web_accounts_ready(self):
+        return self.connection.execute("SELECT to_regclass('web_sessions') IS NOT NULL").fetchone()[0]
+
+    def web_people(self):
+        """(user_id, role, name) of the Owner and every active Admin and Karyawan, Owner first."""
+        owner = self.owner()
+        rows = [] if owner is None or owner[1] is not True else [(owner[0], "owner", "Owner")]
+        rows += self.connection.execute(
+            "SELECT telegram_user_id, role, display_name FROM business_members WHERE status = 'active' "
+            "ORDER BY lower(display_name), telegram_user_id").fetchall()
+        return rows
+
+    def web_account(self, user_id=None, username=None):
+        """(user_id, username, password_hash, must_change, failed_count, locked) or None; locked: still locked."""
+        column, value = ("user_id", user_id) if username is None else ("username", username)
+        return self.connection.execute(
+            f"SELECT user_id, username, password_hash, must_change, failed_count, "
+            f"COALESCE(locked_until > clock_timestamp(), FALSE) FROM web_accounts WHERE {column} = %s",
+            (value,)).fetchone()
+
+    def username_taken(self, username, user_id):
+        return self.connection.execute(
+            "SELECT EXISTS (SELECT 1 FROM web_accounts WHERE username = %s AND user_id <> %s)",
+            (username, user_id)).fetchone()[0]
+
+    def save_web_account(self, user_id, username, password_hash, must_change, actor_reference):
+        """Add or change a person's account; their sessions end (a new password signs everyone out)."""
+        self.connection.execute(
+            """INSERT INTO web_accounts (user_id, username, password_hash, must_change, updated_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s)
+               ON CONFLICT (user_id) DO UPDATE SET username = EXCLUDED.username,
+                   password_hash = EXCLUDED.password_hash, must_change = EXCLUDED.must_change,
+                   failed_count = 0, locked_until = NULL, updated_at = clock_timestamp(),
+                   updated_by_actor_reference = EXCLUDED.updated_by_actor_reference""",
+            (user_id, username, password_hash, must_change, actor_reference))
+        self.connection.execute("DELETE FROM web_sessions WHERE user_id = %s", (user_id,))
+
+    def web_login_failed(self, user_id, lock_after, lock_minutes):
+        self.connection.execute(
+            """UPDATE web_accounts SET failed_count = failed_count + 1,
+                   locked_until = CASE WHEN failed_count + 1 >= %s
+                                       THEN clock_timestamp() + make_interval(mins => %s) ELSE locked_until END
+               WHERE user_id = %s""", (lock_after, lock_minutes, user_id))
+
+    def web_login_passed(self, user_id):
+        self.connection.execute(
+            "UPDATE web_accounts SET failed_count = 0, locked_until = NULL WHERE user_id = %s", (user_id,))
+
+    def add_web_session(self, token_hash, user_id, csrf, seconds):
+        self.connection.execute("DELETE FROM web_sessions WHERE expires_at <= clock_timestamp()")
+        self.connection.execute(
+            "INSERT INTO web_sessions (token_hash, user_id, csrf, expires_at) "
+            "VALUES (%s, %s, %s, clock_timestamp() + make_interval(secs => %s))",
+            (token_hash, user_id, csrf, seconds))
+
+    def web_session(self, token_hash):
+        """(user_id, csrf, must_change) of a live session, else None."""
+        return self.connection.execute(
+            "SELECT s.user_id, s.csrf, a.must_change FROM web_sessions s JOIN web_accounts a USING (user_id) "
+            "WHERE s.token_hash = %s AND s.expires_at > clock_timestamp()", (token_hash,)).fetchone()
+
+    def end_web_session(self, token_hash):
+        self.connection.execute("DELETE FROM web_sessions WHERE token_hash = %s", (token_hash,))
 
     def clock(self):
         return self.connection.execute("SELECT clock_timestamp()").fetchone()[0]

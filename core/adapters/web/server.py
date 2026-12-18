@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
+from core.app.web_login import ROLE_LABELS
 
 COOKIE = "aios_sesi"
 MAX_HEADER = 16 * 1024
@@ -44,6 +45,11 @@ PAGE_CAPTIONS = {"barang_masuk": "catat barang masuk", "po": "catat po", "pesana
 BAD_UPLOAD = "Berkas tidak bisa dibaca: kirim foto JPG atau PNG, atau PDF, paling besar 20 MB."
 UNREAD_UPLOAD = ("Berkas diterima tetapi tidak ada yang membacanya. Isi keterangan, mis. catat barang masuk, "
                  "baca nota, bukti transfer, impor bca, atau baca produk.")
+# Karyawan see the stock pages only (the handlers check every action again).
+KARYAWAN_KEYS = frozenset({"bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian", CHAT})
+ACCOUNT = "/akun"
+PEOPLE = "/pengguna"
+SAVED = "✅ Nama pengguna dan kata sandi tersimpan."
 UNKNOWN = "Perintah tidak dikenal. Pakai tombol di atas, atau ketik perintah seperti di chat Telegram."
 FAILURE = "Maaf, terjadi gangguan. Coba lagi sebentar lagi."
 TITLE = "AIOS"
@@ -73,6 +79,12 @@ padding:7px 9px;border:1px solid #c6cfdb;border-radius:8px;background:#fff}td in
 box-shadow:0 1px 2px rgba(0,0,0,.07)}.aku{background:#dfeaff;margin-left:12%}.row{display:flex;gap:6px;
 margin-top:6px;flex-wrap:wrap}.row form{margin:0}.kirim{display:flex;gap:8px;margin-top:10px}.unggah{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}.kirim textarea{flex:1;
 min-height:90px}.cat{color:#5b677a;font-size:13px;margin:6px 0}.kecil{font-size:13px;padding:5px 9px}
+.tengah form{text-align:left}.tengah label,.isian label{display:block;margin:10px 0 4px;font-size:13px;color:#5b677a}
+.tengah input,.isian input{width:100%}.isian{max-width:420px;background:#fff;border-radius:12px;padding:16px;
+box-shadow:0 1px 2px rgba(0,0,0,.08)}.isian button{margin-top:14px}.salah{background:#fdecec;color:#8a1f1f;
+border-radius:8px;padding:8px 12px;margin:10px 0}.baik{background:#e6f4ea;color:#1d5e2c;border-radius:8px;
+padding:8px 12px;margin:10px 0}.sandi{font:20px/1.4 ui-monospace,monospace;letter-spacing:.05em}
+.siapa{padding:0 10px 8px;font-size:13px;color:#8fa3c0}td form{display:flex;gap:6px;margin:0}td form input{width:150px}
 .tengah{max-width:420px;margin:12vh auto;background:#fff;border-radius:14px;padding:24px;text-align:center;
 box-shadow:0 1px 3px rgba(0,0,0,.1)}.tengah button{background:#1f4f8a;color:#fff;margin-top:12px}
 @media (max-width:860px){.app{display:block}.side{display:none}.mob{display:block;background:#172a45;color:#fff;
@@ -221,23 +233,33 @@ class WebServer:
             return Response(200, STYLE.encode(), "text/css; charset=utf-8")
         if path == "/masuk":
             if method == "GET":
-                return self._sign_in_page(value(query, "t"))
+                token = value(query, "t")
+                return self._sign_in_page(token) if token else self._redirect("/")
             if method == "POST":
-                return self._sign_in(value(form, "t"))
+                if value(form, "t"):
+                    return await self._sign_in(value(form, "t"))
+                return await self._password_sign_in(value(form, "u"), value(form, "p"))
             return Response(405)
         session = await asyncio.to_thread(self.login.session, self._cookie(headers))
         if session is None:
             if method == "GET" and path == "/":
                 return self._signed_out()
             return self._redirect("/")
+        if session.must_change and path not in (ACCOUNT, "/keluar", "/gaya.css"):
+            return self._redirect(ACCOUNT)
         if method == "GET":
+            if path == ACCOUNT:
+                return Response(200, await self._account_page(session))
+            if path == PEOPLE:
+                return (Response(200, await self._people_page(session)) if session.role == "owner"
+                        else self._missing())
             if path == "/":
                 return Response(200, await self._home(session))
             found = FILE_PATH.fullmatch(path)
             if found:
                 return self._file(session, *found.groups())
             found = PAGE_PATH.fullmatch(path)
-            if found and found.group(2) is None and self._known(found.group(1)):
+            if found and found.group(2) is None and self._known(found.group(1), session):
                 return Response(200, await self._object(session, found.group(1), query))
             return self._missing()
         if method != "POST":
@@ -246,11 +268,15 @@ class WebServer:
             return Response(403, _document(TITLE, '<div class="tengah">Halaman kedaluwarsa. '
                                                   '<a href="/">Buka lagi</a></div>'))
         if path == "/keluar":
-            self.login.end(session.sid)
+            await asyncio.to_thread(self.login.end, session.sid)
             return self._redirect("/", (("Set-Cookie", f"{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; "
                                                        "SameSite=Lax"),))
+        if path == ACCOUNT:
+            return await self._save_account(session, form)
+        if path == PEOPLE and session.role == "owner":
+            return await self._give_password(session, form)
         found = PAGE_PATH.fullmatch(path)
-        if found is None or found.group(2) is None or not self._known(found.group(1)):
+        if found is None or found.group(2) is None or not self._known(found.group(1), session):
             return self._missing()
         key, action = found.groups()
         page = self._page(session, key)
@@ -343,7 +369,9 @@ class WebServer:
 
     # ---- Pages ----
     @staticmethod
-    def _known(key):
+    def _known(key, session=None):
+        if session is not None and session.role == "karyawan" and key not in KARYAWAN_KEYS:
+            return False
         return key == CHAT or key in OBJECTS
 
     @staticmethod
@@ -351,23 +379,37 @@ class WebServer:
         return session.state.setdefault("pages", {}).setdefault(key, Page())
 
     def _layout(self, session, title, content, current=None):
+        on = lambda key: "on" if key == current else ""
         links = ['<div class="brand">AIOS</div>',
-                 f'<a href="/" class="{"on" if current is None else ""}">🏠 Ringkasan</a>']
-        for section, (label, _, keys) in SECTIONS.items():
+                 f'<div class="siapa">{_e(session.name)} · {_e(ROLE_LABELS.get(session.role, session.role))}</div>',
+                 f'<a href="/" class="{on(None)}">🏠 Ringkasan</a>']
+        for section, (label, _, keys) in self._sections(session):
             links.append(f'<div class="grp">{_e(label)}</div>')
-            links += [f'<a href="/m/{key}" class="{"on" if key == current else ""}">{_e(OBJECTS[key][0])}</a>'
-                      for key in keys]
-        links.append(f'<a href="/m/{CHAT}" class="{"on" if current == CHAT else ""}">💬 Ketik perintah</a>')
+            links += [f'<a href="/m/{key}" class="{on(key)}">{_e(OBJECTS[key][0])}</a>' for key in keys]
+        links.append(f'<a href="/m/{CHAT}" class="{on(CHAT)}">💬 Ketik perintah</a>')
+        links.append('<div class="grp">Akun</div>')
+        links.append(f'<a href="{ACCOUNT}" class="{on(ACCOUNT)}">🔑 Akun saya</a>')
+        if session.role == "owner":
+            links.append(f'<a href="{PEOPLE}" class="{on(PEOPLE)}">👥 Pengguna web</a>')
         sign_out = (f'<form method="post" action="/keluar">{_hidden("c", session.csrf)}'
                     f'<button type="submit" class="kecil">Keluar</button></form>')
         mobile = ('<details class="mob"><summary>☰ AIOS · ' + _e(title) + '</summary>'
-                  + "".join(link for link in links[1:] if link.startswith("<a")) + sign_out + "</details>")
+                  + "".join(link for link in links if link.startswith("<a")) + sign_out + "</details>")
         return _document(title, f'{mobile}<div class="app"><nav class="side">{"".join(links)}{sign_out}</nav>'
                                 f'<main class="isi">{content}</main></div>')
 
+    def _sections(self, session):
+        """The menu sections this person sees, with only their pages."""
+        found = []
+        for section, (label, title, keys) in SECTIONS.items():
+            keys = tuple(key for key in keys if self._known(key, session))
+            if keys:
+                found.append((section, (label, title, keys)))
+        return found
+
     async def _home(self, session):
         content = "<h1>🏠 Ringkasan</h1>"
-        if self.data is not None:
+        if self.data is not None and session.role != "karyawan":
             try:
                 cards = await asyncio.to_thread(self.data.summary)
                 content += '<div class="kartu">' + "".join(
@@ -377,7 +419,7 @@ class WebServer:
         content += "<h2>Menu</h2>" + '<div class="kartu">' + "".join(
             f'<a href="/m/{keys[0]}">{_e(label)}<span class="cat">'
             + _e(", ".join(OBJECTS[key][0].split(" ", 1)[-1] for key in keys)) + "</span></a>"
-            for label, _, keys in SECTIONS.values()) + "</div>"
+            for _, (label, _, keys) in self._sections(session)) + "</div>"
         content += ('<p class="cat">Foto dan PDF (surat jalan, nota, bukti transfer, e-Statement, daftar produk): '
                     'buka halaman menunya, lalu 📎 Kirim foto / PDF.</p>')
         return self._layout(session, "Ringkasan", content)
@@ -514,10 +556,107 @@ class WebServer:
         return Response(404, _document(TITLE, '<div class="tengah">Halaman tidak ada. <a href="/">Kembali</a></div>'))
 
     @staticmethod
-    def _signed_out():
-        return Response(200, _document(TITLE, '<div class="tengah"><h2>AIOS</h2><p>Untuk masuk, ketik '
-                                              '<b>web</b> di chat bot AIOS di Telegram, lalu buka tautan '
-                                              'yang dikirim bot.</p></div>'))
+    def _signed_out(problem=None, username="", status=200):
+        note = f'<div class="salah">{_e(problem)}</div>' if problem else ""
+        return Response(status, _document("Masuk", (
+            '<div class="tengah"><h2>Masuk ke AIOS</h2>' + note
+            + '<form method="post" action="/masuk"><label for="u">Nama pengguna</label>'
+            f'<input id="u" name="u" value="{_e(username)}" autocomplete="username" autocapitalize="none" '
+            'required><label for="p">Kata sandi</label><input id="p" name="p" type="password" '
+            'autocomplete="current-password" required><button type="submit">Masuk</button></form>'
+            '<p class="cat">Belum punya akun atau lupa kata sandi? Minta Owner memberi kata sandi sementara. '
+            'Owner: ketik <b>web</b> di bot AIOS untuk tautan masuk.</p></div>')))
+
+    @staticmethod
+    def _session_cookie(session):
+        return ("Set-Cookie", f"{COOKIE}={session.sid}; Path=/; Max-Age={SESSION_SECONDS}; Secure; HttpOnly; "
+                              "SameSite=Lax")
+
+    async def _password_sign_in(self, username, password):
+        session, problem = await asyncio.to_thread(self.login.login, username[:64], password[:256])
+        if session is None:
+            return self._signed_out(problem, username[:64], 403)
+        return self._redirect(ACCOUNT if session.must_change else "/", (self._session_cookie(session),))
+
+    # ---- Akun saya and Pengguna web ----
+    async def _account_page(self, session, problem=None, username=None):
+        account = await asyncio.to_thread(self.login.account, session.user_id)
+        notice = session.state.pop("notice", None)
+        name = username if username is not None else (account[0] if account else "")
+        ask_current = account is not None and not session.must_change and session.stored
+        content = "<h1>🔑 Akun saya</h1>"
+        if session.must_change:
+            content += ('<div class="baik">Pilih nama pengguna dan kata sandi Anda sendiri dulu. Setelah itu '
+                        'masuk ke AIOS cukup dengan keduanya.</div>')
+        if notice:
+            content += f'<div class="baik">{_e(notice)}</div>'
+        if problem:
+            content += f'<div class="salah">{_e(problem)}</div>'
+        content += (f'<p class="cat">{_e(session.name)} · {_e(ROLE_LABELS.get(session.role, session.role))}</p>'
+                    f'<form class="isian" method="post" action="{ACCOUNT}">{_hidden("c", session.csrf)}'
+                    f'<label for="u">Nama pengguna</label><input id="u" name="u" value="{_e(name)}" '
+                    'autocomplete="username" autocapitalize="none" required>'
+                    + ('<label for="s">Kata sandi sekarang</label><input id="s" name="s" type="password" '
+                       'autocomplete="current-password" required>' if ask_current else "")
+                    + '<label for="b">Kata sandi baru</label><input id="b" name="b" type="password" '
+                    'autocomplete="new-password" required><label for="b2">Ulangi kata sandi baru</label>'
+                    '<input id="b2" name="b2" type="password" autocomplete="new-password" required>'
+                    '<p class="cat">Paling sedikit 8 huruf/angka, campuran huruf dan angka. Nama pengguna: huruf '
+                    'kecil, angka, titik atau minus.</p><button type="submit" class="utama">💾 Simpan</button></form>')
+        return self._layout(session, "Akun saya", content, ACCOUNT)
+
+    async def _save_account(self, session, form):
+        value = lambda name: (form.get(name) or [""])[0][:256]
+        fresh, problem = await asyncio.to_thread(self.login.set_own, session, value("u")[:64], value("s"),
+                                                 value("b"), value("b2"))
+        if fresh is None:
+            return Response(400, await self._account_page(session, problem, value("u")[:64]))
+        fresh.state["notice"] = SAVED
+        return self._redirect(ACCOUNT, (self._session_cookie(fresh),))
+
+    async def _people_page(self, session):
+        people = await asyncio.to_thread(self.login.people, session)
+        given = session.state.pop("given", None)
+        problem = session.state.pop("problem", None)
+        content = "<h1>👥 Pengguna web</h1>"
+        if given:
+            name, username, password = given
+            content += (f'<div class="baik">Kata sandi sementara untuk <b>{_e(name)}</b> (nama pengguna '
+                        f'<b>{_e(username)}</b>):<div class="sandi">{_e(password)}</div>Berikan langsung kepada '
+                        'orangnya. Hanya tampil sekali; saat masuk pertama ia memilih kata sandinya sendiri.</div>')
+        if problem:
+            content += f'<div class="salah">{_e(problem)}</div>'
+        rows = ""
+        for user_id, role, name, username in people:
+            if role == "Owner":
+                action = f'<a href="{ACCOUNT}">Ganti di Akun saya</a>'
+            else:
+                action = (f'<form method="post" action="{PEOPLE}">{_hidden("c", session.csrf)}'
+                          f'{_hidden("id", user_id)}<input name="u" value="{_e(username or "")}" '
+                          'placeholder="nama pengguna" autocapitalize="none" required>'
+                          '<button type="submit" class="kecil">Beri kata sandi sementara</button></form>')
+            rows += (f"<tr><td>{_e(name)}</td><td>{_e(role)}</td><td>{_e(username or '—')}</td>"
+                     f"<td>{action}</td></tr>")
+        if not rows:
+            rows = '<tr><td colspan="4">Belum ada orang.</td></tr>'
+        content += ('<p class="cat">Admin dan Karyawan masuk ke web dengan nama pengguna dan kata sandi. Beri '
+                    'kata sandi sementara di sini; kata sandi lama dan semua sesinya langsung tidak berlaku. '
+                    'Orang baru ditambah lewat ⚙️ Lainnya seperti biasa.</p>'
+                    '<div class="kotak"><table><thead><tr><th>Nama</th><th>Peran</th><th>Nama pengguna</th>'
+                    f'<th>Kata sandi</th></tr></thead><tbody>{rows}</tbody></table></div>')
+        return self._layout(session, "Pengguna web", content, PEOPLE)
+
+    async def _give_password(self, session, form):
+        value = lambda name: (form.get(name) or [""])[0]
+        user_id = int(value("id")) if value("id").isdigit() and len(value("id")) < 20 else 0
+        password, problem = await asyncio.to_thread(self.login.give_password, session, user_id, value("u")[:64])
+        if password is None:
+            session.state["problem"] = problem
+        else:
+            name = next((row[2] for row in await asyncio.to_thread(self.login.people, session)
+                         if row[0] == user_id), "")
+            session.state["given"] = (name, value("u").strip().casefold(), password)
+        return self._redirect(PEOPLE)
 
     @staticmethod
     def _sign_in_page(token):
@@ -526,17 +665,16 @@ class WebServer:
                                               '<form method="post" action="/masuk">' + _hidden("t", token)
                                        + '<button type="submit">Masuk</button></form></div>'))
 
-    def _sign_in(self, token):
-        session = self.login.redeem(token)
+    async def _sign_in(self, token):
+        session = await asyncio.to_thread(self.login.redeem, token)
         if session is None:
             return Response(403, _document(TITLE, '<div class="tengah"><h2>Tautan tidak berlaku</h2><p>Tautan '
                                                   'sudah dipakai atau lewat 10 menit. Ketik <b>web</b> lagi di '
                                                   'bot untuk tautan baru.</p></div>'))
-        cookie = f"{COOKIE}={session.sid}; Path=/; Max-Age={SESSION_SECONDS}; Secure; HttpOnly; SameSite=Lax"
-        return self._redirect("/", (("Set-Cookie", cookie),))
+        return self._redirect(ACCOUNT if session.must_change else "/", (self._session_cookie(session),))
 
     def _file(self, session, key, file_id):
-        found = self._page(session, key).files.get(file_id) if self._known(key) else None
+        found = self._page(session, key).files.get(file_id) if self._known(key, session) else None
         if found is None:
             return Response(404, _document(TITLE, '<div class="tengah">Berkas sudah tidak ada. '
                                                   '<a href="/">Kembali</a></div>'))
