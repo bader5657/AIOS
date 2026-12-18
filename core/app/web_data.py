@@ -57,13 +57,51 @@ class WebData:
             cards = [("Produk", _count(len(tx.products())), "produk"),
                      ("Bahan", _count(len(tx.stock())), "bahan")]
             if tx.sales_ready():
-                open_orders = [row for row in tx.sales_summaries(limit=None) if _open(row)]
+                orders = tx.sales_summaries(limit=None)
+                open_orders = [row for row in orders if _open(row)]
                 debt = sum(max(row["total"] - row["paid"], 0) for row in open_orders)
-                cards += [("Pesanan berjalan", _count(len(open_orders)), "pesanan"),
+                today = self._today()
+                month = sum(row["total"] for row in orders
+                            if (row["order_date"].year, row["order_date"].month) == (today.year, today.month))
+                late = sum(row["total"] - row["paid"] for row in self._late(orders, today))
+                cards += [("Penjualan bulan ini", rupiah(month), "laporan_jual"),
+                          ("Pesanan berjalan", _count(len(open_orders)), "pesanan"),
                           ("Piutang", rupiah(debt), "bayar"),
+                          ("Lewat jatuh tempo", rupiah(late), "bayar"),
                           ("Pelanggan", _count(len(tx.customers())), "pelanggan")]
             cards.append(("Supplier", _count(len(tx.suppliers())), "supplier"))
         return cards
+
+    @staticmethod
+    def _late(orders, today):
+        """Unpaid orders past their due day, the latest first: (row, days late)."""
+        found = []
+        for row in orders:
+            if row["paid"] >= row["total"] or not row["tempo_days"]:
+                continue
+            days = (today - row["order_date"]).days - row["tempo_days"]
+            if days > 0:
+                row = dict(row, late_days=days)
+                found.append(row)
+        return sorted(found, key=lambda row: -row["late_days"])
+
+    def attention(self, money=True):
+        """Tables of what needs doing, for the Ringkasan page (rencana W5): bills past due (money=True)
+        and materials at or below their minimum. Empty tables are left out."""
+        tables = []
+        with self._transactions() as tx:
+            if money and tx.sales_ready():
+                late = self._late(tx.sales_summaries(limit=None), self._today())
+                rows = [(row["number"], f"{row['customer']} ({row['city']})", rupiah(row["total"] - row["paid"]),
+                         f"{row['late_days']} hari") for row in late[:10]]
+                if rows:
+                    tables.append(Table("⏰ Tagihan lewat jatuh tempo", ("Nomor", "Pelanggan", "Sisa", "Lewat"), rows,
+                                        numeric=(2, 3), note=f"{len(late)} pesanan." if len(late) > 10 else None))
+            low = [(name, quantity_text(stock, unit), quantity_text(minimum, unit))
+                   for _, name, unit, stock, minimum in tx.minimums() if stock <= minimum]
+            if low:
+                tables.append(Table("🚨 Stok bahan menipis", ("Bahan", "Stok", "Batas"), low, numeric=(1, 2)))
+        return tables
 
     def record_names(self, key):
         """Product names for the Produksi / Beli jadi form, as the chat's form lists them."""

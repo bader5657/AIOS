@@ -441,6 +441,13 @@ class WebServer:
                     f'<a href="/m/{key}">{_e(label)}<b>{_e(value)}</b></a>' for label, value, key in cards) + "</div>"
             except Exception:
                 content += f'<p class="cat">{FAILURE}</p>'
+        if self.data is not None:
+            try:
+                tables = await asyncio.to_thread(self.data.attention, session.role != "karyawan")
+            except Exception:
+                tables = []
+            for table in tables:
+                content += f"<h2>{_e(table.title)}</h2>" + self._plain_table(table)
         content += "<h2>Menu</h2>" + '<div class="kartu">' + "".join(
             f'<a href="/m/{keys[0]}">{_e(label)}<span class="cat">'
             + _e(", ".join(OBJECTS[key][0].split(" ", 1)[-1] for key in keys)) + "</span></a>"
@@ -478,6 +485,15 @@ class WebServer:
                     await self._typed(session, page, OBJECTS[key][1]["l"][1])
         content += self._conversation(session, key, page, table is None)
         return self._layout(session, title, content, key)
+
+    @staticmethod
+    def _plain_table(table):
+        css = lambda number: ' class="n"' if number in table.numeric else ""
+        head = "".join(f"<th{css(number)}>{_e(column)}</th>" for number, column in enumerate(table.columns))
+        body = "".join("<tr>" + "".join(f"<td{css(number)}>{_e(cell)}</td>" for number, cell in enumerate(row))
+                       + "</tr>" for row in table.rows)
+        note = f'<p class="cat">{_e(table.note)}</p>' if table.note else ""
+        return f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
 
     def _table(self, table, search, key):
         if table.note and not table.columns:

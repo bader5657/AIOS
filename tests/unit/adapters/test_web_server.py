@@ -257,7 +257,10 @@ class WebTablesTests(Base, unittest.TestCase):
 
     def test_tables_search_and_the_production_form(self):
         sid, csrf = self.sign_in(OWNER)
-        self.assertIn("Piutang", self.page(sid, "/"))
+        home = self.page(sid, "/")
+        self.assertIn("Piutang", home)
+        self.assertIn("Tagihan lewat jatuh tempo", home)
+        self.assertIn("Stok bahan menipis", home)
         body = self.page(sid, "/m/barang")
         self.assertIn("<td>Produk Uji A</td>", body)
         self.assertNotIn("stok barang", self.typed)  # A table instead of the chat's list.
