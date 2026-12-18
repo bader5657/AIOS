@@ -104,8 +104,19 @@ menolak transaksi di dalam transaksi.
 | WD4 | Izin akun web untuk bot | dua baris `GRANT` |
 | WD5 | Cadangan `runtime.env`, lalu tambah `AIOS_TELEGRAM_REPORTS_ONLY=1` | satu baris tampil |
 | WD6 | Restart, lalu lihat log | `active` dan `Telegram: REPORTS ONLY` |
-| WD7 | Owner: ketik `web` di bot, buka tautan, isi 🔑 Akun saya | `✅ Nama pengguna dan kata sandi tersimpan.` |
+| WD7 | Akun Owner: langsung di server (di bawah), atau `web` di bot lalu 🔑 Akun saya | `INSERT 0 1`, lalu bisa masuk web |
 | WD8 | Owner: 👥 Pengguna web, beri kata sandi sementara Admin/Karyawan | kata sandi tampil sekali |
+
+Dipasang 2026-12-18: WD1–WD6, perbaikan bot tertahan (PR #483, kode baru
+lalu restart), WD7 lewat server; Owner sudah bisa masuk web dan bot membalas
+dengan alamat web. Berikutnya: WD8.
+
+Akun Owner langsung di server, juga bila lupa kata sandi (kata sandi diketik
+di layar server, tidak tampil, hanya hash yang disimpan):
+
+```bash
+python3 /opt/aios-src/scripts/admin/web_owner_account.py | docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction
+```
 
 ## Pemasangan di server (Owner)
 
