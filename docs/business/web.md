@@ -156,7 +156,7 @@ Di 👥 **Pengguna web** (khusus Owner):
   Admin yang memakai Telegram.
 
 Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart (`KODE OK`,
-`active`).
+`active`). Dipasang 2026-12-18, Tambah orang tampil.
 
 ## Pemasangan di server (Owner)
 
