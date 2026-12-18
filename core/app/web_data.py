@@ -30,6 +30,30 @@ class Table:
         self.title, self.columns, self.rows, self.numeric, self.note = title, columns, rows, set(numeric), note
 
 
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+CHART_MONTHS = 12
+TOP_PRODUCT_MONTHS = 3
+TOP_ROWS = 10
+STOCK_ROWS = 15
+STOCK_SCALE = 3  # Stock bars end at three times the minimum.
+
+
+class Chart:
+    """One chart of the Grafik page (rencana W7). kind "kolom": rows [(label, [values], [texts])];
+    kind "batang": rows [(label, [stacked values], text)]."""
+
+    def __init__(self, title, kind, label, series, rows, classes=(), row_classes=None, scale=None, mark=None,
+                 note=None, empty="Belum ada data."):
+        self.title, self.kind, self.label, self.series, self.rows = title, kind, label, list(series), rows
+        self.classes, self.row_classes, self.scale, self.mark = list(classes), row_classes, scale, mark
+        self.note, self.empty = note, empty
+
+
+def _month_start(day, back=0):
+    month = day.year * 12 + day.month - 1 - back
+    return date(month // 12, month % 12 + 1, 1)
+
+
 def _count(value):
     return f"{int(value):,}".replace(",", ".")
 
@@ -102,6 +126,74 @@ class WebData:
             if low:
                 tables.append(Table("🚨 Stok bahan menipis", ("Bahan", "Stok", "Batas"), low, numeric=(1, 2)))
         return tables
+
+    def charts(self, money=True):
+        """The charts of the Grafik page (rencana W7): money=False (Karyawan) gives the stock chart only."""
+        found = []
+        with self._transactions() as tx:
+            if money and tx.sales_ready():
+                found += self._sales_charts(tx)
+            found.append(self._stock_chart(tx))
+        return found
+
+    def _sales_charts(self, tx):
+        today = self._today()
+        first, end = _month_start(today, CHART_MONTHS - 1), _month_start(today, -1)
+        lines = tx.sales_report_lines(first, end)
+        months = []
+        for back in range(CHART_MONTHS - 1, -1, -1):
+            start, stop = _month_start(today, back), _month_start(today, back - 1)
+            sold = sum(line["amount"] for line in lines if start <= line["order_date"] < stop)
+            paid = sum(total for _, total, _ in tx.sales_payments_between(start, stop))
+            months.append((f"{MONTHS[start.month - 1]} {start.year % 100:02d}", [sold, paid],
+                           [rupiah(sold), rupiah(paid)]))
+        sales = Chart("📈 Penjualan dan uang masuk per bulan", "kolom", "Bulan", ("Penjualan", "Uang masuk"), months,
+                      classes=("s0", "s1"), note="Penjualan: nilai pesanan menurut tanggal pesanan. Uang masuk: "
+                                                 "pembayaran pelanggan menurut tanggal bayar. 12 bulan terakhir.",
+                      empty="Belum ada penjualan.")
+        if not any(sold or paid for _, (sold, paid), _ in months):
+            sales.rows = []
+        top_start = _month_start(today, TOP_PRODUCT_MONTHS - 1)
+        pieces = {}
+        for line in lines:
+            if line["order_date"] >= top_start:
+                pieces[line["product"]] = pieces.get(line["product"], 0) + line["pieces"]
+        best = sorted(pieces.items(), key=lambda item: (-item[1], item[0]))[:TOP_ROWS]
+        products = Chart("🏆 Produk terlaris", "batang", "Produk", ("Terjual",),
+                         [(name, [count], f"{_count(count)} pcs") for name, count in best], classes=("s0",),
+                         note=f"Jumlah pcs dipesan sejak {top_start.strftime('%d-%m-%Y')}, 10 teratas.",
+                         empty="Belum ada pesanan dalam 3 bulan terakhir.")
+        debts = {}
+        for row in tx.sales_summaries(limit=None):
+            left = row["total"] - row["paid"]
+            if left <= 0:
+                continue
+            name = f"{row['customer']} ({row['city']})"
+            late = row["tempo_days"] and (today - row["order_date"]).days > row["tempo_days"]
+            now, past = debts.get(name, (0, 0))
+            debts[name] = (now, past + left) if late else (now + left, past)
+        worst = sorted(debts.items(), key=lambda item: (-sum(item[1]), item[0]))[:TOP_ROWS]
+        debt = Chart("💳 Piutang per pelanggan", "batang", "Pelanggan", ("Lewat jatuh tempo", "Belum jatuh tempo"),
+                     [(name, [past, now], rupiah(past + now), [rupiah(past), rupiah(now)])
+                      for name, (now, past) in worst],
+                     classes=("merah", "s0"), note=f"{TOP_ROWS} pelanggan dengan sisa tagihan terbesar."
+                     if len(debts) > TOP_ROWS else None, empty="Tidak ada piutang. 👍")
+        return [sales, products, debt]
+
+    @staticmethod
+    def _stock_chart(tx):
+        rows, classes = [], []
+        found = sorted(tx.minimums(), key=lambda row: (row[3] / row[4] if row[4] else STOCK_SCALE, row[1]))
+        for _, name, unit, stock, minimum in found[:STOCK_ROWS]:
+            ratio = float(stock / minimum) if minimum else STOCK_SCALE
+            rows.append((name, [min(max(ratio, 0), STOCK_SCALE)],
+                         f"{quantity_text(stock, unit)} / batas {quantity_text(minimum, unit)}"))
+            classes.append("merah" if stock <= minimum else "kuning" if ratio < 1.5 else "hijau")
+        return Chart("📦 Stok bahan dibanding batas", "batang", "Bahan", ("Stok / batas",), rows, classes=("s0",),
+                     row_classes=classes, scale=STOCK_SCALE, mark=1,
+                     note="Garis tegak = batas minimum. Merah: di bawah batas; kuning: kurang dari 1,5 kali batas. "
+                          f"{STOCK_ROWS} bahan paling sedikit.",
+                     empty="Belum ada batas stok bahan. Atur di menu Batas stok.")
 
     def record_names(self, key):
         """Product names for the Produksi / Beli jadi form, as the chat's form lists them."""

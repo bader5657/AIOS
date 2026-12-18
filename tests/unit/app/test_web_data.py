@@ -44,6 +44,16 @@ class FakeTx:
                 dict(base, number="P-1", order_date=date(2026, 11, 1), tempo_days=0, total=50000, paid=50000,
                      ordered=5, delivered=5)]
 
+    def sales_report_lines(self, start, end):
+        lines = [{"order_date": date(2026, 12, 1), "product": "Produk Uji A", "pieces": 10, "amount": 100000},
+                 {"order_date": date(2026, 11, 1), "product": "Produk Uji B", "pieces": 5, "amount": 50000},
+                 {"order_date": date(2026, 1, 5), "product": "Produk Uji C", "pieces": 99, "amount": 70000},
+                 {"order_date": date(2025, 11, 30), "product": "Produk Uji D", "pieces": 1, "amount": 1}]
+        return [line for line in lines if start <= line["order_date"] < end]
+
+    def sales_payments_between(self, start, end):
+        return [("transfer", 30000, 1), ("tunai", 10000, 1)] if start == date(2026, 12, 1) else []
+
     def customers(self):
         return [("c", "Toko Uji", "Kota Uji")]
 
@@ -181,6 +191,53 @@ class WebFormTests2(unittest.TestCase):
         self.assertIsNone(self.text("produk", {"nama": "Produk Uji D", "beli": "3.000", "sambungan": "palsu"})[1])
         self.assertIn("Sambungan: \n", self.text("produk", {"nama": "Produk Uji D", "beli": "3.000",
                                                             "sambungan": "palsu"})[0])
+
+
+class WebChartTests(unittest.TestCase):
+    def setUp(self):
+        self.data = WebData(transactions, today=lambda: date(2026, 12, 18))
+
+    def test_charts_for_the_owner(self):
+        sales, products, debt, stock = self.data.charts()
+        self.assertEqual(len(sales.rows), 12)
+        self.assertEqual(sales.rows[0][0], "Jan 26")
+        self.assertEqual(sales.rows[0][1], [70000, 0])
+        self.assertEqual(sales.rows[-1][0], "Des 26")
+        self.assertEqual(sales.rows[-1][1], [100000, 40000])
+        self.assertEqual(sales.rows[-2][1], [50000, 0])
+        # Produk terlaris: only the last 3 months, the most first.
+        self.assertEqual([row[0] for row in products.rows], ["Produk Uji A", "Produk Uji B"])
+        self.assertEqual(products.rows[0][2], "10 pcs")
+        # P-2 (7 days tempo, from 1 Dec) is past due on 18 Dec: all of its 60.000 is late.
+        self.assertEqual(debt.rows[0][0], "Toko Uji (Kota Uji)")
+        self.assertEqual(debt.rows[0][1], [60000, 0])
+        # Stock: the lowest first, red under the minimum.
+        self.assertEqual([row[0] for row in stock.rows], ["Bahan Uji", "Bahan Cukup"])
+        self.assertEqual(stock.row_classes, ["merah", "hijau"])
+        self.assertEqual(stock.rows[1][1], [2.5])
+
+    def test_karyawan_see_the_stock_chart_only(self):
+        found = self.data.charts(money=False)
+        self.assertEqual([chart.title for chart in found], ["📦 Stok bahan dibanding batas"])
+
+    def test_charts_are_drawn_without_script_or_style(self):
+        from core.adapters.web import charts
+        for chart in self.data.charts():
+            drawn = charts.render(chart)
+            self.assertIn("<svg", drawn)
+            self.assertIn("Lihat angka", drawn)
+            self.assertNotIn("style=", drawn)
+            self.assertNotIn("<script", drawn)
+        self.assertEqual(charts.compact(1250000), "1,2 jt")
+        self.assertEqual(charts.compact(120000), "120 rb")
+        self.assertEqual(charts.compact(0), "0")
+
+    def test_an_empty_chart_says_so(self):
+        from core.adapters.web import charts
+        from core.app.web_data import Chart
+        drawn = charts.render(Chart("Uji", "batang", "Nama", ("Nilai",), [], empty="Belum ada data uji."))
+        self.assertIn("Belum ada data uji.", drawn)
+        self.assertNotIn("<svg", drawn)
 
 
 if __name__ == "__main__":

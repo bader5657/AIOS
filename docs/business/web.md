@@ -188,6 +188,30 @@ Owner 2026-12-18: "Ubah dan Hapus berkolom di web".
 - Judul kotak diambil dari pesan bot, bukan dari browser.
 - 🗑️ Hapus tetap seperti sekarang: pilih dari daftar tombol, lalu konfirmasi.
 
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart. Dipasang 2026-12-18
+(WE1: KODE OK dan active).
+
+## W7: Grafik
+
+Owner 2026-12-18: "Laporan bergrafik di web".
+
+Menu samping **📊 Grafik** (juga tautan di Ringkasan) berisi:
+
+- **📈 Penjualan dan uang masuk per bulan**, 12 bulan terakhir. Penjualan
+  adalah nilai pesanan menurut tanggal pesanan. Uang masuk adalah pembayaran
+  pelanggan menurut tanggal bayar.
+- **🏆 Produk terlaris**: pcs dipesan sejak awal bulan, 2 bulan lalu
+  (10 teratas).
+- **💳 Piutang per pelanggan**: merah untuk bagian yang lewat jatuh tempo, biru
+  untuk yang belum (10 terbesar).
+- **📦 Stok bahan dibanding batas**: garis tegak menandai batas minimum. Merah
+  berarti di bawah batas, kuning kurang dari 1,5 kali batas, hijau aman
+  (15 bahan paling sedikit).
+
+Setiap grafik punya **Lihat angka** (tabel angkanya). Karyawan hanya melihat
+grafik stok. Grafik digambar di server (SVG), tanpa skrip. Angka keuangan
+pribadi, HPP dan laba tidak ada di sini.
+
 Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
 
 ## Pemasangan di server (Owner)

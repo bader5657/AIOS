@@ -18,7 +18,7 @@ from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, quote, urlsplit
 
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS
-from core.adapters.web import forms
+from core.adapters.web import charts, forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
 from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
@@ -53,6 +53,7 @@ UNREAD_UPLOAD = ("Berkas diterima tetapi tidak ada yang membacanya. Isi keterang
 KARYAWAN_KEYS = frozenset({"bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian", CHAT})
 ACCOUNT = "/akun"
 PEOPLE = "/pengguna"
+CHARTS = "/grafik"  # Rencana W7: laporan bergrafik.
 SAVED = "✅ Nama pengguna dan kata sandi tersimpan."
 UNKNOWN = "Perintah tidak dikenal. Pakai tombol di atas, atau ketik perintah seperti di chat Telegram."
 FAILURE = "Maaf, terjadi gangguan. Coba lagi sebentar lagi."
@@ -91,6 +92,12 @@ padding:8px 12px;margin:10px 0}.sandi{font:20px/1.4 ui-monospace,monospace;lette
 .siapa{padding:0 10px 8px;font-size:13px;color:#8fa3c0}td form{display:flex;gap:6px;margin:0}td form input{width:150px}
 .kolom{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;max-width:900px;
 background:#fff;border-radius:12px;padding:12px 16px;box-shadow:0 1px 2px rgba(0,0,0,.08);margin-bottom:12px}
+.gr{margin-bottom:16px}.gr h2{margin:2px 0 6px}.grafik{width:100%;height:auto;display:block;margin-top:6px}
+.grafik text{font-size:12px;fill:#3d4a5c}.grafik .sumbu{fill:#7a869a;font-size:11px}.garis{stroke:#e7ebf0}
+.batas{stroke:#8a1f1f;stroke-width:1.5;stroke-dasharray:4 3}.s0{fill:#1f4f8a}.s1{fill:#5fa8d3}
+.merah{fill:#d64545}.kuning{fill:#e3a32b}.hijau{fill:#3c9a5f}.legenda{display:flex;gap:16px;font-size:13px;
+color:#5b677a}.legenda span{display:flex;align-items:center;gap:6px}.titik{width:11px;height:11px}
+.angka{margin-top:8px}.angka summary{cursor:pointer;color:#1f4f8a;font-size:13px}.angka table{margin-top:6px}
 .lebar td input{width:100%;min-width:110px}.lebar td:first-child input{min-width:220px}
 .kolom label{display:block;margin:6px 0 4px;font-size:13px;color:#5b677a}.kolom input,.kolom select{width:100%}
 .tengah{max-width:420px;margin:12vh auto;background:#fff;border-radius:14px;padding:24px;text-align:center;
@@ -263,6 +270,8 @@ class WebServer:
                         else self._missing())
             if path == "/":
                 return Response(200, await self._home(session))
+            if path == CHARTS:
+                return Response(200, await self._charts_page(session))
             found = FILE_PATH.fullmatch(path)
             if found:
                 return self._file(session, *found.groups())
@@ -417,6 +426,8 @@ class WebServer:
         links = ['<div class="brand">AIOS</div>',
                  f'<div class="siapa">{_e(session.name)} · {_e(ROLE_LABELS.get(session.role, session.role))}</div>',
                  f'<a href="/" class="{on(None)}">🏠 Ringkasan</a>']
+        if self.data is not None:
+            links.append(f'<a href="{CHARTS}" class="{on(CHARTS)}">📊 Grafik</a>')
         for section, (label, _, keys) in self._sections(session):
             links.append(f'<div class="grp">{_e(label)}</div>')
             links += [f'<a href="/m/{key}" class="{on(key)}">{_e(OBJECTS[key][0])}</a>' for key in keys]
@@ -448,6 +459,7 @@ class WebServer:
                 cards = await asyncio.to_thread(self.data.summary)
                 content += '<div class="kartu">' + "".join(
                     f'<a href="/m/{key}">{_e(label)}<b>{_e(value)}</b></a>' for label, value, key in cards) + "</div>"
+                content += f'<p class="cat"><a href="{CHARTS}">📊 Lihat grafik penjualan, piutang, dan stok</a></p>'
             except Exception:
                 content += f'<p class="cat">{FAILURE}</p>'
         if self.data is not None:
@@ -464,6 +476,18 @@ class WebServer:
         content += ('<p class="cat">Foto dan PDF (surat jalan, nota, bukti transfer, e-Statement, daftar produk): '
                     'buka halaman menunya, lalu 📎 Kirim foto / PDF.</p>')
         return self._layout(session, "Ringkasan", content)
+
+    async def _charts_page(self, session):
+        content = "<h1>📊 Grafik</h1>"
+        if self.data is None:
+            content += f'<p class="cat">{FAILURE}</p>'
+        else:
+            try:
+                found = await asyncio.to_thread(self.data.charts, session.role != "karyawan")
+                content += "".join(charts.render(chart) for chart in found)
+            except Exception:
+                content += f'<p class="cat">{FAILURE}</p>'
+        return self._layout(session, "Grafik", content, CHARTS)
 
     async def _object(self, session, key, query):
         page = self._page(session, key)

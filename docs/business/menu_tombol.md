@@ -7,6 +7,8 @@ pengaturan baru di `runtime.env`.
 > Sejak W2 (`web.md`) semua menu ini dipakai di web AIOS. Bila
 > `AIOS_TELEGRAM_REPORTS_ONLY=1` dipasang, menu di Telegram tidak muncul lagi:
 > bot hanya mengirim laporan dan tautan `web`.
+> Di web juga ada menu **📊 Grafik** (W7): penjualan per bulan, produk terlaris,
+> piutang per pelanggan, dan stok bahan dibanding batas.
 
 ## Cara membuka
 
