@@ -357,6 +357,44 @@ class WebAccountTests(Base, unittest.TestCase):
         self.assertEqual(self.call("POST", "/pengguna", {"c": self.login.session(worker).csrf, "id": ADMIN,
                                                          "u": "admin1"}, worker).status, 404)
 
+    def test_the_owner_adds_and_removes_people_on_the_web(self):
+        from core.app.business_members import BusinessMembers, web_only
+        store = self.store
+
+        class Members(BusinessMembers):
+            def __init__(self):
+                pass
+
+            def add_web_person(self, owner_user_id, name, role):
+                if owner_user_id != OWNER:
+                    return None, "Akses ditolak."
+                store.members[9_000_000_000_000_001] = (role, name)
+                return 9_000_000_000_000_001, None
+
+            def revoke(self, owner_user_id, user_id):
+                store.members.pop(user_id, None)
+                return None
+
+        self.server.members = Members()
+        sid = self.link_sign_in(OWNER)
+        sid = self.cookie_of(self.choose(sid, self.login.session(sid).csrf, "owner.uji", "kunci-uji-77"))
+        csrf = self.login.session(sid).csrf
+        self.assertIn("Tambah orang", self.page(sid, "/pengguna"))
+        self.call("POST", "/pengguna/tambah", {"c": csrf, "nama": "Karyawan%20Baru", "peran": "karyawan",
+                                               "u": "baru1"}, sid)
+        shown = self.page(sid, "/pengguna")
+        self.assertIn("Karyawan Baru", shown)
+        password = re.search(r'<div class="sandi">([^<]+)</div>', shown).group(1)
+        new = self.cookie_of(self.call("POST", "/masuk", {"u": "baru1", "p": password}))
+        self.assertEqual(self.call("GET", "/", cookie=new).headers, [("Location", "/akun")])
+        self.call("POST", "/pengguna/cabut", {"c": csrf, "id": "9000000000000001"}, sid)
+        self.assertIn("Centang kotak yakin", self.page(sid, "/pengguna"))
+        self.call("POST", "/pengguna/cabut", {"c": csrf, "id": "9000000000000001", "yakin": "1"}, sid)
+        self.assertIn("sudah dicabut", self.page(sid, "/pengguna"))
+        self.assertEqual(self.call("GET", "/", cookie=new).status, 200)  # Signed out: the sign-in page.
+        self.assertIn('name="p" type="password"', self.call("GET", "/", cookie=new).body.decode())
+        self.assertTrue(web_only(9_000_000_000_000_001))
+
     def test_five_wrong_passwords_lock_the_account(self):
         sid = self.link_sign_in(OWNER)
         self.choose(sid, self.login.session(sid).csrf, "owner.uji", "kunci-uji-77")

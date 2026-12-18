@@ -139,7 +139,24 @@ peringatan, dan tombol simpan seperti biasa di bagian Hasil. Tanpa migrasi.
 
 Pemasangan: ambil kode terbaru lalu restart (`KODE OK`, `active`), lalu buka
 🧾 Pesanan dan nota → ➕ Tambah. W3 (pesanan, pembayaran, catatan uang)
-dipasang 2026-12-18, isian tampil.
+dan W3b (pelanggan, produk) dipasang 2026-12-18, isian tampil.
+
+## W4: tambah orang dari web, tanpa Telegram
+
+Di 👥 **Pengguna web** (khusus Owner):
+
+- **➕ Tambah orang**: nama, peran (Admin atau Karyawan), nama pengguna. Setelah
+  Simpan, kata sandi sementara tampil sekali; orangnya memilih kata sandi
+  sendiri saat pertama masuk. Tidak perlu Telegram.
+- **Cabut akses** (centang "yakin" dulu): orang itu langsung keluar dari web.
+  Riwayat tetap disimpan seperti Cabut di chat.
+- Orang yang ditambah di web punya nomor orang di rentang yang tidak dipakai
+  Telegram (mulai 9.000.000.000.000.000). Bot tidak pernah mengirim apa pun ke
+  Telegram untuk mereka; pertanyaan supplier untuk Admin tetap ke Owner dan
+  Admin yang memakai Telegram.
+
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart (`KODE OK`,
+`active`).
 
 ## Pemasangan di server (Owner)
 

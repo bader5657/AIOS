@@ -424,7 +424,8 @@ async def start_web(app):
         await handle_callback(update, context)
         return True
 
-    server = WebServer(login, answer_text, answer_press, app.bot, configured_web_data())
+    server = WebServer(login, answer_text, answer_press, app.bot, configured_web_data(),
+                       app.bot_data.get("business_members"))
     host, port = web_address()
     try:
         await server.start(host, port)

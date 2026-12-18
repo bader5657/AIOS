@@ -36,7 +36,7 @@ import re
 import secrets
 from uuid import UUID
 
-from core.app.business_members import Reply
+from core.app.business_members import Reply, web_only
 from core.app.customer_registration import Actor
 from core.app import order_receipts
 from core.app.goods_receipt_form import (
@@ -306,7 +306,9 @@ class GoodsReceipt:
         name_id = tx.pending_name(written)
         buttons = question_buttons(name_id, similar(written, tx.suppliers()))
         text = question_text(written, f"{name} (Karyawan)")
-        return [Reply(chat, text, buttons) for chat in [owner_id] + tx.active_admins()]
+        # Admins added on the web (W4) have no Telegram to ask.
+        return [Reply(chat, text, buttons) for chat in [owner_id] + [admin for admin in tx.active_admins()
+                                                                     if not web_only(admin)]]
 
     @staticmethod
     def _lines(tx, snapshot, mark_new):
