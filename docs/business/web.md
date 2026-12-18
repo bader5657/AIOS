@@ -233,7 +233,8 @@ Owner 2026-12-18: "Ekspor Excel dari web".
   menu ⚙️ Lainnya → 📥 Ekspor Excel. Berkasnya muncul di halaman itu untuk
   diunduh.
 
-Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart. Dipasang 2026-12-18
+(WG1: KODE OK, active, Excel bisa diunduh).
 
 ## Pemasangan di server (Owner)
 
