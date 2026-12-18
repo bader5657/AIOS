@@ -288,6 +288,21 @@ class WebTablesTests(Base, unittest.TestCase):
                                                 "satuan": "pcs", "isi": ""}, sid)
         self.assertIn("Belum ada jumlah yang diisi.", self.page(sid, "/m/produksi"))
 
+    def test_the_charts_page(self):
+        sid, _ = self.sign_in(OWNER)
+        self.assertIn('href="/grafik"', self.page(sid, "/"))
+        body = self.page(sid, "/grafik")
+        for title in ("Penjualan dan uang masuk per bulan", "Produk terlaris", "Piutang per pelanggan",
+                      "Stok bahan dibanding batas"):
+            self.assertIn(title, body)
+        self.assertIn('<svg class="grafik"', body)
+        self.assertNotIn("<script", body)
+        worker, _ = self.sign_in(WORKER)
+        body = self.page(worker, "/grafik")
+        self.assertIn("Stok bahan dibanding batas", body)
+        self.assertNotIn("Piutang per pelanggan", body)
+        self.assertNotIn("Penjualan dan uang masuk", body)
+
     def test_column_forms_send_the_chats_own_text(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertIn('href="/m/pesanan?isi=1"', self.page(sid, "/m/pesanan"))
