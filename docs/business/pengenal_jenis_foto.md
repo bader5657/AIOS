@@ -70,7 +70,7 @@ menentukan tujuan, tetapi itu tahap berikutnya dan tidak termasuk Q1.
 | Q1a | Pengenal jenis foto dengan tombol Ya / Ubah, memakai AI yang sudah ada; belum tersambung ke pembaca | Uji dengan beberapa contoh surat jalan, nota, PO, dan bukti transfer (contoh uji disimpan di luar repo) |
 | Q1b | Tebakan tersambung ke pembaca foto yang ada; tanpa keterangan, foto tidak lagi hanya diarsipkan | Foto tanpa keterangan dibaca setelah Ya |
 | Q1c | Jalur keuangan: bukti transfer dan mutasi hanya AI lokal, dengan tes yang memastikan tidak ada panggilan ke Claude | Tes otomatis lulus; tidak ada data keuangan keluar server |
-| Q1d | Pemasangan di server oleh Owner, dengan langkah uji di Telegram | Owner mengirim empat jenis foto dan semua jalurnya benar |
+| Q1d | Pemasangan di server oleh Owner, dengan langkah uji di web (PK1–PK4 di bawah) | Owner mengirim empat jenis foto dan semua jalurnya benar |
 
 ## Keputusan Owner (2026-12-15)
 
@@ -120,6 +120,29 @@ Pencatatan hasil tebakan untuk perbaikan belum disetujui dan tidak dikerjakan.
   dimulai ulang). Tebakan tidak dicatat.
 - Belum termasuk: foto berketerangan yang bertentangan dengan isinya (butir 6
   di atas); keterangan tetap diikuti seperti sekarang.
+
+## Pemasangan Q1d (lewat web)
+
+Owner 2026-12-18: "Lakukan semua bertahap" (Q1d dikerjakan pertama). Telegram
+sekarang hanya laporan (W2), jadi uji dilakukan di web.
+
+- Web: unggah foto di halaman **💬 Ketik perintah** dengan **keterangan
+  kosong**. Kalau keterangan diisi (atau halaman mengisinya sendiri, misalnya
+  Barang masuk), pengenal tidak dipakai.
+- Selama bot bekerja, halaman dimuat ulang sendiri tiap 5 detik. Ini berlaku
+  sejak foto dikirim sampai bot menjawab (paling lama 1 menit), dan selama
+  pesan terakhir bot berbunyi "tidak perlu kirim ulang" (paling lama 12 menit).
+  Ini berlaku untuk semua pembaca foto, bukan hanya pengenal.
+
+| Langkah | Yang dilakukan | Hasil yang benar |
+|---|---|---|
+| PK1 | Ambil kode terbaru dan restart | `KODE OK`, `active` |
+| PK2 | Pastikan model `qwen3.5:4b` ada di Ollama | angka `1` |
+| PK3 | Cadangkan `runtime.env`, tambah `AIOS_PHOTO_CLASSIFIER_ENABLED=1` (`sudo tee -a`), restart | `Photo kind (uncaptioned photos): enabled (local AI only)` di journal |
+| PK4 | Di web, 💬 Ketik perintah: unggah foto surat jalan, nota, PO, dan bukti transfer tanpa keterangan, satu per satu | setiap foto ditebak dengan Ya / Ubah / Batal; setelah Ya, pembaca yang benar berjalan |
+
+Mematikan lagi: hapus baris itu dari `runtime.env` (atau ubah jadi `=0`),
+lalu restart.
 
 ## Catatan
 

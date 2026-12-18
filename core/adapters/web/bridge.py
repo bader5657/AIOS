@@ -6,11 +6,18 @@ send to that person's chat lands on the page instead; a message for anyone else 
 the Owner told of an Admin's change) still goes out through the real bot.
 """
 import itertools
+import time
 
 from core.app.business_members import web_only
 
 MAX_ENTRIES = 200
 MAX_FILES = 20
+# Every reader that works in the background first says this (sales, products, PO, transfer proof, photo
+# kind, ...); while it is the newest bot message the page reloads itself until the result is there.
+WAIT_MARK = "tidak perlu kirim ulang"
+WAIT_SECONDS = 12 * 60
+UPLOAD_MARK = "📎 "
+FIRST_ANSWER_SECONDS = 60
 
 
 class Page:
@@ -22,10 +29,22 @@ class Page:
         self._ids = itertools.count(1)
 
     def add(self, who, text, rows=(), file=None):
-        entry = {"id": next(self._ids), "who": who, "text": text or "", "rows": rows, "file": file}
+        entry = {"id": next(self._ids), "who": who, "text": text or "", "rows": rows, "file": file,
+                 "at": time.monotonic()}
         self.entries.append(entry)
         del self.entries[:-MAX_ENTRIES]
         return entry
+
+    def waiting(self, now=None):
+        """Whether the bot is still working on something in the background: its newest message here is a
+        "wait, no need to send again", at most 12 minutes old."""
+        now = time.monotonic() if now is None else now
+        newest = self.entries[-1] if self.entries else None
+        if newest is not None and newest["who"] == "aku" and newest["text"].startswith(UPLOAD_MARK):
+            # Just sent: the reader may not have answered yet.
+            return now - newest["at"] < FIRST_ANSWER_SECONDS
+        last = next((entry for entry in reversed(self.entries) if entry["who"] == "bot"), None)
+        return last is not None and WAIT_MARK in last["text"] and now - last["at"] < WAIT_SECONDS
 
     def entry(self, entry_id):
         return next((entry for entry in self.entries if entry["id"] == entry_id), None)
@@ -166,7 +185,7 @@ def typed(page, user_id, text, real_bot):
 def uploaded(page, user_id, file, caption, real_bot):
     """The update for an uploaded photo (a JPG/PNG/WEBP picture) or PDF, with its caption."""
     bot, user = WebBot(page, user_id, real_bot), WebUser(user_id)
-    entry = page.add("aku", f"📎 {file.file_name}" + (f"\n{caption}" if caption else ""))
+    entry = page.add("aku", f"{UPLOAD_MARK}{file.file_name}" + (f"\n{caption}" if caption else ""))
     picture = file.mime_type != "application/pdf"
     message = WebMessage(bot, user, caption, entry["id"], photo=[file] if picture else None,
                          document=None if picture else file)

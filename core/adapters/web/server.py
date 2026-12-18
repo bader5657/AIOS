@@ -60,6 +60,8 @@ SAVED = "✅ Nama pengguna dan kata sandi tersimpan."
 UNKNOWN = "Perintah tidak dikenal. Pakai tombol di atas, atau ketik perintah seperti di chat Telegram."
 FAILURE = "Maaf, terjadi gangguan. Coba lagi sebentar lagi."
 TITLE = "AIOS"
+RELOAD_SECONDS = 5
+WAITING = "⏳ Bot sedang bekerja. Halaman ini dimuat ulang sendiri setiap 5 detik sampai hasilnya muncul."
 
 STYLE = """
 *{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
@@ -150,8 +152,9 @@ def _excel_file(name, sheets):
                     (("Content-Disposition", f"attachment; filename*=UTF-8''{quote(filename)}"),))
 
 
-def _document(title, body):
-    return (f'<!doctype html><html lang="id"><head><meta charset="utf-8">'
+def _document(title, body, refresh=None):
+    reload = f'<meta http-equiv="refresh" content="{int(refresh)}">' if refresh else ""
+    return (f'<!doctype html><html lang="id"><head><meta charset="utf-8">{reload}'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta name="robots" content="noindex"><title>{_e(title)} · AIOS</title>'
             f'<link rel="stylesheet" href="/gaya.css"></head><body>{body}</body></html>').encode()
@@ -449,7 +452,7 @@ class WebServer:
     def _page(session, key):
         return session.state.setdefault("pages", {}).setdefault(key, Page())
 
-    def _layout(self, session, title, content, current=None):
+    def _layout(self, session, title, content, current=None, refresh=None):
         on = lambda key: "on" if key == current else ""
         links = ['<div class="brand">AIOS</div>',
                  f'<div class="siapa">{_e(session.name)} · {_e(ROLE_LABELS.get(session.role, session.role))}</div>',
@@ -469,7 +472,7 @@ class WebServer:
         mobile = ('<details class="mob"><summary>☰ AIOS · ' + _e(title) + '</summary>'
                   + "".join(link for link in links if link.startswith("<a")) + sign_out + "</details>")
         return _document(title, f'{mobile}<div class="app"><nav class="side">{"".join(links)}{sign_out}</nav>'
-                                f'<main class="isi">{content}</main></div>')
+                                f'<main class="isi">{content}</main></div>', refresh)
 
     def _sections(self, session):
         """The menu sections this person sees, with only their pages."""
@@ -576,6 +579,9 @@ class WebServer:
                 if not page.entries:
                     await self._typed(session, page, OBJECTS[key][1]["l"][1])
         content += self._conversation(session, key, page, table is None)
+        if page.waiting():
+            content += f'<p class="baik">{WAITING}</p>'
+            return self._layout(session, title, content, key, refresh=RELOAD_SECONDS)
         return self._layout(session, title, content, key)
 
     @staticmethod

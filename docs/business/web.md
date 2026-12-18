@@ -233,7 +233,16 @@ Owner 2026-12-18: "Ekspor Excel dari web".
   menu ⚙️ Lainnya → 📥 Ekspor Excel. Berkasnya muncul di halaman itu untuk
   diunduh.
 
-Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart. Dipasang 2026-12-18
+(WG1: KODE OK, active, Excel bisa diunduh).
+
+## Muat ulang sendiri dan pengenal jenis foto (Q1d)
+
+Owner 2026-12-18: "Lakukan semua bertahap". Kalau bot sedang membaca foto atau
+PDF di latar belakang, halaman dimuat ulang sendiri tiap 5 detik sampai
+hasilnya muncul (tanpa skrip, memakai `meta refresh`). Foto tanpa keterangan di
+💬 Ketik perintah dibaca pengenal jenis foto bila sudah dinyalakan
+(`pengenal_jenis_foto.md`, PK1–PK4).
 
 ## Pemasangan di server (Owner)
 

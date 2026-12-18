@@ -333,6 +333,17 @@ class WebTablesTests(Base, unittest.TestCase):
         charts = zipfile.ZipFile(io.BytesIO(self.call("GET", "/grafik/excel", cookie=worker).body))
         self.assertNotIn("Piutang", charts.read("xl/workbook.xml").decode())
 
+    def test_the_page_reloads_itself_while_the_bot_works(self):
+        sid, _ = self.sign_in(OWNER)
+        self.assertNotIn('http-equiv="refresh"', self.page(sid, "/m/pesanan"))
+        page = self.login.session(sid).state.setdefault("pages", {})["pesanan"]
+        page.add("bot", "Membaca foto nota. Tunggu saja, tidak perlu kirim ulang.")
+        body = self.page(sid, "/m/pesanan")
+        self.assertIn('<meta http-equiv="refresh" content="5">', body)
+        self.assertIn("dimuat ulang sendiri", body)
+        page.add("bot", "Pratinjau nota.")
+        self.assertNotIn('http-equiv="refresh"', self.page(sid, "/m/pesanan"))
+
     def test_column_forms_send_the_chats_own_text(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertIn('href="/m/pesanan?isi=1"', self.page(sid, "/m/pesanan"))
