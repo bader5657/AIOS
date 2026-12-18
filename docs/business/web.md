@@ -212,7 +212,8 @@ Setiap grafik punya **Lihat angka** (tabel angkanya). Karyawan hanya melihat
 grafik stok. Grafik digambar di server (SVG), tanpa skrip. Angka keuangan
 pribadi, HPP dan laba tidak ada di sini.
 
-Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart. Dipasang 2026-12-18
+(WF1: KODE OK, active, grafik tampil).
 
 ## Pemasangan di server (Owner)
 
