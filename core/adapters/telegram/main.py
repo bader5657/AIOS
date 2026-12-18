@@ -67,6 +67,8 @@ from core.adapters.telegram.transfer_proof import (
     handle_transfer_proof_callback,
 )
 from core.adapters.telegram.product_stock import configured_product_stock, handle_product_stock
+from core.adapters.telegram.web_login import configured_web_login, handle_web_login, web_address
+from core.adapters.web.server import WebServer
 from core.adapters.telegram.record_edits import (
     configured_record_edits,
     handle_record_edits,
@@ -148,6 +150,9 @@ async def route_business(update, context):
     memory = getattr(context, "bot_data", {}).get("choice_memory")
     if await handle_members(update, getattr(context, "bot_data", {}).get("business_members")):
         return True
+    # Tautan masuk web AIOS (rencana W1a).
+    if await handle_web_login(update, getattr(context, "bot_data", {}).get("web_login")):
+        return True
     # Memori pilihan (M2): ingatan, lupa <kata>, ingat <kata> = <arti>.
     if await handle_choice_memory(update, memory):
         return True
@@ -225,6 +230,30 @@ async def route_photo(update, context):
     return await route_business(update, context)
 
 
+async def answer_message(update, context):
+    """True when the menu, the business chain or the Otak answered a message (chat and web)."""
+    if await handle_menu(update):
+        return True
+    router = getattr(context, "bot_data", {}).get("specialist_router")
+    if await router_user(update, router):
+        # Specialist Router (rencana R1b): one door for the Owner's and Admins' text, photos and mutasi; off unless enabled.
+        photo_kind = getattr(context, "bot_data", {}).get("photo_kind")
+        if await handle_router(update, router,
+                               lambda business_update: route_business_offering(business_update, context),
+                               lambda photo_update: handle_photo_kind(photo_update, photo_kind)):
+            return True
+    else:
+        if await route_business_offering(update, context):
+            return True
+        # A photo without a caption: the local AI names its kind first (rencana Q1); off unless enabled.
+        if await handle_photo_kind(update, getattr(context, "bot_data", {}).get("photo_kind")):
+            return True
+        brain = getattr(context, "bot_data", {}).get("admin_brain")
+        if await handle_admin_brain(update, brain, lambda command_update: route_business(command_update, context)):
+            return True
+    return False
+
+
 async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     goods = getattr(context, "bot_data", {}).get("goods_receipt")
     reader = getattr(context, "bot_data", {}).get("goods_photo_reader")
@@ -249,26 +278,8 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # single nonblocking admission slot and never delays unrelated ingestion.
     CAPTURE_DISPATCHER.submit(update)
 
-    if await handle_menu(update):
+    if await answer_message(update, context):
         return
-    router = getattr(context, "bot_data", {}).get("specialist_router")
-    if await router_user(update, router):
-        # Specialist Router (rencana R1b): one door for the Owner's and Admins' text, photos and mutasi; off unless enabled.
-        photo_kind = getattr(context, "bot_data", {}).get("photo_kind")
-        if await handle_router(update, router,
-                               lambda business_update: route_business_offering(business_update, context),
-                               lambda photo_update: handle_photo_kind(photo_update, photo_kind)):
-            return
-    else:
-        if await route_business_offering(update, context):
-            return
-        # A photo without a caption: the local AI names its kind first (rencana Q1); off unless enabled.
-        if await handle_photo_kind(update, getattr(context, "bot_data", {}).get("photo_kind")):
-            return
-        brain = getattr(context, "bot_data", {}).get("admin_brain")
-        if await handle_admin_brain(update, brain, lambda command_update: route_business(command_update, context)):
-            return
-
     ingestion = await ingest_telegram_message(update.message, context)
 
     if not ingestion.register_handoff_ready:
@@ -382,17 +393,53 @@ async def set_commands(app):
         print(f"Bot commands not set ({type(error).__name__}); /menu still works.", flush=True)
 
 
+class _WebContext:
+    def __init__(self, bot_data):
+        self.bot_data = bot_data
+
+
+async def start_web(app):
+    """The web page (rencana W1a): same handlers, same process; on with AIOS_WEB_ENABLED=1."""
+    login = app.bot_data.get("web_login")
+    if login is None:
+        return
+    context = _WebContext(app.bot_data)
+
+    async def answer_text(update, bot):
+        return await answer_message(update, context)
+
+    async def answer_press(update, bot):
+        await handle_callback(update, context)
+        return True
+
+    server = WebServer(login, answer_text, answer_press, app.bot)
+    host, port = web_address()
+    try:
+        await server.start(host, port)
+    except OSError as error:
+        print(f"Web: NOT started on {host}:{port} ({type(error).__name__})", flush=True)
+        return
+    app.bot_data["web_server"] = server
+    print(f"Web: enabled on {host}:{port}", flush=True)
+
+
+async def post_init(app):
+    await set_commands(app)
+    await start_web(app)
+
+
 def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN belum diisi di runtime.env")
 
     app = Application.builder().token(TOKEN).build()
-    app.post_init = set_commands
+    app.post_init = post_init
 
     app.bot_data["customer_registration"] = configured_registration()
     app.bot_data["goods_receipt"] = configured_goods_receipt()
     app.bot_data["goods_photo_reader"] = configured_goods_photo_reader()
     app.bot_data["business_members"] = configured_members()
+    app.bot_data["web_login"] = configured_web_login()
     app.bot_data["suppliers"] = configured_suppliers()
     app.bot_data["stock_count"] = configured_stock_count()
     app.bot_data["receipt_correction"] = configured_receipt_correction()

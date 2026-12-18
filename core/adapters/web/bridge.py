@@ -1,0 +1,153 @@
+"""Pesan web sebagai pesan Telegram (rencana W1a, docs/business/web.md).
+
+The web page reuses the bot's own handlers unchanged: a typed line becomes a private-chat
+message and a pressed button a callback query, from the signed-in person. What the handlers
+send to that person's chat lands on the page instead; a message for anyone else (for example
+the Owner told of an Admin's change) still goes out through the real bot.
+"""
+import itertools
+
+MAX_ENTRIES = 200
+MAX_FILES = 20
+
+
+class Page:
+    """The conversation shown on one session's page: text, buttons and files, oldest first."""
+
+    def __init__(self):
+        self.entries = []  # dicts: id, who ("aku"/"bot"), text, rows, file
+        self.files = {}  # file id -> (filename, bytes)
+        self._ids = itertools.count(1)
+
+    def add(self, who, text, rows=(), file=None):
+        entry = {"id": next(self._ids), "who": who, "text": text or "", "rows": rows, "file": file}
+        self.entries.append(entry)
+        del self.entries[:-MAX_ENTRIES]
+        return entry
+
+    def entry(self, entry_id):
+        return next((entry for entry in self.entries if entry["id"] == entry_id), None)
+
+    def add_file(self, filename, data, caption):
+        file_id = str(next(self._ids))
+        self.files[file_id] = (filename, data)
+        while len(self.files) > MAX_FILES:
+            del self.files[next(iter(self.files))]
+        return self.add("bot", caption or filename, file=(file_id, filename))
+
+    def clear(self):
+        self.entries.clear()
+        self.files.clear()
+
+
+def button_rows(markup):
+    """Inline buttons as ((label, callback data), ...) rows; other keyboards show nothing."""
+    rows = getattr(markup, "inline_keyboard", None) or ()
+    return tuple(tuple((str(button.text), button.callback_data) for button in row
+                       if type(getattr(button, "callback_data", None)) is str) for row in rows)
+
+
+class WebChat:
+    type = "private"
+
+    def __init__(self, chat_id):
+        self.id = chat_id
+
+
+class WebUser:
+    is_bot = False
+    first_name, last_name, username = "Web", None, None
+
+    def __init__(self, user_id):
+        self.id = user_id
+
+
+class _SentMessage:
+    def __init__(self, entry, chat):
+        self.message_id, self.chat = entry["id"], chat
+
+
+class WebBot:
+    def __init__(self, page, chat_id, real_bot):
+        self.page, self.chat_id, self.real = page, chat_id, real_bot
+
+    async def send_message(self, chat_id, text, reply_markup=None, **options):
+        if chat_id == self.chat_id:
+            return _SentMessage(self.page.add("bot", text, button_rows(reply_markup)), WebChat(chat_id))
+        if self.real is None:
+            return None
+        return await self.real.send_message(chat_id, text, reply_markup=reply_markup, **options)
+
+    async def send_document(self, chat_id, document=None, filename=None, caption=None, **options):
+        if chat_id != self.chat_id:
+            if self.real is None:
+                return None
+            return await self.real.send_document(chat_id, document=document, filename=filename,
+                                                 caption=caption, **options)
+        data = document if isinstance(document, (bytes, bytearray)) else getattr(document, "input_file_content", b"")
+        return _SentMessage(self.page.add_file(filename or "berkas", bytes(data), caption), WebChat(chat_id))
+
+
+class WebMessage:
+    """A message on the page: what the person typed, or the bot's message a button sits on."""
+
+    caption = photo = document = reply_to_message = None
+    forward_origin = sender_chat = via_bot = None
+
+    def __init__(self, bot, user, text, message_id=0):
+        self._bot, self.from_user, self.text, self.message_id = bot, user, text, message_id
+        self.chat = WebChat(user.id)
+
+    def get_bot(self):
+        return self._bot
+
+    async def reply_text(self, text, reply_markup=None, **options):
+        return await self._bot.send_message(self.chat.id, text, reply_markup=reply_markup, **options)
+
+    async def reply_document(self, document=None, filename=None, caption=None, **options):
+        return await self._bot.send_document(self.chat.id, document=document, filename=filename, caption=caption)
+
+
+class WebQuery:
+    def __init__(self, bot, user, data, entry):
+        self._bot, self.from_user, self.data, self._entry = bot, user, data, entry
+        self.message = WebMessage(bot, user, entry["text"], entry["id"])
+
+    def get_bot(self):
+        return self._bot
+
+    async def answer(self, *args, **options):
+        return True
+
+    async def edit_message_text(self, text, reply_markup=None, **options):
+        self._entry["text"], self._entry["rows"] = text, button_rows(reply_markup)
+        return True
+
+    async def edit_message_reply_markup(self, reply_markup=None, **options):
+        self._entry["rows"] = button_rows(reply_markup)
+        return True
+
+
+class WebUpdate:
+    edited_message = None
+
+    def __init__(self, user, message=None, query=None):
+        self.effective_user, self.message, self.callback_query = user, message, query
+        self.effective_chat = message.chat if message is not None else query.message.chat
+        self.effective_message = message if message is not None else query.message
+
+
+def typed(page, user_id, text, real_bot):
+    """The update for a typed line; the line shows on the page first."""
+    bot, user = WebBot(page, user_id, real_bot), WebUser(user_id)
+    entry = page.add("aku", text)
+    return WebUpdate(user, message=WebMessage(bot, user, text, entry["id"])), bot
+
+
+def pressed(page, user_id, entry_id, data, real_bot):
+    """The update for a pressed button, or None when that button is no longer on the page."""
+    entry = page.entry(entry_id)
+    if entry is None or not any(data == value for row in entry["rows"] for _, value in row):
+        return None, None
+    bot, user = WebBot(page, user_id, real_bot), WebUser(user_id)
+    return WebUpdate(user, query=WebQuery(bot, user, data, entry)), bot
