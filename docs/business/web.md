@@ -26,8 +26,35 @@ biasa (laptop dan HP). Menggantikan rencana Mini App di dalam Telegram
 - Web hanya mendengar di alamat jaringan dalam server (`AIOS_WEB_BIND`);
   wadah kecil `deploy/web/docker-compose.yml` meneruskan dari Traefik.
 
-Tahap berikutnya (setelah W1a dicoba): layar tabel dan isian untuk
-Stok, Produk, Pesanan, Keuangan, menggantikan form ketik satu per satu.
+## W1b: aplikasi web penuh
+
+Owner 2026-12-18: "Aplikasi web penuh" (bukan percakapan seperti chat).
+
+- Menu samping dengan 6 bagian dan semua menu dari 📋 Menu bot; di HP
+  menjadi menu ☰ di atas. Halaman 🏠 Ringkasan berisi kartu angka (produk,
+  bahan, pesanan berjalan, piutang, pelanggan, supplier).
+- Setiap menu punya halaman sendiri dengan 📋 Lihat, ➕ Tambah, ✏️ Ubah,
+  🗑️ Hapus (sama dengan M1b). Hasilnya muncul di halaman itu; pesan bot yang
+  berupa form punya tombol "✏️ Isi ke kotak di bawah" agar tidak perlu salin.
+- Tabel dengan kotak cari: Stok bahan, Stok barang jadi, Produk, Pesanan
+  berjalan (total, dibayar, sisa, dikirim, jatuh tempo), Pelanggan, Supplier.
+  Menu lain menampilkan jawaban Lihat yang sama dengan chat (HPP, laba, dan
+  keuangan tetap mengikuti aturan Owner/Admin di bot).
+- 🏭 Produksi dan 🛍️ Beli jadi → ➕ Tambah: tabel isian (produk, jumlah,
+  satuan, isi per ikat, harga untuk beli jadi), lalu 💾 Simpan. Isinya
+  dikirim sebagai form chat yang sama, jadi aturan dan pesannya sama.
+- 💬 Ketik perintah: kotak ketik bebas, seperti chat.
+- Tidak ada migrasi dan tidak ada setelan baru; cukup ambil kode dan restart.
+
+Tahap berikutnya: isian berkolom untuk pesanan, pembayaran, produk, dan
+keuangan, menggantikan form ketik.
+
+### Pemasangan W1b (Owner)
+
+| Kode | Langkah | Hasil yang benar |
+|---|---|---|
+| WC1 | Ambil kode terbaru dan restart | `KODE OK`, `active` |
+| WC2 | Buka alamat web (masuk lagi lewat `web` bila diminta) | menu samping dan 🏠 Ringkasan |
 
 ## Pemasangan di server (Owner)
 

@@ -377,6 +377,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.main", "core.adapters.telegram.web_login"),
                 ("core.adapters.telegram.main", "core.adapters.web.server"),
                 ("core.adapters.telegram.web_login", "core.app.web_login"),
+                ("core.adapters.telegram.web_login", "core.app.web_data"),
                 ("core.adapters.telegram.web_login", "core.app.customer_registration"),
                 ("core.adapters.telegram.web_login", "core.adapters.telegram.business_members"),
                 ("core.adapters.telegram.web_login", "core.adapters.postgres_goods_receipt"),
