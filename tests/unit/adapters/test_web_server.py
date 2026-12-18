@@ -176,6 +176,17 @@ class WebServerTests(Base, unittest.TestCase):
         self.call("POST", "/m/chat/isi", {"c": csrf, "m": entry}, sid)
         self.assertIn("&gt;Produksi:\nProduk Uji A:</textarea>".replace("&gt;", ">"), self.page(sid))
 
+    def test_a_form_from_the_bot_is_changed_in_a_column_form(self):
+        sid, csrf = self.sign_in(OWNER)
+        self.call("POST", "/m/produksi/kirim", {"c": csrf, "teks": "form%20uji"}, sid)
+        entry = re.search(r'href="/m/produksi\?ubah=(\d+)#isian"', self.page(sid, "/m/produksi")).group(1)
+        form = self.page(sid, f"/m/produksi?ubah={entry}")
+        self.assertIn('<label for="f0">Produk Uji A</label>', form)
+        self.call("POST", "/m/produksi/ubah", {"c": csrf, "m": entry, "f0": "84"}, sid)
+        self.assertEqual(self.typed[-1], "Produksi:\nProduk Uji A: 84")
+        self.call("POST", "/m/produksi/ubah", {"c": csrf, "m": "999", "f0": "84"}, sid)
+        self.assertIn("Isian itu sudah tidak ada", self.page(sid, "/m/produksi"))
+
     def test_unknown_text_messages_for_others_files_and_escaping(self):
         sid, csrf = self.sign_in(ADMIN)
         self.call("POST", "/m/chat/kirim", {"c": csrf, "teks": "halo%20aios"}, sid)
