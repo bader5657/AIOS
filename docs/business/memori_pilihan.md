@@ -1,7 +1,8 @@
 # Memori pilihan Owner (rencana M2)
 
 Status: **disetujui Owner dengan tiga keputusan** (2026-12-16). Kode M2b–M2d selesai
-(`memori_pilihan_pemasangan.md`); tabel sudah ada di server (dicek 2026-12-19).
+(`memori_pilihan_pemasangan.md`); tabel sudah ada di server (dicek 2026-12-19). Uji web 2026-12-19 lulus
+(`ingatan`, `ingat ... = ...` dengan Ya, `lupa ...`). M2 selesai.
 Kode dikerjakan di proyek Admin usaha dan Keuangan di Duet (lihat bagian "Keputusan").
 
 ## Masalahnya

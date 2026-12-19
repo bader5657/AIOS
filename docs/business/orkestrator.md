@@ -1,6 +1,6 @@
 # Specialist Router di AIOS Brain (rencana R1)
 
-Status: R1a diputuskan Owner (2026-12-17). **R1b: kode selesai, menyala di server** (dicek 2026-12-19: `Specialist router: enabled`); uji lewat web (halaman 💬 Ketik) berikutnya. Lihat "Cara kerja R1b" di bawah.
+Status: R1a diputuskan Owner (2026-12-17). **R1b: kode selesai, menyala di server** (dicek 2026-12-19: `Specialist router: enabled`); diuji lewat web 2026-12-19 dan lulus. Keuangan sudah ikut sebagai agent kedua (R1d). R1e menunggu keputusan Owner. Lihat "Cara kerja R1b" di bawah.
 
 Konsep ini sudah ada di `docs/AIOS_ARCHITECTURE_v1.md` sebagai **Specialist Router**, bagian dari
 **AIOS Brain** (bersama Chief of Staff, Advisor, Decision Engine). Perilaku Brain di
