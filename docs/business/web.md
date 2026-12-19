@@ -319,3 +319,12 @@ Owner 2026-12-19: "Lakukan semua bertahap" (usulan baru: riwayat perubahan di we
   sudah memuat 💳 Tagihan jatuh tempo.
 
 Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
+
+## R1e-1: "biasanya" (Ingatan M3)
+
+- Ringkasan, tabel 🚨 Stok bahan menipis: kolom **Biasanya dari** (supplier
+  yang paling sering mengirim bahan itu).
+- ➕ Tambah pembayaran: pilihan pesanan menyebut **biasanya tunai/transfer**
+  untuk pelanggan itu.
+- Dihitung dari catatan, tidak disimpan (`memori_pilihan.md`, "M3"). Tanpa
+  migrasi. Pemasangan: ambil kode terbaru lalu restart.

@@ -137,10 +137,15 @@ class WebData:
                 if rows:
                     tables.append(Table("⏰ Tagihan lewat jatuh tempo", ("Nomor", "Pelanggan", "Sisa", "Lewat"), rows,
                                         numeric=(2, 3), note=f"{len(late)} pesanan." if len(late) > 10 else None))
-            low = [(name, quantity_text(stock, unit), quantity_text(minimum, unit))
-                   for _, name, unit, stock, minimum in tx.minimums() if stock <= minimum]
+            found = [row for row in tx.minimums() if row[3] <= row[4]]
+            usual = tx.usual_suppliers() if found else {}  # R1e-1 (Ingatan M3)
+            low = [(name, quantity_text(stock, unit), quantity_text(minimum, unit), usual.get(material, "-"))
+                   for material, name, unit, stock, minimum in found]
             if low:
-                tables.append(Table("🚨 Stok bahan menipis", ("Bahan", "Stok", "Batas"), low, numeric=(1, 2)))
+                tables.append(Table("🚨 Stok bahan menipis", ("Bahan", "Stok", "Batas", "Biasanya dari"), low,
+                                    numeric=(1, 2), note="Biasanya dari: supplier yang paling sering mengirim "
+                                                         "bahan itu (paling sedikit 2 surat jalan)."
+                                    if usual else None))
         return tables
 
     def charts(self, money=True):
@@ -298,8 +303,11 @@ class WebData:
                 if not tx.sales_ready():
                     return None
                 orders = [row for row in tx.sales_summaries(limit=None) if row["paid"] < row["total"]]
-                return {"orders": [(row["number"], f"{row['number']} · {row['customer']} ({row['city']}) · sisa "
-                                    f"{rupiah(row['total'] - row['paid'])}") for row in orders]}
+                usual = tx.usual_payment_methods() if orders else {}  # R1e-1 (Ingatan M3)
+                return {"orders": [(row["number"], f"{row['number']} · {row['customer']} ({row['city']})"
+                                    + (f" · biasanya {usual[row['customer_id']]}" if row["customer_id"] in usual
+                                       else "") + f" · sisa {rupiah(row['total'] - row['paid'])}")
+                                   for row in orders]}
             if key == "uang":
                 if not tx.finance_ready():
                     return None
