@@ -13,6 +13,7 @@ pengaturan baru di `runtime.env`.
 > Di HP ada menu bawah (Ringkasan, Grafik, Ketik, Menu); ☰ Menu berisi semua halaman (W9).
 > Menu **🕘 Riwayat** (W10) berisi catatan 30 hari terakhir: barang masuk, PO, pesanan,
 > pembayaran, dan catatan uang (catatan uang hanya untuk Owner).
+> "Biasanya" (R1e-1): supplier biasa di tabel Stok bahan menipis, cara bayar biasa di isian pembayaran.
 
 ## Cara membuka
 

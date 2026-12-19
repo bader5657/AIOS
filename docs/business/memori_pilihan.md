@@ -80,3 +80,24 @@ Tidak disimpan:
    nama saja, tanpa nominal dan rekening?
 3. Setuju kode ini dikerjakan di proyek Admin usaha dan Keuangan di
    Duet, dengan syarat yang sama seperti sebelumnya?
+
+## M3: "biasanya" dari catatan (R1e-1, Owner 2026-12-19)
+
+Bagian dari rancangan Ingatan yang lengkap (lapis M2, M3, M4 dan hubungannya
+dengan semua agent): `ingatan.md`.
+
+Owner 2026-12-19 menyetujui R1e (`orkestrator.md`). M3 adalah ingatan untuk
+pilihan yang sering diulang. Supaya tetap sesuai keputusan M2 (bot tidak
+mengingat sendiri), M3 **tidak menyimpan apa pun**: "biasanya" dihitung
+langsung dari catatan yang sudah disimpan Owner atau Admin.
+
+- **Supplier biasa untuk bahan:** supplier yang paling sering mengirim bahan
+  itu (paling sedikit 2 surat jalan, surat jalan batal tidak dihitung).
+  Tampil di Ringkasan web, tabel 🚨 Stok bahan menipis, kolom "Biasanya dari".
+- **Cara bayar biasa pelanggan:** tunai atau transfer yang paling sering
+  dipakai pelanggan itu (paling sedikit 2 pembayaran, yang batal tidak
+  dihitung). Tampil di isian ➕ Tambah pembayaran, di pilihan pesanan:
+  "biasanya transfer".
+- Hanya petunjuk. Tidak ada yang terisi atau tersimpan sendiri; Owner tetap
+  memilih dan menekan simpan seperti biasa.
+- Tidak ada nominal, rekening, alamat, atau nomor telepon. Tanpa migrasi.

@@ -72,6 +72,13 @@ class FakeTx:
         return [("w1", "Kas Uji", "BUSINESS", 0, date(2026, 12, 1), None), ("w2", "Bank Uji", "BUSINESS", 0,
                                                                             date(2026, 12, 1), None)]
 
+    # R1e-1 (Ingatan M3): "biasanya", read from the records.
+    def usual_suppliers(self):
+        return {"m1": "Supplier Uji"}
+
+    def usual_payment_methods(self):
+        return {"c": "transfer"}
+
     # Riwayat (catatan 30 hari terakhir).
     def recent_receipts(self, limit):
         return [("r1", "Supplier Uji", "SJ-1", date(2026, 12, 10), datetime(2026, 12, 10, 3, tzinfo=timezone.utc), 2),
@@ -125,7 +132,7 @@ class WebDataTests(unittest.TestCase):
     def test_attention(self):
         late, low = self.data.attention()
         self.assertEqual(late.rows, [("P-2", "Toko Uji (Kota Uji)", "Rp60.000", "10 hari")])
-        self.assertEqual(low.rows, [("Bahan Uji", "12,5 kg", "20 kg")])
+        self.assertEqual(low.rows, [("Bahan Uji", "12,5 kg", "20 kg", "Supplier Uji")])
         (only_stock,) = self.data.attention(money=False)
         self.assertEqual(only_stock.title, low.title)
 
@@ -211,6 +218,22 @@ class WebFormTests2(unittest.TestCase):
         self.assertIsNone(self.text("produk", {"nama": "Produk Uji D", "beli": "3.000", "sambungan": "palsu"})[1])
         self.assertIn("Sambungan: \n", self.text("produk", {"nama": "Produk Uji D", "beli": "3.000",
                                                             "sambungan": "palsu"})[0])
+
+
+class WebUsualTests(unittest.TestCase):
+    def setUp(self):
+        self.data = WebData(transactions, today=lambda: date(2026, 12, 18))
+
+    def test_low_stock_shows_the_usual_supplier(self):
+        low = [table for table in self.data.attention() if "Stok bahan menipis" in table.title][0]
+        self.assertEqual(low.columns, ("Bahan", "Stok", "Batas", "Biasanya dari"))
+        self.assertEqual(low.rows[0][0], "Bahan Uji")
+        self.assertEqual(low.rows[0][3], "Supplier Uji")
+        self.assertIn("paling sedikit 2 surat jalan", low.note)
+
+    def test_the_payment_form_shows_the_usual_way_to_pay(self):
+        (order,) = self.data.form_options("bayar")["orders"]
+        self.assertEqual(order[1], "P-2 · Toko Uji (Kota Uji) · biasanya transfer · sisa Rp60.000")
 
 
 class WebHistoryTests(unittest.TestCase):

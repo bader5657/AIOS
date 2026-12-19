@@ -1017,6 +1017,18 @@ class _Transaction:
 
     # Stok menipis (migration 0017, docs/business/stok_menipis.md).
 
+    def usual_suppliers(self):
+        """{material_id: supplier}: the supplier that delivered each material most often (live posted delivery
+        notes, at least USUAL_TIMES), the latest first on a tie. Read from the records; nothing is stored."""
+        return dict(self.connection.execute(
+            f"""SELECT DISTINCT ON (i.material_id) i.material_id, r.supplier_name
+               FROM material_receipt_items i JOIN material_receipts r USING (receipt_id)
+               WHERE r.status = 'POSTED' AND i.material_id IS NOT NULL
+                 AND btrim(COALESCE(r.supplier_name, '')) <> ''{self._live()}
+               GROUP BY i.material_id, r.supplier_name HAVING count(DISTINCT r.receipt_id) >= %s
+               ORDER BY i.material_id, count(DISTINCT r.receipt_id) DESC, max(r.received_at) DESC""",
+            (self.USUAL_TIMES,)).fetchall())
+
     def minimums(self):
         """(material_id, name, unit, stock, minimum) of every active material with a minimum."""
         return self.connection.execute(
@@ -1368,6 +1380,19 @@ class _Transaction:
             f"{self._live_payment()} ORDER BY created_at",
             (order_id,),
         ).fetchall()
+
+    USUAL_TIMES = 2  # R1e-1 (Ingatan M3): "biasanya" only for a choice made at least twice.
+
+    def usual_payment_methods(self):
+        """{customer_id: method}: the way each customer pays most often (live payments on live orders, at least
+        USUAL_TIMES), the latest first on a tie. Read from the records; nothing is stored (R1e-1)."""
+        return dict(self.connection.execute(
+            f"""SELECT DISTINCT ON (o.customer_id) o.customer_id, p.method
+               FROM sales_payments p JOIN sales_orders o USING (order_id)
+               WHERE o.cancelled_at IS NULL{self._live_payment()}
+               GROUP BY o.customer_id, p.method HAVING count(*) >= %s
+               ORDER BY o.customer_id, count(*) DESC, max(p.paid_on) DESC""",
+            (self.USUAL_TIMES,)).fetchall())
 
     def recent_sales_payments(self, limit):
         """Live payments on live orders, newest first: (payment_id, order_number, customer, amount, method,
