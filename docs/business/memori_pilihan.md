@@ -83,6 +83,9 @@ Tidak disimpan:
 
 ## M3: "biasanya" dari catatan (R1e-1, Owner 2026-12-19)
 
+Bagian dari rancangan Ingatan yang lengkap (lapis M2, M3, M4 dan hubungannya
+dengan semua agent): `ingatan.md`.
+
 Owner 2026-12-19 menyetujui R1e (`orkestrator.md`). M3 adalah ingatan untuk
 pilihan yang sering diulang. Supaya tetap sesuai keputusan M2 (bot tidak
 mengingat sendiri), M3 **tidak menyimpan apa pun**: "biasanya" dihitung
