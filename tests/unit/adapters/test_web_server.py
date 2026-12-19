@@ -361,6 +361,35 @@ class WebTablesTests(Base, unittest.TestCase):
         charts = zipfile.ZipFile(io.BytesIO(self.call("GET", "/grafik/excel", cookie=worker).body))
         self.assertNotIn("Piutang", charts.read("xl/workbook.xml").decode())
 
+    def test_the_history_page(self):
+        import io
+        import zipfile
+        from datetime import date
+        self.server.data._today = lambda: date(2026, 12, 18)
+        sid, _ = self.sign_in(OWNER)
+        self.assertIn('href="/riwayat"', self.page(sid, "/"))
+        self.assertIn('href="/riwayat"', self.page(sid, "/menu"))
+        body = self.page(sid, "/riwayat")
+        self.assertIn("🕘 Riwayat", body)
+        self.assertIn("Kas Uji → Bank Uji", body)
+        self.assertIn('href="/riwayat/excel"', body)
+        body = self.page(sid, "/riwayat?cari=supplier")
+        self.assertIn("SJ-1", body)
+        self.assertNotIn("Toko Uji (Kota Uji)", body)
+        found = self.call("GET", "/riwayat/excel?cari=supplier", cookie=sid)
+        self.assertIn("aios-riwayat-", dict(found.headers)["Content-Disposition"])
+        sheet = zipfile.ZipFile(io.BytesIO(found.body)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn("<v>250000</v>", sheet)
+        self.assertNotIn("Toko Uji", sheet)
+        admin, _ = self.sign_in(ADMIN)
+        body = self.page(admin, "/riwayat")
+        self.assertIn("P-2 · Toko Uji", body)
+        self.assertNotIn("Kas Uji", body)  # Catatan uang: Owner only.
+        worker, _ = self.sign_in(WORKER)
+        self.assertNotIn('href="/riwayat"', self.page(worker, "/"))
+        self.assertEqual(self.call("GET", "/riwayat", cookie=worker).status, 404)
+        self.assertEqual(self.call("GET", "/riwayat/excel", cookie=worker).status, 404)
+
     def test_the_page_reloads_itself_while_the_bot_works(self):
         sid, _ = self.sign_in(OWNER)
         self.assertNotIn('http-equiv="refresh"', self.page(sid, "/m/pesanan"))

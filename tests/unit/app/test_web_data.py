@@ -1,8 +1,9 @@
 import unittest
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
+from core.app.goods_receipt_form import rupiah
 from core.app.web_data import WebData
 
 OWNER = 101
@@ -70,6 +71,25 @@ class FakeTx:
     def finance_wallets(self, include_closed=False):
         return [("w1", "Kas Uji", "BUSINESS", 0, date(2026, 12, 1), None), ("w2", "Bank Uji", "BUSINESS", 0,
                                                                             date(2026, 12, 1), None)]
+
+    # Riwayat (catatan 30 hari terakhir).
+    def recent_receipts(self, limit):
+        return [("r1", "Supplier Uji", "SJ-1", date(2026, 12, 10), datetime(2026, 12, 10, 3, tzinfo=timezone.utc), 2),
+                ("r0", "Supplier Uji", "SJ-0", date(2026, 10, 1), datetime(2026, 10, 1, tzinfo=timezone.utc), 1)]
+
+    def orders_ready(self):
+        return True
+
+    def recent_orders(self, limit, prefix=None):
+        return [("o1", "Supplier Uji", None, date(2026, 12, 12), datetime(2026, 12, 12, tzinfo=timezone.utc), 1,
+                 Decimal("250000"), True)]
+
+    def recent_sales_payments(self, limit):
+        return [("pay", "P-2", "Toko Uji", 40000, "transfer", date(2026, 12, 15))]
+
+    def finance_entries(self, wallet_ids, limit):
+        return [(7, "pindah", Decimal("10000"), date(2026, 12, 16), "w1", "w2", None, None, "setor"),
+                (6, "keluar", Decimal("5000"), date(2026, 12, 14), "w1", None, "usaha", "listrik", None)]
 
 
 @contextmanager
@@ -191,6 +211,36 @@ class WebFormTests2(unittest.TestCase):
         self.assertIsNone(self.text("produk", {"nama": "Produk Uji D", "beli": "3.000", "sambungan": "palsu"})[1])
         self.assertIn("Sambungan: \n", self.text("produk", {"nama": "Produk Uji D", "beli": "3.000",
                                                             "sambungan": "palsu"})[0])
+
+
+class WebHistoryTests(unittest.TestCase):
+    def setUp(self):
+        self.data = WebData(transactions, today=lambda: date(2026, 12, 18))
+
+    def test_the_last_30_days_newest_first(self):
+        table = self.data.history(owner=True)
+        self.assertEqual(table.columns, ("Tanggal", "Jenis", "Keterangan", "Nilai"))
+        self.assertEqual([row[0] for row in table.rows],
+                         ["16-12-2026", "15-12-2026", "14-12-2026", "12-12-2026", "10-12-2026", "01-12-2026"])
+        self.assertEqual(table.rows[0], ("16-12-2026", "💵 Pindah dompet", "#7 · Kas Uji → Bank Uji · setor",
+                                         rupiah(10000)))
+        self.assertEqual(table.rows[1], ("15-12-2026", "💰 Pembayaran", "P-2 · Toko Uji · transfer", rupiah(40000)))
+        self.assertEqual(table.rows[2][2], "#6 · listrik · Kas Uji")
+        self.assertEqual(table.rows[3], ("12-12-2026", "📝 PO", "Supplier Uji · PO - · 1 baris", rupiah(250000)))
+        self.assertEqual(table.rows[4], ("10-12-2026", "🚚 Barang masuk", "Supplier Uji · surat jalan SJ-1 · 2 baris",
+                                         ""))
+        self.assertEqual(table.rows[5][1:], ("🛒 Pesanan", "P-2 · Toko Uji (Kota Uji)", rupiah(100000)))
+        # P-1 (1 Nov) and SJ-0 (1 Oct) are older than 30 days.
+        self.assertNotIn("P-1", str(table.rows))
+        header, cells = table.sheet
+        self.assertEqual(cells[0], (date(2026, 12, 16), "Pindah dompet", "#7 · Kas Uji → Bank Uji · setor",
+                                    Decimal("10000")))
+        self.assertIsNone(cells[4][3])
+
+    def test_money_records_are_for_the_owner(self):
+        kinds = [row[1] for row in self.data.history(owner=False).rows]
+        self.assertNotIn("💵 Pindah dompet", kinds)
+        self.assertIn("💰 Pembayaran", kinds)
 
 
 class WebChartTests(unittest.TestCase):
