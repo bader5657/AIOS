@@ -57,3 +57,32 @@ class WebFormsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NotFormsTests(unittest.TestCase):
+    def test_lists_and_how_tos_are_not_forms(self):
+        from core.adapters.web.forms import parse
+        memories = ('🧠 Ingatan bot (1):\n1. "Kata Uji" → "Kata Benar" · ejaan · 01-12-2026 · dipakai 0x\n\n'
+                    "Menghapus satu (Owner): lupa <kata>")
+        how = ("📝 Caranya:\n1. Ketik perintah: catat pelanggan. 2. Bot menampilkan form.\n"
+               "3. Isi data: nama dan kota.")
+        steps = "Cara mengisi barang masuk:\nSupplier: nama supplier\nBarang: bahan; jumlah"
+        check = "Periksa data pelanggan:\nNama: Toko Uji\nKota: Kota Uji"
+        for text in (memories, how, steps, check):
+            self.assertIsNone(parse(text), text)
+        self.assertIsNotNone(parse("Masukkan data pelanggan:\n\nNama:\nAlamat:\nKota:"))
+        self.assertIsNotNone(parse("Pesanan:\nPelanggan: Toko Uji\nBarang:\nProduk Uji A; 10"))
+
+
+class WebMessageNumberTests(unittest.TestCase):
+    def test_web_messages_are_always_newer_than_telegram_ones(self):
+        from core.adapters.web.bridge import Page, typed
+        first, second = Page(), Page()
+        one, _ = typed(first, 7, "catat pelanggan", None)
+        two, _ = typed(second, 7, "catat pelanggan", None)  # Another page starts again at entry 1.
+        three, _ = typed(first, 7, "batal", None)
+        numbers = [update.message.message_id for update in (one, two, three)]
+        self.assertEqual(numbers, sorted(set(numbers)))
+        self.assertGreater(numbers[0], 10 ** 9)  # Telegram's own ids in a chat are far below this.
+        self.assertLess(numbers[-1], 2 ** 63)
+        self.assertEqual(first.entries[0]["id"], 1)  # The page's buttons keep their small ids.

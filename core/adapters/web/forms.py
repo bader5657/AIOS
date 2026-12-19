@@ -9,6 +9,8 @@ import re
 
 MAX_ROWS = 300
 EXTRA_ROWS = 3
+NUMBERED = re.compile(r"\s*\d+[.)]\s")
+NOT_FORM_HEADINGS = ("cara ", "periksa ", "perintah ", "saya ingat", "bagaimana")
 MAX_COLUMNS = 6
 MAX_VALUE = 300
 SECTION_NAMES = frozenset({"barang", "bahan", "kerja"})
@@ -23,8 +25,10 @@ def parse(text):
     """(heading, items) of a bot form, or None. items: ("field", label, value), ("section", label, rows)
     with rows as lists of cells, or ("text", line) kept as it is."""
     lines = [line.rstrip() for line in (text or "").splitlines() if line.strip()]
-    if len(lines) < 2 or not lines[0].endswith(":") or ";" in lines[0]:
+    if len(lines) < 2 or not lines[0].endswith(":") or ";" in lines[0] or not _form_heading(lines[0]):
         return None
+    if any(NUMBERED.match(line) for line in lines[1:]):
+        return None  # A numbered list is steps or a list to read, not a form.
     items, section = [], None
     for number, line in enumerate(lines[1:], start=1):
         label, separator, value = line.partition(":")
@@ -47,6 +51,14 @@ def parse(text):
     if not any(item[0] in ("field", "section") for item in items):
         return None
     return lines[0], items
+
+
+def _form_heading(line):
+    """A form starts with plain words ("Pesanan:", "Produk:", "Masukkan data pelanggan:"); a list, a how-to or a
+    check starts with an emoji or with words like Cara / Periksa (the Owner saw an edit button on them)."""
+    words = line.strip()
+    return (len(words) <= 40 and words[0].isalpha()
+            and not words.casefold().startswith(NOT_FORM_HEADINGS))
 
 
 def columns(item):
