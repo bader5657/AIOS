@@ -318,7 +318,8 @@ Owner 2026-12-19: "Lakukan semua bertahap" (usulan baru: riwayat perubahan di we
 - Pengingat tagihan tidak dibuat baru: rekap pagi pukul 08.00 di Telegram
   sudah memuat 💳 Tagihan jatuh tempo.
 
-Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart. Dipasang
+2026-12-19 (RW2): riwayat tampil.
 
 ## R1e-1: "biasanya" (Ingatan M3)
 
