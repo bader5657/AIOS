@@ -141,6 +141,23 @@ sekarang hanya laporan (W2), jadi uji dilakukan di web.
 | PK3 | Cadangkan `runtime.env`, tambah `AIOS_PHOTO_CLASSIFIER_ENABLED=1` (`sudo tee -a`), restart | `Photo kind (uncaptioned photos): enabled (local AI only)` di journal |
 | PK4 | Di web, 💬 Ketik perintah: unggah foto surat jalan, nota, PO, dan bukti transfer tanpa keterangan, satu per satu | setiap foto ditebak dengan Ya / Ubah / Batal; setelah Ya, pembaca yang benar berjalan |
 
+Hasil uji Owner 2026-12-18: PK1–PK3 lulus. Foto surat jalan tanpa keterangan
+ditebak benar ("tertulis SURAT JALAN"). PDF e-Statement tanpa keterangan
+belum terbaca, karena pengenal hanya melihat foto. Itu diperbaiki di Q1e.
+
+**Q1e (web):** berkas tanpa keterangan yang tidak dibaca siapa pun (PDF, atau
+foto bila pengenal mati atau tidak yakin) disimpan sementara di memori web,
+satu per halaman, paling lama 30 menit. Bot lalu bertanya "Berkas ini apa?"
+dengan tombol:
+- PDF: 🏦 Impor e-Statement BCA, Surat jalan, Nota penjualan, PO, Daftar produk.
+- Foto: Surat jalan, Nota penjualan, PO, Bukti transfer, Daftar produk.
+- Keduanya juga punya tombol Batal.
+
+Tombol yang ditekan mengirim berkas yang sama ke pembacanya, dengan keterangan
+yang cocok (misalnya `impor bca`). Berkas tidak perlu dikirim ulang. Pembaca
+tetap memeriksa akses dan menampilkan pratinjau. Kalau keterangan diisi tetapi
+tidak dikenali, pesannya tetap meminta keterangan yang benar.
+
 Mematikan lagi: hapus baris itu dari `runtime.env` (atau ubah jadi `=0`),
 lalu restart.
 

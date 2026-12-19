@@ -12,6 +12,7 @@ aios.<domain> here. Pages are rendered on the server: no JavaScript, nothing fro
 import asyncio
 import html
 import re
+import time
 from datetime import date
 from email import policy
 from email.parser import BytesParser
@@ -51,6 +52,15 @@ PAGE_CAPTIONS = {"barang_masuk": "catat barang masuk", "po": "catat po", "pesana
 BAD_UPLOAD = "Berkas tidak bisa dibaca: kirim foto JPG atau PNG, atau PDF, paling besar 20 MB."
 UNREAD_UPLOAD = ("Berkas diterima tetapi tidak ada yang membacanya. Isi keterangan, mis. catat barang masuk, "
                  "baca nota, bukti transfer, impor bca, atau baca produk.")
+# Rencana Q1e: a file nobody read is kept a while and the page asks what it is, so it need not be sent again.
+CHOOSE_UPLOAD = "📎 Berkas {name} belum terbaca. Berkas ini apa? Pilih di bawah, tidak perlu kirim ulang."
+HELD_SECONDS = 30 * 60
+HOLD_PREFIX = "web-jenis:"
+PDF_CHOICES = (("🏦 Impor e-Statement BCA", "impor bca"), ("🚚 Surat jalan (barang masuk)", "catat barang masuk"),
+               ("🧾 Nota penjualan", "baca nota"), ("📝 PO", "catat po"), ("🏷️ Daftar produk", "baca produk"))
+PICTURE_CHOICES = (("🚚 Surat jalan (barang masuk)", "catat barang masuk"), ("🧾 Nota penjualan", "baca nota"),
+                   ("📝 PO", "catat po"), ("💸 Bukti transfer", "bukti transfer"), ("🏷️ Daftar produk", "baca produk"))
+HELD_GONE = "Berkas itu sudah tidak disimpan. Kirim lagi, dengan keterangan bila perlu."
 # Karyawan see the stock pages only (the handlers check every action again).
 KARYAWAN_KEYS = frozenset({"bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian", CHAT})
 ACCOUNT = "/akun"
@@ -397,6 +407,8 @@ class WebServer:
             page.add("bot", FAILURE)
 
     async def _pressed(self, session, page, entry_id, data):
+        if data.startswith(HOLD_PREFIX):
+            return await self._chosen(session, page, entry_id, data)
         update, bot = pressed(page, session.user_id, entry_id, data, self.real_bot)
         if update is None:
             page.add("bot", "Tombol itu sudah tidak berlaku. Muat ulang halaman ini.")
@@ -417,6 +429,41 @@ class WebServer:
             return
         name = re.sub(r"[^\w .()-]", "", name or "")[:80] or "berkas" + kind[1]
         update, bot = uploaded(page, session.user_id, WebFile(data, name, kind[0]), caption, self.real_bot)
+        try:
+            if not await self.answer_text(update, bot):
+                self._hold(page, name, data, kind[0], caption)
+        except Exception:
+            page.add("bot", FAILURE)
+
+    @staticmethod
+    def _hold(page, name, data, mime, caption):
+        """Keep a file nobody read (one per page, in memory, 30 minutes) and ask what it is."""
+        if caption.strip():
+            page.add("bot", UNREAD_UPLOAD)
+            return
+        choices = PDF_CHOICES if mime == "application/pdf" else PICTURE_CHOICES
+        rows = tuple(((label, f"{HOLD_PREFIX}{index}"),) for index, (label, _) in enumerate(choices))
+        entry = page.add("bot", CHOOSE_UPLOAD.format(name=name), rows + ((("❌ Batal", HOLD_PREFIX + "x"),),))
+        page.held = {"entry": entry["id"], "name": name, "data": data, "mime": mime, "at": time.monotonic()}
+
+    async def _chosen(self, session, page, entry_id, data):
+        held = getattr(page, "held", None)
+        entry = page.entry(entry_id)
+        if (held is None or held["entry"] != entry_id or entry is None
+                or time.monotonic() - held["at"] > HELD_SECONDS
+                or not any(data == value for row in entry["rows"] for _, value in row)):
+            page.add("bot", HELD_GONE)
+            return
+        page.held = None
+        entry["rows"] = ()
+        if data == HOLD_PREFIX + "x":
+            page.add("aku", "▶ ❌ Batal")
+            page.add("bot", "Dibatalkan. Berkas tidak dibaca dan tidak dicatat.")
+            return
+        choices = PDF_CHOICES if held["mime"] == "application/pdf" else PICTURE_CHOICES
+        _, caption = choices[int(data[len(HOLD_PREFIX):])]
+        update, bot = uploaded(page, session.user_id, WebFile(held["data"], held["name"], held["mime"]), caption,
+                               self.real_bot)
         try:
             if not await self.answer_text(update, bot):
                 page.add("bot", UNREAD_UPLOAD)
