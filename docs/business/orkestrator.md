@@ -1,6 +1,6 @@
 # Specialist Router di AIOS Brain (rencana R1)
 
-Status: R1a diputuskan Owner (2026-12-17). **R1b: kode selesai, menyala di server** (dicek 2026-12-19: `Specialist router: enabled`); diuji lewat web 2026-12-19 dan lulus. Keuangan sudah ikut sebagai agent kedua (R1d). R1e: usulan ditulis 2026-12-19 (lihat "Usulan R1e"), menunggu jawaban Owner. Lihat "Cara kerja R1b" di bawah.
+Status: R1a diputuskan Owner (2026-12-17). **R1b: kode selesai, menyala di server** (dicek 2026-12-19: `Specialist router: enabled`); diuji lewat web 2026-12-19 dan lulus. Keuangan sudah ikut sebagai agent kedua (R1d). R1e: usulan 2026-12-19 ditarik (lihat "Usulan R1e"); belum ada pekerjaan baru. Lihat "Cara kerja R1b" di bawah.
 
 Konsep ini sudah ada di `docs/AIOS_ARCHITECTURE_v1.md` sebagai **Specialist Router**, bagian dari
 **AIOS Brain** (bersama Chief of Staff, Advisor, Decision Engine). Perilaku Brain di
@@ -180,17 +180,23 @@ cd /opt/aios-src && sudo env PYTHONDONTWRITEBYTECODE=1 /opt/aios/runtime/venv/bi
 Jawaban datang dari AI, jadi sesekali satu kasus bisa berbeda; ulangi sekali sebelum menyimpulkan.
 Tanpa Admin aktif, U7 dan U8 tertulis `LEWAT`.
 
-## Usulan R1e (2026-12-19)
+## Usulan R1e (2026-12-19, ditarik)
 
-R1d sudah berjalan: Admin usaha dan Keuangan lewat satu pintu, diuji Owner
-lewat web. Usulan untuk tiga agent sisanya, satu per satu:
+Usulan R1e yang ditulis 2026-12-19 ditarik. Setelah dicek ulang terhadap
+repo, dua butirnya tidak sesuai keputusan Owner yang sudah tercatat:
 
-| Agent | Usulan | Data yang dipakai | Pertanyaan untuk Owner |
-|---|---|---|---|
-| Ingatan | Lanjutkan M2: selain pilihan kata, ingat juga pilihan yang sering diulang (misalnya supplier biasa untuk bahan tertentu, cara bayar biasa pelanggan). Usulan menyebut "biasanya …", Owner tetap menekan Ya | Catatan di server sendiri | 1. Setuju Ingatan diperluas begini? |
-| Penasihat usaha | Pertanyaan seperti "produk mana yang paling laku?" atau "pelanggan mana yang telat bayar?" dijawab dari angka yang dihitung kode AIOS. AI lokal di server hanya merangkai kalimat. Tidak ada angka yang dikirim ke AI luar | Laporan yang sudah ada (penjualan, piutang, stok, keuangan usaha) | 2. Setuju Penasihat dijalankan dengan AI lokal saja? |
-| Pengarah | Menyusun urutan kerja harian dari data (misalnya: tagihan yang perlu ditagih, bahan yang perlu dibeli, pesanan yang perlu dikirim) dan menampilkannya di web | Data yang sama dengan Ringkasan | 3. Pengarah dibuat sekarang (rancangan PR #423), atau ditunda? |
+- **Ingatan.** Usulan memperluas ingatan ke pilihan yang sering diulang
+  (supplier biasa, cara bayar biasa). Keputusan M2 (`memori_pilihan.md`,
+  2026-12-16): ingatan hanya untuk ejaan dan nama, hanya bila Owner menekan
+  Ya, dan "Ingatan sebagai proyek terpisah: nanti". M3 disebut di keputusan
+  R1b nomor 9, tetapi belum didefinisikan di dokumen mana pun.
+- **Penasihat.** Usulan menjalankan semua saran dengan AI lokal saja.
+  Keputusan R1b nomor 4 dan 5 (2026-12-17): kalimat biasa ke Claude dulu,
+  AI lokal sebagai cadangan; kalimat soal uang hanya AI lokal; saran usaha
+  dulu, pertanyaan umum nanti. Penasihat keuangan (K5, `keuangan.md`): angka
+  dihitung kode AIOS, AI lokal hanya menjelaskan; K5 "diputuskan kemudian".
+- **Pengarah.** Rancangan PR #423 (pesan diarahkan ke Admin usaha atau
+  Keuangan) sudah dikerjakan oleh Specialist Router R1b. Usulan "urutan kerja
+  harian" lebih dekat ke Planner di `AIOS_ARCHITECTURE_v1.md`, bukan Pengarah.
 
-Urutan yang diusulkan bila semua disetujui: Ingatan dulu (paling kecil), lalu
-Penasihat, lalu Pengarah. Batas keamanan di atas tetap berlaku: tidak ada
-perubahan data tanpa tombol Ya dari Owner atau Admin.
+Tidak ada pekerjaan R1e yang dimulai. Langkah berikut ditentukan Owner.
