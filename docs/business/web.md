@@ -301,3 +301,21 @@ Nilai `<domain>` dan alamat gateway diberikan di chat saat pemasangan.
 Kembali ke semula: `docker compose -p aios-web ... down`, hapus tiga baris
 `AIOS_WEB_*` dari `runtime.env`, restart `aios`. Bot Telegram tidak
 terpengaruh.
+
+## W10: 🕘 Riwayat
+
+Owner 2026-12-19: "Lakukan semua bertahap" (usulan baru: riwayat perubahan di web).
+
+- Menu samping **🕘 Riwayat** (juga di ☰ Menu, bagian Laporan) berisi catatan
+  30 hari terakhir dalam satu tabel, yang terbaru di atas: 🚚 barang masuk,
+  📝 PO, 🛒 pesanan, 💰 pembayaran, dan 💵 catatan uang.
+- Kolom: Tanggal, Jenis, Keterangan, Nilai. Tanggal adalah tanggal di
+  dokumennya (tanggal surat jalan, PO, pesanan, bayar, atau catatan uang).
+- Ada **Cari** dan **📥 Unduh Excel** (yang dicari saja bila Cari diisi).
+- Catatan yang dibatalkan tidak ditampilkan.
+- Catatan uang hanya terlihat oleh Owner. Admin melihat yang lain. Karyawan
+  tidak melihat halaman ini.
+- Pengingat tagihan tidak dibuat baru: rekap pagi pukul 08.00 di Telegram
+  sudah memuat 💳 Tagihan jatuh tempo.
+
+Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.

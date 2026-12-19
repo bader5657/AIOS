@@ -11,6 +11,8 @@ pengaturan baru di `runtime.env`.
 > piutang per pelanggan, dan stok bahan dibanding batas.
 > Setiap tabel web dan halaman Grafik punya tombol **📥 Unduh Excel** (W8).
 > Di HP ada menu bawah (Ringkasan, Grafik, Ketik, Menu); ☰ Menu berisi semua halaman (W9).
+> Menu **🕘 Riwayat** (W10) berisi catatan 30 hari terakhir: barang masuk, PO, pesanan,
+> pembayaran, dan catatan uang (catatan uang hanya untuk Owner).
 
 ## Cara membuka
 

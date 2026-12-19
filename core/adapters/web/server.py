@@ -66,6 +66,7 @@ KARYAWAN_KEYS = frozenset({"bahan", "barang", "produksi", "beli_jadi", "batas", 
 ACCOUNT = "/akun"
 PEOPLE = "/pengguna"
 CHARTS = "/grafik"  # Rencana W7: laporan bergrafik.
+HISTORY = "/riwayat"  # Owner 2026-12-19: catatan 30 hari terakhir.
 MENU = "/menu"  # Rencana W9: the whole menu on one page, for phones.
 SAVED = "✅ Nama pengguna dan kata sandi tersimpan."
 UNKNOWN = "Perintah tidak dikenal. Pakai tombol di atas, atau ketik perintah seperti di chat Telegram."
@@ -331,6 +332,12 @@ class WebServer:
                 return Response(200, self._menu_page(session))
             if path == CHARTS + "/excel":
                 return await self._charts_excel(session)
+            if path in (HISTORY, HISTORY + "/excel"):
+                if self.data is None or session.role == "karyawan":
+                    return self._missing()
+                if path == HISTORY:
+                    return Response(200, await self._history_page(session, (query.get("cari") or [""])[0]))
+                return await self._history_excel(session, (query.get("cari") or [""])[0])
             found = FILE_PATH.fullmatch(path)
             if found:
                 return self._file(session, *found.groups())
@@ -526,6 +533,8 @@ class WebServer:
                  f'<a href="/" class="{on(None)}">🏠 Ringkasan</a>']
         if self.data is not None:
             links.append(f'<a href="{CHARTS}" class="{on(CHARTS)}">📊 Grafik</a>')
+            if session.role != "karyawan":
+                links.append(f'<a href="{HISTORY}" class="{on(HISTORY)}">🕘 Riwayat</a>')
         for section, (label, _, keys) in self._sections(session):
             links.append(f'<div class="grp">{_e(label)}</div>')
             links += [f'<a href="/m/{key}" class="{on(key)}">{_e(OBJECTS[key][0])}</a>' for key in keys]
@@ -558,6 +567,9 @@ class WebServer:
     def _menu_page(self, session):
         """Every page this person may open, by section: the phone's ☰ Menu."""
         content = '<h1>☰ Menu</h1><div class="menu-hp">'
+        if self.data is not None:
+            content += '<h2>Laporan</h2><div class="kartu">' + f'<a href="{CHARTS}">📊 Grafik</a>' + (
+                f'<a href="{HISTORY}">🕘 Riwayat</a>' if session.role != "karyawan" else "") + "</div>"
         for _, (label, _, keys) in self._sections(session):
             content += f"<h2>{_e(label)}</h2>" + '<div class="kartu">' + "".join(
                 f'<a href="/m/{key}">{_e(OBJECTS[key][0])}</a>' for key in keys) + "</div>"
@@ -618,6 +630,24 @@ class WebServer:
                                                   "</div>"))
         return _excel_file("aios-grafik", [chart.sheet for chart in found if chart.sheet is not None])
 
+    async def _history_page(self, session, search):
+        content = "<h1>🕘 Riwayat</h1>"
+        try:
+            table = await asyncio.to_thread(self.data.history, session.role == "owner")
+            content += self._table(table, search, HISTORY)
+        except Exception:
+            content += f'<p class="cat">{FAILURE}</p>'
+        return self._layout(session, "Riwayat", content, HISTORY)
+
+    async def _history_excel(self, session, search):
+        try:
+            table = await asyncio.to_thread(self.data.history, session.role == "owner")
+        except Exception:
+            return Response(500, _document(TITLE, f'<div class="tengah">{FAILURE} <a href="{HISTORY}">Kembali</a>'
+                                                  "</div>"))
+        header, cells = table.sheet
+        return _excel_file("aios-riwayat", [("Riwayat", header, [cells[index] for index in _matching(table, search)])])
+
     async def _charts_page(self, session):
         content = ('<h1>📊 Grafik</h1><div class="aksi"><a class="tombol" href="/grafik/excel">📥 Unduh Excel</a>'
                    "</div>")
@@ -658,7 +688,7 @@ class WebServer:
         elif key in FORM_KEYS and query.get("isi") and self.data is not None:
             content += await self._entry_form(session, key)
         elif table is not None:
-            content += self._table(table, (query.get("cari") or [""])[0], key)
+            content += self._table(table, (query.get("cari") or [""])[0], f"/m/{key}")
         elif not page.entries and key != CHAT and OBJECTS[key][1]["l"][0] == "cmd":
             async with session.state.setdefault("lock", asyncio.Lock()):
                 if not page.entries:
@@ -679,7 +709,7 @@ class WebServer:
         return (_swipe(table) + f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody>'
                 f'</table></div>{note}')
 
-    def _table(self, table, search, key):
+    def _table(self, table, search, base):
         if table.note and not table.columns:
             return f'<p class="cat">{_e(table.note)}</p>'
         rows = [table.rows[index] for index in _matching(table, search)]
@@ -689,8 +719,8 @@ class WebServer:
                        + "</tr>" for row in rows)
         if not rows:
             body = f'<tr><td colspan="{len(table.columns)}">Tidak ada data.</td></tr>'
-        excel = f"/m/{key}/excel" + (f"?cari={quote(search.strip())}" if search.strip() else "")
-        find = (f'<form class="cari" method="get" action="/m/{key}"><input name="cari" value="{_e(search)}" '
+        excel = f"{base}/excel" + (f"?cari={quote(search.strip())}" if search.strip() else "")
+        find = (f'<form class="cari" method="get" action="{base}"><input name="cari" value="{_e(search)}" '
                 f'placeholder="Cari…"><button type="submit">Cari</button>'
                 f'<a class="tombol" href="{_e(excel)}">📥 Unduh Excel</a></form>')
         note = f'<p class="cat">{_e(table.note)}</p>' if table.note else ""

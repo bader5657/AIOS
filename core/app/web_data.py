@@ -6,7 +6,7 @@ for the Owner and Admins only (web_login); anything only the Owner may see in th
 laba, keuangan pribadi) is not shown here: those pages keep the chat's own answers.
 Changes never go through this module: they are typed into the bot's own handlers.
 """
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from core.app import product_names
 from core.app.goods_receipt import _access
@@ -23,6 +23,10 @@ TEMPOS = ("30 hari", "tunai", "1 bulan", "2 bulan")
 METHODS = ("transfer", "tunai")
 MONEY_KINDS = ("keluar", "masuk", "pindah")
 NOT_READY = "Belum tersedia di server."
+HISTORY_DAYS = 30  # Riwayat page: what was recorded in the last 30 days.
+HISTORY_FETCH = 1000
+WIB = timezone(timedelta(hours=7))
+MONEY_WORDS = {"masuk": "Uang masuk", "keluar": "Uang keluar", "pindah": "Pindah dompet"}
 
 
 class Table:
@@ -57,6 +61,13 @@ class Chart:
 def _month_start(day, back=0):
     month = day.year * 12 + day.month - 1 - back
     return date(month // 12, month % 12 + 1, 1)
+
+
+def _wib_day(moment):
+    """The WIB day of a saved time (None stays None)."""
+    if isinstance(moment, datetime):
+        return (moment.astimezone(WIB) if moment.tzinfo else moment).date()
+    return moment
 
 
 def _count(value):
@@ -190,6 +201,44 @@ class WebData:
                             [(name, past, now, past + now) for name, (now, past) in
                              sorted(debts.items(), key=lambda item: (-sum(item[1]), item[0]))]))
         return [sales, products, debt]
+
+    def history(self, owner=False):
+        """The Riwayat page (Owner 2026-12-19): what was recorded in the last 30 days, the newest first:
+        barang masuk, PO, pesanan, pembayaran, and (owner=True) catatan uang. Cancelled records are left out."""
+        today = self._today()
+        since = today - timedelta(days=HISTORY_DAYS - 1)
+        found = []  # (date, order, kind, details, amount or None)
+        with self._transactions() as tx:
+            for _, supplier, number, day, saved, lines in tx.recent_receipts(HISTORY_FETCH):
+                found.append((day or _wib_day(saved), _wib_day(saved), "🚚 Barang masuk",
+                              f"{supplier} · surat jalan {number or '-'} · {lines} baris", None))
+            if tx.orders_ready():
+                for _, supplier, number, day, saved, lines, value, priced in tx.recent_orders(HISTORY_FETCH):
+                    found.append((day or _wib_day(saved), _wib_day(saved), "📝 PO",
+                                  f"{supplier} · PO {number or '-'} · {lines} baris", value if priced else None))
+            if tx.sales_ready():
+                for row in tx.sales_summaries(limit=HISTORY_FETCH):
+                    found.append((row["order_date"], None, "🛒 Pesanan",
+                                  f"{row['number']} · {row['customer']} ({row['city']})", row["total"]))
+                for _, number, customer, amount, method, day in tx.recent_sales_payments(HISTORY_FETCH):
+                    found.append((day, None, "💰 Pembayaran", f"{number} · {customer} · {method}", amount))
+            if owner and tx.finance_ready():
+                wallets = {row[0]: row[1] for row in tx.finance_wallets(include_closed=True)}
+                for number, kind, amount, day, wallet, target, _, category, note in tx.finance_entries(
+                        list(wallets), HISTORY_FETCH):
+                    where = wallets.get(wallet, "?") + (f" → {wallets.get(target, '?')}" if target else "")
+                    details = " · ".join(part for part in (f"#{number}", category, where, note) if part)
+                    found.append((day, None, "💵 " + MONEY_WORDS.get(kind, kind), details, amount))
+        found = [row for row in found if row[0] is not None and since <= row[0] <= today]
+        found.sort(key=lambda row: (row[0], row[1] or row[0]), reverse=True)
+        rows = [(day.strftime("%d-%m-%Y"), kind, details, "" if amount is None else rupiah(amount))
+                for day, _, kind, details, amount in found]
+        sheet = (("Tanggal", "Jenis", "Keterangan", "Nilai"),
+                 [(day, kind.split(" ", 1)[1], details, amount) for day, _, kind, details, amount in found])
+        note = (f"Catatan {HISTORY_DAYS} hari terakhir ({since.strftime('%d-%m-%Y')} sampai hari ini), terbaru di "
+                "atas. Catatan yang dibatalkan tidak ditampilkan.")
+        return Table("🕘 Riwayat", ("Tanggal", "Jenis", "Keterangan", "Nilai"), rows, numeric=(3,), note=note,
+                     sheet=sheet)
 
     @staticmethod
     def _stock_chart(tx):
