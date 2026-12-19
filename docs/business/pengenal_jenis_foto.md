@@ -158,6 +158,10 @@ yang cocok (misalnya `impor bca`). Berkas tidak perlu dikirim ulang. Pembaca
 tetap memeriksa akses dan menampilkan pratinjau. Kalau keterangan diisi tetapi
 tidak dikenali, pesannya tetap meminta keterangan yang benar.
 
+Q1e dipasang 2026-12-19 (PE1: KODE OK, active). PK4 lulus 2026-12-19: foto
+surat jalan, nota, PO, dan bukti transfer tanpa keterangan ditebak benar, dan
+PDF e-Statement lewat tombol 🏦 Impor e-Statement BCA berjalan. Q1 selesai.
+
 Mematikan lagi: hapus baris itu dari `runtime.env` (atau ubah jadi `=0`),
 lalu restart.
 
