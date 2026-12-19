@@ -26,6 +26,7 @@ class Page:
     def __init__(self):
         self.entries = []  # dicts: id, who ("aku"/"bot"), text, rows, file
         self.files = {}  # file id -> (filename, bytes)
+        self.held = None  # A file nobody read, until its kind is chosen (rencana Q1e; server.py).
         self._ids = itertools.count(1)
 
     def add(self, who, text, rows=(), file=None):
@@ -59,6 +60,7 @@ class Page:
     def clear(self):
         self.entries.clear()
         self.files.clear()
+        self.held = None
 
 
 def button_rows(markup):

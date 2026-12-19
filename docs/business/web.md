@@ -244,6 +244,10 @@ hasilnya muncul (tanpa skrip, memakai `meta refresh`). Foto tanpa keterangan di
 💬 Ketik perintah dibaca pengenal jenis foto bila sudah dinyalakan
 (`pengenal_jenis_foto.md`, PK1–PK4).
 
+Berkas tanpa keterangan yang tidak terbaca (misalnya PDF e-Statement) tidak
+perlu dikirim ulang. Bot bertanya "Berkas ini apa?" dengan tombol, misalnya
+🏦 Impor e-Statement BCA (Q1e).
+
 ## W9: Tampilan di HP
 
 Owner 2026-12-18: "Lakukan semua bertahap" (tampilan web di HP dirapikan).

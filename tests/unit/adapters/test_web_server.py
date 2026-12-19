@@ -221,6 +221,34 @@ class WebServerTests(Base, unittest.TestCase):
         self.assertIn("Berkas tidak bisa dibaca", self.page(sid, "/m/uang"))
         self.assertEqual(self.upload("/m/uang/unggah", "salah", sid, jpeg, "").status, 403)
 
+    def test_a_file_nobody_read_is_kept_and_its_kind_asked(self):
+        sid, csrf = self.sign_in(OWNER)
+        self.upload("/m/chat/unggah", csrf, sid, b"%PDF-1.7 uji", "", "rekening.pdf")
+        page = self.login.session(sid).state["pages"]["chat"]
+        asked = page.entries[-1]
+        self.assertIn("belum terbaca", asked["text"])
+        self.assertEqual(asked["rows"][0], (("🏦 Impor e-Statement BCA", "web-jenis:0"),))
+        self.call("POST", "/m/chat/tekan", {"c": csrf, "m": asked["id"], "d": "web-jenis:0"}, sid)
+        self.assertEqual(self.uploads[-1], ("impor bca", "application/pdf", b"%PDF"))  # Not sent again.
+        self.assertEqual(asked["rows"], ())
+        self.assertIsNone(page.held)
+        self.call("POST", "/m/chat/tekan", {"c": csrf, "m": asked["id"], "d": "web-jenis:0"}, sid)
+        self.assertIn("sudah tidak disimpan", page.entries[-1]["text"])
+        jpeg = b"\xff\xd8\xff\xe0" + b"0" * 100
+        self.upload("/m/chat/unggah", csrf, sid, jpeg, "", "foto.jpg")
+        asked = page.entries[-1]
+        self.call("POST", "/m/chat/tekan", {"c": csrf, "m": asked["id"], "d": "web-jenis:0"}, sid)
+        self.assertEqual(self.uploads[-1][0], "catat barang masuk")
+        self.assertEqual(page.entries[-1]["text"], "Pratinjau barang masuk.")
+        self.upload("/m/chat/unggah", csrf, sid, jpeg, "", "foto.jpg")
+        asked = page.entries[-1]
+        before = len(self.uploads)
+        self.call("POST", "/m/chat/tekan", {"c": csrf, "m": asked["id"], "d": "web-jenis:x"}, sid)
+        self.assertEqual(len(self.uploads), before)
+        self.assertIn("Dibatalkan", page.entries[-1]["text"])
+        self.upload("/m/chat/unggah", csrf, sid, jpeg, "kata asing", "foto.jpg")
+        self.assertIn("tidak ada yang membacanya", page.entries[-1]["text"])  # Words given: no guessing here.
+
     def test_a_post_without_the_page_token_is_refused(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertEqual(self.call("POST", "/m/chat/kirim", {"c": "salah", "teks": "menu"}, sid).status, 403)
