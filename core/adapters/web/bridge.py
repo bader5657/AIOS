@@ -20,6 +20,18 @@ UPLOAD_MARK = "📎 "
 FIRST_ANSWER_SECONDS = 60
 
 
+_last_number = 0
+
+
+def message_number():
+    """The message_id the handlers see for a web message: always rising, also across pages and restarts,
+    and above any Telegram message id of the same chat. Handlers refuse a message older than the newest
+    they saw ("Pesan lama tidak berlaku"), and Telegram's ids were larger than the page's own 1, 2, 3."""
+    global _last_number
+    _last_number = max(int(time.time() * 1000), _last_number + 1)
+    return _last_number
+
+
 class Page:
     """The conversation shown on one session's page: text, buttons and files, oldest first."""
 
@@ -31,7 +43,7 @@ class Page:
 
     def add(self, who, text, rows=(), file=None):
         entry = {"id": next(self._ids), "who": who, "text": text or "", "rows": rows, "file": file,
-                 "at": time.monotonic()}
+                 "at": time.monotonic(), "mid": message_number()}
         self.entries.append(entry)
         del self.entries[:-MAX_ENTRIES]
         return entry
@@ -87,7 +99,7 @@ class WebUser:
 
 class _SentMessage:
     def __init__(self, entry, chat):
-        self.message_id, self.chat = entry["id"], chat
+        self.message_id, self.chat = entry["mid"], chat
 
 
 class WebBot:
@@ -151,7 +163,7 @@ class WebMessage:
 class WebQuery:
     def __init__(self, bot, user, data, entry):
         self._bot, self.from_user, self.data, self._entry = bot, user, data, entry
-        self.message = WebMessage(bot, user, entry["text"], entry["id"])
+        self.message = WebMessage(bot, user, entry["text"], entry["mid"])
 
     def get_bot(self):
         return self._bot
@@ -181,7 +193,7 @@ def typed(page, user_id, text, real_bot):
     """The update for a typed line; the line shows on the page first."""
     bot, user = WebBot(page, user_id, real_bot), WebUser(user_id)
     entry = page.add("aku", text)
-    return WebUpdate(user, message=WebMessage(bot, user, text, entry["id"])), bot
+    return WebUpdate(user, message=WebMessage(bot, user, text, entry["mid"])), bot
 
 
 def uploaded(page, user_id, file, caption, real_bot):
@@ -189,7 +201,7 @@ def uploaded(page, user_id, file, caption, real_bot):
     bot, user = WebBot(page, user_id, real_bot), WebUser(user_id)
     entry = page.add("aku", f"{UPLOAD_MARK}{file.file_name}" + (f"\n{caption}" if caption else ""))
     picture = file.mime_type != "application/pdf"
-    message = WebMessage(bot, user, caption, entry["id"], photo=[file] if picture else None,
+    message = WebMessage(bot, user, caption, entry["mid"], photo=[file] if picture else None,
                          document=None if picture else file)
     return WebUpdate(user, message=message), bot
 

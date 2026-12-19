@@ -265,6 +265,22 @@ Owner 2026-12-18: "Lakukan semua bertahap" (tampilan web di HP dirapikan).
 
 Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
 
+## Perbaikan uji M2/R1 (2026-12-19)
+
+Dari uji Owner di halaman 💬 Ketik:
+
+- **"Pesan lama tidak berlaku" saat `catat pelanggan`.** Bot menolak pesan yang
+  nomornya lebih kecil dari pesan terakhir yang pernah dilihatnya. Pesan web
+  dulu bernomor 1, 2, 3 per halaman, lebih kecil dari nomor pesan Telegram
+  lama. Sekarang setiap pesan web memakai nomor yang selalu naik (dari jam
+  server) dan selalu lebih besar dari nomor Telegram. Nomor tombol di halaman
+  tidak berubah.
+- **Tombol "✏️ Isi / ubah di isian" di pesan yang bukan form** (daftar
+  Ingatan, 📝 Caranya). Sekarang tombol itu hanya muncul bila judul pesan
+  berupa kata biasa (mis. `Pesanan:`, `Produk:`, `Masukkan data pelanggan:`)
+  dan tidak ada baris bernomor. Judul berawalan emoji, `Cara`, `Periksa`,
+  `Perintah`, atau `Saya ingat` bukan form.
+
 ## Pemasangan di server (Owner)
 
 Dijalankan di `aios-prod-01` sebagai `aiosadmin`, satu langkah sekali.
