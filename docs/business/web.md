@@ -356,3 +356,5 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   harta, utang, dan modal hari ini (perkiraan dari catatan), dengan
   📥 Unduh Excel. Admin dan Karyawan tidak melihatnya (404). Rincian di
   `keuangan.md`, "K2: neraca". Tanpa migrasi. Dipasang 2026-12-20 (NR1).
+- K3: 🏠 Ringkasan (khusus Owner) menampilkan kartu **Saldo dompet** dan
+  **Modal (neraca)** (`keuangan.md`, "K3: dashboard").
