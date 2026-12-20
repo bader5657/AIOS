@@ -14,7 +14,12 @@ NOT_FORM_HEADINGS = ("cara ", "periksa ", "perintah ", "saya ingat", "bagaimana"
 MAX_COLUMNS = 6
 MAX_VALUE = 300
 SECTION_NAMES = frozenset({"barang", "bahan", "kerja"})
-HEADERS = {"barang": ("Produk", "Jumlah", "Harga"), "bahan": ("Bahan", "Takaran"), "kerja": ("Biaya", "Per hari")}
+HEADERS = {"barang": ("Produk", "Jumlah", "Harga"),
+           "bahan": ("Bahan (nama di stok)", "Takaran per pcs: out N untuk lembaran, atau mis. 0,2 kg"),
+           "kerja": ("Biaya", "Per hari")}
+# Owner 2026-12-20: in Update stok, "Barang jadi:" and "Bahan:" only group the "<nama>: <jumlah>" lines under
+# them; they are not tables (the Bahan/Takaran table there was empty and unclear).
+GROUP_NAMES = frozenset({"barang jadi", "bahan"})
 
 
 def _row_like(line):
@@ -38,6 +43,12 @@ def parse(text):
             continue
         if is_label:
             following = lines[number + 1] if number + 1 < len(lines) else ""
+            follow_label, follow_separator, _ = following.partition(":")
+            if (not value.strip() and label.strip().casefold() in GROUP_NAMES and follow_separator
+                    and ";" not in following and 0 < len(follow_label.strip()) <= 40):
+                section = None
+                items.append(("text", line))  # a group heading, written back as it is
+                continue
             if not value.strip() and (label.strip().casefold() in SECTION_NAMES
                                       or (following and ";" in following)):
                 section = ("section", label.strip(), [])

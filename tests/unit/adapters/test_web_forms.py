@@ -41,6 +41,17 @@ class WebFormsTests(unittest.TestCase):
         self.assertEqual(kinds[-2:], [("section", "Bahan"), ("section", "Kerja")])
         self.assertEqual(forms.rebuild(parsed, values(parsed)), PRODUCT)
 
+    def test_update_stok_groups_are_headings_not_tables(self):
+        # Owner 2026-12-20: the Bahan / Takaran table under Update stok was empty and unclear.
+        text = ("Update stok:\nBarang jadi:\nProduk Uji A: 0 pcs\nBahan:\nKertas Uji 630x550: 1.000 lembar\n"
+                "Lem Uji: 5 kg")
+        parsed = forms.parse(text)
+        self.assertEqual(parsed[1], [("text", "Barang jadi:"), ("field", "Produk Uji A", "0 pcs"), ("text", "Bahan:"),
+                                     ("field", "Kertas Uji 630x550", "1.000 lembar"), ("field", "Lem Uji", "5 kg")])
+        self.assertEqual(forms.rebuild(parsed, values(parsed, {"f4": "4 kg"})), text.replace("5 kg", "4 kg"))
+        # In the product form Bahan stays a table, with a header that says what to write.
+        self.assertIn("out N untuk lembaran", forms.header(forms.parse(PRODUCT)[1][-2])[1])
+
     def test_simple_forms_and_non_forms(self):
         self.assertEqual(forms.parse("Produksi:\nProduk Uji A:\nProduk Uji B: 5")[1],
                          [("field", "Produk Uji A", ""), ("field", "Produk Uji B", "5")])

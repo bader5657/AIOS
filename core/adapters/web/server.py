@@ -906,13 +906,20 @@ class WebServer:
                 + label("ke", "Ke dompet (hanya untuk pindah)") + choose("ke", [("", "—")] + wallets) + end)
 
     def _edit_form(self, session, key, entry_id, parsed):
-        """W6: a form from the bot as fields and tables, filled with what the bot wrote."""
+        """W6: a form from the bot as fields and tables, filled with what the bot wrote, in the form's order;
+        a group line such as "Bahan:" of Update stok is a heading over the fields under it."""
         heading, items = parsed
-        fields, tables = "", ""
+        parts, fields = [], ""
         for number, item in enumerate(items):
             if item[0] == "field":
                 fields += (f'<div><label for="f{number}">{_e(item[1])}</label><input id="f{number}" '
                            f'name="f{number}" value="{_e(item[2])}"></div>')
+                continue
+            if fields:
+                parts.append(f'<div class="kolom">{fields}</div>')
+                fields = ""
+            if item[0] == "text" and item[1].rstrip().endswith(":"):
+                parts.append(f"<h2>{_e(item[1].rstrip().rstrip(':'))}</h2>")
             elif item[0] == "section":
                 width = forms.columns(item)
                 head = "".join(f"<th>{_e(name)}</th>" for name in forms.header(item))
@@ -922,11 +929,13 @@ class WebServer:
                     body += "<tr>" + "".join(
                         f'<td><input name="s{number}_{row}_{col}" '
                         f'value="{_e(cells[col] if col < len(cells) else "")}"></td>' for col in range(width)) + "</tr>"
-                tables += (f'<h2>{_e(item[1])}</h2><div class="kotak"><table class="lebar"><thead><tr>{head}</tr></thead>'
-                           f'<tbody>{body}</tbody></table></div>')
+                parts.append(f'<h2>{_e(item[1])}</h2><div class="kotak"><table class="lebar"><thead><tr>{head}</tr>'
+                             f'</thead><tbody>{body}</tbody></table></div>')
+        if fields:
+            parts.append(f'<div class="kolom">{fields}</div>')
         return (f'<div id="isian"><h2>✏️ {_e(heading.rstrip(":"))}</h2>'
                 f'<form method="post" action="/m/{key}/ubah">{_hidden("c", session.csrf)}{_hidden("m", entry_id)}'
-                + (f'<div class="kolom">{fields}</div>' if fields else "") + tables
+                + "".join(parts)
                 + '<div class="aksi atas"><button type="submit" class="utama">💾 Kirim</button>'
                 f'<a href="/m/{key}#hasil"><button type="button">Batal</button></a></div></form>'
                 '<p class="cat">Baris yang jumlahnya dikosongkan tidak dikirim. Bot membaca isian ini seperti form di '
