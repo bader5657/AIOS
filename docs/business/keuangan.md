@@ -336,3 +336,16 @@ Code. Syaratnya:
   server. Claude tidak boleh membaca isi foto atau PDF keuangan.
 - Perubahan kode lewat branch, commit, push, dan PR. PR tidak digabung oleh
   proyek; Owner yang menggabungkan.
+
+### Kategori biasa (Ingatan M3c, Owner 2026-12-20)
+
+`belum dikategorikan` (Owner) memberi saran untuk tiap catatan impor yang
+masih lain-lain: `↳ biasanya listrik: ubah kategori K-12 listrik`.
+
+- Sarannya dari catatan usaha yang sudah berkategori dengan keterangan yang
+  sama (kata bank seperti TRSF, E-BANKING, DB, dan semua angka tidak
+  dihitung) dan arah yang sama (masuk atau keluar).
+- Hanya bila kategori itu dipakai paling sedikit 2 kali dan lebih sering dari
+  kategori lain.
+- Tidak ada yang diubah atau disimpan sendiri: Owner tetap mengetik
+  `ubah kategori`. Semua dihitung di server; tidak ke AI. Tanpa migrasi.

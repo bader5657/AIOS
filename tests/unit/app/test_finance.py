@@ -141,6 +141,9 @@ class FakeTx:
         rows.sort(key=lambda e: (e["day"], e["number"]), reverse=True)
         return [(e["number"], e["kind"], e["amount"], e["day"], e["note"], len(rows)) for e in rows[:limit]]
 
+    def finance_category_habits(self, limit=5000):
+        return list(self.s.get("habits", ()))
+
     def set_finance_entry_category(self, number, category_id, reference):
         entry = self.s["entries"][number - 1]
         if entry["cancelled"] or entry.get("source") != "import":
@@ -515,6 +518,18 @@ class UncategorizedTests(unittest.TestCase):
         self.assertNotIn("K-2", text)
         self.assertNotIn("K-3", text)
         self.assertIn("ubah kategori K-<nomor> <kategori>", text)
+
+    def test_the_usual_category_is_suggested_from_earlier_records(self):
+        # Ingatan M3c: "PLN MOBILE" went to listrik twice before (bank words and numbers do not count).
+        self.store["habits"] = [("OUT", "TRSF E-BANKING DB 0101 PLN MOBILE", "listrik"),
+                                ("OUT", "PLN MOBILE 1234", "listrik"),
+                                ("IN", "PLN MOBILE", "penjualan")]
+        text = self.app.handle(OWNER, "belum dikategorikan")[0].text
+        self.assertIn("K-1 05-01-2026 keluar Rp850.000 PLN MOBILE\n   ↳ biasanya listrik: ubah kategori K-1 listrik",
+                      text)
+        self.assertIn("🧠 1 saran", text)
+        self.store["habits"] = [("OUT", "PLN MOBILE", "listrik")]  # once is not a habit
+        self.assertNotIn("biasanya", self.app.handle(OWNER, "belum dikategorikan")[0].text)
 
     def test_listing_is_owner_only_and_empty_is_said(self):
         self.assertEqual([reply.text for reply in self.app.handle(ADMIN, "belum dikategorikan")], [OWNER_ONLY])

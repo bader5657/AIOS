@@ -83,8 +83,8 @@ Aturannya:
 |---|---|---|
 | M2 | Ingatan pilihan (ejaan dan nama) | aktif 2026-12-19 |
 | M3a | Supplier biasa per bahan, cara bayar biasa per pelanggan di web | dibuat (PR #504), menunggu merge |
-| M3b | "Biasanya" ikut di jawaban Penasihat (R1e-2, dipasang 2026-12-20) dan di daftar kerja Pengarah (R1e-3, dibuat) | dibuat |
-| M3c | Kategori biasa untuk keterangan mutasi bank (Keuangan), harga biasa per bahan | usulan |
+| M3b | "Biasanya" ikut di jawaban Penasihat (R1e-2) dan di daftar kerja Pengarah (R1e-3) | dipasang 2026-12-20 |
+| M3c | Kategori biasa untuk keterangan mutasi bank (Keuangan): di `belum dikategorikan` tiap catatan diberi "↳ biasanya <kategori>: ubah kategori K-n <kategori>". Harga biasa per bahan sudah ada sebelumnya: peringatan harga beda lebih dari 20% di pratinjau barang masuk (6a) dan `harga <bahan>` (F3), jadi tidak dibuat dua kali | dibuat |
 | M4 | Arahan Owner dibaca agent dari dokumen | usulan, setelah Chief of Staff diputuskan |
 
 ## Pertanyaan untuk Owner

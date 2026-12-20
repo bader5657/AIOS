@@ -32,6 +32,7 @@ from decimal import Decimal, InvalidOperation
 import re
 
 from core.app.business_members import DENIED, Reply, _private
+from core.app.category_habits import Habits
 from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
 from core.app.goods_receipt_form import _date, rupiah as _rupiah
 
@@ -861,11 +862,21 @@ class Finance:
             return "Tidak ada catatan impor yang belum dikategorikan."
         total = rows[0][5]
         lines = [f"Belum dikategorikan: {total} catatan impor" + (f" (menampilkan {len(rows)} terbaru)." if total > len(rows) else ".")]
+        # Ingatan M3c (Owner 2026-12-20): the category the Owner usually gave the same description.
+        habits = Habits(tx.finance_category_habits()) if hasattr(tx, "finance_category_habits") else None
+        suggested = 0
         for number, kind, amount, day, note, _ in rows:
             label = "masuk" if kind == "IN" else "keluar"
             text = " ".join((note or "").split())[:40] or "-"
             lines.append(f"K-{number} {day:%d-%m-%Y} {label} {rupiah(amount)} {text}")
+            usual = habits.usual(kind, note) if habits is not None else None
+            if usual is not None:
+                suggested += 1
+                lines.append(f"   ↳ biasanya {usual}: ubah kategori K-{number} {usual}")
         lines.append("Ubah kategorinya dengan: ubah kategori K-<nomor> <kategori>, mis. ubah kategori K-12 listrik.")
+        if suggested:
+            lines.append(f"🧠 {suggested} saran \"biasanya\" dari catatan yang sudah Anda beri kategori "
+                         "(keterangan yang sama, paling sedikit 2 kali). Tidak ada yang diubah sebelum Anda mengetik.")
         return "\n".join(lines)
 
     def _recategorize(self, tx, actor, text):
