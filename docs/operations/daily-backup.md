@@ -60,6 +60,33 @@ Database asli hanya dibaca. Hasil:
 
 Ulangi uji ini sesekali (mis. tiap 3 bulan) dengan langkah yang sama.
 
+## Uji pemulihan ulang (F5, 2026-12-20)
+
+Diulang karena sejak 2026-12-09 database bertambah banyak (penjualan,
+keuangan, akun web, ingatan). Backup baru `20261220-143920` dipulihkan dengan
+cara yang sama (container sementara tanpa jaringan, database asli hanya
+dibaca). Hasil:
+
+- sidik `SHA256SUMS`: `SIDIK OK`; pemulihan: `PULIH OK`;
+- **50 dari 50 tabel**, jumlah baris setiap tabel sama (`ISI SAMA`);
+- `documents.tar.gz`: **548 file**, sama dengan folder asli;
+- `runtime.env`: `PENGATURAN SAMA` (dibandingkan dengan `cmp`, isi tidak
+  ditampilkan; berkas di backup hanya bisa dibaca root);
+- container sementara dihapus (`PERCOBAAN DIHAPUS`).
+
+Mulai sekarang uji ini cukup satu perintah (skrip
+`scripts/admin/aios_restore_test.sh`, langkah yang sama dengan di atas,
+hanya mencetak jumlah, tidak pernah isi atau rahasia):
+
+```bash
+sudo systemctl start aios-backup.service && sudo bash /opt/aios-src/scripts/admin/aios_restore_test.sh
+```
+
+Hasil yang benar: `SIDIK OK`, `PULIH OK`, `TABEL ASLI n PULIH n` (sama),
+`ISI SAMA`, `DOKUMEN BACKUP n ASLI n` (sama), `PENGATURAN SAMA`,
+`PERCOBAAN DIHAPUS`. Bila AIOS dipakai di antara backup dan uji, `BEDA` bisa
+muncul untuk tabel yang bertambah; ulangi tanpa memakai AIOS.
+
 ## Salinan di luar server (F6, 2026-12-09)
 
 Owner menyimpan satu salinan backup lengkap (termasuk `postgres.env`) di

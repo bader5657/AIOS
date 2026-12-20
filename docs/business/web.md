@@ -109,7 +109,8 @@ menolak transaksi di dalam transaksi.
 
 Dipasang 2026-12-18: WD1–WD6, perbaikan bot tertahan (PR #483, kode baru
 lalu restart), WD7 lewat server; Owner sudah bisa masuk web dan bot membalas
-dengan alamat web. Berikutnya: WD8.
+dengan alamat web. WD8 ditunda Owner 2026-12-20 ("tunda WD8 dulu"): belum ada
+Admin atau Karyawan; dibuat saat orangnya ada.
 
 Akun Owner langsung di server, juga bila lupa kata sandi (kata sandi diketik
 di layar server, tidak tampil, hanya hash yang disimpan):
