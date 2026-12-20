@@ -237,5 +237,37 @@ class MondayMapTests(unittest.TestCase):
         self.assertIn("🗺️ Peta AIOS", recap.map_text(recap.chief_of_staff.load()))
 
 
+class MondayIdeasTests(unittest.TestCase):
+    """Pembuat Konten KT2: content ideas on Mondays, from made-up products."""
+
+    ROWS = [{"name": "Produk Uji A", "stock": 50, "sold": 300, "drafts": 2, "drafted_week": False},
+            {"name": "Produk Uji B", "stock": 900, "sold": 0, "drafts": 1, "drafted_week": False},
+            {"name": "Produk Uji C", "stock": 0, "sold": 0, "drafts": 0, "drafted_week": False},
+            {"name": "Produk Uji D", "stock": 400, "sold": 900, "drafts": 1, "drafted_week": True},
+            {"name": "Produk Uji E", "stock": 10, "sold": 0, "drafts": 3, "drafted_week": False}]
+
+    def test_the_ideas(self):
+        found = recap.content_ideas.ideas(self.ROWS)
+        self.assertEqual([(name, channel) for name, _, channel in found],
+                         [("Produk Uji A", "instagram"), ("Produk Uji B", "tiktok"), ("Produk Uji E", "facebook"),
+                          ("Produk Uji C", "youtube")])  # D was drafted this week
+        self.assertEqual(found[0][1], recap.content_ideas.SOLD)
+        self.assertEqual(found[3][1], recap.content_ideas.NEVER)
+        text = recap.content_ideas.weekly_text(found)
+        self.assertIn("1. Produk Uji A: paling laris 30 hari terakhir: ajak pembeli pesan lagi. Ketik: buat konten "
+                      "Produk Uji A untuk instagram", text)
+        self.assertNotIn("300", text)  # no numbers in the message
+        self.assertIsNone(recap.content_ideas.weekly_text([]))
+
+    def test_the_query_and_a_failed_read(self):
+        sql = recap.ideas_sql(recap.date(2026, 12, 20))
+        self.assertIn("content_drafts", sql)
+        self.assertIn("DATE '2026-12-14'", sql)
+        self.assertNotIn("sale_price", sql)
+        self.assertIsNone(recap.fetch_ideas(recap.date(2026, 12, 20), runner=lambda *command: (1, "")))
+        out = '[{"name": "Produk Uji A", "stock": 5, "sold": 0, "drafts": 0, "drafted_week": false}]'
+        self.assertIn("Produk Uji A", recap.fetch_ideas(recap.date(2026, 12, 20), runner=lambda *command: (0, out)))
+
+
 if __name__ == "__main__":
     unittest.main()

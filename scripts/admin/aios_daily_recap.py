@@ -16,7 +16,8 @@ every morning at 08:00 WIB, for the previous day (WIB):
   docs/business/laporan_penjualan.md): orders and payments recorded, and bills past due or due
   within DUE_SOON days, with what is still owed.
 - on Mondays (Chief of Staff CS2, docs/business/peta_aios.md): how far AIOS is towards the Owner's 90%,
-  from the map the web page 🗺️ Peta AIOS reads.
+  from the map the web page 🗺️ Peta AIOS reads; with penjualan on, also up to five content ideas for the
+  week (Pembuat Konten KT2, docs/business/pembuat_konten.md; needs migration 0039).
 
 Run as root by aios-recap.timer with runtime.env as the environment. Reads
 the database read-only through `docker exec aios-postgres psql`, like the
@@ -39,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.app import chief_of_staff  # noqa: E402  (standard library only, like this script)
+from core.app import chief_of_staff, content_ideas  # noqa: E402  (standard library only, like this script)
 
 ZONE = ZoneInfo("Asia/Jakarta")
 PRICE_CHANGE = Decimal("0.20")
@@ -191,6 +192,39 @@ SELECT json_build_object(
     SALES.format(lo=lo, hi=hi, today=f"DATE '{(day + timedelta(days=1)).isoformat()}'", soon=DUE_SOON)
     if sales is True else ""}{FINANCE.format(lo=lo, hi=hi) if finance is True else ""}
 )"""
+
+
+def ideas_sql(day):
+    """Read-only: every active product with its stock, sold in the 30 days to `day`, and its drafts (KT2)."""
+    if type(day) is not date:
+        raise TypeError("day must be a date")
+    week = f"((DATE '{(day - timedelta(days=6)).isoformat()}')::timestamp AT TIME ZONE 'Asia/Jakarta')"
+    return f"""
+SELECT COALESCE(json_agg(json_build_object(
+    'name', p.name, 'stock', p.stock_qty, 'sold', s.sold, 'drafts', d.drafts,
+    'drafted_week', COALESCE(d.last >= {week}, FALSE)) ORDER BY lower(p.name)), '[]'::json)
+FROM products p
+CROSS JOIN LATERAL (
+    SELECT COALESCE(sum(l.quantity), 0) AS sold
+    FROM sales_order_lines l JOIN sales_orders o ON o.order_id = l.order_id
+    WHERE l.product_id = p.product_id AND o.cancelled_at IS NULL
+      AND o.order_date > DATE '{day.isoformat()}' - 30 AND o.order_date <= DATE '{day.isoformat()}') s
+CROSS JOIN LATERAL (
+    SELECT count(*) AS drafts, max(c.created_at) AS last FROM content_drafts c
+    WHERE c.product_id = p.product_id) d
+WHERE p.is_active"""
+
+
+def fetch_ideas(day, runner=None):
+    """KT2 ideas text for the week, or None (no idea, or the database could not answer)."""
+    code, out = (runner or run)(
+        "docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", "aios-postgres",
+        "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -v ON_ERROR_STOP=1 -c "$1"',
+        "sh", ideas_sql(day))
+    if code != 0 or not out:
+        print("RECAP WARNING: content ideas could not be read", file=sys.stderr)
+        return None
+    return content_ideas.weekly_text(content_ideas.ideas(parse(out)))
 
 
 def run(*command):
@@ -477,6 +511,10 @@ def main():
         weekly = map_text(chief_of_staff.load())
         if weekly is not None:
             texts.append(weekly)
+        if sales and not data.get("sales_failed"):
+            ideas = fetch_ideas(day)
+            if ideas is not None:
+                texts.append(ideas)
     for text in texts:
         send(token, data["owner"], text)
     print(f"RECAP OK day={day.isoformat()} sent={len(texts)}")

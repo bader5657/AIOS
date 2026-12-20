@@ -120,6 +120,22 @@ Cara kerja:
 Belum di KT1 (menyusul): lampiran foto produk, ingatan gaya pilihan Owner,
 pencarian dan tanda "sudah dipakai" (KT3).
 
+### KT2 dibuat (2026-12-20)
+
+Setiap Senin, rekap pagi (sesudah 🗺️ Peta AIOS) mengirim **📣 Ide konten
+minggu ini**: sampai 5 produk, dipilih kode dari data:
+
+1. paling laris 30 hari terakhir (2 produk): "ajak pembeli pesan lagi";
+2. stok paling banyak dan siap kirim (2 produk): "perlu didorong";
+3. belum pernah dibuat konten;
+4. sisanya produk lain yang siap kirim.
+
+Produk yang sudah dibuat drafnya 7 hari terakhir dilewati supaya posting tidak
+berulang. Tujuan bergiliran Instagram, TikTok, Facebook, YouTube. Tiap ide
+diberi perintah `buat konten <produk> untuk <tujuan>` yang tinggal diketik atau
+dipilih di 📣 Konten. Tanpa AI dan tanpa angka. Tanpa migrasi (memakai tabel
+0039); cukup pasang kode. Pertama terlihat di rekap Senin sesudah dipasang.
+
 ### Pemasangan KT1
 
 Jalankan satu per satu sebagai `aiosadmin` di `aios-prod-01`, setelah PR digabung.

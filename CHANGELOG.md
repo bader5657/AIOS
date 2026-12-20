@@ -8,6 +8,9 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-20)
 
+- Pembuat Konten KT2: on Mondays the morning recap adds up to five content ideas for the week, chosen by code
+  (best sellers of 30 days, most stock ready, never drafted; a product drafted in the last 7 days is skipped),
+  each with the `buat konten … untuk …` command; no AI, no numbers; no migration
 - Pembuat Konten KT1 (`docs/business/pembuat_konten.md`, migration 0039, grants
   `scripts/admin/content_drafts_runtime_role.sql`): web 🏷️ Produk → 📣 Konten and `buat konten <produk> untuk
   <instagram|facebook|tiktok|youtube>`; the best Claude model writes short and long text and hashtags (TikTok

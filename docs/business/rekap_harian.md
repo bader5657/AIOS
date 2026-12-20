@@ -42,6 +42,12 @@ Satu pesan Telegram ke Owner (dibagi beberapa pesan kalau terlalu panjang):
 - **🗺️ Peta AIOS** (hanya hari Senin, Chief of Staff CS2, `peta_aios.md`): pesan
   tambahan berisi persen AIOS menuju 90%, yang sedang dikerjakan, berikutnya,
   dan yang menunggu keputusan Owner.
+- **📣 Ide konten minggu ini** (hanya hari Senin, bila penjualan aktif;
+  Pembuat Konten KT2, `pembuat_konten.md`): sampai 5 produk yang layak
+  diposting minggu ini, dipilih kode (paling laris 30 hari, stok paling banyak,
+  belum pernah dibuat konten); produk yang sudah dibuat drafnya 7 hari terakhir
+  dilewati. Tanpa angka, tanpa AI; tiap ide dengan perintah `buat konten … untuk …`
+  yang tinggal diketik. Bila gagal dibaca, rekap tetap terkirim tanpa bagian ini.
 - Hari tanpa kegiatan: "Tidak ada catatan kemarin."
 
 Contoh:
