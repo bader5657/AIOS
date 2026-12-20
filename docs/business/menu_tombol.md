@@ -364,4 +364,4 @@ Menu 💰 Keuangan mendapat **🏦 Utang**: 📋 Lihat menjalankan `utang`;
 `catat pinjaman`, `bayar angsuran`, `bayar utang`, `batal utang U-n`). Hanya
 Owner: di web halaman ini tidak ada untuk Admin dan Karyawan (404); di
 Telegram tombolnya tampil, tetapi perintahnya menjawab "hanya Owner" untuk
-yang lain. Rincian di `keuangan.md`, "K6".
+yang lain. Rincian di `keuangan.md`, "K6". Dipasang 2026-12-20.

@@ -99,6 +99,15 @@ SH EF 700x545 K125/M125/M125: 2.000 lembar
   dicatat), Simpan ditolak. Kirim form baru.
 - `sisa bahan` tetap seperti biasa, hanya untuk bahan.
 
+## Semua produk di form (Owner 2026-12-20)
+
+Owner: "di beli jadi tidak ada, di stok barang jadi ada, tapi di produksi
+belum ada, kan aneh". Form web 🏭 Produksi dan 🛍️ Beli jadi sekarang memuat
+semua produk aktif: yang biasa (beli jadi = ada harga beli dan belum ada
+resep; produksi = sisanya) di atas, lalu **Produk lain**. Perintah ketik
+`produksi <nama> <jumlah>` dan `beli jadi <nama> <jumlah>` sejak awal
+menerima produk apa pun. Tanpa migrasi.
+
 ## Database
 
 - Migrasi `0024_product_stock`:

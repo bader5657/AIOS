@@ -316,7 +316,12 @@ class WebTablesTests(Base, unittest.TestCase):
         self.assertNotIn("<td>Produk Uji A</td>", body)
         form = self.page(sid, "/m/produksi?isi=1")
         self.assertIn('value="Produk Uji A"', form)
-        self.assertNotIn("Produk Uji B", form)  # Bought ready-made: on the Beli jadi form.
+        # Bought ready-made, but every product can be recorded (Owner 2026-12-20): under "Produk lain".
+        self.assertLess(form.index('value="Produk Uji A"'), form.index("Produk lain"))
+        self.assertLess(form.index("Produk lain"), form.index('value="Produk Uji B"'))
+        self.call("POST", "/m/produksi/catat", {"c": csrf, "nama": "Produk%20Uji%20B", "jumlah": "5",
+                                                "satuan": "pcs", "isi": ""}, sid)
+        self.assertEqual(self.typed[-1], "Produksi:\nProduk Uji B: 5")
         self.call("POST", "/m/produksi/catat", {"c": csrf, "nama": "Produk%20Uji%20A", "jumlah": "84",
                                                 "satuan": "ikat", "isi": "50"}, sid)
         self.assertEqual(self.typed[-1], "Produksi:\nProduk Uji A: 84 ikat isi 50")

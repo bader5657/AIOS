@@ -801,15 +801,22 @@ class WebServer:
             return f'<p class="cat">{FAILURE}</p>'
         if names is None:
             return '<p class="cat">Stok barang jadi belum dipasang di server.</p>'
-        if not names:
+        usual, others = names
+        if not usual and not others:
             return '<p class="cat">Belum ada produk untuk dicatat di sini. Tambah dulu di 🏷️ Produk.</p>'
         purchase = key == "beli_jadi"
         units = "".join(f'<option value="{unit}">{unit}</option>' for unit in UNIT_CHOICES)
-        rows = "".join(
+        row = lambda name: (
             f'<tr><td>{_e(name)}{_hidden("nama", name)}</td><td><input name="jumlah" inputmode="decimal"></td>'
             f'<td><select name="satuan">{units}</select></td><td><input name="isi" inputmode="numeric"></td>'
-            + ('<td><input name="harga" inputmode="numeric"></td>' if purchase else "") + "</tr>"
-            for name in names)
+            + ('<td><input name="harga" inputmode="numeric"></td>' if purchase else "") + "</tr>")
+        span = 5 if purchase else 4
+        # Owner 2026-12-20: every product can be recorded here; the usual ones first, then the rest.
+        rows = "".join(row(name) for name in usual)
+        if others:
+            rows += (f'<tr><td colspan="{span}"><b>Produk lain</b> (biasanya '
+                     f'{"dibuat sendiri" if purchase else "dibeli jadi atau belum ada resepnya"})</td></tr>'
+                     + "".join(row(name) for name in others))
         head = "<th>Produk</th><th>Jumlah</th><th>Satuan</th><th>Isi per ikat</th>" + (
             "<th>Harga per pcs</th>" if purchase else "")
         return (f'<p class="cat">Isi jumlah pada produk yang {"dibeli" if purchase else "selesai dibuat"}; '

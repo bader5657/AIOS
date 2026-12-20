@@ -162,8 +162,8 @@ class WebDataTests(unittest.TestCase):
         self.assertEqual(only_stock.title, low.title)
 
     def test_record_form(self):
-        self.assertEqual(self.data.record_names("produksi"), ["Produk Uji A"])
-        self.assertEqual(self.data.record_names("beli_jadi"), ["Produk Uji B"])
+        self.assertEqual(self.data.record_names("produksi"), (["Produk Uji A"], ["Produk Uji B"]))
+        self.assertEqual(self.data.record_names("beli_jadi"), (["Produk Uji B"], ["Produk Uji A"]))
         text = self.data.record_text("produksi", [("Produk Uji A", "84", "ikat", "50", "999"),
                                                   ("Produk Uji B", "", "pcs", "", "")])
         self.assertEqual(text, "Produksi:\nProduk Uji A: 84 ikat isi 50")
