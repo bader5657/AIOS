@@ -16,7 +16,24 @@ MAX_VALUE = 300
 SECTION_NAMES = frozenset({"barang", "bahan", "kerja"})
 HEADERS = {"barang": ("Produk", "Jumlah", "Harga"),
            "bahan": ("Bahan (nama di stok)", "Takaran per pcs: out N untuk lembaran, atau mis. 0,2 kg"),
-           "kerja": ("Biaya", "Per hari")}
+           "kerja": ("Pekerjaan (nama di daftar biaya)", "Selesai per hari (pcs)")}
+# Owner 2026-12-20 ("belum jelas apa yang dimasukkan"): what each part of the product form wants, shown under
+# it; and the example in an empty box. Only the product form has these labels and sections.
+NOTES = {"bahan": "Satu baris untuk setiap bahan yang dipakai membuat produk ini. Pilih nama bahan dari daftar "
+                  "stok (ketik sebagian, lalu pilih). Takaran: bahan lembaran ditulis out N, artinya 1 lembar "
+                  "jadi N pcs (mis. out 2). Bahan lain ditulis jumlah untuk 1 pcs, mis. 0,01 kg lem. Produk yang "
+                  "punya bahan masuk daftar 🏭 Produksi.",
+         "kerja": "Boleh dikosongkan. Untuk HPP: pekerjaan harian dari daftar biaya (mis. Pond) dan berapa pcs "
+                  "selesai dalam sehari."}
+EXAMPLES = {"bahan": ("mis. SH EF 700x565 K125", "mis. out 2 atau 0,01 kg"), "kerja": ("mis. Pond", "mis. 2.000")}
+FIELD_NOTES = {"nama": "Jangan diganti: nama lain menjadi produk baru.",
+               "ukuran": "Boleh kosong, mis. 20x20x8 cm.",
+               "harga jual": "Mis. 2.500 (per pcs) atau 50.000 per kodi.",
+               "sambungan": "lem, stitching atau langsung (boleh kosong).",
+               "beli jadi": "Isi harga beli hanya bila produk ini dibeli jadi, mis. 25.000 per kodi. "
+                            "Kosongkan bila selalu dibuat sendiri.",
+               "isi ikat": "Isi 1 ikat atau coli dalam pcs, mis. 50 (boleh kosong)."}
+PRODUCT_HEADINGS = ("produk:", "produk baru:")
 # Owner 2026-12-20: in Update stok, "Barang jadi:" and "Bahan:" only group the "<nama>: <jumlah>" lines under
 # them; they are not tables (the Bahan/Takaran table there was empty and unclear).
 GROUP_NAMES = frozenset({"barang jadi", "bahan"})
@@ -43,9 +60,11 @@ def parse(text):
             continue
         if is_label:
             following = lines[number + 1] if number + 1 < len(lines) else ""
-            follow_label, follow_separator, _ = following.partition(":")
+            follow_label, follow_separator, follow_value = following.partition(":")
+            # Never in the product form: there an empty "Bahan:" is its recipe table, even before "Kerja:".
             if (not value.strip() and label.strip().casefold() in GROUP_NAMES and follow_separator
-                    and ";" not in following and 0 < len(follow_label.strip()) <= 40):
+                    and follow_value.strip() and ";" not in following and 0 < len(follow_label.strip()) <= 40
+                    and lines[0].casefold() not in PRODUCT_HEADINGS):
                 section = None
                 items.append(("text", line))  # a group heading, written back as it is
                 continue

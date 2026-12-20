@@ -54,6 +54,15 @@ Lem; 0,01 kg
 - Form yang salah tidak menyimpan apa pun; bot menyebut yang perlu
   dibetulkan dan memberi contoh.
 
+
+### Memberi resep ke produk yang sudah ada (Owner 2026-12-20)
+
+Produk yang tadinya beli jadi bisa dijadikan produk buatan sendiri:
+🏷️ Produk → ✏️ Ubah → pilih produk → ✏️ Isi / ubah di isian. Di tabel Bahan
+isi satu baris per bahan: nama bahan dari daftar stok (bisa dipilih), lalu
+takaran (`out N` untuk lembaran, 1 lembar jadi N pcs; bahan lain jumlah untuk
+1 pcs, mis. `0,01 kg`). Kosongkan Beli jadi bila produk tidak pernah dibeli
+jadi. Setelah disimpan, produk masuk daftar utama 🏭 Produksi.
 ## Database
 
 - Migrasi `0022_products`: tabel `products` (nama, ukuran, harga jual,

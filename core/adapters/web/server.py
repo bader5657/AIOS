@@ -749,7 +749,13 @@ class WebServer:
         entry = page.entry(int(editing)) if editing.isdigit() and len(editing) < 10 else None
         parsed = forms.parse(entry["text"]) if entry is not None and entry["who"] == "bot" else None
         if parsed is not None:
-            content += self._edit_form(session, key, entry["id"], parsed)
+            lists = None
+            if self.data is not None and parsed[0].casefold() in forms.PRODUCT_HEADINGS:
+                try:  # the names to choose from; the form works without them
+                    lists = await asyncio.to_thread(self.data.form_options, "produk")
+                except Exception:
+                    lists = None
+            content += self._edit_form(session, key, entry["id"], parsed, lists)
         elif key in RECORD_KEYS and query.get("isi") and self.data is not None:
             content += await self._record_form(session, key)
         elif key in FORM_KEYS and query.get("isi") and self.data is not None:
@@ -905,15 +911,22 @@ class WebServer:
                 + label("dompet", "Dompet (dari / ke)") + choose("dompet", wallets)
                 + label("ke", "Ke dompet (hanya untuk pindah)") + choose("ke", [("", "—")] + wallets) + end)
 
-    def _edit_form(self, session, key, entry_id, parsed):
+    def _edit_form(self, session, key, entry_id, parsed, lists=None):
         """W6: a form from the bot as fields and tables, filled with what the bot wrote, in the form's order;
-        a group line such as "Bahan:" of Update stok is a heading over the fields under it."""
+        a group line such as "Bahan:" of Update stok is a heading over the fields under it. The product form
+        also says what each box wants; lists: {"materials": names, "work": names} to choose from, or None."""
         heading, items = parsed
-        parts, fields = [], ""
+        product = heading.casefold() in forms.PRODUCT_HEADINGS
+        lists = lists or {}
+        choices = {"bahan": ("bahan_daftar", lists.get("materials") or ()),
+                   "kerja": ("kerja_daftar", lists.get("work") or ())}
+        parts, fields, datalists = [], "", ""
         for number, item in enumerate(items):
             if item[0] == "field":
+                note = forms.FIELD_NOTES.get(item[1].casefold()) if product else None
                 fields += (f'<div><label for="f{number}">{_e(item[1])}</label><input id="f{number}" '
-                           f'name="f{number}" value="{_e(item[2])}"></div>')
+                           f'name="f{number}" value="{_e(item[2])}">'
+                           + (f'<span class="cat">{_e(note)}</span>' if note else "") + "</div>")
                 continue
             if fields:
                 parts.append(f'<div class="kolom">{fields}</div>')
@@ -922,20 +935,31 @@ class WebServer:
                 parts.append(f"<h2>{_e(item[1].rstrip().rstrip(':'))}</h2>")
             elif item[0] == "section":
                 width = forms.columns(item)
+                label = item[1].casefold()
                 head = "".join(f"<th>{_e(name)}</th>" for name in forms.header(item))
+                examples = forms.EXAMPLES.get(label, ()) if product else ()
+                list_id, names = choices.get(label, ("", ())) if product else ("", ())
+                if names and list_id not in datalists:
+                    datalists += (f'<datalist id="{list_id}">'
+                                  + "".join(f'<option value="{_e(name)}">' for name in names) + "</datalist>")
                 body = ""
                 for row in range(min(len(item[2]) + forms.EXTRA_ROWS, forms.MAX_ROWS)):
                     cells = item[2][row] if row < len(item[2]) else []
                     body += "<tr>" + "".join(
                         f'<td><input name="s{number}_{row}_{col}" '
-                        f'value="{_e(cells[col] if col < len(cells) else "")}"></td>' for col in range(width)) + "</tr>"
-                parts.append(f'<h2>{_e(item[1])}</h2><div class="kotak"><table class="lebar"><thead><tr>{head}</tr>'
+                        f'value="{_e(cells[col] if col < len(cells) else "")}"'
+                        + (f' list="{list_id}"' if col == 0 and names else "")
+                        + (f' placeholder="{_e(examples[col])}"' if col < len(examples) else "")
+                        + "></td>" for col in range(width)) + "</tr>"
+                note = forms.NOTES.get(label) if product else None
+                parts.append(f'<h2>{_e(item[1])}</h2>' + (f'<p class="cat">{_e(note)}</p>' if note else "")
+                             + f'<div class="kotak"><table class="lebar"><thead><tr>{head}</tr>'
                              f'</thead><tbody>{body}</tbody></table></div>')
         if fields:
             parts.append(f'<div class="kolom">{fields}</div>')
         return (f'<div id="isian"><h2>✏️ {_e(heading.rstrip(":"))}</h2>'
                 f'<form method="post" action="/m/{key}/ubah">{_hidden("c", session.csrf)}{_hidden("m", entry_id)}'
-                + "".join(parts)
+                + "".join(parts) + datalists
                 + '<div class="aksi atas"><button type="submit" class="utama">💾 Kirim</button>'
                 f'<a href="/m/{key}#hasil"><button type="button">Batal</button></a></div></form>'
                 '<p class="cat">Baris yang jumlahnya dikosongkan tidak dikirim. Bot membaca isian ini seperti form di '

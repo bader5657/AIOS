@@ -97,3 +97,13 @@ class WebMessageNumberTests(unittest.TestCase):
         self.assertGreater(numbers[0], 10 ** 9)  # Telegram's own ids in a chat are far below this.
         self.assertLess(numbers[-1], 2 ** 63)
         self.assertEqual(first.entries[0]["id"], 1)  # The page's buttons keep their small ids.
+
+
+def test_an_empty_recipe_stays_a_table_in_the_product_form():
+    # A bought-ready product has no Bahan lines yet: its Bahan is still the table to fill (Owner 2026-12-20).
+    text = "Produk:\nNama: Produk Uji A\nBeli jadi: 25.000 per kodi\nBahan:\nKerja:"
+    _, items = forms.parse(text)
+    assert [item[:2] for item in items if item[0] == "section"] == [("section", "Bahan"), ("section", "Kerja")]
+    filled = {"f0": "Produk Uji A", "f1": "", "s2_0_0": "Bahan Uji", "s2_0_1": "out 2"}
+    assert forms.rebuild(forms.parse(text), lambda name: filled.get(name, "")) == (
+        "Produk:\nNama: Produk Uji A\nBeli jadi:\nBahan:\nBahan Uji; out 2\nKerja:")
