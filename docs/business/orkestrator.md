@@ -194,3 +194,26 @@ jalur bisa dijalankan"). Usulan disesuaikan dengan keputusan yang sudah ada:
 
 Urutan: R1e-1, lalu R1e-2, lalu R1e-3, satu PR per langkah. Batas keamanan
 di atas tetap berlaku: tidak ada perubahan data tanpa tombol Ya dari Owner.
+
+## R1e-2: Penasihat usaha dengan angka dari catatan (2026-12-20)
+
+Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap" (`ingatan.md`).
+
+- Bila Router menilai kalimat sebagai **saran** dan kalimat itu menyangkut data
+  usaha sendiri (kata seperti laku, terlaris, telat, piutang, tagih, stok,
+  bahan, penjualan, pelanggan, supplier), Penasihat menyiapkan **fakta dari
+  catatan** yang dihitung kode (`core/app/business_advisor.py`):
+  - penjualan 3 bulan terakhir per bulan, dan produk terlaris serta paling sedikit dipesan;
+  - piutang, yang lewat jatuh tempo, dan 5 pelanggan dengan sisa terbesar, termasuk cara bayar biasanya (Ingatan M3);
+  - bahan di bawah batas minimum, dengan supplier biasanya (Ingatan M3).
+- Fakta berisi angka uang, jadi **hanya AI lokal di server** yang membacanya.
+  Claude hanya menerima kalimat Owner untuk memilih bagian, seperti
+  sekarang (keputusan R1b nomor 4).
+- Jawaban: "💡 Penasihat usaha …", lalu **📊 Angka dari catatan** di
+  bawahnya, langsung dari kode. Jadi setiap angka yang dilihat Owner berasal
+  dari catatan, bukan karangan AI.
+- Saran tanpa data (mis. promosi) tetap seperti sebelumnya: Claude dulu,
+  cadangan AI lokal. Bila fakta tidak bisa dibaca, saran juga kembali seperti
+  sebelumnya.
+- Tidak mengubah data, tidak menyimpan apa pun, tanpa migrasi. Owner dan
+  Admin, lewat 💬 Ketik di web.

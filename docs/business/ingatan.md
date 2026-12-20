@@ -1,6 +1,6 @@
 # Ingatan (AIOS Memory)
 
-Status: rancangan untuk Owner (2026-12-19). Menjawab celah di dokumen: "M3"
+Status: disetujui Owner 2026-12-20 ("Setuju m2-m4. Lalu semua kerjakan bertahap"): tiga lapis M2, M3, M4; dikerjakan bertahap (M3c setelah R1e-2 dan R1e-3, lalu M4). Menjawab celah di dokumen: "M3"
 disebut di keputusan Router (`orkestrator.md`, nomor 9) tetapi belum
 dijelaskan. Dokumen ini menjelaskan arah, tujuan, bentuk, dan cara kerja
 Ingatan, dan hubungannya dengan semua agent lain.
@@ -83,7 +83,7 @@ Aturannya:
 |---|---|---|
 | M2 | Ingatan pilihan (ejaan dan nama) | aktif 2026-12-19 |
 | M3a | Supplier biasa per bahan, cara bayar biasa per pelanggan di web | dibuat (PR #504), menunggu merge |
-| M3b | "Biasanya" ikut di usulan Router dan di daftar kerja Pengarah | bersama R1e-2 dan R1e-3 |
+| M3b | "Biasanya" ikut di jawaban Penasihat (R1e-2, dibuat) dan di daftar kerja Pengarah (R1e-3) | sebagian dibuat |
 | M3c | Kategori biasa untuk keterangan mutasi bank (Keuangan), harga biasa per bahan | usulan |
 | M4 | Arahan Owner dibaca agent dari dokumen | usulan, setelah Chief of Staff diputuskan |
 
