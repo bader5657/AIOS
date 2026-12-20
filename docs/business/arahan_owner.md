@@ -1,6 +1,6 @@
 # Arahan Owner (Ingatan M4)
 
-Status: dibuat (M4, disetujui Owner 2026-12-20: "Setuju m2-m4. Lalu semua
+Status: dipasang 2026-12-20 (AR1, PR #508; M4, disetujui Owner 2026-12-20: "Setuju m2-m4. Lalu semua
 kerjakan bertahap"). Bagian dari Ingatan (`ingatan.md`), lapis M4.
 
 ## Apa ini

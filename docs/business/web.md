@@ -347,3 +347,4 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   menjawab: Penasihat usaha dan jawaban "bagaimana cara". Hanya dilihat;
   perubahan lewat PR seperti biasa (`arahan_owner.md`).
 - Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
+  Dipasang 2026-12-20 (AR1).
