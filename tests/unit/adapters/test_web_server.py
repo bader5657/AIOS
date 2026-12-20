@@ -193,6 +193,37 @@ class WebServerTests(Base, unittest.TestCase):
         self.call("POST", "/m/produksi/ubah", {"c": csrf, "m": "999", "f0": "84"}, sid)
         self.assertIn("Isian itu sudah tidak ada", self.page(sid, "/m/produksi"))
 
+    def test_the_product_form_says_what_each_box_wants(self):
+        from types import SimpleNamespace
+        from core.adapters.web import forms
+        text = ("Produk:\nNama: Produk Uji A\nUkuran: \nHarga jual: \nSambungan: \nBeli jadi: 25.000 per kodi\n"
+                "Isi ikat: \nBahan:\nKerja:")
+        html = self.server._edit_form(SimpleNamespace(csrf="c" * 32), "produk", 1, forms.parse(text),
+                                      {"materials": ["Bahan Uji"], "work": ["Pond Uji"]})
+        for part in ("Kosongkan bila selalu dibuat sendiri", "1 lembar jadi N pcs", "Bahan (nama di stok)",
+                     'list="bahan_daftar"', '<option value="Bahan Uji">', 'list="kerja_daftar"',
+                     '<option value="Pond Uji">', 'placeholder="mis. out 2 atau 0,01 kg"',
+                     "Pekerjaan (nama di daftar biaya)"):
+            self.assertIn(part, html)
+        # Without the lists the form still works, only without choices.
+        bare = self.server._edit_form(SimpleNamespace(csrf="c" * 32), "produk", 1, forms.parse(text))
+        self.assertNotIn("datalist", bare)
+        self.assertIn("1 lembar jadi N pcs", bare)
+        # Other forms keep their plain boxes.
+        other = self.server._edit_form(SimpleNamespace(csrf="c" * 32), "barang", 1,
+                                       forms.parse("Update stok:\nBahan:\nKertas Uji: 1.000 lembar"))
+        self.assertNotIn("1 lembar jadi N pcs", other)
+
+    def test_update_stok_shows_its_groups_as_headings_in_order(self):
+        from types import SimpleNamespace
+        from core.adapters.web import forms
+        text = "Update stok:\nBarang jadi:\nProduk Uji A: 0 pcs\nBahan:\nKertas Uji: 1.000 lembar"
+        html = self.server._edit_form(SimpleNamespace(csrf="c" * 32), "barang", 1, forms.parse(text))
+        order = [html.index(part) for part in ("<h2>Barang jadi</h2>", ">Produk Uji A</label>", "<h2>Bahan</h2>",
+                                               ">Kertas Uji</label>")]
+        self.assertEqual(order, sorted(order))
+        self.assertNotIn("Takaran", html)
+
     def test_unknown_text_messages_for_others_files_and_escaping(self):
         sid, csrf = self.sign_in(ADMIN)
         self.call("POST", "/m/chat/kirim", {"c": csrf, "teks": "halo%20aios"}, sid)

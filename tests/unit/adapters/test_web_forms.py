@@ -41,6 +41,17 @@ class WebFormsTests(unittest.TestCase):
         self.assertEqual(kinds[-2:], [("section", "Bahan"), ("section", "Kerja")])
         self.assertEqual(forms.rebuild(parsed, values(parsed)), PRODUCT)
 
+    def test_update_stok_groups_are_headings_not_tables(self):
+        # Owner 2026-12-20: the Bahan / Takaran table under Update stok was empty and unclear.
+        text = ("Update stok:\nBarang jadi:\nProduk Uji A: 0 pcs\nBahan:\nKertas Uji 630x550: 1.000 lembar\n"
+                "Lem Uji: 5 kg")
+        parsed = forms.parse(text)
+        self.assertEqual(parsed[1], [("text", "Barang jadi:"), ("field", "Produk Uji A", "0 pcs"), ("text", "Bahan:"),
+                                     ("field", "Kertas Uji 630x550", "1.000 lembar"), ("field", "Lem Uji", "5 kg")])
+        self.assertEqual(forms.rebuild(parsed, values(parsed, {"f4": "4 kg"})), text.replace("5 kg", "4 kg"))
+        # In the product form Bahan stays a table, with a header that says what to write.
+        self.assertIn("out N untuk lembaran", forms.header(forms.parse(PRODUCT)[1][-2])[1])
+
     def test_simple_forms_and_non_forms(self):
         self.assertEqual(forms.parse("Produksi:\nProduk Uji A:\nProduk Uji B: 5")[1],
                          [("field", "Produk Uji A", ""), ("field", "Produk Uji B", "5")])
@@ -86,3 +97,13 @@ class WebMessageNumberTests(unittest.TestCase):
         self.assertGreater(numbers[0], 10 ** 9)  # Telegram's own ids in a chat are far below this.
         self.assertLess(numbers[-1], 2 ** 63)
         self.assertEqual(first.entries[0]["id"], 1)  # The page's buttons keep their small ids.
+
+
+def test_an_empty_recipe_stays_a_table_in_the_product_form():
+    # A bought-ready product has no Bahan lines yet: its Bahan is still the table to fill (Owner 2026-12-20).
+    text = "Produk:\nNama: Produk Uji A\nBeli jadi: 25.000 per kodi\nBahan:\nKerja:"
+    _, items = forms.parse(text)
+    assert [item[:2] for item in items if item[0] == "section"] == [("section", "Bahan"), ("section", "Kerja")]
+    filled = {"f0": "Produk Uji A", "f1": "", "s2_0_0": "Bahan Uji", "s2_0_1": "out 2"}
+    assert forms.rebuild(forms.parse(text), lambda name: filled.get(name, "")) == (
+        "Produk:\nNama: Produk Uji A\nBeli jadi:\nBahan:\nBahan Uji; out 2\nKerja:")

@@ -232,7 +232,7 @@ class WebFormTests2(unittest.TestCase):
         self.assertIsNotNone(self.text("pelanggan", {"nama": "T", "alamat": "Jalan Uji 1", "kota": "Kota"})[1])
 
     def test_product_form_is_the_chats_own(self):
-        self.assertEqual(WebData(transactions).form_options("produk"), {"materials": ["Bahan Uji"]})
+        self.assertEqual(WebData(transactions).form_options("produk"), {"materials": ["Bahan Uji"], "work": []})
         text, problem = self.text("produk", {"nama": "Produk Uji C", "ukuran": "M", "harga": "2.800",
                                              "sambungan": "lem"},
                                   [("Bahan Uji", "out 4", ""), ("", "", ""), ("Bahan Lain", "", "")])

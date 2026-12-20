@@ -47,6 +47,20 @@ Owner 2026-12-18: "Aplikasi web penuh" (bukan percakapan seperti chat).
   form 🏭 Produksi dan 🛍️ Beli jadi memuat **semua produk**. Produk yang
   biasa untuk form itu di atas; sisanya di bawah judul **Produk lain**.
   Produk dianggap beli jadi bila punya harga beli dan belum punya resep.
+- Owner 2026-12-20 (isian ✏️ Update stok membingungkan: ada tabel kosong
+  "Bahan / Takaran"): di isian dari bot, "Barang jadi:" dan "Bahan:" pada
+  Update stok menjadi judul kelompok di atas kotak-kotak jumlahnya, bukan
+  tabel. Tabel Bahan hanya ada di form Produk, dengan judul kolom yang
+  menjelaskan: "Bahan (nama di stok)" dan "Takaran per pcs: out N untuk
+  lembaran, atau mis. 0,2 kg".
+- Owner 2026-12-20 ("belum jelas apa yang dimasukkan", S2): isian ✏️ Ubah
+  produk menjelaskan setiap kotak. Di bawah Nama, Ukuran, Harga jual,
+  Sambungan, Beli jadi dan Isi ikat ada keterangan singkat (Beli jadi:
+  kosongkan bila selalu dibuat sendiri). Di atas tabel Bahan dan Kerja ada
+  penjelasan; kotak kosong berisi contoh. Kolom pertama Bahan memberi pilihan
+  nama bahan dari stok, kolom pertama Kerja pilihan pekerjaan harian dari
+  daftar biaya. Bila daftar gagal dibaca, isian tetap bisa dipakai tanpa
+  pilihan. Produk tanpa bahan (beli jadi) tetap punya tabel Bahan untuk diisi.
 - 💬 Ketik perintah: kotak ketik bebas, seperti chat.
 - 📎 Kirim foto / PDF di setiap halaman (Owner 2026-12-18: "mengirim pesan
   membaca gambar dan mengirim pdf dan membaca pdf"): foto JPG/PNG atau PDF,

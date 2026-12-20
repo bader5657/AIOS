@@ -194,6 +194,8 @@ menampilkan pilihan sebagai tombol, jadi tidak perlu mengetik nama atau nomor.
   nama lain menjadi produk baru. `ubah produk <nama>` langsung mengirim form.
   Jenis produk (dibuat sendiri / beli jadi) dibetulkan di sini: isi atau
   kosongkan `Beli jadi:` dan `Bahan:`.
+  Di web, ✏️ Isi / ubah di isian menjelaskan setiap kotak dan memberi pilihan
+  nama bahan dan pekerjaan (S2, `web.md`).
 - 🏷️ Produk → 🗑️ Hapus (`hapus produk`): pilih produk, lalu 🗑️ Ya, hapus /
   ❌ Batal. Produk tidak tampil lagi; catatan lamanya tetap.
 - 🧾 Pesanan → 🗑️ Hapus (`hapus pesanan`): pilih pesanan (15 terbaru yang

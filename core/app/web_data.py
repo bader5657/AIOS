@@ -403,7 +403,9 @@ class WebData:
             if key == "pelanggan":
                 return {} if tx.sales_ready() else None
             if key == "produk":
-                return {"materials": [row[0] for row in tx.stock()]}
+                # Kerja takes a daily cost only: a monthly one is spread by itself (products._work).
+                work = [row[1] for row in tx.cost_rates() if not row[3]] if tx.costs_ready() else []
+                return {"materials": [row[0] for row in tx.stock()], "work": work}
         return None
 
     @staticmethod
