@@ -43,6 +43,10 @@ Owner 2026-12-18: "Aplikasi web penuh" (bukan percakapan seperti chat).
 - 🏭 Produksi dan 🛍️ Beli jadi → ➕ Tambah: tabel isian (produk, jumlah,
   satuan, isi per ikat, harga untuk beli jadi), lalu 💾 Simpan. Isinya
   dikirim sebagai form chat yang sama, jadi aturan dan pesannya sama.
+- Owner 2026-12-20 ("Inner EF Pelangi" tidak ketemu di form, "kan aneh"):
+  form 🏭 Produksi dan 🛍️ Beli jadi memuat **semua produk**. Produk yang
+  biasa untuk form itu di atas; sisanya di bawah judul **Produk lain**.
+  Produk dianggap beli jadi bila punya harga beli dan belum punya resep.
 - 💬 Ketik perintah: kotak ketik bebas, seperti chat.
 - 📎 Kirim foto / PDF di setiap halaman (Owner 2026-12-18: "mengirim pesan
   membaca gambar dan mengirim pdf dan membaca pdf"): foto JPG/PNG atau PDF,

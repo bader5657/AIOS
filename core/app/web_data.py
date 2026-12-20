@@ -348,7 +348,9 @@ class WebData:
                      sheet=("Stok dan batas", ("Bahan", "Stok", "Batas", "Satuan", "Keterangan"), cells))
 
     def record_names(self, key):
-        """Product names for the Produksi / Beli jadi form, as the chat's form lists them."""
+        """(usual, others): product names for the Produksi / Beli jadi form. Usual: as the chat's form lists
+        them (beli jadi = a buy price and no recipe). Others: every other product, so a product that is made
+        and also bought (or not set up yet) can still be recorded (Owner 2026-12-20: "kan aneh")."""
         kind = KINDS[key]
         with self._transactions() as tx:
             if not tx.product_stock_ready():
@@ -356,7 +358,9 @@ class WebData:
             materials = {}
             for line in tx.product_lines():
                 materials[line[0]] = materials.get(line[0], 0) + 1
-            return form_names(kind, tx.products(), materials)
+            products = tx.products()
+            usual = form_names(kind, products, materials)
+            return usual, [row[1] for row in products if row[1] not in set(usual)]
 
     @staticmethod
     def record_text(key, rows):
