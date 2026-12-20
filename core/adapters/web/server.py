@@ -72,7 +72,8 @@ DIRECTIVES = "/arahan"  # Ingatan M4: the Owner's standing rules every agent rea
 MAP = "/peta"  # Chief of Staff (CS1): the map of AIOS parts and the percent done (Owner only).
 STATUS_HEADINGS = (("berjalan", "🔨 Sedang dikerjakan"), ("berikutnya", "➡️ Berikutnya"),
                    ("menunggu", "⏳ Menunggu keputusan Owner"), ("ditunda", "💤 Ditunda sampai AIOS sekitar 90%"),
-                   ("belum", "📝 Belum dimulai"), ("selesai", "✅ Selesai"))
+                   ("belum", "📝 Belum dimulai"), ("selesai", "✅ Selesai"),
+                   ("nanti", "🕓 Nanti: bila dibutuhkan atau setelah v1 100% (tidak dihitung)"))
 CHARTS = "/grafik"  # Rencana W7: laporan bergrafik.
 BALANCE = "/neraca"  # Rencana K2: harta, utang, modal hari ini (Owner only).
 HISTORY = "/riwayat"  # Owner 2026-12-19: catatan 30 hari terakhir.
@@ -630,7 +631,8 @@ class WebServer:
         """Chief of Staff (CS1): every AIOS part by status and the percent done towards the Owner's 90%; read only."""
         found = chief_of_staff.load()
         content = ("<h1>🗺️ Peta AIOS</h1><p class=\"cat\">Semua bagian AIOS dan statusnya. Persen = bagian yang "
-                   "selesai dibagi semua bagian. Daftar ini ditentukan Owner; perubahan lewat PR seperti biasa.</p>")
+                   "selesai dibagi semua bagian (kecuali yang nanti). Daftar ini ditentukan Owner; perubahan lewat "
+                   "PR seperti biasa.</p>")
         if found is None:
             content += '<p class="cat">Peta AIOS belum terbaca. Bagian lain AIOS tetap berjalan.</p>'
             return self._layout(session, "Peta AIOS", content, MAP)

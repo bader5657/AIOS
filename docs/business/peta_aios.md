@@ -18,8 +18,8 @@ oleh program** (`core/app/chief_of_staff.py`), sama seperti 🧭 Arahan Owner:
 - Telegram (CS2): setiap Senin, rekap pagi 08.00 ditambah satu pesan "🗺️ Peta AIOS
   (laporan Senin)": persen, yang sedang dikerjakan, berikutnya, menunggu
   keputusan Owner, dan jumlah yang ditunda (namanya disebut bila sudah 90%).
-- Persen = baris berstatus `selesai` dibagi semua baris. Semua baris sama
-  bobotnya. Baris `berjalan` belum dihitung.
+- Persen = baris berstatus `selesai` dibagi semua baris kecuali `nanti`. Semua
+  baris sama bobotnya. Baris `berjalan` belum dihitung.
 - Bila persen sudah 90 atau lebih, halaman menyebut bahwa pekerjaan yang
   ditunda sudah boleh dikerjakan (keputusan Owner 2026-12-20: "1 dan 2
   menunggu 90%").
@@ -31,7 +31,16 @@ oleh program** (`core/app/chief_of_staff.py`), sama seperti 🧭 Arahan Owner:
   proyek melebar.
 
 Status yang dipakai: `selesai`, `berjalan`, `berikutnya`, `menunggu`
-(menunggu keputusan Owner), `ditunda` (sampai AIOS sekitar 90%), `belum`.
+(menunggu keputusan Owner), `ditunda` (sampai AIOS sekitar 90%), `belum`,
+`nanti` (bila dibutuhkan atau setelah v1 100%; ditampilkan tetapi **tidak
+dihitung** dalam persen).
+
+Isi daftar mengikuti Blueprint v1 (`AIOS_ARCHITECTURE_v1.md`) dan Roadmap
+(`AIOS_Roadmap_Frozen.md`), dilengkapi 2026-12-20 atas permintaan Owner ("agar
+lebih jelas dan terarah"). Urutan pengerjaan mengikuti Blueprint ("Short-Term
+Priorities": Admin, Content Production System, Digital Asset Generator, Creative
+Agent); keputusan tetap di Owner. "Long-Term Direction" di Blueprint (banyak
+bisnis, website, ratusan specialist) adalah arah jangka panjang, bukan isi v1.
 
 ## Daftar bagian
 
@@ -53,19 +62,38 @@ Status yang dipakai: `selesai`, `berjalan`, `berikutnya`, `menunggu`
 | O1 | Otak | Kalimat biasa menjadi perintah | selesai |
 | O2 | Otak | Specialist Router (satu pintu untuk teks, foto, mutasi) | selesai |
 | O3 | Otak | Pengenal jenis foto dan rekomendasi tindakan | selesai |
-| O4 | Otak | Ingatan dan Arahan Owner | selesai |
-| O5 | Otak | Penasihat usaha | selesai |
+| O4 | Otak | Ingatan (AIOS Memory) dan Arahan Owner | selesai |
+| O5 | Otak | Penasihat usaha (Advisor, dari data usaha) | selesai |
 | O6 | Otak | Pengarah: Kerja hari ini | selesai |
 | O7 | Otak | Chief of Staff: Peta AIOS | selesai |
 | O8 | Otak | Chief of Staff: laporan mingguan ke Telegram | selesai |
 | O9 | Otak | Perencana (Planner) | belum |
-| W1 | Web | Masuk, menu, tabel, isian, ubah dan hapus | selesai |
-| W2 | Web | Grafik, Excel, riwayat, tampilan HP | selesai |
-| W3 | Web | Akun Admin dan Karyawan (WD8) | ditunda |
-| S1 | Staf ahli | Pembuat Konten | belum |
-| S2 | Staf ahli | Creative | belum |
-| S3 | Staf ahli | Digital Asset Generator | belum |
+| O10 | Otak | Decision Engine: aturan kapan AIOS bertindak sendiri dan kapan bertanya | belum |
+| O11 | Otak | Knowledge: pengetahuan usaha (cara kerja, aturan, dokumen) yang bisa ditanyakan | belum |
+| O12 | Otak | Advisor: diskusi umum, strategi, produktivitas, evaluasi keputusan | belum |
+| I1 | Masukan | Terima dan simpan semua jenis (teks, foto, suara, video, PDF, dokumen, spreadsheet, link) | selesai |
+| I2 | Masukan | Memahami teks, foto, dan PDF | selesai |
+| I3 | Masukan | Memahami pesan suara dan audio | belum |
+| I4 | Masukan | Memahami dokumen Word dan spreadsheet | belum |
+| I5 | Masukan | Memahami link web dan YouTube | belum |
+| I6 | Masukan | Memahami video | belum |
+| W1 | Antarmuka | Web: masuk, menu, tabel, isian, ubah dan hapus | selesai |
+| W2 | Antarmuka | Web: grafik, Excel, riwayat, tampilan HP | selesai |
+| W3 | Antarmuka | Web: akun Admin dan Karyawan (WD8) | ditunda |
+| W4 | Antarmuka | Telegram untuk laporan | selesai |
+| W5 | Antarmuka | Voice: berbicara dengan AIOS | belum |
+| W6 | Antarmuka | WhatsApp (bila dibutuhkan Owner) | nanti |
+| W7 | Antarmuka | API: pintu untuk program lain (bila benar-benar dibutuhkan) | nanti |
+| W8 | Antarmuka | Mobile app (setelah v1 100%) | nanti |
+| S1 | Staf ahli | Pembuat Konten (Content Production System) | belum |
+| S2 | Staf ahli | Digital Asset Generator | belum |
+| S3 | Staf ahli | Creative Agent | belum |
 | S4 | Staf ahli | CTO | belum |
+| L1 | Intelligence | Lapisan Intelligence (Roadmap; perlu evaluasi dan persetujuan Owner) | menunggu |
+| X1 | Integrasi luar | Layanan luar yang dipakai: Telegram, Claude, AI Router | selesai |
+| X2 | Integrasi luar | Bank, marketplace, Google (bila dibutuhkan) | nanti |
+| F1 | Fondasi | Core Platform, Domain Foundation Pelanggan, dan jalur inti | selesai |
+| F2 | Fondasi | Domain Foundation untuk bagian lain, Repository, Storage, Validation (Roadmap; bila dibutuhkan) | nanti |
 | B1 | Keamanan | Backup malam, uji pemulihan, monitoring | selesai |
 
 ## Bila berkas tidak terbaca
