@@ -428,8 +428,9 @@ Di web, ➕ Tambah di 🏦 Utang membuka tiga isian berkolom (pinjaman bank,
 utang supplier, bayar), yang dikirim sebagai kalimat di atas (K6b, `web.md`).
 
 Dipasang 2026-12-20 (PR #520): UT1 BACKUP OK dan titik kembali, UT2 migrasi
-0037 dan izin, UT3 `active`. U1 lulus dan menu 🏦 Utang tampil. U2–U5
-dicoba Owner dengan angka asli; angkanya tidak dikirim ke chat.
+0037 dan izin, UT3 `active`. U1 lulus dan menu 🏦 Utang tampil. U2–U4 lulus
+2026-12-20 lewat isian web (dicoba Owner dengan angka asli; angkanya tidak
+dikirim ke chat). U5 menunggu akun Admin (WD8); sudah dicakup tes otomatis.
 
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
 
