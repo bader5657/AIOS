@@ -31,6 +31,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import re
 
+from core.app import debts
 from core.app.business_members import DENIED, Reply, _private
 from core.app.category_habits import Habits
 from core.app.goods_receipt import ROLE_NAMES, _access, operator_reference
@@ -50,6 +51,7 @@ OTHER = "lain-lain"
 UNCATEGORIZED_SHOWN = 30
 NOT_READY = "Keuangan belum dipasang di server (migrasi 0028)."
 OWNER_ONLY = "Hanya Owner yang bisa melakukan ini."
+DEBT_KINDS = ("debts", "new_loan", "new_debt", "pay_loan", "pay_debt", "cancel_debt")
 # Help text, one line per command, in groups (Owner 2026-12-17). Keuangan only
 # supplies the command lines; "bagaimana cara ..." questions are answered by Otak.
 HELP_GROUPS = (
@@ -61,12 +63,12 @@ HELP_GROUPS = (
         "dompet tunai <nama> / dompet transfer <nama> (Owner): pembayaran pesanan masuk sendiri ke dompet itu",
     )),
     ("✍️ Catat uang", (
-        "masuk <jumlah> <keterangan> ke <dompet>, mis. \"masuk 2jt modal ke BCA\"",
+        "masuk <jumlah> <keterangan> ke <dompet>, mis. \"masuk 2jt modal ke Bank\"",
         "keluar <jumlah> <keterangan> dari <dompet>, mis. \"keluar 850rb listrik dari Kas Toko\"",
         "batal uang K-12: salah catat, batalkan lalu ketik ulang",
     )),
     ("🔁 Pindah dompet", (
-        "pindah <jumlah> dari <dompet> ke <dompet>, mis. \"pindah 5jt dari BCA ke Kas Toko\"",
+        "pindah <jumlah> dari <dompet> ke <dompet>, mis. \"pindah 5jt dari Bank ke Kas Toko\"",
     )),
     ("📊 Laporan (Owner)", (
         "laporan keuangan 2026: laba per tahun",
@@ -74,14 +76,15 @@ HELP_GROUPS = (
         "laba rugi 2026: rincian biaya per kategori",
         "neraca: harta, utang, dan modal usaha hari ini (perkiraan)",
     )),
+    ("💳 Utang (Owner)", debts.HELP_LINES),
     ("🏷️ Kategori", (
         "kategori: daftar kategori (dibaca dari keterangan: bahan baku, gaji, listrik, ...)",
         "tambah kategori usaha <nama> (Owner)",
-        "ubah kategori K-12 listrik (Owner, hanya catatan impor BCA)",
-        "belum dikategorikan (Owner): catatan impor BCA yang masih lain-lain, dengan nomornya",
+        "ubah kategori K-12 listrik (Owner, hanya catatan impor bank)",
+        "belum dikategorikan (Owner): catatan impor bank yang masih lain-lain, dengan nomornya",
     )),
     ("📥 Impor (Owner)", (
-        "impor: cara mengimpor riwayat rekening BCA dari PDF e-Statement",
+        "impor: cara mengimpor riwayat rekening bank dari PDF e-Statement",
     )),
 )
 HELP_NOTES = (
@@ -196,6 +199,9 @@ def command_kind(text):
         return "profit_loss"
     if key == "neraca":
         return "balance_sheet"
+    debt = debts.command_kind(key)
+    if debt is not None:
+        return debt
     if re.match(r"(?:masuk|keluar|pindah)\s+(?:rp\.?\s*)?[0-9]", key):
         return "move" if key.startswith("pindah") else "entry"
     return None
@@ -332,6 +338,12 @@ class Finance:
                 if kind == "balance_sheet":
                     from core.app import balance_sheet  # here: it reads products, which reads much more
                     return [Reply(actor.chat_id, balance_sheet.text(balance_sheet.build(tx, self._today())))]
+                if kind in DEBT_KINDS:
+                    if not owner:
+                        return [Reply(actor.chat_id, OWNER_ONLY)]
+                    if not tx.debts_ready():
+                        return [Reply(actor.chat_id, debts.NOT_READY)]
+                    return [Reply(actor.chat_id, self._debt(tx, actor, kind, text, wallets))]
                 if kind == "cashflow" and not owner:
                     return [Reply(actor.chat_id, OWNER_ONLY)]
                 if kind == "cashflow":
@@ -367,7 +379,7 @@ class Finance:
                 if kind == "move":
                     return self._move(tx, actor, text, wallets, access)
                 return self._entry(tx, actor, text, wallets, access)
-            except FinanceError as error:
+            except (FinanceError, debts.DebtError) as error:
                 return [Reply(actor.chat_id, f"Tidak bisa dicatat: {error}.\nKetik keuangan untuk caranya.")]
 
     # Reading.
@@ -515,7 +527,7 @@ class Finance:
                 f"Belum dikategorikan (lain-lain, tercatat, tidak masuk laba): {rupiah(uncategorized)}\n"
                 f"Transfer ke supplier tanpa barang masuk (perkiraan, perlu dicek, tidak masuk laba): "
                 f"{rupiah(supplier_gap)}\n"
-                f"Pembanding mutasi BCA (tidak dihitung ke laba): masuk {rupiah(bank_in)}, "
+                f"Pembanding mutasi bank (tidak dihitung ke laba): masuk {rupiah(bank_in)}, "
                 f"keluar {rupiah(bank_out)}.\n"
                 "Transfer pelanggan dan supplier di mutasi bank tidak dihitung lagi, karena sudah ada di "
                 "penjualan dan pembelian. Modal dan pindah dompet bukan laba.")
@@ -538,6 +550,7 @@ class Finance:
         uncategorized_in = usaha.get((OTHER, "IN"), Decimal(0))
         capital_in = usaha.get(("modal", "IN"), Decimal(0))
         capital_out = usaha.get(("modal", "OUT"), Decimal(0))
+        principal = usaha.get((debts.PRINCIPAL_CATEGORY, "OUT"), Decimal(0))
         supplier_gap = max(Decimal(0), usaha.get(("bahan baku", "OUT"), Decimal(0)) - receipts)
         net = sales + other_in - receipts - products - expenses - supplier_gap
         bank = {w.wallet_id for w in wallets if w.kind == "campuran"}
@@ -555,10 +568,12 @@ class Finance:
                 f"Keluar untuk biaya usaha: {rupiah(expenses)}\n"
                 f"Arus kas usaha bersih (sudah termasuk transfer supplier yang perlu dicek): {rupiah(net)}\n"
                 f"Modal masuk {rupiah(capital_in)}, modal keluar {rupiah(capital_out)} (bukan laba).\n"
+                f"Keluar untuk pokok pinjaman: {rupiah(principal)} (mengurangi utang, bukan biaya; bunganya "
+                "ada di biaya usaha).\n"
                 f"Transfer ke supplier tanpa barang masuk (perkiraan, perlu dicek): {rupiah(supplier_gap)}\n"
                 f"Belum dikategorikan: masuk {rupiah(uncategorized_in)}, keluar {rupiah(uncategorized_out)} "
                 "(tercatat, tidak masuk arus kas usaha).\n"
-                f"Pembanding mutasi BCA: masuk {rupiah(bank_in)}, keluar {rupiah(bank_out)} "
+                f"Pembanding mutasi bank: masuk {rupiah(bank_in)}, keluar {rupiah(bank_out)} "
                 "(tidak dihitung ke arus kas).")
 
     def _profit_loss(self, tx, text, wallets):
@@ -572,12 +587,14 @@ class Finance:
         products = Decimal(tx.product_purchases_between(start, end) or 0)
         usaha = [(name, kind, Decimal(total)) for name, kind, total in tx.finance_usaha_totals(start, end)]
         expenses = sorted(((name, total) for name, kind, total in usaha
-                           if kind == "OUT" and name not in ("bahan baku", "modal", OTHER)),
+                           if kind == "OUT" and name not in ("bahan baku", "modal", OTHER, debts.PRINCIPAL_CATEGORY)),
                           key=lambda item: (-item[1], item[0]))
         expense_total = sum((total for _, total in expenses), Decimal(0))
         uncategorized = sum((total for name, kind, total in usaha if kind == "OUT" and name == OTHER), Decimal(0))
         supplier_out = sum((total for name, kind, total in usaha if kind == "OUT" and name == "bahan baku"),
                            Decimal(0))
+        principal = sum((total for name, kind, total in usaha if kind == "OUT" and name == debts.PRINCIPAL_CATEGORY),
+                        Decimal(0))
         supplier_gap = max(Decimal(0), supplier_out - receipts)
         gross = sales - receipts - products
         net = gross - expense_total
@@ -592,7 +609,8 @@ class Finance:
         lines += [f"Jumlah biaya usaha: {rupiah(expense_total)}",
                   f"Laba bersih perkiraan: {rupiah(net)}",
                   f"Di luar laba: belum dikategorikan {rupiah(uncategorized)}; transfer ke supplier tanpa "
-                  f"barang masuk (perkiraan) {rupiah(supplier_gap)}; modal dan pindah dompet bukan laba."]
+                  f"barang masuk (perkiraan) {rupiah(supplier_gap)}; modal, pindah dompet, dan pokok pinjaman "
+                  f"yang dibayar ({rupiah(principal)}) bukan laba."]
         return "\n".join(lines)
 
     # Recording.
@@ -658,7 +676,7 @@ class Finance:
         rest, day = _take_day(_SPACES.sub(" ", text.strip()), self._today())
         match = _MOVE.fullmatch(_SPACES.sub(" ", rest.strip()))
         if not match:
-            raise FinanceError("tulis pindah 5jt dari BCA ke Kas Toko")
+            raise FinanceError("tulis pindah 5jt dari Bank ke Kas Toko")
         amount = parse_amount(match["amount"])
         source, target = _wallet(wallets, match["from"]), _wallet(wallets, match["to"])
         for wallet, raw in ((source, match["from"]), (target, match["to"])):
@@ -692,10 +710,194 @@ class Finance:
             raise FinanceError(f"catatan K-{number} tidak ada")
         if entry["cancelled"]:
             raise FinanceError(f"K-{number} sudah dibatalkan")
+        debt_entry = tx.debt_entry_of(number)
+        if debt_entry is not None:
+            raise FinanceError(f"K-{number} adalah pembayaran utang U-{debt_entry}; batalkan dengan: "
+                               f"batal utang U-{debt_entry}")
         tx.cancel_finance_entry(entry["entry_id"], operator_reference(actor.user_id))
         body = f"K-{number} ({rupiah(entry['amount'])}, {entry['entry_date']:%d-%m-%Y}) dibatalkan"
         return self._with_notice(actor, access, f"✅ {body}. Saldo sudah dihitung ulang; ketik ulang bila perlu.",
                                  body)
+
+    # Utang (rencana K6, Owner only).
+
+    def _debt(self, tx, actor, kind, text, wallets):
+        today = self._today()
+        found = debts.states(tx.debts(), tx.debt_entries())
+        if kind == "debts":
+            return debts.list_text(found, today)
+        reference = operator_reference(actor.user_id)
+        if kind == "new_loan":
+            return self._new_loan(tx, text, found, today, reference)
+        if kind == "new_debt":
+            return self._new_debt(tx, text, found, today, reference)
+        if kind == "cancel_debt":
+            return self._cancel_debt(tx, text, found, reference)
+        return self._pay_debt(tx, text, found, wallets, today, reference)
+
+    @staticmethod
+    def _same(found, name):
+        return next((state for state in found if _key(state.name) == _key(name)), None)
+
+    def _new_loan(self, tx, text, found, today, reference):
+        name, principal, installment, count, day = debts.parse_loan(text)
+        if self._same(found, name) is not None:
+            raise debts.DebtError(f"utang \"{name}\" sudah ada; ketik utang untuk melihatnya")
+        debt_id = tx.add_debt(name, debts.LOAN, principal, installment, count, day, None, today, reference)
+        state = debts.states([{"debt_id": debt_id, "name": name, "kind": debts.LOAN, "principal": principal,
+                               "installment": installment, "installments": count, "due_day": day,
+                               "due_date": None, "started_on": today}], [])[0]
+        first, interest, _ = debts.split(state)
+        warnings = []
+        if installment * count < principal:
+            warnings.append("Angsuran x sisa kali lebih kecil dari sisa pokok: periksa lagi angkanya.")
+        if installment > principal:
+            warnings.append("Angsuran lebih besar dari sisa pokok: periksa lagi angkanya.")
+        return (f"✅ Pinjaman {name} tercatat: sisa pokok {rupiah(principal)}, angsuran {rupiah(installment)} "
+                f"tiap tanggal {day}, sisa {count} kali.\n"
+                f"Angsuran berikutnya (perkiraan): pokok {rupiah(first)}, bunga {rupiah(interest)}.\n"
+                f"Setiap bulan ketik: bayar angsuran {name} dari <dompet>. Pengingat muncul di Kerja hari ini."
+                + "".join(f"\n⚠️ {warning}" for warning in warnings)
+                + f"\nSalah catat: batal utang {name}.")
+
+    def _new_debt(self, tx, text, found, today, reference):
+        name, amount, due = debts.parse_debt(text)
+        warnings = []
+        if due is not None and due < today:
+            warnings.append("Jatuh temponya sudah lewat; periksa lagi.")
+        if not any(_key(row[1]) == _key(name) for row in tx.suppliers()):
+            warnings.append(f"\"{name}\" belum ada di daftar supplier; tetap dicatat. Ketik supplier untuk "
+                            "daftarnya.")
+        state = self._same(found, name)
+        if state is not None and state.loan:
+            raise debts.DebtError(f"\"{state.name}\" adalah pinjaman; untuk supplier pakai nama lain")
+        if state is not None:
+            number = tx.add_debt_entry(state.debt["debt_id"], "tambah", today, amount, amount, Decimal(0), False,
+                                       None, None, None, due, reference)
+            return (f"✅ U-{number} tercatat: utang {state.name} bertambah {rupiah(amount)}"
+                    + (f", jatuh tempo {due:%d-%m-%Y}" if due else "") + "."
+                    f"\nSisa utang {state.name}: {rupiah(state.remaining + amount)}"
+                    + "".join(f"\n⚠️ {warning}" for warning in warnings)
+                    + f"\nSalah catat: batal utang U-{number}.")
+        tx.add_debt(name, debts.SUPPLIER, amount, None, None, None, due, today, reference)
+        if due is None:
+            warnings.append("Tanpa jatuh tempo, utang ini tidak muncul di pengingat. Tambahkan \"jatuh tempo "
+                            "15-01-2027\" bila ada.")
+        return (f"✅ Utang {name} tercatat: {rupiah(amount)}" + (f", jatuh tempo {due:%d-%m-%Y}" if due else "")
+                + ".\nBayarnya: bayar utang " + name + " <jumlah|lunas> dari <dompet>."
+                + "".join(f"\n⚠️ {warning}" for warning in warnings)
+                + f"\nSalah catat: batal utang {name}.")
+
+    def _pay_debt(self, tx, text, found, wallets, today, reference):
+        rest, day = _take_day(_SPACES.sub(" ", text.strip()), today)
+        what, name, amount, wallet_name = debts.parse_pay(rest)
+        live = [state for state in found if not state.settled]
+        state = debts.find(found, name)
+        if state is None:
+            raise debts.DebtError(f"utang \"{name}\" tidak ada; utang: "
+                                  + (", ".join(state.name for state in live) or "(belum ada)"))
+        if state.settled:
+            raise debts.DebtError(f"utang {state.name} sudah lunas")
+        if what == "angsuran" and not state.loan:
+            raise debts.DebtError(f"{state.name} adalah utang supplier; tulis bayar utang {state.name} <jumlah> "
+                                  "dari <dompet>")
+        if wallet_name is not None:
+            wallet = _wallet(wallets, wallet_name)
+            if wallet is None:
+                raise debts.DebtError(f"dompet \"{wallet_name.strip()}\" tidak ada; dompet: {_names(wallets)}")
+        elif len(wallets) == 1:
+            wallet = wallets[0]
+        else:
+            raise debts.DebtError(f"tulis dompetnya di akhir: dari <dompet>; dompet: {_names(wallets)}")
+        warnings = []
+        regular = False
+        if amount == "lunas":
+            amount = state.remaining
+        if state.loan:
+            installment = Decimal(state.debt["installment"])
+            if amount is None or amount == installment:
+                principal, interest, warnings = debts.split(state)
+                amount, regular = principal + interest, True
+                if debts.paid_this_month(state, day):
+                    warnings.append("Angsuran bulan ini sudah tercatat sebelumnya. Bila ini angsuran bulan lain, "
+                                    "abaikan; bila dobel: batal utang U-<nomor>.")
+            elif amount > state.remaining:
+                raise debts.DebtError(f"jumlahnya lebih dari sisa pokok {state.name} ({rupiah(state.remaining)}); "
+                                      "angsuran biasa cukup: bayar angsuran " + state.name + " dari <dompet>")
+            else:
+                principal, interest = amount, Decimal(0)
+        else:
+            if amount is None:
+                raise debts.DebtError(f"tulis jumlahnya, mis. bayar utang {state.name} 10jt dari {wallet.name}, "
+                                      "atau lunas")
+            if amount > state.remaining:
+                raise debts.DebtError(f"jumlahnya lebih dari sisa utang {state.name} ({rupiah(state.remaining)})")
+            principal, interest = amount, Decimal(0)
+        if day > today:
+            warnings.append("Tanggalnya di masa depan; periksa lagi.")
+        categories = {row[1].casefold(): row[0] for row in tx.finance_categories()}
+        wanted = ((debts.PRINCIPAL_CATEGORY, debts.INTEREST_CATEGORY) if state.loan else (debts.SUPPLIER_CATEGORY,))
+        missing = [name for name in wanted if name not in categories]
+        if missing:
+            raise debts.DebtError("kategori " + ", ".join(missing) + " belum ada (migrasi 0037)")
+        if state.loan:
+            principal_entry = (tx.add_finance_entry("OUT", principal, day, wallet.wallet_id, None,
+                                                    categories[debts.PRINCIPAL_CATEGORY],
+                                                    f"angsuran {state.name}", reference) if principal else None)
+            interest_entry = (tx.add_finance_entry("OUT", interest, day, wallet.wallet_id, None,
+                                                   categories[debts.INTEREST_CATEGORY],
+                                                   f"bunga angsuran {state.name} (perkiraan)", reference)
+                              if interest else None)
+        else:
+            principal_entry = tx.add_finance_entry("OUT", principal, day, wallet.wallet_id, None,
+                                                   categories[debts.SUPPLIER_CATEGORY], f"bayar utang {state.name}",
+                                                   reference)
+            interest_entry = None
+        number = tx.add_debt_entry(state.debt["debt_id"], "bayar", day, amount, principal, interest, regular,
+                                   wallet.wallet_id, principal_entry, interest_entry, None, reference)
+        balance = Decimal(tx.finance_balances().get(wallet.wallet_id, 0))
+        if balance < 0:
+            warnings.append("Saldo dompet jadi minus: periksa saldo awal atau catatan yang terlewat.")
+        left = state.remaining - principal
+        money = ", ".join(f"K-{entry}" for entry in (principal_entry, interest_entry) if entry)
+        if state.loan:
+            body = (f"bayar angsuran {state.name} {rupiah(amount)} dari {wallet.name} · {day:%d-%m-%Y}\n"
+                    f"Pokok {rupiah(principal)} (mengurangi utang)"
+                    + (f", bunga {rupiah(interest)} (biaya usaha, perkiraan)" if interest else "") + ".\n"
+                    + ("Lunas! 🎉" if left <= 0 else
+                       f"Sisa pokok {rupiah(left)}, sisa {state.left - (1 if regular else 0)} kali."))
+        else:
+            body = (f"bayar utang {state.name} {rupiah(amount)} dari {wallet.name} · {day:%d-%m-%Y}\n"
+                    + ("Lunas! 🎉" if left <= 0 else f"Sisa utang {rupiah(left)}."))
+        return (f"✅ U-{number} tercatat: {body}\nCatatan uang: {money}. Saldo {wallet.name}: {rupiah(balance)}"
+                + "".join(f"\n⚠️ {warning}" for warning in warnings)
+                + f"\nSalah catat: batal utang U-{number}.")
+
+    def _cancel_debt(self, tx, text, found, reference):
+        what, target = debts.cancel_target(text)
+        if what == "entry":
+            entry = tx.debt_entry(target)
+            if entry is None:
+                raise debts.DebtError(f"catatan U-{target} tidak ada")
+            if entry["cancelled"]:
+                raise debts.DebtError(f"U-{target} sudah dibatalkan")
+            for number in (entry["principal_entry"], entry["interest_entry"]):
+                money = tx.finance_entry(number) if number else None
+                if money is not None and not money["cancelled"]:
+                    tx.cancel_finance_entry(money["entry_id"], reference)
+            tx.cancel_debt_entry(target, reference)
+            return (f"✅ U-{target} ({entry['name']}, {rupiah(entry['amount'])}, {entry['entry_date']:%d-%m-%Y}) "
+                    "dibatalkan" + (", catatan uangnya ikut dibatalkan" if entry["principal_entry"] else "")
+                    + ". Ketik ulang bila perlu.")
+        state = debts.find(found, target)
+        if state is None:
+            raise debts.DebtError(f"utang \"{target}\" tidak ada")
+        if state.entries:
+            numbers = ", ".join(f"U-{entry['entry_id']}" for entry in state.entries)
+            raise debts.DebtError(f"{state.name} sudah punya catatan ({numbers}); batalkan catatannya dulu: "
+                                  "batal utang U-<nomor>")
+        tx.cancel_debt(state.debt["debt_id"], reference)
+        return f"✅ Utang {state.name} dihapus (dibatalkan). Ketik ulang bila perlu."
 
     # Menu buttons (M1b-4).
 
@@ -717,7 +919,7 @@ class Finance:
         text = f"Pilih catatan uang yang mau {verb} (terbaru di atas)."
         if action == "u":
             text += (" Catatan ketikan dibatalkan lalu bot mengirim kalimatnya untuk diketik ulang; catatan impor "
-                     "BCA cukup diganti kategorinya.")
+                     "bank cukup diganti kategorinya.")
         buttons = tuple(((self._entry_label(row, names)[:60], f"fe:{action}:{row[0]}"),) for row in rows)
         return Reply(actor.chat_id, text, buttons)
 
@@ -818,7 +1020,7 @@ class Finance:
                 return [Reply(actor.chat_id, OWNER_ONLY)]
             rows = [row for row in tx.finance_categories() if row[1] != entry["category"]][:CATEGORY_BUTTONS]
             buttons = tuple(((name, f"fek:{number}:{category_id}"),) for category_id, name, _ in rows)
-            return [Reply(actor.chat_id, f"{shown}\nCatatan impor BCA: pilih kategori yang benar. Jumlah dan "
+            return [Reply(actor.chat_id, f"{shown}\nCatatan impor bank: pilih kategori yang benar. Jumlah dan "
                                          "tanggal tetap.", buttons)]
         if not confirmed:
             head = ("🗑️ Batalkan catatan ini?" if action == "h" else

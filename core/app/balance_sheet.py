@@ -7,13 +7,15 @@ records, never by an AI, and only the Owner sees them.
 - Harta: wallet balances, piutang, stok bahan at its last price (surat jalan or PO, as HPP uses), stok
   barang jadi at its estimated HPP per piece (No 9). A stock line without a price is counted apart and
   left out of the total, never guessed.
-- Utang: supplier debts are not recorded in AIOS yet, so they are named and not counted.
+- Utang (rencana K6, 0037): what is left of each supplier debt and bank loan (sisa pokok); before 0037 is
+  installed it is named and not counted.
 - Modal = harta - utang.
 """
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
+from core.app import debts as debt_module
 from core.app import products as product_module
 from core.app.goods_receipt_form import rupiah
 from core.app.sales_report import receivables_total
@@ -29,6 +31,7 @@ class BalanceSheet:
     materials_unpriced: list = field(default_factory=list)
     goods: Decimal = Decimal(0)
     goods_unpriced: list = field(default_factory=list)
+    debt_rows: list = field(default_factory=list)  # (name, kind label, remaining) of open debts
     parts_missing: list = field(default_factory=list)  # parts whose tables are not installed
 
     @property
@@ -41,7 +44,7 @@ class BalanceSheet:
 
     @property
     def debts(self):
-        return Decimal(0)  # not recorded in AIOS yet
+        return sum((amount for _, _, amount in self.debt_rows), Decimal(0))
 
     @property
     def equity(self):
@@ -55,6 +58,11 @@ def build(tx, today):
         balances = tx.finance_balances()
         sheet.wallets = [(name, Decimal(balances.get(wallet_id, opening)))
                          for wallet_id, name, _, opening, *_ in tx.finance_wallets()]
+        if tx.debts_ready():
+            sheet.debt_rows = [(state.name, "pinjaman bank" if state.loan else "supplier", state.remaining)
+                               for state in debt_module.states(tx.debts(), tx.debt_entries()) if not state.settled]
+        else:
+            sheet.parts_missing.append("utang")
     else:
         sheet.parts_missing.append("dompet")
     if tx.sales_ready():
@@ -102,8 +110,12 @@ def text(sheet):
     lines.append(f"- Stok bahan (harga terakhir): {rupiah(sheet.materials)}")
     lines.append(f"- Stok barang jadi (HPP perkiraan): {rupiah(sheet.goods)}")
     lines.append(f"Jumlah harta: {rupiah(sheet.assets)}")
-    lines += ["", "UTANG", "- Utang ke supplier belum dicatat di AIOS (tidak dihitung)",
-              f"Jumlah utang: {rupiah(sheet.debts)}", "",
+    lines += ["", "UTANG"]
+    lines += [f"- {name} ({kind}): {rupiah(amount)}" for name, kind, amount in sheet.debt_rows]
+    if not sheet.debt_rows:
+        lines.append("- Belum ada utang yang dicatat (ketik utang untuk caranya)"
+                     if "utang" not in sheet.parts_missing else "- Utang belum dipasang di server (tidak dihitung)")
+    lines += [f"Jumlah utang: {rupiah(sheet.debts)}", "",
               f"MODAL (harta - utang): {rupiah(sheet.equity)}"]
     notes = []
     if sheet.materials_unpriced:
@@ -116,6 +128,7 @@ def text(sheet):
         notes.append("Belum dipasang di server: " + ", ".join(sheet.parts_missing) + ".")
     if notes:
         lines += ["", "Catatan:"] + [f"- {note}" for note in notes]
-    lines += ["", "Saldo dompet termasuk BCA (keputusan Owner 2026-12-20: BCA untuk usaha). Angka ini tidak "
+    lines += ["", "Saldo dompet termasuk rekening bank (keputusan Owner 2026-12-20: rekening bank untuk usaha). "
+              "Angka ini tidak "
               "mengubah data apa pun."]
     return "\n".join(lines)

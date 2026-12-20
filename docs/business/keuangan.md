@@ -337,8 +337,8 @@ berubah.
   dengan HPP), stok barang jadi × HPP perkiraan (No 9).
 - Bahan tanpa harga dan produk tanpa HPP lengkap **tidak ditebak**: tidak
   dihitung, disebut jumlah dan namanya di catatan.
-- Utang: utang ke supplier belum dicatat di AIOS, ditulis "belum dicatat"
-  (Rp0). Modal = harta − utang.
+- Utang: sejak K6 (migrasi 0037) berisi sisa utang supplier dan pinjaman
+  bank; sebelum itu ditulis "belum dicatat" (Rp0). Modal = harta − utang.
 - Kalimat bebas yang menyebut neraca, harta, atau aset hanya dijawab AI lokal.
 - Tanpa migrasi. Kode: `core/app/balance_sheet.py`.
 
@@ -360,6 +360,69 @@ memakai web yang sudah ada, tidak dibuat halaman baru:
 - Bila angka uang tidak bisa dihitung, kartu lain tetap tampil (log server:
   `Web: money cards unavailable`). Tanpa migrasi.
 - Dipasang 2026-12-20 (DB1, PR #518): kedua kartu tampil.
+
+## K6: utang supplier dan pinjaman bank (Owner 2026-12-20)
+
+Owner 2026-12-20: "Saya hutang ada 2 ke suplier sama ke bank". Angsuran bank
+sudah termasuk bunga, jadi cara catatnya diusulkan dan disetujui ("Setuju,
+buat dengan cara ini"). Kata "BCA" di teks aplikasi diganti "bank" (Owner
+2026-12-20: "Bahasanya jangan BCA bank gitu saja"); `impor bank` sama dengan
+`impor bca`.
+
+Semua perintah utang hanya untuk Owner (web: 💰 Keuangan → 🏦 Utang, Admin
+dan Karyawan tidak melihatnya). Angka dihitung kode, tanpa AI.
+
+**Pinjaman bank** (dicatat sekali, dengan keadaan sekarang):
+
+- `catat pinjaman <nama> sisa pokok <jumlah> angsuran <jumlah> sisa <n> kali
+  tanggal <tgl bayar>`, mis. `catat pinjaman Bank Uji sisa pokok 100jt
+  angsuran 3,2jt sisa 36 kali tanggal 5`.
+- Tiap bulan: `bayar angsuran <nama> dari <dompet>`. Jumlahnya otomatis
+  (angsuran) dan dibagi dua (perkiraan):
+  - pokok = sisa pokok ÷ sisa kali: mengurangi utang, bukan biaya
+    (kategori `angsuran pokok`);
+  - bunga = angsuran − pokok: biaya usaha (kategori `bunga pinjaman`).
+  - Angsuran terakhir mengambil sisa pokok; bila sisa pokok masih lebih
+    besar dari angsuran, bot meminta mencocokkan dengan bank.
+- Jumlah lain (bayar lebih, pelunasan): `bayar angsuran <nama> 10jt dari
+  <dompet>` atau `... lunas dari <dompet>`: semuanya pokok, tidak dihitung
+  sebagai angsuran bulanan.
+- Pengingat: 📋 Kerja hari ini menampilkan "💳 Bayar angsuran ..." mulai 3
+  hari sebelum tanggal bayar sampai angsuran bulan itu dicatat. Pinjaman
+  yang dicatat setelah tanggal bayar bulan ini mulai diingatkan bulan depan.
+
+**Utang supplier**:
+
+- `catat utang <supplier> <jumlah> jatuh tempo <tanggal>`, mis. `catat utang
+  Supplier Uji 25jt jatuh tempo 15-01-2027`. Ketik lagi untuk supplier yang
+  sama: utangnya bertambah (jatuh tempo ikut yang terbaru). Nama yang belum
+  ada di daftar supplier tetap dicatat, dengan peringatan.
+- `bayar utang <supplier> <jumlah|lunas> dari <dompet>`. Tanpa bunga. Dicatat
+  sebagai `bahan baku` seperti biasa, jadi tidak masuk laba dua kali (barang
+  sudah dihitung dari barang masuk).
+- Pengingat: mulai 3 hari sebelum jatuh tempo.
+
+**Lainnya**:
+
+- `utang`: daftar utang, sisanya, jatuh tempo, dan bunga terbayar.
+- Setiap bayar mencatat catatan uang (K-n) di dompet dan catatan utang
+  (U-n). Salah catat: `batal utang U-n` (catatan uangnya ikut batal); `batal
+  uang K-n` untuk pembayaran utang ditolak dan diarahkan ke `batal utang`.
+  `batal utang <nama>`: hapus utang yang belum punya catatan.
+- ⚖️ Neraca: bagian UTANG berisi sisa tiap utang; Modal = harta − utang.
+- Arus kas menampilkan "Keluar untuk pokok pinjaman" terpisah; laba rugi
+  hanya menghitung bunganya sebagai biaya.
+- Migrasi 0037 (tabel `debts`, `debt_entries`, dua kategori baru), izin
+  `scripts/admin/debts_runtime_role.sql`. Kode: `core/app/debts.py`.
+
+Uji setelah dipasang (U1–U5):
+
+- U1: `utang` → "Belum ada utang yang dicatat".
+- U2: `catat pinjaman ...` dengan angka pinjaman Owner → sisa pokok,
+  angsuran, dan perkiraan pokok/bunga tampil.
+- U3: `catat utang <supplier> <jumlah> jatuh tempo <tanggal>` → tercatat.
+- U4: 🏦 Utang di web menampilkan keduanya; ⚖️ Neraca bagian UTANG terisi.
+- U5: Admin membuka `utang` → "hanya Owner".
 
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
 

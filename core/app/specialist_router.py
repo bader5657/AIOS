@@ -136,7 +136,10 @@ FINANCE_LABELS = {"entry": "💵 Catat uang masuk atau keluar", "move": "🔁 Pi
                   "wallets": "👛 Lihat saldo dompet", "recent": "🧾 Lihat catatan uang",
                   "categories": "🏷️ Lihat kategori", "uncategorized": "🏷️ Belum dikategorikan",
                   "report": "📊 Laporan keuangan", "cashflow": "📊 Arus kas", "profit_loss": "📊 Laba rugi",
-                  "balance_sheet": "⚖️ Neraca",
+                  "balance_sheet": "⚖️ Neraca", "debts": "💳 Lihat utang",
+                  "pay_loan": "💳 Bayar angsuran pinjaman", "pay_debt": "💳 Bayar utang supplier",
+                  "new_debt": "💳 Catat utang supplier", "new_loan": "🏦 Catat pinjaman bank",
+                  "cancel_debt": "❌ Batalkan catatan utang",
                   "help": "❓ Cara catat uang"}
 
 _HIDE = (
@@ -237,8 +240,10 @@ def howto_instructions():
         + "\n\nJawab hanya JSON: {\"langkah\": \"...\"}")
 
 
-FINANCE_READ = {"help", "wallets", "categories", "recent", "uncategorized", "report", "cashflow", "profit_loss", "balance_sheet"}
-FINANCE_WRITE = {"entry", "move", "cancel", "recategorize"}
+FINANCE_READ = {"help", "wallets", "categories", "recent", "uncategorized", "report", "cashflow", "profit_loss",
+                "balance_sheet", "debts"}
+FINANCE_WRITE = {"entry", "move", "cancel", "recategorize", "new_debt", "new_loan", "pay_loan", "pay_debt",
+                 "cancel_debt"}
 
 FINANCE_CATALOG = """\
 Perintah KEUANGAN yang HANYA MELIHAT:
@@ -250,11 +255,18 @@ Perintah KEUANGAN yang HANYA MELIHAT:
 - arus kas {year} : uang masuk dan keluar per tahun
 - laba rugi {year} : rincian biaya per kategori
 - neraca : harta, utang, dan modal usaha hari ini (perkiraan)
+- utang : daftar utang supplier dan pinjaman bank beserta sisanya
 Perintah KEUANGAN yang MENGUBAH DATA:
 - keluar <jumlah> <keterangan> dari <dompet> : catat uang keluar
 - masuk <jumlah> <keterangan> ke <dompet> : catat uang masuk
 - pindah <jumlah> dari <dompet> ke <dompet> : pindah uang antar dompet
-- batal uang K-12 : batalkan satu catatan uang"""
+- batal uang K-12 : batalkan satu catatan uang
+- bayar angsuran <nama pinjaman> dari <dompet> : bayar angsuran bulan ini (pokok dan bunga dihitung sendiri)
+- bayar angsuran <nama pinjaman> <jumlah> dari <dompet> : bayar lebih atau pelunasan
+- bayar utang <supplier> <jumlah> dari <dompet> : bayar utang supplier
+- catat utang <supplier> <jumlah> jatuh tempo <dd-mm-yyyy> : catat utang ke supplier
+- catat pinjaman <nama> sisa pokok <jumlah> angsuran <jumlah> sisa <n> kali tanggal <tgl> : catat pinjaman bank
+- batal utang U-3 : batalkan satu catatan utang"""
 
 EXAMPLES = """\
 Contoh:

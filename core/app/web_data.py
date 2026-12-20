@@ -8,12 +8,12 @@ Changes never go through this module: they are typed into the bot's own handlers
 """
 from datetime import date, datetime, timedelta, timezone
 
-from core.app import product_names
+from core.app import debts, product_names
 from core.app.goods_receipt import _access
 from core.app.goods_receipt_form import quantity_text, rupiah
 from core.app.product_stock import TITLES, _kodi, form_names, pieces_text
 
-TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier")
+TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier", "utang")
 KINDS = {"produksi": "PRODUCTION", "beli_jadi": "PURCHASE"}
 # Rencana W3: the ➕ Tambah of these pages is a form with columns; what it sends is the chat's own text.
 FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk")
@@ -143,7 +143,8 @@ class WebData:
     def work(self, role):
         """Pengarah (R1e-3, Owner 2026-12-19/20): today's work, computed from the records, the most urgent
         first: [(text, page)]. Bills past due and orders not yet sent (Owner and Admin), materials to buy
-        (everyone), imported money records still without a category (Owner). Nothing is changed."""
+        (everyone), imported money records still without a category and debts to pay (Owner, rencana K6).
+        Nothing is changed."""
         found = []
         with self._transactions() as tx:
             if role in ("owner", "admin") and tx.sales_ready():
@@ -176,6 +177,9 @@ class WebData:
                 if loose:
                     found.append((f"🏷️ Beri kategori {_count(loose[0][5])} catatan uang hasil impor yang masih "
                                   "lain-lain (ketik: belum dikategorikan).", "uang"))
+                if tx.debts_ready():
+                    found[:0] = [(text, "utang") for text, _ in
+                                 debts.reminders(debts.states(tx.debts(), tx.debt_entries()), self._today())]
         return found
 
     def attention(self, money=True):
@@ -309,10 +313,11 @@ class WebData:
                   ("Harta", "Stok bahan (harga terakhir)", sheet.materials),
                   ("Harta", "Stok barang jadi (HPP perkiraan)", sheet.goods),
                   ("Harta", "Jumlah harta", sheet.assets),
-                  ("Utang", "Utang ke supplier (belum dicatat di AIOS)", sheet.debts),
+                  *(("Utang", f"{name} ({kind})", amount) for name, kind, amount in sheet.debt_rows),
+                  ("Utang", "Jumlah utang", sheet.debts),
                   ("Modal", "Modal (harta - utang)", sheet.equity)]
         rows = [(part, name, rupiah(amount)) for part, name, amount in found]
-        notes = [f"Per {sheet.day:%d-%m-%Y}, perkiraan dari catatan AIOS; saldo dompet termasuk BCA."]
+        notes = [f"Per {sheet.day:%d-%m-%Y}, perkiraan dari catatan AIOS; saldo dompet termasuk rekening bank."]
         if sheet.receivable_late:
             notes.append(f"Piutang lewat jatuh tempo: {rupiah(sheet.receivable_late)}.")
         if sheet.materials_unpriced:
@@ -511,6 +516,35 @@ class WebData:
                      note="Pesanan yang belum lunas atau belum terkirim semua.",
                      sheet=(("Nomor", "Tanggal", "Pelanggan", "Kota", "Total", "Dibayar", "Sisa", "Dipesan (pcs)",
                              "Dikirim (pcs)", "Lewat jatuh tempo (hari)"), cells))
+
+    def _utang(self, tx):
+        """Rencana K6 (Owner only, the page is closed to others): debts still open, then settled ones."""
+        if not tx.finance_ready() or not tx.debts_ready():
+            return Table("Utang", (), [], note=debts.NOT_READY)
+        today = self._today()
+        rows, cells = [], []
+        for state in sorted(debts.states(tx.debts(), tx.debt_entries()), key=lambda state: state.settled):
+            if state.loan:
+                due = debts.due_in_month(state, today)
+                when = ("lunas" if state.settled else "sudah dibayar bulan ini"
+                        if debts.paid_this_month(state, today) else due.strftime("%d-%m-%Y") if due else "bulan depan")
+                kind, installment, left = "Pinjaman bank", state.debt["installment"], state.left
+            else:
+                when = "lunas" if state.settled else (state.due_date.strftime("%d-%m-%Y") if state.due_date else "-")
+                kind, installment, left = "Supplier", None, None
+            remaining = max(state.remaining, 0)
+            rows.append((state.name, kind, rupiah(remaining), rupiah(installment) if installment else "-",
+                         "-" if left is None else _count(left), when, rupiah(state.paid),
+                         rupiah(state.interest) if state.loan else "-"))
+            cells.append((state.name, kind, remaining, installment, left, when, state.paid,
+                          state.interest if state.loan else None))
+        total = sum((max(state.remaining, 0) for state in debts.states(tx.debts(), tx.debt_entries())), 0)
+        columns = ("Utang", "Jenis", "Sisa", "Angsuran", "Sisa kali", "Jatuh tempo", "Sudah dibayar",
+                   "Bunga (perkiraan)")
+        return Table("Utang", columns, rows, numeric=(2, 3, 4, 6, 7),
+                     note=f"Jumlah utang {rupiah(total)}. Bunga pinjaman perkiraan: angsuran dikurangi pokok (sisa "
+                          "pokok dibagi sisa kali). Catat dan bayar lewat ➕ Tambah atau ketik di bawah.",
+                     sheet=(columns, cells))
 
     @staticmethod
     def _pelanggan(tx):

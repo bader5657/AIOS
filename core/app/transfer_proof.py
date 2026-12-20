@@ -320,7 +320,7 @@ class TransferProofs:
         if proof.amount is None:
             return [Reply(actor.chat_id, "Jumlah transfer tidak terbaca dari foto. Tidak ada yang dicatat.\n"
                                          "Foto ulang lebih jelas, atau ketik sendiri, mis. "
-                                         "\"keluar 850rb listrik dari BCA\" atau \"bayar P-7 5.000.000 transfer\".")]
+                                         "\"keluar 850rb listrik dari Bank\" atau \"bayar P-7 5.000.000 transfer\".")]
         recalled = self._recall(proof, caption_direction(caption))
         if recalled:
             self._forget_old()

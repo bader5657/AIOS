@@ -65,7 +65,7 @@ class BcaStatementTests(unittest.TestCase):
             pdf_lines(b"GIF89a")
         with self.assertRaisesRegex(StatementError, "tidak bisa dibaca"):
             pdf_lines(b"%PDF-1.4 rusak")
-        with self.assertRaisesRegex(StatementError, "bukan e-Statement BCA"):
+        with self.assertRaisesRegex(StatementError, "bukan e-Statement bank"):
             parse_statement(["NOTA PENJUALAN", "PERIODE : JANUARI 2026"])
         with self.assertRaisesRegex(StatementError, "periode"):
             parse_statement(["REKENING TAHAPAN"])

@@ -84,7 +84,7 @@ def parse_statement(lines):
     text = "\n".join(lines).upper()
     period = _PERIOD.search(text)
     if "BCA" not in text and "REKENING TAHAPAN" not in text and "REKENING GIRO" not in text:
-        raise StatementError("ini bukan e-Statement BCA")
+        raise StatementError("ini bukan e-Statement bank yang bisa dibaca")
     if period is None or period["month"] not in MONTHS:
         raise StatementError("periode (bulan dan tahun) e-Statement tidak terbaca")
     currency = _CURRENCY.search(text)

@@ -202,6 +202,18 @@ OBJECTS = {
         "u": cmd("ubah uang"),
         "h": cmd("hapus uang"),
     }),
+    "utang": ("🏦 Utang", {
+        "l": cmd("utang"),
+        "t": info("Utang supplier: catat utang <supplier> <jumlah> jatuh tempo <tanggal>, mis. catat utang "
+                  "Supplier Uji 25jt jatuh tempo 15-01-2027.\nPinjaman bank (sekali saja): catat pinjaman <nama> "
+                  "sisa pokok <jumlah> angsuran <jumlah> sisa <n> kali tanggal <tgl bayar>, mis. catat pinjaman "
+                  "Bank Uji sisa pokok 100jt angsuran 3,2jt sisa 36 kali tanggal 5.\nBayar: bayar angsuran <nama> "
+                  "dari <dompet>, atau bayar utang <supplier> <jumlah|lunas> dari <dompet>. Hanya Owner."),
+        "u": info("Utang diubah dengan membatalkan catatannya lalu ketik ulang: batal utang U-3 (nomornya ada "
+                  "di balasan bayar). Hanya Owner."),
+        "h": info("Batalkan pembayaran: batal utang U-3 (catatan uangnya ikut batal). Hapus utang yang belum "
+                  "ada pembayarannya: batal utang <nama>. Hanya Owner."),
+    }),
     # ⚙️ Lainnya
     "ingatan": ("🧠 Ingatan ejaan dan nama", {
         "l": cmd("ingatan"),
@@ -229,7 +241,7 @@ SECTIONS = {
     "jual": ("🧾 Penjualan", "🧾 Penjualan", ("pesanan", "bayar", "pelanggan", "laporan_jual")),
     "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp")),
     "beli": ("🛒 Pembelian", "🛒 Pembelian", ("barang_masuk", "po", "supplier", "harga")),
-    "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "uang")),
+    "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "uang", "utang")),
     "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("ingatan", "ekspor", "status")),
 }
 SECTION_OF = {key: section for section, (_, _, keys) in SECTIONS.items() for key in keys}

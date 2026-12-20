@@ -46,23 +46,24 @@ UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
 UPLOAD_KINDS = ((b"\xff\xd8\xff", "image/jpeg", ".jpg"), (b"\x89PNG\r\n\x1a\n", "image/png", ".png"),
                 (b"%PDF-", "application/pdf", ".pdf"))
 CAPTIONS = ("catat barang masuk", "catat po", "baca nota", "jual langsung", "bukti transfer", "pemasukan",
-            "pengeluaran", "impor bca", "baca produk")
+            "pengeluaran", "impor bank", "baca produk")
 PAGE_CAPTIONS = {"barang_masuk": "catat barang masuk", "po": "catat po", "pesanan": "baca nota",
-                 "bayar": "bukti transfer", "uang": "impor bca", "produk": "baca produk",
+                 "bayar": "bukti transfer", "uang": "impor bank", "produk": "baca produk",
                  "foto_produk": "baca produk"}
 BAD_UPLOAD = "Berkas tidak bisa dibaca: kirim foto JPG atau PNG, atau PDF, paling besar 20 MB."
 UNREAD_UPLOAD = ("Berkas diterima tetapi tidak ada yang membacanya. Isi keterangan, mis. catat barang masuk, "
-                 "baca nota, bukti transfer, impor bca, atau baca produk.")
+                 "baca nota, bukti transfer, impor bank, atau baca produk.")
 # Rencana Q1e: a file nobody read is kept a while and the page asks what it is, so it need not be sent again.
 CHOOSE_UPLOAD = "📎 Berkas {name} belum terbaca. Berkas ini apa? Pilih di bawah, tidak perlu kirim ulang."
 HELD_SECONDS = 30 * 60
 HOLD_PREFIX = "web-jenis:"
-PDF_CHOICES = (("🏦 Impor e-Statement BCA", "impor bca"), ("🚚 Surat jalan (barang masuk)", "catat barang masuk"),
+PDF_CHOICES = (("🏦 Impor e-Statement bank", "impor bank"), ("🚚 Surat jalan (barang masuk)", "catat barang masuk"),
                ("🧾 Nota penjualan", "baca nota"), ("📝 PO", "catat po"), ("🏷️ Daftar produk", "baca produk"))
 PICTURE_CHOICES = (("🚚 Surat jalan (barang masuk)", "catat barang masuk"), ("🧾 Nota penjualan", "baca nota"),
                    ("📝 PO", "catat po"), ("💸 Bukti transfer", "bukti transfer"), ("🏷️ Daftar produk", "baca produk"))
 HELD_GONE = "Berkas itu sudah tidak disimpan. Kirim lagi, dengan keterangan bila perlu."
 # Karyawan see the stock pages only (the handlers check every action again).
+OWNER_KEYS = frozenset({"utang"})  # Rencana K6: utang dan pinjaman, Owner only.
 KARYAWAN_KEYS = frozenset({"bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian", CHAT})
 ACCOUNT = "/akun"
 PEOPLE = "/pengguna"
@@ -533,6 +534,8 @@ class WebServer:
     @staticmethod
     def _known(key, session=None):
         if session is not None and session.role == "karyawan" and key not in KARYAWAN_KEYS:
+            return False
+        if session is not None and session.role != "owner" and key in OWNER_KEYS:
             return False
         return key == CHAT or key in OBJECTS
 

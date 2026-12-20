@@ -47,7 +47,7 @@ KINDS = {
 }
 _MODEL_KINDS = {"surat_jalan": "sj", "nota_penjualan": "nota", "po": "po", "bukti_transfer": "tf",
                 "mutasi_bank": "mutasi", "lainnya": None}
-STATEMENT_ANSWER = ("Mutasi bank tidak dibaca dari foto. Untuk riwayat rekening: ketik impor bca, lalu kirim PDF "
+STATEMENT_ANSWER = ("Mutasi bank tidak dibaca dari foto. Untuk riwayat rekening: ketik impor bank, lalu kirim PDF "
                     "e-Statement-nya. Foto ini tidak disimpan dan tidak dicatat.")
 _CALLBACK = re.compile(r"fq:(?P<token>[0-9a-f]{12}):(?P<action>y|u|b|sj|nota|po|tf|mutasi)")
 

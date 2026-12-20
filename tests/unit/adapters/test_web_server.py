@@ -233,9 +233,9 @@ class WebServerTests(Base, unittest.TestCase):
         page = self.login.session(sid).state["pages"]["chat"]
         asked = page.entries[-1]
         self.assertIn("belum terbaca", asked["text"])
-        self.assertEqual(asked["rows"][0], (("🏦 Impor e-Statement BCA", "web-jenis:0"),))
+        self.assertEqual(asked["rows"][0], (("🏦 Impor e-Statement bank", "web-jenis:0"),))
         self.call("POST", "/m/chat/tekan", {"c": csrf, "m": asked["id"], "d": "web-jenis:0"}, sid)
-        self.assertEqual(self.uploads[-1], ("impor bca", "application/pdf", b"%PDF"))  # Not sent again.
+        self.assertEqual(self.uploads[-1], ("impor bank", "application/pdf", b"%PDF"))  # Not sent again.
         self.assertEqual(asked["rows"], ())
         self.assertIsNone(page.held)
         self.call("POST", "/m/chat/tekan", {"c": csrf, "m": asked["id"], "d": "web-jenis:0"}, sid)
@@ -420,6 +420,17 @@ class WebTablesTests(Base, unittest.TestCase):
             self.assertNotIn('href="/neraca"', self.page(other, "/"))
             self.assertEqual(self.call("GET", "/neraca", cookie=other).status, 404)
             self.assertEqual(self.call("GET", "/neraca/excel", cookie=other).status, 404)
+
+    def test_the_debts_page_is_for_the_owner(self):
+        sid, _ = self.sign_in(OWNER)
+        self.assertIn('href="/m/utang"', self.page(sid, "/menu"))
+        self.assertEqual(self.call("GET", "/m/utang", cookie=sid).status, 200)
+        for role in (ADMIN, WORKER):
+            other, csrf = self.sign_in(role)
+            self.assertNotIn('href="/m/utang"', self.page(other, "/menu"))
+            self.assertEqual(self.call("GET", "/m/utang", cookie=other).status, 404)
+            self.assertEqual(self.call("GET", "/m/utang/excel", cookie=other).status, 404)
+            self.assertEqual(self.call("POST", "/m/utang/aksi", {"c": csrf, "a": "l"}, other).status, 404)
 
     def test_the_owner_directives_page(self):
         sid, _ = self.sign_in(OWNER)

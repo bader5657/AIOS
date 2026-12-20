@@ -358,3 +358,15 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   `keuangan.md`, "K2: neraca". Tanpa migrasi. Dipasang 2026-12-20 (NR1).
 - K3: 🏠 Ringkasan (khusus Owner) menampilkan kartu **Saldo dompet** dan
   **Modal (neraca)** (`keuangan.md`, "K3: dashboard").
+
+## K6: 🏦 Utang
+
+- 💰 Keuangan → **🏦 Utang** (khusus Owner; Admin dan Karyawan 404): tabel
+  utang supplier dan pinjaman bank (sisa, angsuran, sisa kali, jatuh tempo,
+  sudah dibayar, bunga perkiraan) dengan 📥 Unduh Excel; catat dan bayar
+  lewat kotak ketik di halaman itu.
+- 📋 Kerja hari ini (Owner) menampilkan "💳 Bayar angsuran ..." dan
+  "💳 Bayar utang ..." paling atas, mulai 3 hari sebelum jatuh tempo.
+- ⚖️ Neraca: bagian Utang berisi sisa setiap utang.
+- Unggah PDF: pilihan "🏦 Impor e-Statement bank" (kata BCA diganti bank,
+  Owner 2026-12-20). Rincian di `keuangan.md`, "K6". Migrasi 0037.
