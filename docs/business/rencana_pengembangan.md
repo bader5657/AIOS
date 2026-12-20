@@ -52,7 +52,8 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | K6c | Isian berkolom untuk 👛 Dompet ➕ Tambah (`web.md`): nama, jenis, saldo awal, tanggal; searah permintaan Owner 2026-12-20 "lebih enak dibuat tabel jadi tinggal mengisi" | terpasang 2026-12-20 (PR #531; KODE OK, active); uji DM1 lulus: isian Dompet muncul di web |
 | CS1 | Chief of Staff tahap 1: 🗺️ Peta AIOS (`peta_aios.md`): daftar semua bagian AIOS dengan status, persen selesai menuju target 90%, yang ditunda dibuka saat 90%; satu baris di 🏠 Ringkasan; hanya Owner, tanpa migrasi, tanpa AI. Owner 2026-12-20: "Chief of Staff dulu" | terpasang 2026-12-20 (PR #533; KODE OK, active), uji CS1 lulus: baris persen di Ringkasan dan 🗺️ Peta AIOS tampil |
 | CS2 | Chief of Staff tahap 2: laporan Peta AIOS setiap Senin, ikut rekap pagi 08.00 di Telegram (`peta_aios.md`, `rekap_harian.md`): persen, sedang dikerjakan, berikutnya, menunggu Owner, jumlah yang ditunda (dan namanya saat sudah 90%). Tanpa migrasi, tanpa AI | terpasang 2026-12-20 (PR #534; KODE OK, active); pesan Senin dicek Senin 2026-12-21 pagi |
-| CS3 | Peta AIOS dilengkapi dengan semua bagian Blueprint v1 dan Roadmap (`peta_aios.md`): Otak (Decision Engine, Knowledge, Advisor umum), masukan (suara, dokumen, link, video), antarmuka (WhatsApp, API, Mobile sebagai "nanti"; Voice satu arah, Owner 2026-12-20: "saya memberikan perintah lewat voice", digabung dengan memahami pesan suara, I3), Intelligence, integrasi luar, fondasi. Status baru `nanti` (bila dibutuhkan atau setelah v1 100%) ditampilkan tetapi tidak dihitung. Owner 2026-12-20: "masukkan juga, agar lebih jelas dan terarah" | dibuat, menunggu merge dan pemasangan |
+| CS3 | Peta AIOS dilengkapi dengan semua bagian Blueprint v1 dan Roadmap (`peta_aios.md`): Otak (Decision Engine, Knowledge, Advisor umum), masukan (suara, dokumen, link, video), antarmuka (WhatsApp, API, Mobile sebagai "nanti"; Voice satu arah, Owner 2026-12-20: "saya memberikan perintah lewat voice", digabung dengan memahami pesan suara, I3), Intelligence, integrasi luar, fondasi. Status baru `nanti` (bila dibutuhkan atau setelah v1 100%) ditampilkan tetapi tidak dihitung. Owner 2026-12-20: "masukkan juga, agar lebih jelas dan terarah" | terpasang 2026-12-20 (PR #536, #537; KODE OK, active) |
+| BP1 | Roadmap disesuaikan dengan kenyataan dan arah v1 (status saja, revisi v1.4): Foundation, Intelligence, Business Capability, Interfaces, External Integrations. Blueprint tidak diubah: dikunci tes, perbedaan dicatat di `kesesuaian_blueprint.md`. Owner 2026-12-20: "blueprint tidak berubah, tapi sebagai acuan dan pembanding" | dibuat (dokumen dan satu tes), menunggu merge |
 
 Alasan urutannya:
 
@@ -384,6 +385,11 @@ Kesimpulan diskusi, disetujui Owner:
 7. Pengerjaan selama ini sudah sesuai pondasi. Yang belum sejalan hanya catatan
    dokumen, dibahas berikutnya: Peta AIOS belum memuat semua bagian Roadmap; status
    Roadmap ketinggalan; Blueprint masih menyebut Telegram sebagai antarmuka utama.
+   Penyelesaian (Owner 2026-12-20): Peta AIOS dilengkapi (CS3); Roadmap disesuaikan
+   dengan kenyataan dan arah v1, termasuk Intelligence dan Foundation (BP1);
+   **Blueprint tidak diubah**, tetap tulisan asli Owner sebagai acuan dan pembanding,
+   dikunci tes; perbedaan seperti web sebagai antarmuka utama dicatat di
+   `kesesuaian_blueprint.md`.
 
 ## AIOS v1 – Admin usaha selesai (2026-12-11)
 
