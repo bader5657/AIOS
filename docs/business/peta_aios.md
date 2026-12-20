@@ -42,6 +42,10 @@ Priorities": Admin, Content Production System, Digital Asset Generator, Creative
 Agent); keputusan tetap di Owner. "Long-Term Direction" di Blueprint (banyak
 bisnis, website, ratusan specialist) adalah arah jangka panjang, bukan isi v1.
 
+Voice (Owner 2026-12-20): hanya satu arah. Owner memberi perintah lewat suara,
+AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
+"memahami pesan suara" di Universal Ingestion menjadi satu baris (I3).
+
 ## Daftar bagian
 
 | Kode | Bagian | Pekerjaan | Status |
@@ -73,7 +77,7 @@ bisnis, website, ratusan specialist) adalah arah jangka panjang, bukan isi v1.
 | O12 | Otak | Advisor: diskusi umum, strategi, produktivitas, evaluasi keputusan | belum |
 | I1 | Masukan | Terima dan simpan semua jenis (teks, foto, suara, video, PDF, dokumen, spreadsheet, link) | selesai |
 | I2 | Masukan | Memahami teks, foto, dan PDF | selesai |
-| I3 | Masukan | Memahami pesan suara dan audio | belum |
+| I3 | Masukan | Perintah lewat suara (Voice): pesan suara dipahami seperti perintah ketik; satu arah, jawaban tetap tulisan | belum |
 | I4 | Masukan | Memahami dokumen Word dan spreadsheet | belum |
 | I5 | Masukan | Memahami link web dan YouTube | belum |
 | I6 | Masukan | Memahami video | belum |
@@ -81,7 +85,6 @@ bisnis, website, ratusan specialist) adalah arah jangka panjang, bukan isi v1.
 | W2 | Antarmuka | Web: grafik, Excel, riwayat, tampilan HP | selesai |
 | W3 | Antarmuka | Web: akun Admin dan Karyawan (WD8) | ditunda |
 | W4 | Antarmuka | Telegram untuk laporan | selesai |
-| W5 | Antarmuka | Voice: berbicara dengan AIOS | belum |
 | W6 | Antarmuka | WhatsApp (bila dibutuhkan Owner) | nanti |
 | W7 | Antarmuka | API: pintu untuk program lain (bila benar-benar dibutuhkan) | nanti |
 | W8 | Antarmuka | Mobile app (setelah v1 100%) | nanti |
