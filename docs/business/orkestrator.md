@@ -217,3 +217,18 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap" (`ingatan.md`).
   sebelumnya.
 - Tidak mengubah data, tidak menyimpan apa pun, tanpa migrasi. Owner dan
   Admin, lewat 💬 Ketik di web.
+
+## R1e-3: Pengarah, daftar kerja hari ini (2026-12-20)
+
+Di atas Ringkasan web ada **📋 Kerja hari ini**. Daftarnya dihitung kode dari
+catatan, tanpa AI, dan tidak mengubah data. Setiap baris membuka halamannya.
+
+| Urutan | Pekerjaan | Halaman | Siapa |
+|---|---|---|---|
+| 1 | 💳 Tagih: pesanan lewat jatuh tempo, yang paling lama lebih dulu, dengan cara bayar biasanya (Ingatan M3) | 💵 Pembayaran | Owner, Admin |
+| 2 | 🚚 Kirim: pesanan yang belum dikirim semua | 🧾 Pesanan dan nota | Owner, Admin |
+| 3 | 🛒 Beli: bahan di bawah batas minimum, dengan supplier biasanya (Ingatan M3) | 🚨 Batas stok bahan | semua |
+| 4 | 🏷️ Beri kategori: catatan uang hasil impor yang masih lain-lain | 🧾 Catatan uang | Owner |
+
+Paling banyak 5 baris per jenis; sisanya disebut jumlahnya. Bila tidak ada:
+"Tidak ada pekerjaan mendesak hari ini." Tanpa migrasi.

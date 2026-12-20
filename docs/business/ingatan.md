@@ -83,7 +83,7 @@ Aturannya:
 |---|---|---|
 | M2 | Ingatan pilihan (ejaan dan nama) | aktif 2026-12-19 |
 | M3a | Supplier biasa per bahan, cara bayar biasa per pelanggan di web | dibuat (PR #504), menunggu merge |
-| M3b | "Biasanya" ikut di jawaban Penasihat (R1e-2, dibuat) dan di daftar kerja Pengarah (R1e-3) | sebagian dibuat |
+| M3b | "Biasanya" ikut di jawaban Penasihat (R1e-2, dipasang 2026-12-20) dan di daftar kerja Pengarah (R1e-3, dibuat) | dibuat |
 | M3c | Kategori biasa untuk keterangan mutasi bank (Keuangan), harga biasa per bahan | usulan |
 | M4 | Arahan Owner dibaca agent dari dokumen | usulan, setelah Chief of Staff diputuskan |
 

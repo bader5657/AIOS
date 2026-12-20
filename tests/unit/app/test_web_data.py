@@ -79,6 +79,9 @@ class FakeTx:
     def usual_payment_methods(self):
         return {"c": "transfer"}
 
+    def finance_uncategorized_imports(self, limit):
+        return [(9, "keluar", Decimal("1000"), date(2026, 12, 2), "uji", 3)][:limit]
+
     # Riwayat (catatan 30 hari terakhir).
     def recent_receipts(self, limit):
         return [("r1", "Supplier Uji", "SJ-1", date(2026, 12, 10), datetime(2026, 12, 10, 3, tzinfo=timezone.utc), 2),
@@ -218,6 +221,37 @@ class WebFormTests2(unittest.TestCase):
         self.assertIsNone(self.text("produk", {"nama": "Produk Uji D", "beli": "3.000", "sambungan": "palsu"})[1])
         self.assertIn("Sambungan: \n", self.text("produk", {"nama": "Produk Uji D", "beli": "3.000",
                                                             "sambungan": "palsu"})[0])
+
+
+class WebWorkTests(unittest.TestCase):
+    def setUp(self):
+        self.data = WebData(transactions, today=lambda: date(2026, 12, 18))
+
+    def test_todays_work_for_the_owner(self):
+        work = self.data.work("owner")
+        self.assertEqual(work[0], ("💳 Tagih Toko Uji (Kota Uji): P-2 sisa Rp60.000, lewat 10 hari, biasanya "
+                                   "transfer.", "bayar"))
+        self.assertEqual(work[1], ("🛒 Beli Bahan Uji: sisa 12,5 kg, batas 20 kg, biasanya dari Supplier Uji.",
+                                   "batas"))
+        self.assertEqual(work[2][1], "uang")
+        self.assertIn("3 catatan uang", work[2][0])
+        self.assertEqual(len(work), 3)  # P-2 is fully sent: nothing to send.
+
+    def test_each_role_sees_its_own_work(self):
+        self.assertEqual([key for _, key in self.data.work("admin")], ["bayar", "batas"])
+        self.assertEqual([key for _, key in self.data.work("karyawan")], ["batas"])
+
+    def test_orders_not_fully_sent(self):
+        class Waiting(FakeTx):
+            def sales_summaries(self, customer_id=None, limit=2000):
+                return [dict(row, delivered=4) for row in super().sales_summaries(customer_id, limit)]
+
+        @contextmanager
+        def waiting():
+            yield Waiting()
+
+        work = WebData(waiting, today=lambda: date(2026, 12, 18)).work("admin")
+        self.assertIn(("🚚 Kirim pesanan P-2 ke Toko Uji (Kota Uji): 6 pcs belum dikirim.", "pesanan"), work)
 
 
 class WebUsualTests(unittest.TestCase):

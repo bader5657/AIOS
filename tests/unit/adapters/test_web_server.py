@@ -298,6 +298,8 @@ class WebTablesTests(Base, unittest.TestCase):
         sid, csrf = self.sign_in(OWNER)
         home = self.page(sid, "/")
         self.assertIn("Piutang", home)
+        self.assertIn("📋 Kerja hari ini", home)
+        self.assertIn('<a href="/m/batas">🛒 Beli Bahan Uji', home)
         self.assertIn("Tagihan lewat jatuh tempo", home)
         self.assertIn("Stok bahan menipis", home)
         body = self.page(sid, "/m/barang")

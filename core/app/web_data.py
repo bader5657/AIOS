@@ -23,6 +23,7 @@ TEMPOS = ("30 hari", "tunai", "1 bulan", "2 bulan")
 METHODS = ("transfer", "tunai")
 MONEY_KINDS = ("keluar", "masuk", "pindah")
 NOT_READY = "Belum tersedia di server."
+WORK_ROWS = 5  # Pengarah: at most five lines of each kind of work.
 HISTORY_DAYS = 30  # Riwayat page: what was recorded in the last 30 days.
 HISTORY_FETCH = 1000
 WIB = timezone(timedelta(hours=7))
@@ -124,6 +125,44 @@ class WebData:
                 row = dict(row, late_days=days)
                 found.append(row)
         return sorted(found, key=lambda row: -row["late_days"])
+
+    def work(self, role):
+        """Pengarah (R1e-3, Owner 2026-12-19/20): today's work, computed from the records, the most urgent
+        first: [(text, page)]. Bills past due and orders not yet sent (Owner and Admin), materials to buy
+        (everyone), imported money records still without a category (Owner). Nothing is changed."""
+        found = []
+        with self._transactions() as tx:
+            if role in ("owner", "admin") and tx.sales_ready():
+                orders = tx.sales_summaries(limit=None)
+                late = self._late(orders, self._today())
+                usual = tx.usual_payment_methods() if late else {}
+                for row in late[:WORK_ROWS]:
+                    way = f", biasanya {usual[row['customer_id']]}" if row["customer_id"] in usual else ""
+                    found.append((f"💳 Tagih {row['customer']} ({row['city']}): {row['number']} sisa "
+                                  f"{rupiah(row['total'] - row['paid'])}, lewat {row['late_days']} hari{way}.",
+                                  "bayar"))
+                if len(late) > WORK_ROWS:
+                    found.append((f"💳 Dan {len(late) - WORK_ROWS} tagihan lewat jatuh tempo lainnya.", "bayar"))
+                waiting = [row for row in orders if row["delivered"] < row["ordered"]]
+                for row in waiting[:WORK_ROWS]:
+                    found.append((f"🚚 Kirim pesanan {row['number']} ke {row['customer']} ({row['city']}): "
+                                  f"{pieces_text(row['ordered'] - row['delivered'])} belum dikirim.", "pesanan"))
+                if len(waiting) > WORK_ROWS:
+                    found.append((f"🚚 Dan {len(waiting) - WORK_ROWS} pesanan lain belum dikirim semua.", "pesanan"))
+            low = [row for row in tx.minimums() if row[3] <= row[4]]
+            usual = tx.usual_suppliers() if low else {}
+            for material, name, unit, stock, minimum in low[:WORK_ROWS]:
+                where = f", biasanya dari {usual[material]}" if material in usual else ""
+                found.append((f"🛒 Beli {name}: sisa {quantity_text(stock, unit)}, batas "
+                              f"{quantity_text(minimum, unit)}{where}.", "batas"))
+            if len(low) > WORK_ROWS:
+                found.append((f"🛒 Dan {len(low) - WORK_ROWS} bahan lain di bawah batas.", "batas"))
+            if role == "owner" and tx.finance_ready():
+                loose = tx.finance_uncategorized_imports(1)
+                if loose:
+                    found.append((f"🏷️ Beri kategori {_count(loose[0][5])} catatan uang hasil impor yang masih "
+                                  "lain-lain (ketik: belum dikategorikan).", "uang"))
+        return found
 
     def attention(self, money=True):
         """Tables of what needs doing, for the Ringkasan page (rencana W5): bills past due (money=True)
