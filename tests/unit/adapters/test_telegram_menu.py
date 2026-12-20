@@ -16,7 +16,9 @@ from core.adapters.telegram.menu import (
     handle_menu,
     handle_menu_callback,
     main_menu,
+    HIDDEN,
     object_menu,
+    shown_actions,
     section_menu,
     show_menu,
 )
@@ -79,7 +81,17 @@ class MenuTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(kind, ("cmd", "info"))
                 self.assertTrue(value.strip())
             labels = [button.text for button in buttons(object_menu(key))]
-            self.assertEqual(labels, ["📋 Lihat", "➕ Tambah", "✏️ Ubah", "🗑️ Hapus", "⬅️ Kembali"])
+            if key in ("pemakaian", "laporan_jual", "harga", "ekspor", "status"):
+                self.assertEqual(labels, ["📋 Lihat", "⬅️ Kembali"])  # M1b-5: read-only pages
+            else:
+                self.assertEqual(labels, ["📋 Lihat", "➕ Tambah", "✏️ Ubah", "🗑️ Hapus", "⬅️ Kembali"])
+
+    def test_m1b5_hides_the_buttons_that_only_pointed_elsewhere(self):
+        self.assertEqual(len(HIDDEN), 15)  # five read-only menus x Tambah, Ubah, Hapus
+        for key, action in HIDDEN:
+            self.assertEqual(OBJECTS[key][1][action][0], "info")  # never a button that runs something
+        self.assertEqual(list(shown_actions("foto_produk")), ["l", "t", "u", "h"])  # Owner kept these
+        self.assertEqual(list(shown_actions("harga")), ["l"])
 
     def test_finance_edits_are_buttons(self):
         self.assertEqual(OBJECTS["dompet"][1]["u"], ("cmd", "ubah dompet"))

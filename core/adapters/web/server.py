@@ -19,7 +19,7 @@ from email.parser import BytesParser
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, quote, urlsplit
 
-from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS
+from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS, shown_actions
 from core.adapters.web import charts, forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
 from core.app import owner_directives
@@ -706,7 +706,7 @@ class WebServer:
                              "utama" if action == "t" else "")
                 if not (action == "t" and (key in RECORD_KEYS or key in FORM_KEYS) and self.data is not None)
                 else f'<a href="/m/{key}?isi=1"><button type="button" class="utama">{_e(label)}</button></a>'
-                for action, label in ACTIONS.items()) + "</div>"
+                for action, label in shown_actions(key).items()) + "</div>"
         table = None
         if self.data is not None and key != CHAT:
             try:
