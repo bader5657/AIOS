@@ -72,6 +72,7 @@ HELP_GROUPS = (
         "laporan keuangan 2026: laba per tahun",
         "arus kas 2026: uang masuk dan keluar per tahun",
         "laba rugi 2026: rincian biaya per kategori",
+        "neraca: harta, utang, dan modal usaha hari ini (perkiraan)",
     )),
     ("🏷️ Kategori", (
         "kategori: daftar kategori (dibaca dari keterangan: bahan baku, gaji, listrik, ...)",
@@ -134,7 +135,7 @@ _SCALE = {"rb": 1000, "ribu": 1000, "k": 1000, "jt": 1_000_000, "juta": 1_000_00
 _PRIVATE = re.compile(
     r"\b(?:uang|duit|dompet|saldo|rekening|bank|bca|mutasi|keuangan|gaji|utang|hutang|cicilan|tabungan|"
     r"pribadi|pengeluaran|pemasukan|modal|prive|kas|transfer|tf|keluar|masuk|pindah|kategori|listrik|sewa|"
-    r"pajak|pinjam|pinjaman|investasi|aset|laba|rugi|untung|biaya|bayar|membayar|dibayar|bayaran|beli|"
+    r"pajak|pinjam|pinjaman|investasi|aset|harta|neraca|laba|rugi|untung|biaya|bayar|membayar|dibayar|bayaran|beli|"
     r"membeli|belanja|tagihan|lunas|tunai|cash|ongkir|harga|ribu|juta|rupiah)\b"
     # amounts: 850rb, 1,5jt, 2 juta, Rp2.000.000, 15k
     r"|\b[0-9][0-9.,]*\s*(?:rb|ribu|k|jt|juta|m|miliar)\b|\brp\.?\s*[0-9]", re.IGNORECASE)
@@ -193,6 +194,8 @@ def command_kind(text):
         return "cashflow"
     if key.startswith("laba rugi"):
         return "profit_loss"
+    if key == "neraca":
+        return "balance_sheet"
     if re.match(r"(?:masuk|keluar|pindah)\s+(?:rp\.?\s*)?[0-9]", key):
         return "move" if key.startswith("pindah") else "entry"
     return None
@@ -324,6 +327,11 @@ class Finance:
                     return [Reply(actor.chat_id, OWNER_ONLY)]
                 if kind == "profit_loss":
                     return [Reply(actor.chat_id, self._profit_loss(tx, text, wallets))]
+                if kind == "balance_sheet" and not owner:
+                    return [Reply(actor.chat_id, OWNER_ONLY)]
+                if kind == "balance_sheet":
+                    from core.app import balance_sheet  # here: it reads products, which reads much more
+                    return [Reply(actor.chat_id, balance_sheet.text(balance_sheet.build(tx, self._today())))]
                 if kind == "cashflow" and not owner:
                     return [Reply(actor.chat_id, OWNER_ONLY)]
                 if kind == "cashflow":

@@ -398,6 +398,29 @@ class WebTablesTests(Base, unittest.TestCase):
         self.assertEqual(self.call("GET", "/riwayat", cookie=worker).status, 404)
         self.assertEqual(self.call("GET", "/riwayat/excel", cookie=worker).status, 404)
 
+    def test_the_balance_sheet_page_is_for_the_owner(self):
+        import io
+        import zipfile
+        from core.app.web_data import Table
+        rows = [("Harta", "Dompet Kas Uji", "Rp150.000"), ("Modal", "Modal (harta - utang)", "Rp150.000")]
+        self.server.data.balance_sheet = lambda: Table(
+            "⚖️ Neraca", ("Bagian", "Pos", "Jumlah"), rows, numeric=(2,), note="Per 20-12-2026, perkiraan.",
+            sheet=(("Bagian", "Pos", "Jumlah"), [("Harta", "Dompet Kas Uji", 150000)]))
+        sid, _ = self.sign_in(OWNER)
+        self.assertIn('href="/neraca"', self.page(sid, "/"))
+        self.assertIn('href="/neraca"', self.page(sid, "/menu"))
+        body = self.page(sid, "/neraca")
+        self.assertIn("Dompet Kas Uji", body)
+        self.assertIn("perkiraan", body)
+        found = self.call("GET", "/neraca/excel", cookie=sid)
+        sheet = zipfile.ZipFile(io.BytesIO(found.body)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn("<v>150000</v>", sheet)
+        for role in (ADMIN, WORKER):
+            other, _ = self.sign_in(role)
+            self.assertNotIn('href="/neraca"', self.page(other, "/"))
+            self.assertEqual(self.call("GET", "/neraca", cookie=other).status, 404)
+            self.assertEqual(self.call("GET", "/neraca/excel", cookie=other).status, 404)
+
     def test_the_owner_directives_page(self):
         sid, _ = self.sign_in(OWNER)
         self.assertIn('href="/arahan"', self.page(sid, "/"))
