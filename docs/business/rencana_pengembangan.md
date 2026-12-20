@@ -393,3 +393,25 @@ PR #1 (`sprint-18-conversation-engine`) ditutup 2026-12-05 tanpa merge, atas
 keputusan Owner. **Branch-nya tetap disimpan**, karena
 `CORE_PLATFORM_AUTHORITY_DECISION.md` dan `CORE_PLATFORM_MILESTONE_OPENING.md`
 merujuk commit `e6ac77a` di branch itu sebagai bukti sejarah.
+
+## Perapian server Tahap B (2026-12-20)
+
+Pemeriksaan B1 (hanya membaca), hasil di server 2026-12-20:
+
+| Butir | Hasil |
+|---|---|
+| Kode | commit `c88bc08` (PR #508), layanan `active`, satu poller |
+| Migrasi 0001–0036 | semua terpasang kecuali **0032** (hapus pelanggan, `ubah_pelanggan_tanggal.md`) |
+| M1b (migrasi 0033–0035) | terpasang |
+| Q1 pengenal jenis foto | `AIOS_PHOTO_CLASSIFIER_ENABLED=1` (aktif) |
+| Q2 rekomendasi tindakan | saklar `AIOS_PHOTO_RECOMMENDATION_ENABLED` belum ada: kode terpasang, fitur mati |
+
+Yang benar-benar belum terpasang, menunggu persetujuan Owner satu per satu
+(B2 backup dan titik kembali dulu, lalu B3):
+
+1. Migrasi 0032 + `scripts/admin/customer_hide_runtime_role.sql` (langkah H1–H5).
+   Sebelum dipasang, `hapus pelanggan` menjawab "belum dipasang"; fitur lain
+   tetap berjalan.
+2. Q2: menyalakan `AIOS_PHOTO_RECOMMENDATION_ENABLED=1` (saklar AI, perlu
+   persetujuan Owner; `rekomendasi_tindakan.md`).
+
