@@ -39,7 +39,7 @@ PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")  # aksi, kirim, 
 FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
 CHAT = "chat"
 RECORD_KEYS = ("produksi", "beli_jadi")
-FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk")  # Rencana W3: isian berkolom.
+FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk", "utang")  # Rencana W3: isian berkolom.
 MONEY_LABELS = {"keluar": "Uang keluar", "masuk": "Uang masuk", "pindah": "Pindah dompet"}
 UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
 # Kinds of upload the readers take, by their first bytes (the browser's own type is not trusted).
@@ -833,6 +833,47 @@ class WebServer:
                 f'<div class="aksi atas"><button type="submit" class="utama">💾 Simpan</button>'
                 f'<a href="/m/{key}"><button type="button">Batal</button></a></div></form>')
 
+    @staticmethod
+    def _debt_forms(session, options, label, choose, end):
+        """K6 (Owner 2026-12-20: "lebih enak dibuat tabel jadi tinggal mengisi"): three small forms, each its own
+        box: a bank loan, a supplier debt, a payment. Each is sent as the chat sentence (WebData._debt_text)."""
+        def form(kind, title, note, body):
+            return (f'<h2>{title}</h2><p class="cat">{note}</p><form method="post" action="/m/utang/catat">'
+                    f'{_hidden("c", session.csrf)}{_hidden("jenis", kind)}<div class="kolom">{body}' + end)
+        field = lambda name, text, extra="": (label("u_" + name, text)
+                                              + f'<input id="u_{name}" name="{name}"{extra}></div>')
+        money = ' inputmode="decimal" required placeholder="mis. 100jt atau 3.200.000"'
+        suppliers = "".join(f'<option value="{_e(name)}">' for name in options["suppliers"])
+        parts = [
+            form("pinjaman", "🏦 Catat pinjaman bank",
+                 "Cukup sekali, dengan keadaan sekarang dari bank. Setiap bayar angsuran, bot membagi otomatis "
+                 "menjadi pokok (mengurangi utang) dan bunga (biaya).",
+                 field("nama", "Nama pinjaman (mis. nama bank)", " required")
+                 + field("pokok", "Sisa pokok sekarang", money)
+                 + field("angsuran", "Angsuran per bulan (sudah termasuk bunga)", money)
+                 + field("kali", "Sisa berapa kali angsuran", ' inputmode="numeric" required placeholder="mis. 36"')
+                 + field("tanggal", "Tanggal bayar tiap bulan (1–31)",
+                         ' inputmode="numeric" required placeholder="mis. 5"')),
+            form("utang", "🧾 Catat utang supplier",
+                 "Utang ke supplier yang sama ditambahkan ke utangnya.",
+                 label("nama_sup", "Nama supplier (pilih atau ketik)")
+                 + '<input id="nama_sup" name="nama" list="supplier_daftar" required>'
+                 f'<datalist id="supplier_daftar">{suppliers}</datalist></div>'
+                 + field("jumlah", "Jumlah utang", money)
+                 + label("tempo", "Jatuh tempo (boleh kosong)") + '<input id="tempo" name="tempo" type="date"></div>')]
+        if options["debts"] and options["wallets"]:
+            parts.append(form(
+                "bayar", "💳 Bayar utang atau angsuran",
+                "Pinjaman bank: kosongkan jumlah untuk angsuran bulan ini (jumlahnya otomatis). Isi jumlah bila "
+                "membayar lebih, atau tulis lunas. Supplier: isi jumlah yang dibayar, atau lunas.",
+                label("utang", "Utang") + choose("utang", options["debts"])
+                + label("jumlah_bayar", "Jumlah (lihat keterangan di atas)")
+                + '<input id="jumlah_bayar" name="jumlah" placeholder="mis. 10jt atau lunas"></div>'
+                + label("dompet", "Dibayar dari dompet") + choose("dompet", [(n, n) for n in options["wallets"]])))
+        elif options["debts"]:
+            parts.append('<p class="cat">Untuk membayar utang, buat dulu dompet di 👛 Dompet.</p>')
+        return "".join(parts)
+
     async def _entry_form(self, session, key):
         try:
             options = await asyncio.to_thread(self.data.form_options, key)
@@ -900,6 +941,8 @@ class WebServer:
                     '</datalist><div>' + end
                     + '<p class="cat">Nama yang sama dengan produk lama menggantikan isinya. Biaya kerja harian '
                       'tetap lewat form di chat (✏️ Ubah).</p>')
+        if key == "utang":
+            return self._debt_forms(session, options, label, choose, end)
         wallets = [(name, name) for name in options["wallets"]]
         if not wallets:
             return '<p class="cat">Belum ada dompet. Buat dulu di 👛 Dompet.</p>'

@@ -402,6 +402,15 @@ class WebData:
                 return {"wallets": [row[1] for row in tx.finance_wallets()]}
             if key == "pelanggan":
                 return {} if tx.sales_ready() else None
+            if key == "utang":  # K6, Owner only (the page is closed to others)
+                if not tx.finance_ready() or not tx.debts_ready():
+                    return None
+                found = debts.states(tx.debts(), tx.debt_entries())
+                return {"suppliers": [row[1] for row in tx.suppliers()],
+                        "wallets": [row[1] for row in tx.finance_wallets()],
+                        "debts": [(f"{'angsuran' if state.loan else 'utang'}|{state.name}",
+                                   f"{state.name} · {'pinjaman bank' if state.loan else 'supplier'} · sisa "
+                                   f"{rupiah(max(state.remaining, 0))}") for state in found if not state.settled]}
             if key == "produk":
                 # Kerja takes a daily cost only: a monthly one is spread by itself (products._work).
                 work = [row[1] for row in tx.cost_rates() if not row[3]] if tx.costs_ready() else []
@@ -463,6 +472,8 @@ class WebData:
             return "\n".join(["Produk:", f"Nama: {one('nama')}", f"Ukuran: {one('ukuran')}",
                               f"Harga jual: {one('harga')}", f"Sambungan: {joining}", f"Beli jadi: {one('beli')}",
                               f"Isi ikat: {one('ikat')}", "Bahan:"] + materials), None
+        if key == "utang":
+            return _debt_text(one)
         return None, "Isian ini tidak ada."
 
     # ---- Tables ----
@@ -566,6 +577,32 @@ class WebData:
 
 def one_value(value):
     return " ".join((value or "").replace(";", " ").split())[:40]
+
+
+def _debt_text(one):
+    """K6 (Owner 2026-12-20: "lebih enak dibuat tabel jadi tinggal mengisi"): the chat sentence of one of the
+    three Utang forms; the bot then checks it as if typed."""
+    kind = one("jenis")
+    if kind == "pinjaman":
+        if not (one("nama") and one("pokok") and one("angsuran") and one("kali").isdigit()
+                and one("tanggal").isdigit()):
+            return None, "Isi nama, sisa pokok, angsuran, sisa berapa kali (angka) dan tanggal bayar (1–31)."
+        return (f"catat pinjaman {one('nama')} sisa pokok {one('pokok')} angsuran {one('angsuran')} "
+                f"sisa {one('kali')} kali tanggal {one('tanggal')}"), None
+    if kind == "utang":
+        if not one("nama") or not one("jumlah"):
+            return None, "Isi nama supplier dan jumlah utang."
+        due = _day(one("tempo"))
+        return f"catat utang {one('nama')} {one('jumlah')}" + (f" jatuh tempo {due}" if due else ""), None
+    if kind == "bayar":
+        what, _, name = one("utang").partition("|")
+        if what not in ("angsuran", "utang") or not name or not one("dompet"):
+            return None, "Pilih utang dan dompet."
+        amount = one("jumlah")
+        if what == "utang" and not amount:
+            return None, "Isi jumlah yang dibayar ke supplier, atau tulis lunas."
+        return f"bayar {what} {name}" + (f" {amount}" if amount else "") + f" dari {one('dompet')}", None
+    return None, "Isian ini tidak ada."
 
 
 def _day(value):
