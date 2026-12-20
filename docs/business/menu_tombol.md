@@ -126,7 +126,14 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 - M1b-2: Penjualan dan Produk.
 - M1b-3: Pembelian dan Lainnya.
 - M1b-4: Keuangan (tanpa data nyata).
-- M1b-5: Owner mencoba, tombol yang tidak perlu dihilangkan.
+- M1b-5: Owner mencoba, tombol yang tidak perlu dihilangkan. Dibuat
+  2026-12-20: Tambah, Ubah, dan Hapus di lima menu yang hanya untuk dilihat
+  (📉 Pemakaian bahan, 📊 Laporan penjualan, 💲 Harga bahan, 📥 Ekspor Excel,
+  🩺 Status bot; 15 tombol) tidak ditampilkan; di menu itu tinggal 📋 Lihat.
+  Tombol ini dulu hanya menunjuk ke menu lain. Perintah yang diketik tetap
+  sama, dan tombol lama di pesan Telegram tetap menjawab. 📷 Baca produk dari
+  foto tetap empat tombol (pilihan Owner). Bisa dimunculkan lagi
+  (`HIDDEN` di `core/adapters/telegram/menu.py`).
 
 Owner 2026-12-17: "Kita kerjakan disini semua saja": semua kode dikerjakan
 di sesi Claude Code ini, bukan di Duet. Satu PR per tahap, Owner yang merge

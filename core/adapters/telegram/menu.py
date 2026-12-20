@@ -236,6 +236,13 @@ SECTION_OF = {key: section for section, (_, _, keys) in SECTIONS.items() for key
 MAIN_ROWS = (("stok", "jual"), ("produk", "beli"), ("uang", "lain"))
 
 
+# M1b-5 (Owner 2026-12-20): Tambah, Ubah and Hapus of the five read-only menus (15 buttons) only said
+# where to go, so they are not shown. Their answers stay in OBJECTS, so an old button still answers, and
+# the typed commands are unchanged. Baca produk dari foto keeps Ubah and Hapus (Owner's choice).
+HIDDEN = frozenset((key, action) for key in ("pemakaian", "laporan_jual", "harga", "ekspor", "status")
+                   for action in ("t", "u", "h"))
+
+
 def reply_keyboard():
     """The 📋 Menu button that stays under the chat box."""
     return ReplyKeyboardMarkup([[MENU_BUTTON]], resize_keyboard=True, is_persistent=True)
@@ -252,11 +259,17 @@ def section_menu(section):
     return InlineKeyboardMarkup(rows)
 
 
+def shown_actions(key):
+    """The buttons one menu shows, in order: the four, less those the Owner hid (M1b-5)."""
+    return {action: label for action, label in ACTIONS.items() if (key, action) not in HIDDEN}
+
+
 def object_menu(key):
-    """📋 Lihat, ➕ Tambah, ✏️ Ubah, 🗑️ Hapus for one menu, then ⬅️ Kembali to its section."""
-    button = lambda action: InlineKeyboardButton(ACTIONS[action], callback_data=f"ma:{key}:{action}")
-    return InlineKeyboardMarkup([[button("l"), button("t")], [button("u"), button("h")],
-                                 [InlineKeyboardButton("⬅️ Kembali", callback_data="mn:" + SECTION_OF[key])]])
+    """The shown buttons of one menu (Lihat, Tambah, Ubah, Hapus), two per row, then ⬅️ Kembali."""
+    buttons = [InlineKeyboardButton(label, callback_data=f"ma:{key}:{action}")
+               for action, label in shown_actions(key).items()]
+    rows = [buttons[start:start + 2] for start in range(0, len(buttons), 2)]
+    return InlineKeyboardMarkup(rows + [[InlineKeyboardButton("⬅️ Kembali", callback_data="mn:" + SECTION_OF[key])]])
 
 
 def is_menu_text(text):

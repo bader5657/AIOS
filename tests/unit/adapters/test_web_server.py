@@ -167,6 +167,12 @@ class WebServerTests(Base, unittest.TestCase):
         self.assertEqual(self.typed[-1], "hapus pesanan")
         self.assertEqual(self.call("GET", "/m/tidakada", cookie=sid).status, 404)
         self.assertEqual(self.call("POST", "/m/pesanan/lain", {"c": csrf}, sid).status, 404)
+        body = self.page(sid, "/m/harga")  # M1b-5: a read-only page shows Lihat only
+        self.assertIn("📋 Lihat", body)
+        for label in ("➕ Tambah", "✏️ Ubah", "🗑️ Hapus"):
+            self.assertNotIn(label, body)
+        body = self.page(sid, "/m/foto_produk")  # the Owner kept Ubah and Hapus here
+        self.assertIn("🗑️ Hapus", body)
 
     def test_a_form_from_the_bot_can_be_put_in_the_box(self):
         sid, csrf = self.sign_in(OWNER)
