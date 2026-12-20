@@ -39,6 +39,9 @@ Satu pesan Telegram ke Owner (dibagi beberapa pesan kalau terlalu panjang):
 - **🏷 Belum dikategorikan** (bila ada): jumlah catatan impor BCA yang masih
   lain-lain. Juga ditampilkan pada hari tanpa kegiatan. Ketik
   `belum dikategorikan` di bot untuk daftarnya.
+- **🗺️ Peta AIOS** (hanya hari Senin, Chief of Staff CS2, `peta_aios.md`): pesan
+  tambahan berisi persen AIOS menuju 90%, yang sedang dikerjakan, berikutnya,
+  dan yang menunggu keputusan Owner.
 - Hari tanpa kegiatan: "Tidak ada catatan kemarin."
 
 Contoh:

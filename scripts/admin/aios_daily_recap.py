@@ -15,6 +15,8 @@ every morning at 08:00 WIB, for the previous day (WIB):
 - with AIOS_PRODUCTS_ENABLED=1 (penjualan, migrations 0025 and 0026; rencana No 10c,
   docs/business/laporan_penjualan.md): orders and payments recorded, and bills past due or due
   within DUE_SOON days, with what is still owed.
+- on Mondays (Chief of Staff CS2, docs/business/peta_aios.md): how far AIOS is towards the Owner's 90%,
+  from the map the web page 🗺️ Peta AIOS reads.
 
 Run as root by aios-recap.timer with runtime.env as the environment. Reads
 the database read-only through `docker exec aios-postgres psql`, like the
@@ -25,12 +27,19 @@ from decimal import Decimal
 import hashlib
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import urllib.parse
 import urllib.request
 from uuid import UUID
 from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from core.app import chief_of_staff  # noqa: E402  (standard library only, like this script)
 
 ZONE = ZoneInfo("Asia/Jakarta")
 PRICE_CHANGE = Decimal("0.20")
@@ -378,6 +387,29 @@ def _finance_lines(data):
     return lines
 
 
+def map_text(found):
+    """Chief of Staff (CS2): the Monday lines about the AIOS map; None when the map could not be read. Pure."""
+    if found is None:
+        return None
+    lines = ["🗺️ Peta AIOS (laporan Senin)",
+             f"AIOS {found.percent}% selesai ({found.done} dari {found.total} bagian, target "
+             f"{chief_of_staff.TARGET}%)."]
+    for status, label in (("berjalan", "🔨 Sedang dikerjakan"), ("berikutnya", "➡️ Berikutnya"),
+                          ("menunggu", "⏳ Menunggu keputusan Owner")):
+        parts = chief_of_staff.with_status(found, status)
+        if parts:
+            lines.append(f"{label}: " + "; ".join(part.work for part in parts))
+    later = chief_of_staff.with_status(found, "ditunda")
+    if later:
+        if chief_of_staff.reached(found):
+            lines.append("✅ Sudah mencapai target: yang ditunda boleh dikerjakan: "
+                         + "; ".join(part.work for part in later))
+        else:
+            lines.append(f"💤 Ditunda sampai {chief_of_staff.TARGET}%: {len(later)} pekerjaan")
+    lines.append("Rincian: web AIOS → 🗺️ Peta AIOS.")
+    return "\n".join(lines)
+
+
 def _pack(lines):
     """Join lines into messages no longer than MESSAGE_LIMIT; overlong lines are cut."""
     messages, current = [], ""
@@ -440,6 +472,11 @@ def main():
         print("RECAP CONFIG ERROR: no active Owner", file=sys.stderr)
         return 2
     texts = build(day, data)
+    if day.weekday() == 6:
+        # Today is Monday (the recap is for yesterday, Sunday): the weekly Chief of Staff lines.
+        weekly = map_text(chief_of_staff.load())
+        if weekly is not None:
+            texts.append(weekly)
     for text in texts:
         send(token, data["owner"], text)
     print(f"RECAP OK day={day.isoformat()} sent={len(texts)}")

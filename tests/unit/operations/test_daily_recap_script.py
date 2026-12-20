@@ -211,5 +211,31 @@ class DailyRecapTests(unittest.TestCase):
         self.assertIn("ExecStart=/usr/bin/python3 -I /opt/aios-src/scripts/admin/aios_daily_recap.py", service)
 
 
+class MondayMapTests(unittest.TestCase):
+    """Chief of Staff CS2: the AIOS map on Mondays, with made-up parts."""
+
+    def parts(self, *rows):
+        return recap.chief_of_staff.summary([recap.chief_of_staff.Part(*row) for row in rows])
+
+    def test_the_map_lines(self):
+        found = self.parts(("A1", "Uji", "Kerja satu", "selesai"), ("A2", "Uji", "Kerja dua", "berjalan"),
+                           ("A3", "Uji", "Kerja tiga", "menunggu"), ("A4", "Uji", "Kerja empat", "ditunda"))
+        text = recap.map_text(found)
+        self.assertIn("AIOS 25% selesai (1 dari 4 bagian, target 90%).", text)
+        self.assertIn("🔨 Sedang dikerjakan: Kerja dua", text)
+        self.assertIn("⏳ Menunggu keputusan Owner: Kerja tiga", text)
+        self.assertIn("💤 Ditunda sampai 90%: 1 pekerjaan", text)
+        self.assertNotIn("Berikutnya", text)
+        self.assertIsNone(recap.map_text(None))
+
+    def test_at_the_mark_the_postponed_work_is_named(self):
+        rows = [(f"A{n}", "Uji", f"Kerja {n}", "selesai") for n in range(9)] + [("B1", "Uji", "Kop nota", "ditunda")]
+        text = recap.map_text(self.parts(*rows))
+        self.assertIn("✅ Sudah mencapai target: yang ditunda boleh dikerjakan: Kop nota", text)
+
+    def test_the_real_map_reads(self):
+        self.assertIn("🗺️ Peta AIOS", recap.map_text(recap.chief_of_staff.load()))
+
+
 if __name__ == "__main__":
     unittest.main()
