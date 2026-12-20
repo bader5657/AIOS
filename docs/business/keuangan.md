@@ -344,7 +344,7 @@ berubah.
 
 Uji (setelah dipasang): `neraca` di 💬 Ketik menampilkan HARTA, UTANG, dan
 MODAL; ⚖️ Neraca di web menampilkan tabel yang sama; Admin mendapat "hanya
-Owner".
+Owner". Dipasang 2026-12-20 (NR1, PR #516): Harta, Utang, Modal tampil.
 
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
 

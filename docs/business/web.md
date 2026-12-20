@@ -355,4 +355,4 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - Menu samping **⚖️ Neraca** (juga ☰ Menu, bagian Laporan), khusus Owner:
   harta, utang, dan modal hari ini (perkiraan dari catatan), dengan
   📥 Unduh Excel. Admin dan Karyawan tidak melihatnya (404). Rincian di
-  `keuangan.md`, "K2: neraca". Tanpa migrasi.
+  `keuangan.md`, "K2: neraca". Tanpa migrasi. Dipasang 2026-12-20 (NR1).
