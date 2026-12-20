@@ -58,4 +58,4 @@ Tidak ada migrasi.
 |---|---|---|
 | N1 | Ambil kode terbaru dan restart | `KODE OK`, `active` |
 | N2 | Telegram: `nota pdf P-1` | File `Nota-P-0001.pdf` untuk Irfan, Rp3.550.000, LUNAS, tanpa tempo |
-| N3 | (pilihan) Backup `runtime.env`, tambahkan `AIOS_BUSINESS_NAME` dan `AIOS_BUSINESS_ADDRESS` dengan `sudo tee -a`, restart, lalu ulangi N2 | Kop usaha tercetak |
+| N3 | (pilihan; ditunda Owner 2026-12-20 sampai AIOS sekitar 90%) Backup `runtime.env`, tambahkan `AIOS_BUSINESS_NAME` dan `AIOS_BUSINESS_ADDRESS` dengan `sudo tee -a`, restart, lalu ulangi N2 | Kop usaha tercetak |
