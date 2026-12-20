@@ -57,7 +57,7 @@ Status yang dipakai: `selesai`, `berjalan`, `berikutnya`, `menunggu`
 | O5 | Otak | Penasihat usaha | selesai |
 | O6 | Otak | Pengarah: Kerja hari ini | selesai |
 | O7 | Otak | Chief of Staff: Peta AIOS | selesai |
-| O8 | Otak | Chief of Staff: laporan mingguan ke Telegram | berjalan |
+| O8 | Otak | Chief of Staff: laporan mingguan ke Telegram | selesai |
 | O9 | Otak | Perencana (Planner) | belum |
 | W1 | Web | Masuk, menu, tabel, isian, ubah dan hapus | selesai |
 | W2 | Web | Grafik, Excel, riwayat, tampilan HP | selesai |
