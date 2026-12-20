@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS
 from core.adapters.web import charts, forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
+from core.app import owner_directives
 from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
 from core.app.xlsx import workbook
@@ -65,6 +66,8 @@ HELD_GONE = "Berkas itu sudah tidak disimpan. Kirim lagi, dengan keterangan bila
 KARYAWAN_KEYS = frozenset({"bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian", CHAT})
 ACCOUNT = "/akun"
 PEOPLE = "/pengguna"
+AGENT_LABELS = {"semua": "semua agent", "penasihat": "Penasihat usaha", "cara": "jawaban cara"}
+DIRECTIVES = "/arahan"  # Ingatan M4: the Owner's standing rules every agent reads (Owner only).
 CHARTS = "/grafik"  # Rencana W7: laporan bergrafik.
 HISTORY = "/riwayat"  # Owner 2026-12-19: catatan 30 hari terakhir.
 MENU = "/menu"  # Rencana W9: the whole menu on one page, for phones.
@@ -326,6 +329,8 @@ class WebServer:
             if path == PEOPLE:
                 return (Response(200, await self._people_page(session)) if session.role == "owner"
                         else self._missing())
+            if path == DIRECTIVES:
+                return Response(200, self._directives_page(session)) if session.role == "owner" else self._missing()
             if path == "/":
                 return Response(200, await self._home(session))
             if path == CHARTS:
@@ -545,6 +550,7 @@ class WebServer:
         links.append(f'<a href="{ACCOUNT}" class="{on(ACCOUNT)}">🔑 Akun saya</a>')
         if session.role == "owner":
             links.append(f'<a href="{PEOPLE}" class="{on(PEOPLE)}">👥 Pengguna web</a>')
+            links.append(f'<a href="{DIRECTIVES}" class="{on(DIRECTIVES)}">🧭 Arahan Owner</a>')
         sign_out = (f'<form method="post" action="/keluar">{_hidden("c", session.csrf)}'
                     f'<button type="submit" class="kecil">Keluar</button></form>')
         mobile = ('<details class="mob"><summary>☰ AIOS · ' + _e(title) + '</summary>'
@@ -577,10 +583,27 @@ class WebServer:
                 f'<a href="/m/{key}">{_e(OBJECTS[key][0])}</a>' for key in keys) + "</div>"
         content += "<h2>Akun</h2>" + '<div class="kartu">' + f'<a href="{ACCOUNT}">🔑 Akun saya</a>'
         if session.role == "owner":
-            content += f'<a href="{PEOPLE}">👥 Pengguna web</a>'
+            content += f'<a href="{PEOPLE}">👥 Pengguna web</a><a href="{DIRECTIVES}">🧭 Arahan Owner</a>'
         content += (f'</div><form method="post" action="/keluar" class="atas">{_hidden("c", session.csrf)}'
                     '<button type="submit">Keluar</button></form></div>')
         return self._layout(session, "Menu", content, MENU)
+
+    def _directives_page(self, session):
+        """The Owner's standing rules as every agent reads them now (Ingatan M4); read only."""
+        found = owner_directives.load()
+        content = ("<h1>🧭 Arahan Owner</h1><p class=\"cat\">Aturan Owner yang dibaca agent setiap kali AI menjawab. "
+                   "Arahan tidak mengubah data dan tidak memberi hak baru. Perubahan arahan lewat PR seperti biasa."
+                   "</p>")
+        if not found:
+            content += '<p class="cat">Daftar arahan belum terbaca. Agent tetap bekerja seperti biasa.</p>'
+        else:
+            content += ('<div class="kotak"><table><thead><tr><th>Kode</th><th>Arahan</th><th>Untuk</th></tr></thead>'
+                        "<tbody>" + "".join(
+                            f"<tr><td>{_e(item.code)}</td><td>{_e(item.text)}</td>"
+                            f"<td>{_e(', '.join(AGENT_LABELS.get(name, name) for name in sorted(item.agents)))}"
+                            "</td></tr>"
+                            for item in found) + "</tbody></table></div>")
+        return self._layout(session, "Arahan Owner", content, DIRECTIVES)
 
     async def _home(self, session):
         content = "<h1>🏠 Ringkasan</h1>"

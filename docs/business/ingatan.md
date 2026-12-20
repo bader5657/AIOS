@@ -35,8 +35,8 @@ pun: Ingatan memberi petunjuk, Owner tetap yang memutuskan.
 | Lapis | Isi | Dari mana | Disimpan? | Status |
 |---|---|---|---|---|
 | M2 Ingatan pilihan | Ejaan dan nama yang dipilih Owner ("Batlle EF" = "Battle EF"; nama pengirim transfer = pelanggan X) | Owner menekan Ya | Ya, tabel `choice_memories` (migrasi 0031) | aktif |
-| M3 Ingatan kebiasaan | Pilihan yang sering diulang: supplier biasa per bahan, cara bayar biasa per pelanggan. Bisa ditambah: harga biasa per bahan, produk biasa per pelanggan, kategori biasa untuk keterangan mutasi bank | Dihitung dari catatan yang sudah disimpan (paling sedikit 2 kali, yang batal tidak dihitung) | Tidak; dihitung setiap kali dibutuhkan, jadi selalu sesuai data terbaru | sebagian dibuat (R1e-1, PR #504) |
-| M4 Ingatan arahan Owner | Aturan dan keputusan Owner yang berlaku untuk semua agent (mis. "peringatan, bukan penolakan", "keuangan hanya AI lokal", "Admin tidak melihat HPP") | Keputusan Owner yang tercatat di dokumen repo | Sudah ada di dokumen; belum dibaca otomatis oleh agent | usulan |
+| M3 Ingatan kebiasaan | Pilihan yang sering diulang: supplier biasa per bahan, cara bayar biasa per pelanggan. Bisa ditambah: harga biasa per bahan, produk biasa per pelanggan, kategori biasa untuk keterangan mutasi bank | Dihitung dari catatan yang sudah disimpan (paling sedikit 2 kali, yang batal tidak dihitung) | Tidak; dihitung setiap kali dibutuhkan, jadi selalu sesuai data terbaru | aktif (M3a, M3b, M3c) |
+| M4 Ingatan arahan Owner | Aturan dan keputusan Owner yang berlaku untuk semua agent (mis. "peringatan, bukan penolakan", "keuangan hanya AI lokal", "Admin tidak melihat HPP") | Keputusan Owner yang tercatat di dokumen repo | Tabel di `arahan_owner.md`, dibaca agent setiap kali AI menjawab | dibuat (M4) |
 
 Batas yang sama untuk semua lapis: tidak ada nominal, nomor rekening,
 alamat, atau nomor telepon di dalam ingatan; semua tetap di server; ke
@@ -82,15 +82,14 @@ Aturannya:
 | Kode | Pekerjaan | Status |
 |---|---|---|
 | M2 | Ingatan pilihan (ejaan dan nama) | aktif 2026-12-19 |
-| M3a | Supplier biasa per bahan, cara bayar biasa per pelanggan di web | dibuat (PR #504), menunggu merge |
+| M3a | Supplier biasa per bahan, cara bayar biasa per pelanggan di web | dipasang 2026-12-20 (IB2) |
 | M3b | "Biasanya" ikut di jawaban Penasihat (R1e-2) dan di daftar kerja Pengarah (R1e-3) | dipasang 2026-12-20 |
-| M3c | Kategori biasa untuk keterangan mutasi bank (Keuangan): di `belum dikategorikan` tiap catatan diberi "↳ biasanya <kategori>: ubah kategori K-n <kategori>". Harga biasa per bahan sudah ada sebelumnya: peringatan harga beda lebih dari 20% di pratinjau barang masuk (6a) dan `harga <bahan>` (F3), jadi tidak dibuat dua kali | dibuat |
-| M4 | Arahan Owner dibaca agent dari dokumen | usulan, setelah Chief of Staff diputuskan |
+| M3c | Kategori biasa untuk keterangan mutasi bank (Keuangan): di `belum dikategorikan` tiap catatan diberi "↳ biasanya <kategori>: ubah kategori K-n <kategori>". Harga biasa per bahan sudah ada sebelumnya: peringatan harga beda lebih dari 20% di pratinjau barang masuk (6a) dan `harga <bahan>` (F3), jadi tidak dibuat dua kali | dipasang 2026-12-20 (KB1, PR #507) |
+| M4 | Arahan Owner dibaca agent dari dokumen (`arahan_owner.md`): Penasihat usaha dan jawaban "bagaimana cara" membaca aturan Owner lebih dulu; Owner melihatnya di web 🧭 Arahan Owner | dibuat, menunggu merge |
 
-## Pertanyaan untuk Owner
+## Jawaban Owner
 
-1. Setuju Ingatan menjadi satu ingatan bersama untuk semua agent, dengan tiga
-   lapis M2, M3, dan M4 seperti di atas?
-2. M3c (kategori biasa untuk mutasi bank, harga biasa per bahan) dikerjakan
-   setelah R1e-2 dan R1e-3?
-3. M4 (arahan Owner dibaca agent) ditunda sampai Chief of Staff diputuskan?
+Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap". Jadi satu
+ingatan bersama dengan tiga lapis; M3c dikerjakan setelah R1e-2 dan R1e-3;
+M4 tidak ditunda sampai Chief of Staff, dan Chief of Staff nanti ikut membaca
+arahan yang sama.

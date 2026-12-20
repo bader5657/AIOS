@@ -357,7 +357,7 @@ class OwnerDecision5BusinessOnly(RouterTestCase):
         outcome, log = self.think(router, "sebaiknya produk contoh dipromosikan bagaimana?")
         self.assertEqual([reply.text for reply in outcome.replies], [ADVICE_LEAD + "Contoh saran singkat."])
         self.assertEqual(outcome.runs, ())
-        self.assertEqual(model.instructions[1], ADVICE_INSTRUCTIONS)
+        self.assertTrue(model.instructions[1].endswith(ADVICE_INSTRUCTIONS))
         self.assertEqual(model.asked, ["sebaiknya produk contoh dipromosikan bagaimana?"] * 2)
         self.assertIn("agent=penasihat", log)
 

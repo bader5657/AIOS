@@ -392,6 +392,20 @@ class WebTablesTests(Base, unittest.TestCase):
         self.assertEqual(self.call("GET", "/riwayat", cookie=worker).status, 404)
         self.assertEqual(self.call("GET", "/riwayat/excel", cookie=worker).status, 404)
 
+    def test_the_owner_directives_page(self):
+        sid, _ = self.sign_in(OWNER)
+        self.assertIn('href="/arahan"', self.page(sid, "/"))
+        self.assertIn('href="/arahan"', self.page(sid, "/menu"))
+        body = self.page(sid, "/arahan")
+        self.assertIn("🧭 Arahan Owner", body)
+        self.assertIn("<td>A1</td>", body)
+        self.assertIn("peringatan, bukan penolakan", body)
+        self.assertIn("Penasihat usaha", body)
+        for role in (ADMIN, WORKER):
+            other, _ = self.sign_in(role)
+            self.assertNotIn('href="/arahan"', self.page(other, "/"))
+            self.assertEqual(self.call("GET", "/arahan", cookie=other).status, 404)
+
     def test_the_page_reloads_itself_while_the_bot_works(self):
         sid, _ = self.sign_in(OWNER)
         self.assertNotIn('http-equiv="refresh"', self.page(sid, "/m/pesanan"))

@@ -336,3 +336,14 @@ Ringkasan dibuka dengan daftar kerja hari ini: tagihan lewat jatuh tempo,
 pesanan yang belum dikirim semua, bahan yang perlu dibeli, dan (Owner)
 catatan uang impor yang belum berkategori. Rincian di `orkestrator.md`,
 "R1e-3". Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
+
+## M4: 🧭 Arahan Owner
+
+Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
+
+- Menu samping **🧭 Arahan Owner** (bagian Akun, juga di ☰ Menu), khusus
+  Owner. Admin dan Karyawan tidak melihatnya.
+- Isinya tabel aturan Owner (A1 sampai A8) yang dibaca agent setiap kali AI
+  menjawab: Penasihat usaha dan jawaban "bagaimana cara". Hanya dilihat;
+  perubahan lewat PR seperti biasa (`arahan_owner.md`).
+- Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
