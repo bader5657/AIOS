@@ -39,7 +39,7 @@ PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")  # aksi, kirim, 
 FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
 CHAT = "chat"
 RECORD_KEYS = ("produksi", "beli_jadi")
-FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk", "utang")  # Rencana W3: isian berkolom.
+FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk", "utang", "dompet")  # Rencana W3: isian berkolom.
 MONEY_LABELS = {"keluar": "Uang keluar", "masuk": "Uang masuk", "pindah": "Pindah dompet"}
 UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
 # Kinds of upload the readers take, by their first bytes (the browser's own type is not trusted).
@@ -943,6 +943,20 @@ class WebServer:
                       'tetap lewat form di chat (✏️ Ubah).</p>')
         if key == "utang":
             return self._debt_forms(session, options, label, choose, end)
+        if key == "dompet":
+            if session.role != "owner":
+                return '<p class="cat">Hanya Owner yang membuat dompet.</p>'
+            return (start + label("nama", "Nama dompet (mis. Kas Toko, Bank)")
+                    + '<input id="nama" name="nama" required></div>'
+                    + label("jenis", "Jenis") + choose("jenis", (("usaha", "Usaha (Admin ikut melihat)"),
+                                                                 ("campuran", "Campuran, mis. rekening bank yang "
+                                                                              "juga dipakai pribadi (hanya Owner)")))
+                    + label("saldo", "Saldo awal (boleh kosong = 0)")
+                    + '<input id="saldo" name="saldo" inputmode="decimal" placeholder="mis. 1,5jt"></div>'
+                    + label("tanggal", "Saldo awal per tanggal (kosong = hari ini)")
+                    + '<input id="tanggal" name="tanggal" type="date"></div>' + end
+                    + '<p class="cat">Agar pembayaran pesanan masuk ke dompet ini, ketik sesudahnya: dompet tunai '
+                      '&lt;nama&gt; atau dompet transfer &lt;nama&gt;.</p>')
         wallets = [(name, name) for name in options["wallets"]]
         if not wallets:
             return '<p class="cat">Belum ada dompet. Buat dulu di 👛 Dompet.</p>'

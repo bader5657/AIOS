@@ -402,6 +402,8 @@ class WebData:
                 return {"wallets": [row[1] for row in tx.finance_wallets()]}
             if key == "pelanggan":
                 return {} if tx.sales_ready() else None
+            if key == "dompet":  # a new wallet (Owner only; the bot checks it again)
+                return {} if tx.finance_ready() else None
             if key == "utang":  # K6, Owner only (the page is closed to others)
                 if not tx.finance_ready() or not tx.debts_ready():
                     return None
@@ -474,6 +476,13 @@ class WebData:
                               f"Isi ikat: {one('ikat')}", "Bahan:"] + materials), None
         if key == "utang":
             return _debt_text(one)
+        if key == "dompet":
+            # Owner 2026-12-20 ("lebih enak dibuat tabel jadi tinggal mengisi"): buat dompet as a form.
+            if not one("nama") or one("jenis") not in ("usaha", "campuran"):
+                return None, "Isi nama dompet dan pilih jenisnya."
+            day = _day(one("tanggal"))
+            return (f"buat dompet {one('nama')} {one('jenis')} {one('saldo') or '0'}"
+                    + (f" tgl {day}" if day else "")), None
         return None, "Isian ini tidak ada."
 
     # ---- Tables ----
