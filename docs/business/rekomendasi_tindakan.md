@@ -1,7 +1,8 @@
 # Rekomendasi tindakan untuk foto tanpa keterangan (Q2)
 
-Status: **kode selesai (PR #448), belum dipasang di server**. Fitur mati
-sampai Owner menyalakan `AIOS_PHOTO_RECOMMENDATION_ENABLED=1`.
+Status: **menyala di server 2026-12-20** (Tahap B, Q2-1:
+`AIOS_PHOTO_RECOMMENDATION_ENABLED=1`, journal `Photo recommendation: enabled`;
+disetujui Owner). Uji R1 dan R2 lulus di web.
 
 ## Permintaan Owner (2026-12-14)
 
@@ -102,12 +103,12 @@ Syarat: barang masuk, baca foto, dan pengenal jenis foto sudah aktif
 `AIOS_PHOTO_CLASSIFIER_ENABLED=1`). Di journal muncul
 `Photo recommendation: enabled`. Tanpa migrasi baru.
 
-## Uji di server (belum dilakukan)
+## Uji di server (R1 dan R2 lulus 2026-12-20 di web; R3–R6 dicoba saat ada fotonya)
 
 | Kode | Langkah | Hasil yang diharapkan |
 |---|---|---|
-| R1 | Kirim foto surat jalan dari supplier yang sudah terdaftar, tanpa keterangan, lalu tekan Ya | Rekomendasi "catat barang masuk" dan pratinjau dengan Jalankan / Batal |
-| R2 | Tekan Batal | Tidak ada barang masuk, stok sama |
+| R1 | Kirim foto surat jalan dari supplier yang sudah terdaftar, tanpa keterangan, lalu tekan Ya | Rekomendasi "catat barang masuk" dan pratinjau dengan Jalankan / Batal (lulus 2026-12-20) |
+| R2 | Tekan Batal | Tidak ada barang masuk, stok sama (lulus 2026-12-20) |
 | R3 | Kirim foto nota pelanggan terdaftar, tanpa keterangan | Rekomendasi pesanan, pratinjau dengan Jalankan |
 | R4 | Foto dengan nama supplier yang ditulis berbeda | Bot bertanya dan menawarkan nama mirip |
 | R5 | Foto bukti transfer tanpa keterangan, tekan Ya | Jalur bukti transfer Q1 seperti biasa, tanpa rekomendasi Q2 |

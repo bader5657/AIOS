@@ -107,6 +107,9 @@ tetap seperti sesudah diubah.
 
 ## Hapus pelanggan (Owner 2026-12-17, migrasi 0032)
 
+Dipasang di server 2026-12-20 (Tahap B: backup, H3 `ALTER TABLE` ×3 dan
+`GRANT`, `active`; `hapus pelanggan` menampilkan petunjuk).
+
 - `hapus pelanggan <nama>`: hanya Owner. Bot bertanya "Hapus pelanggan ... ?"
   dengan [✅ Jalankan] [❌ Batal] (berlaku 10 menit, sekali tekan). Peran
   Owner dicek lagi saat Jalankan ditekan.
