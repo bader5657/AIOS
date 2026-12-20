@@ -107,7 +107,7 @@ class RouterAdviceTests(unittest.TestCase):
         claude = Model({"bagian": "saran", "perintah": [], "pilihan": []}, {"saran": "Saran umum."})
         local = Model()
         outcome = self.router(claude, local, Broken()).think(OWNER, "pelanggan mana yang perlu ditagih dulu?")
-        self.assertEqual(claude.instructions[1], ADVICE_INSTRUCTIONS)
+        self.assertTrue(claude.instructions[1].endswith(ADVICE_INSTRUCTIONS))
         self.assertNotIn(FACTS_LEAD, outcome.replies[0].text)
         self.assertEqual(local.asked, [])
 

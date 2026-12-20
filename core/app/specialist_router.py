@@ -43,7 +43,7 @@ import secrets
 import threading
 import time
 
-from core.app import admin_brain, business_advisor, finance, sales
+from core.app import admin_brain, business_advisor, finance, owner_directives, sales
 from core.app.business_members import Reply, _private
 from core.app.choice_memory import apply_to_sentence
 from core.app.goods_receipt import _access
@@ -215,14 +215,20 @@ def action_label(command):
     return ACTIONS.get(first, "▶️ " + first.capitalize() if first else "▶️ Perintah")
 
 
+def advice_instructions(instructions):
+    """Advice instructions with the Owner's standing directives first (Ingatan M4)."""
+    return owner_directives.block("penasihat") + instructions
+
+
 def howto_instructions():
     """For "bagaimana cara ...": short steps naming the commands to type; the module shows its own form."""
-    return (
-        "Kamu membantu pemilik usaha kecil memakai bot Telegram AIOS. Jawab pertanyaan \"bagaimana cara\" "
-        "LANGSUNG dengan langkah singkat bernomor (paling banyak 5 langkah), bahasa Indonesia sederhana. Jangan "
-        "balik bertanya. Sebut perintah yang diketik untuk membuka form atau daftar; JANGAN menulis isi form "
-        "sendiri, karena form ditampilkan oleh modulnya. Jangan menulis nominal, nomor rekening, alamat, "
-        "atau nomor telepon. Bila tidak ada perintah yang cocok, katakan singkat bahwa bot belum bisa.\n\n"
+    return owner_directives.block("cara") + (
+        "Kamu membantu pemilik usaha kecil memakai AIOS (web AIOS dan bot Telegram). Jawab pertanyaan "
+        "\"bagaimana cara\" LANGSUNG dengan langkah singkat bernomor (paling banyak 5 langkah), bahasa "
+        "Indonesia sederhana. Jangan balik bertanya. Sebut perintah yang diketik untuk membuka form atau "
+        "daftar; JANGAN menulis isi form sendiri, karena form ditampilkan oleh modulnya. Jangan menulis "
+        "nominal, nomor rekening, alamat, atau nomor telepon. Bila tidak ada perintah yang cocok, katakan "
+        "singkat bahwa AIOS belum bisa.\n\n"
         "Perintah yang membuka form atau daftar:\n"
         + "\n".join(f"- {command} : {label.split(' ', 1)[1]}" for command, label in ACTIONS.items())
         + "\n\n" + admin_brain.CATALOG.replace("{year}", "YYYY")
@@ -492,10 +498,11 @@ class SpecialistRouter:
             if part == "saran":
                 facts = self._facts(sentence)
                 if facts:
-                    advice = self._model_answer(business_advisor.INSTRUCTIONS + "\n".join(facts), sentence,
-                                                ADVICE_SCHEMA, True)
+                    advice = self._model_answer(advice_instructions(business_advisor.INSTRUCTIONS
+                                                                    + "\n".join(facts)), sentence, ADVICE_SCHEMA, True)
                 else:
-                    advice = self._model_answer(ADVICE_INSTRUCTIONS, sentence, ADVICE_SCHEMA, private)
+                    advice = self._model_answer(advice_instructions(ADVICE_INSTRUCTIONS), sentence, ADVICE_SCHEMA,
+                                                private)
             if part == "cara":
                 steps = self._model_answer(howto_instructions(), sentence, HOWTO_SCHEMA, private)
         except Exception as error:
