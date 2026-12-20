@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
 import unittest
+from unittest import mock
 
 from core.app.customer_registration import Actor
 from core.app import finance_import
@@ -183,6 +184,18 @@ class FinanceTests(unittest.TestCase):
                      "keluar 5rb\nlagi"):
             with self.subTest(text=text):
                 self.assertIsNone(command_kind(text))
+
+    def test_neraca_is_for_the_owner_only(self):
+        self.assertEqual(command_kind("Neraca"), "balance_sheet")
+        self.assertIsNone(command_kind("neraca lama"))
+        self.assertEqual(self.say(ADMIN, "neraca"), [OWNER_ONLY])
+        from core.app import balance_sheet
+        with mock.patch.object(balance_sheet, "build", return_value="lembar") as build, \
+                mock.patch.object(balance_sheet, "text", return_value="⚖️ Neraca uji") as text:
+            self.assertEqual(self.say(OWNER, "neraca"), ["⚖️ Neraca uji"])
+        build.assert_called_once()
+        self.assertEqual(build.call_args.args[1], TODAY)
+        text.assert_called_once_with("lembar")
 
     def test_help_is_one_line_per_command_in_groups(self):
         (text,) = self.say(OWNER, "keuangan")

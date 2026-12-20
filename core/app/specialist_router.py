@@ -136,6 +136,7 @@ FINANCE_LABELS = {"entry": "💵 Catat uang masuk atau keluar", "move": "🔁 Pi
                   "wallets": "👛 Lihat saldo dompet", "recent": "🧾 Lihat catatan uang",
                   "categories": "🏷️ Lihat kategori", "uncategorized": "🏷️ Belum dikategorikan",
                   "report": "📊 Laporan keuangan", "cashflow": "📊 Arus kas", "profit_loss": "📊 Laba rugi",
+                  "balance_sheet": "⚖️ Neraca",
                   "help": "❓ Cara catat uang"}
 
 _HIDE = (
@@ -236,7 +237,7 @@ def howto_instructions():
         + "\n\nJawab hanya JSON: {\"langkah\": \"...\"}")
 
 
-FINANCE_READ = {"help", "wallets", "categories", "recent", "uncategorized", "report", "cashflow", "profit_loss"}
+FINANCE_READ = {"help", "wallets", "categories", "recent", "uncategorized", "report", "cashflow", "profit_loss", "balance_sheet"}
 FINANCE_WRITE = {"entry", "move", "cancel", "recategorize"}
 
 FINANCE_CATALOG = """\
@@ -248,6 +249,7 @@ Perintah KEUANGAN yang HANYA MELIHAT:
 - laporan keuangan {year} : laba per tahun
 - arus kas {year} : uang masuk dan keluar per tahun
 - laba rugi {year} : rincian biaya per kategori
+- neraca : harta, utang, dan modal usaha hari ini (perkiraan)
 Perintah KEUANGAN yang MENGUBAH DATA:
 - keluar <jumlah> <keterangan> dari <dompet> : catat uang keluar
 - masuk <jumlah> <keterangan> ke <dompet> : catat uang masuk

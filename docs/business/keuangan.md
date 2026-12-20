@@ -320,6 +320,32 @@ Sesudah K1-a terpasang:
 Tidak ada perubahan `runtime.env`. Uji: `impor bca`, kirim e-Statement
 Januari, periksa pratinjau, Simpan; lalu `daftar impor` dan `dompet`.
 
+## K2: neraca (Owner 2026-12-20)
+
+K2 (laba rugi, arus kas, neraca, rekap pagi) disetujui 2026-12-11. Laba
+rugi, arus kas, dan rekap pagi sudah ada; neraca dibuat 2026-12-20.
+
+Keputusan Owner 2026-12-20: **"BCA saya buat bisnis"**. Saldo BCA dihitung
+sebagai harta usaha di neraca. Jenis dompet di database tidak diubah
+(tetap `campuran`), jadi Admin tetap tidak melihat BCA; laporan lain tidak
+berubah.
+
+- `neraca` (hanya Owner; di web: ⚖️ Neraca, menu samping dan ☰ Menu bagian
+  Laporan, dengan 📥 Unduh Excel). Dihitung kode dari catatan, tanpa AI.
+- Harta: saldo setiap dompet (termasuk BCA), piutang pelanggan (dengan yang
+  lewat jatuh tempo), stok bahan × harga terakhir (surat jalan atau PO, sama
+  dengan HPP), stok barang jadi × HPP perkiraan (No 9).
+- Bahan tanpa harga dan produk tanpa HPP lengkap **tidak ditebak**: tidak
+  dihitung, disebut jumlah dan namanya di catatan.
+- Utang: utang ke supplier belum dicatat di AIOS, ditulis "belum dicatat"
+  (Rp0). Modal = harta − utang.
+- Kalimat bebas yang menyebut neraca, harta, atau aset hanya dijawab AI lokal.
+- Tanpa migrasi. Kode: `core/app/balance_sheet.py`.
+
+Uji (setelah dipasang): `neraca` di 💬 Ketik menampilkan HARTA, UTANG, dan
+MODAL; ⚖️ Neraca di web menampilkan tabel yang sama; Admin mendapat "hanya
+Owner".
+
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
 
 Diganti 2026-12-17: Owner, "Kita kerjakan disini semua saja". Semua kode,

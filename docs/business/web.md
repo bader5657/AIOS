@@ -349,3 +349,10 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   perubahan lewat PR seperti biasa (`arahan_owner.md`).
 - Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
   Dipasang 2026-12-20 (AR1).
+
+## K2: ⚖️ Neraca
+
+- Menu samping **⚖️ Neraca** (juga ☰ Menu, bagian Laporan), khusus Owner:
+  harta, utang, dan modal hari ini (perkiraan dari catatan), dengan
+  📥 Unduh Excel. Admin dan Karyawan tidak melihatnya (404). Rincian di
+  `keuangan.md`, "K2: neraca". Tanpa migrasi.

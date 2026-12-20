@@ -15,6 +15,7 @@ pengaturan baru di `runtime.env`.
 > pembayaran, dan catatan uang (catatan uang hanya untuk Owner).
 > "Biasanya" (R1e-1): supplier biasa di tabel Stok bahan menipis, cara bayar biasa di isian pembayaran.
 > Ringkasan dibuka dengan **📋 Kerja hari ini** (R1e-3): tagih, kirim, beli, beri kategori.
+> Menu **⚖️ Neraca** (K2, khusus Owner, bagian Laporan): harta, utang, modal hari ini.
 > Menu **🧭 Arahan Owner** (M4, khusus Owner, bagian Akun): aturan Owner yang dibaca agent (`arahan_owner.md`).
 
 ## Cara membuka

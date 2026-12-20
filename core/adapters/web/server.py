@@ -69,6 +69,7 @@ PEOPLE = "/pengguna"
 AGENT_LABELS = {"semua": "semua agent", "penasihat": "Penasihat usaha", "cara": "jawaban cara"}
 DIRECTIVES = "/arahan"  # Ingatan M4: the Owner's standing rules every agent reads (Owner only).
 CHARTS = "/grafik"  # Rencana W7: laporan bergrafik.
+BALANCE = "/neraca"  # Rencana K2: harta, utang, modal hari ini (Owner only).
 HISTORY = "/riwayat"  # Owner 2026-12-19: catatan 30 hari terakhir.
 MENU = "/menu"  # Rencana W9: the whole menu on one page, for phones.
 SAVED = "✅ Nama pengguna dan kata sandi tersimpan."
@@ -339,6 +340,12 @@ class WebServer:
                 return Response(200, self._menu_page(session))
             if path == CHARTS + "/excel":
                 return await self._charts_excel(session)
+            if path in (BALANCE, BALANCE + "/excel"):
+                if self.data is None or session.role != "owner":
+                    return self._missing()
+                if path == BALANCE:
+                    return Response(200, await self._balance_page(session))
+                return await self._balance_excel()
             if path in (HISTORY, HISTORY + "/excel"):
                 if self.data is None or session.role == "karyawan":
                     return self._missing()
@@ -542,6 +549,8 @@ class WebServer:
             links.append(f'<a href="{CHARTS}" class="{on(CHARTS)}">📊 Grafik</a>')
             if session.role != "karyawan":
                 links.append(f'<a href="{HISTORY}" class="{on(HISTORY)}">🕘 Riwayat</a>')
+            if session.role == "owner":
+                links.append(f'<a href="{BALANCE}" class="{on(BALANCE)}">⚖️ Neraca</a>')
         for section, (label, _, keys) in self._sections(session):
             links.append(f'<div class="grp">{_e(label)}</div>')
             links += [f'<a href="/m/{key}" class="{on(key)}">{_e(OBJECTS[key][0])}</a>' for key in keys]
@@ -577,7 +586,8 @@ class WebServer:
         content = '<h1>☰ Menu</h1><div class="menu-hp">'
         if self.data is not None:
             content += '<h2>Laporan</h2><div class="kartu">' + f'<a href="{CHARTS}">📊 Grafik</a>' + (
-                f'<a href="{HISTORY}">🕘 Riwayat</a>' if session.role != "karyawan" else "") + "</div>"
+                f'<a href="{HISTORY}">🕘 Riwayat</a>' if session.role != "karyawan" else "") + (
+                f'<a href="{BALANCE}">⚖️ Neraca</a>' if session.role == "owner" else "") + "</div>"
         for _, (label, _, keys) in self._sections(session):
             content += f"<h2>{_e(label)}</h2>" + '<div class="kartu">' + "".join(
                 f'<a href="/m/{key}">{_e(OBJECTS[key][0])}</a>' for key in keys) + "</div>"
@@ -673,6 +683,24 @@ class WebServer:
         except Exception:
             content += f'<p class="cat">{FAILURE}</p>'
         return self._layout(session, "Riwayat", content, HISTORY)
+
+    async def _balance_page(self, session):
+        content = "<h1>⚖️ Neraca</h1>"
+        try:
+            table = await asyncio.to_thread(self.data.balance_sheet)
+            content += self._table(table, "", BALANCE)
+        except Exception:
+            content += f'<p class="cat">{FAILURE}</p>'
+        return self._layout(session, "Neraca", content, BALANCE)
+
+    async def _balance_excel(self):
+        try:
+            table = await asyncio.to_thread(self.data.balance_sheet)
+        except Exception:
+            return Response(500, _document(TITLE, f'<div class="tengah">{FAILURE} <a href="{BALANCE}">Kembali</a>'
+                                                  "</div>"))
+        header, cells = table.sheet
+        return _excel_file("aios-neraca", [("Neraca", header, cells)])
 
     async def _history_excel(self, session, search):
         try:

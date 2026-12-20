@@ -284,6 +284,32 @@ class WebData:
         return Table("🕘 Riwayat", ("Tanggal", "Jenis", "Keterangan", "Nilai"), rows, numeric=(3,), note=note,
                      sheet=sheet)
 
+    def balance_sheet(self):
+        """The Neraca page (rencana K2, Owner only): harta, utang and modal of today, an estimate from the
+        records (core/app/balance_sheet.py)."""
+        from core.app import balance_sheet  # here: it reads products, which reads much more
+        with self._transactions() as tx:
+            sheet = balance_sheet.build(tx, self._today())
+        found = [("Harta", f"Dompet {name}", balance) for name, balance in sheet.wallets]
+        found += [("Harta", "Piutang pelanggan", sheet.receivable),
+                  ("Harta", "Stok bahan (harga terakhir)", sheet.materials),
+                  ("Harta", "Stok barang jadi (HPP perkiraan)", sheet.goods),
+                  ("Harta", "Jumlah harta", sheet.assets),
+                  ("Utang", "Utang ke supplier (belum dicatat di AIOS)", sheet.debts),
+                  ("Modal", "Modal (harta - utang)", sheet.equity)]
+        rows = [(part, name, rupiah(amount)) for part, name, amount in found]
+        notes = [f"Per {sheet.day:%d-%m-%Y}, perkiraan dari catatan AIOS; saldo dompet termasuk BCA."]
+        if sheet.receivable_late:
+            notes.append(f"Piutang lewat jatuh tempo: {rupiah(sheet.receivable_late)}.")
+        if sheet.materials_unpriced:
+            notes.append(f"{len(sheet.materials_unpriced)} bahan belum ada harganya, tidak dihitung.")
+        if sheet.goods_unpriced:
+            notes.append(f"{len(sheet.goods_unpriced)} produk belum lengkap HPP-nya, tidak dihitung.")
+        if sheet.parts_missing:
+            notes.append("Belum dipasang di server: " + ", ".join(sheet.parts_missing) + ".")
+        return Table("⚖️ Neraca", ("Bagian", "Pos", "Jumlah"), rows, numeric=(2,), note=" ".join(notes),
+                     sheet=(("Bagian", "Pos", "Jumlah"), found))
+
     @staticmethod
     def _stock_chart(tx):
         rows, classes, cells = [], [], []
