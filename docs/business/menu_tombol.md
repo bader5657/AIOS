@@ -133,7 +133,8 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
   Tombol ini dulu hanya menunjuk ke menu lain. Perintah yang diketik tetap
   sama, dan tombol lama di pesan Telegram tetap menjawab. 📷 Baca produk dari
   foto tetap empat tombol (pilihan Owner). Bisa dimunculkan lagi
-  (`HIDDEN` di `core/adapters/telegram/menu.py`).
+  (`HIDDEN` di `core/adapters/telegram/menu.py`). Dipasang 2026-12-20 (MT1,
+  PR #514): 💲 Harga bahan hanya menampilkan 📋 Lihat.
 
 Owner 2026-12-17: "Kita kerjakan disini semua saja": semua kode dikerjakan
 di sesi Claude Code ini, bukan di Duet. Satu PR per tahap, Owner yang merge
