@@ -88,6 +88,8 @@ text-transform:uppercase;letter-spacing:.05em;color:#8fa3c0;padding:4px 10px}.si
 .aksi{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.aksi form{margin:0}.atas{margin-top:12px}
 button{font:inherit;border:0;border-radius:8px;padding:8px 13px;cursor:pointer;background:#e4e9f0;color:#1c2430}
 button:hover{background:#d3dbe6}button.utama{background:#1f4f8a;color:#fff}button.utama:hover{background:#18406f}
+.kerja{background:#fff;border-radius:12px;padding:12px 12px 12px 34px;box-shadow:0 1px 2px rgba(0,0,0,.08);margin:0 0 16px}
+.kerja li{margin:6px 0}.kerja a{color:#1c2430}
 .kartu{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
 .kartu a{background:#fff;border-radius:12px;padding:14px;box-shadow:0 1px 2px rgba(0,0,0,.08);color:#1c2430}
 .kartu b{display:block;font-size:22px;margin-top:4px}.kartu .cat{display:block}.kotak{background:#fff;border-radius:12px;padding:12px;
@@ -582,6 +584,16 @@ class WebServer:
 
     async def _home(self, session):
         content = "<h1>🏠 Ringkasan</h1>"
+        if self.data is not None:
+            try:
+                work = await asyncio.to_thread(self.data.work, session.role)
+            except Exception:
+                work = None
+            if work is not None:
+                # Pengarah (R1e-3): today's work, from the records; each line opens its page.
+                content += ('<h2>📋 Kerja hari ini</h2>' + ('<ol class="kerja">' + "".join(
+                    f'<li><a href="/m/{key}">{_e(text)}</a></li>' for text, key in work) + "</ol>"
+                    if work else '<p class="cat">Tidak ada pekerjaan mendesak hari ini. 👍</p>'))
         if self.data is not None and session.role != "karyawan":
             try:
                 cards = await asyncio.to_thread(self.data.summary)

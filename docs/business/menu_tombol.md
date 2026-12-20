@@ -14,6 +14,7 @@ pengaturan baru di `runtime.env`.
 > Menu **🕘 Riwayat** (W10) berisi catatan 30 hari terakhir: barang masuk, PO, pesanan,
 > pembayaran, dan catatan uang (catatan uang hanya untuk Owner).
 > "Biasanya" (R1e-1): supplier biasa di tabel Stok bahan menipis, cara bayar biasa di isian pembayaran.
+> Ringkasan dibuka dengan **📋 Kerja hari ini** (R1e-3): tagih, kirim, beli, beri kategori.
 
 ## Cara membuka
 

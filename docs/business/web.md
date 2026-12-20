@@ -329,3 +329,10 @@ Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart. Dipasang
   untuk pelanggan itu.
 - Dihitung dari catatan, tidak disimpan (`memori_pilihan.md`, "M3"). Tanpa
   migrasi. Pemasangan: ambil kode terbaru lalu restart.
+
+## R1e-3: 📋 Kerja hari ini (Pengarah)
+
+Ringkasan dibuka dengan daftar kerja hari ini: tagihan lewat jatuh tempo,
+pesanan yang belum dikirim semua, bahan yang perlu dibeli, dan (Owner)
+catatan uang impor yang belum berkategori. Rincian di `orkestrator.md`,
+"R1e-3". Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
