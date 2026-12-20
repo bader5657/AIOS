@@ -193,6 +193,16 @@ class WebServerTests(Base, unittest.TestCase):
         self.call("POST", "/m/produksi/ubah", {"c": csrf, "m": "999", "f0": "84"}, sid)
         self.assertIn("Isian itu sudah tidak ada", self.page(sid, "/m/produksi"))
 
+    def test_update_stok_shows_its_groups_as_headings_in_order(self):
+        from types import SimpleNamespace
+        from core.adapters.web import forms
+        text = "Update stok:\nBarang jadi:\nProduk Uji A: 0 pcs\nBahan:\nKertas Uji: 1.000 lembar"
+        html = self.server._edit_form(SimpleNamespace(csrf="c" * 32), "barang", 1, forms.parse(text))
+        order = [html.index(part) for part in ("<h2>Barang jadi</h2>", ">Produk Uji A</label>", "<h2>Bahan</h2>",
+                                               ">Kertas Uji</label>")]
+        self.assertEqual(order, sorted(order))
+        self.assertNotIn("Takaran", html)
+
     def test_unknown_text_messages_for_others_files_and_escaping(self):
         sid, csrf = self.sign_in(ADMIN)
         self.call("POST", "/m/chat/kirim", {"c": csrf, "teks": "halo%20aios"}, sid)
