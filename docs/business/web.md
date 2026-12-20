@@ -370,3 +370,4 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - ⚖️ Neraca: bagian Utang berisi sisa setiap utang.
 - Unggah PDF: pilihan "🏦 Impor e-Statement bank" (kata BCA diganti bank,
   Owner 2026-12-20). Rincian di `keuangan.md`, "K6". Migrasi 0037.
+  Dipasang 2026-12-20 (UT1–UT3); menu 🏦 Utang tampil.

@@ -424,6 +424,10 @@ Uji setelah dipasang (U1–U5):
 - U4: 🏦 Utang di web menampilkan keduanya; ⚖️ Neraca bagian UTANG terisi.
 - U5: Admin membuka `utang` → "hanya Owner".
 
+Dipasang 2026-12-20 (PR #520): UT1 BACKUP OK dan titik kembali, UT2 migrasi
+0037 dan izin, UT3 `active`. U1 lulus dan menu 🏦 Utang tampil. U2–U5
+dicoba Owner dengan angka asli; angkanya tidak dikirim ke chat.
+
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
 
 Diganti 2026-12-17: Owner, "Kita kerjakan disini semua saja". Semua kode,
