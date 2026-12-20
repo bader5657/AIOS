@@ -1,6 +1,6 @@
 # Specialist Router di AIOS Brain (rencana R1)
 
-Status: R1a diputuskan Owner (2026-12-17). **R1b: kode selesai, menyala di server** (dicek 2026-12-19: `Specialist router: enabled`); diuji lewat web 2026-12-19 dan lulus. Keuangan sudah ikut sebagai agent kedua (R1d). R1e: usulan ditulis 2026-12-19 (lihat "Usulan R1e"), menunggu jawaban Owner. Lihat "Cara kerja R1b" di bawah.
+Status: R1a diputuskan Owner (2026-12-17). **R1b: kode selesai, menyala di server** (dicek 2026-12-19: `Specialist router: enabled`); diuji lewat web 2026-12-19 dan lulus. Keuangan sudah ikut sebagai agent kedua (R1d). R1e disetujui Owner 2026-12-19, disesuaikan dengan keputusan yang ada (lihat "R1e: disetujui Owner"); dikerjakan bertahap. Lihat "Cara kerja R1b" di bawah.
 
 Konsep ini sudah ada di `docs/AIOS_ARCHITECTURE_v1.md` sebagai **Specialist Router**, bagian dari
 **AIOS Brain** (bersama Chief of Staff, Advisor, Decision Engine). Perilaku Brain di
@@ -180,17 +180,17 @@ cd /opt/aios-src && sudo env PYTHONDONTWRITEBYTECODE=1 /opt/aios/runtime/venv/bi
 Jawaban datang dari AI, jadi sesekali satu kasus bisa berbeda; ulangi sekali sebelum menyimpulkan.
 Tanpa Admin aktif, U7 dan U8 tertulis `LEWAT`.
 
-## Usulan R1e (2026-12-19)
+## R1e: disetujui Owner (2026-12-19)
 
-R1d sudah berjalan: Admin usaha dan Keuangan lewat satu pintu, diuji Owner
-lewat web. Usulan untuk tiga agent sisanya, satu per satu:
+Owner 2026-12-19: setuju usulan 1, 2, dan 3, disesuaikan dengan arah repo
+("jika arahnya sama dan ada pengembangan yang lebih baik, tidak terlalu keluar
+jalur bisa dijalankan"). Usulan disesuaikan dengan keputusan yang sudah ada:
 
-| Agent | Usulan | Data yang dipakai | Pertanyaan untuk Owner |
+| Kode | Agent | Yang dibuat | Sesuai keputusan |
 |---|---|---|---|
-| Ingatan | Lanjutkan M2: selain pilihan kata, ingat juga pilihan yang sering diulang (misalnya supplier biasa untuk bahan tertentu, cara bayar biasa pelanggan). Usulan menyebut "biasanya …", Owner tetap menekan Ya | Catatan di server sendiri | 1. Setuju Ingatan diperluas begini? |
-| Penasihat usaha | Pertanyaan seperti "produk mana yang paling laku?" atau "pelanggan mana yang telat bayar?" dijawab dari angka yang dihitung kode AIOS. AI lokal di server hanya merangkai kalimat. Tidak ada angka yang dikirim ke AI luar | Laporan yang sudah ada (penjualan, piutang, stok, keuangan usaha) | 2. Setuju Penasihat dijalankan dengan AI lokal saja? |
-| Pengarah | Menyusun urutan kerja harian dari data (misalnya: tagihan yang perlu ditagih, bahan yang perlu dibeli, pesanan yang perlu dikirim) dan menampilkannya di web | Data yang sama dengan Ringkasan | 3. Pengarah dibuat sekarang (rancangan PR #423), atau ditunda? |
+| R1e-1 | Ingatan (M3) | M3 didefinisikan: pilihan yang sering diulang, yaitu supplier biasa untuk bahan dan cara bayar biasa (tunai/transfer) pelanggan. "Biasanya …" dihitung dari catatan yang sudah ada dan ditampilkan sebagai petunjuk; tidak ada yang disimpan sendiri (`memori_pilihan.md`, "M3") | M2: hanya bila Owner menekan Ya; tanpa nominal, rekening, alamat, atau nomor telepon. Keputusan R1b nomor 9: Ingatan (M2 dan M3) dibaca dulu sebelum Router mengusulkan |
+| R1e-2 | Penasihat usaha | Pertanyaan tentang data usaha ("produk mana yang paling laku?", "siapa yang telat bayar?") dijawab dari angka yang dihitung kode AIOS; AI lokal di server hanya merangkai kalimat. Saran usaha tanpa angka tetap seperti sekarang (Claude dulu, cadangan AI lokal) | R1b nomor 4 dan 5 (soal uang hanya AI lokal; saran usaha dulu, pertanyaan umum nanti); K5 di `keuangan.md` (angka dihitung kode, AI lokal menjelaskan) |
+| R1e-3 | Pengarah (urutan kerja) | Daftar kerja hari ini di Ringkasan web, dihitung kode dari data: tagihan yang perlu ditagih, bahan yang perlu dibeli, pesanan yang belum dikirim, catatan uang yang belum berkategori. Tanpa AI, tidak mengubah data | Planner di `AIOS_ARCHITECTURE_v1.md`; web sebagai kontrol penuh, Telegram hanya laporan. PR #423 (mengarahkan pesan ke Admin usaha atau Keuangan) sudah dikerjakan oleh R1b |
 
-Urutan yang diusulkan bila semua disetujui: Ingatan dulu (paling kecil), lalu
-Penasihat, lalu Pengarah. Batas keamanan di atas tetap berlaku: tidak ada
-perubahan data tanpa tombol Ya dari Owner atau Admin.
+Urutan: R1e-1, lalu R1e-2, lalu R1e-3, satu PR per langkah. Batas keamanan
+di atas tetap berlaku: tidak ada perubahan data tanpa tombol Ya dari Owner.

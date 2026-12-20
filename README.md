@@ -69,6 +69,19 @@ Owner (`docs/business/sistem_peran.md`):
 | Simple Telegram monitoring (bot, database, photo reader, backup, disk) | 2026-12-05 | `docs/operations/monitoring.md` |
 | Admin / Karyawan registration (`daftar`; Owner: `pengguna`, Izinkan / Tolak / Cabut) | 2026-12-05 | `docs/business/sistem_peran.md` |
 | Stock from counted leftovers (`sisa bahan`): usage and surplus recorded; Owner, Admin and Karyawan report | 2026-12-06 | `docs/business/sisa_bahan.md` |
+| Stock correction and preview warnings | 2026-12-06 | `docs/business/koreksi_stok.md` |
+| Morning recap to the Owner at 08.00 WIB (later with bills due) | 2026-12-06 | `docs/business/rekap_harian.md` |
+| Low-stock minimums (`batas stok`), material price history (`harga`), Excel export (`ekspor`) | 2026-12-09 | `docs/business/stok_menipis.md`, `docs/business/riwayat_harga.md`, `docs/business/ekspor_excel.md` |
+| Purchase orders (from photo, matched to delivery notes, `sisa po`) and purchase report | 2026-12-09 to 2026-12-10 | `docs/business/laporan_pembelian.md` |
+| Products with material recipes, estimated HPP (Owner only) | 2026-12-10 | `docs/business/produk_resep.md`, `docs/business/hpp.md` |
+| Finished-goods stock, sales orders, sales notes (incl. handwritten-note photo and PDF note), payments, sales report and receivables | 2026-12-10 | `docs/business/stok_barang.md`, `docs/business/penjualan.md`, `docs/business/laporan_penjualan.md` |
+| Material usage report (`pemakaian`) | 2026-12-10 | `docs/business/pemakaian_bahan.md` |
+| Plain sentences understood as commands (Claude first, local AI as fallback), `VERSION` 0.2.0 | 2026-12-11 | `docs/business/otak_admin.md` |
+| Business wallets and money records; BCA e-Statement PDF import (finance stays on the server, local AI only) | 2026-12-12 | `docs/business/keuangan.md` |
+| Web AIOS in a browser (W1 to W10): sign-in with user name and password, menus, tables, forms, charts, Excel download, phone layout, history; Telegram sends reports only | 2026-12-18 to 2026-12-19 | `docs/business/web.md` |
+| Photo-kind recognition for uncaptioned photos and files (local AI only) | 2026-12-19 | `docs/business/pengenal_jenis_foto.md` |
+| Owner's choice memory (spelling and names, `ingatan`, `lupa`) | 2026-12-19 | `docs/business/memori_pilihan.md` |
+| Specialist Router: one entry point for Owner and Admin (Admin usaha and Keuangan) | 2026-12-19 | `docs/business/orkestrator.md` |
 
 Every entry is previewed and saved only after its author presses Simpan.
 Goods received and customer registration are open to active Admin /
@@ -81,26 +94,41 @@ work plan for the next features is `docs/business/rencana_pengembangan.md`.
 ## Project Structure
 
 ```text
+config/         JSON schemas (request context, manifest, events)
 core/
-    adapters/
-    app/
-    ingestion/
-    mission/
+    adapters/           Telegram, web, PostgreSQL, AI readers
+    aios_core/          AIOS Core (Core Platform)
+    app/                business features (one module per feature)
+    brain/              Brain boundary
+    domain/             domain types
+    event/              Event Engine
+    ingestion/          universal ingestion
+    inventory_posting/
+    material_receipts/
+    mission/            Mission Control
+    pipeline/
+    registry/
     storage/
+deploy/         systemd service and web (Traefik) files
+docker/
+docs/           architecture, roadmap, business features, operations
+migrations/     PostgreSQL migrations (up and down)
+scripts/        admin and operations scripts
+tests/          unit tests
 ```
 
 ## Not Yet Verified / Later Stage
 
-Brain execution, Intelligence or LLM runtime, reasoning, model selection,
-Memory and knowledge retrieval, Specialist Router and Specialists, autonomous
+The Intelligence roadmap phase (general reasoning, model selection, knowledge
+retrieval), Chief of Staff, Advisor beyond short business advice, autonomous
 workflows, business-management automation, n8n orchestration,
 Hermes/OpenClaw, brokers/queues, and generalized retry, deduplication, or
-compensation are not current verified capabilities. Ollama runs in production
-only to copy text from delivery-note photos into the goods form; it is not the
-Brain or Intelligence stage.
+compensation are not current verified capabilities. The AI used in production (Claude
+and a local Ollama model) only reads photos and turns plain sentences into the
+existing commands; the Specialist Router and choice memory are bounded
+business features listed above, not the Intelligence stage.
 
-Stock correction, products, purchase reporting, HPP, orders and sales remain
-later work, in the order recorded in `docs/business/rencana_pengembangan.md`.
+Next business work follows `docs/business/rencana_pengembangan.md`.
 
 ## Roadmap Status
 

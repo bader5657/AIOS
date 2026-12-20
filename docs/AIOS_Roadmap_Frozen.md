@@ -56,7 +56,12 @@ not started; what comes next awaits a Project Owner decision. Record:
 
 ## Interfaces
 
-Status : ⏳ Not Started
+Status : 🟡 In Progress — Web AIOS (browser) installed and verified in
+production on 2026-12-18 and 2026-12-19 (W1 to W10: sign-in with user name
+and password, menus, tables with search, column forms, charts, Excel
+download, phone layout, history); Telegram now sends reports only. Mobile,
+API, Voice and WhatsApp are not started. Record: `docs/business/web.md`,
+`docs/business/rencana_pengembangan.md`.
 ---
 
 ## External Integrations
@@ -79,3 +84,4 @@ Status : ⏳ Not Started
 | v1.0 | 2026-07-21 | Initial frozen roadmap |
 | v1.1 | 2026-12-05 | Status update only (rule 3): Core Platform completed; Business Capability in progress. No scope added. |
 | v1.2 | 2026-12-11 | Status update only (rule 3): Admin usaha (AIOS v1) completed and verified, `VERSION` 0.2.0. No scope added. |
+| v1.3 | 2026-12-19 | Status update only (rule 3): Interfaces in progress, Web AIOS (W1 to W10) installed and verified. No scope added. |
