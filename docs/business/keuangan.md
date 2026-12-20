@@ -359,6 +359,7 @@ memakai web yang sudah ada, tidak dibuat halaman baru:
   📋 Kerja hari ini ("beri kategori").
 - Bila angka uang tidak bisa dihitung, kartu lain tetap tampil (log server:
   `Web: money cards unavailable`). Tanpa migrasi.
+- Dipasang 2026-12-20 (DB1, PR #518): kedua kartu tampil.
 
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
 
