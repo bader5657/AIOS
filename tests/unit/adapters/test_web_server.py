@@ -459,14 +459,16 @@ class WebTablesTests(Base, unittest.TestCase):
 
     def test_the_debts_page_is_for_the_owner(self):
         sid, _ = self.sign_in(OWNER)
-        self.assertIn('href="/m/utang"', self.page(sid, "/menu"))
-        self.assertEqual(self.call("GET", "/m/utang", cookie=sid).status, 200)
+        for key in ("utang", "saran"):  # K6 utang, K5b saran bulanan
+            self.assertIn(f'href="/m/{key}"', self.page(sid, "/menu"))
+            self.assertEqual(self.call("GET", f"/m/{key}", cookie=sid).status, 200)
         for role in (ADMIN, WORKER):
             other, csrf = self.sign_in(role)
-            self.assertNotIn('href="/m/utang"', self.page(other, "/menu"))
-            self.assertEqual(self.call("GET", "/m/utang", cookie=other).status, 404)
-            self.assertEqual(self.call("GET", "/m/utang/excel", cookie=other).status, 404)
-            self.assertEqual(self.call("POST", "/m/utang/aksi", {"c": csrf, "a": "l"}, other).status, 404)
+            for key in ("utang", "saran"):
+                self.assertNotIn(f'href="/m/{key}"', self.page(other, "/menu"))
+                self.assertEqual(self.call("GET", f"/m/{key}", cookie=other).status, 404)
+                self.assertEqual(self.call("GET", f"/m/{key}/excel", cookie=other).status, 404)
+                self.assertEqual(self.call("POST", f"/m/{key}/aksi", {"c": csrf, "a": "l"}, other).status, 404)
 
     def test_the_owner_directives_page(self):
         sid, _ = self.sign_in(OWNER)

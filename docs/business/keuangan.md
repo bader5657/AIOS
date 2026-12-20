@@ -436,7 +436,7 @@ dikirim ke chat). U5 menunggu akun Admin (WD8); sudah dicakup tes otomatis.
 
 Owner 2026-12-20: "Untuk k5 yang di atas setuju, sekalian buat juga
 melaporkan saran setiap bulan, ingat hanya saran". Dibuat dalam dua bagian:
-K5a (bertanya lewat 💬 Ketik) dan K5b (saran bulanan, PR berikutnya).
+K5a (bertanya lewat 💬 Ketik) dan K5b (saran bulanan).
 
 **K5a: bertanya lewat 💬 Ketik** (tanpa migrasi):
 
@@ -461,6 +461,38 @@ K5a (bertanya lewat 💬 Ketik) dan K5b (saran bulanan, PR berikutnya).
 - Hanya Owner. Admin yang bertanya hal yang sama mendapat Penasihat usaha
   biasa, tanpa saldo, laba, dan utang.
 - Tidak mengubah data dan tidak menyimpan apa pun.
+
+**K5b: saran bulanan** (migrasi 0038):
+
+- Mulai tanggal 1 pukul 08.30 WIB, bot membuat **📈 Saran bulanan** untuk
+  bulan yang baru selesai, sekali saja (`core/app/monthly_advice.py`):
+  - angka dari `finance_advice.facts` untuk bulan itu (sama dengan K5a);
+  - AI lokal di server menulis 3–5 saran singkat untuk bulan depan;
+  - di atasnya tertulis "Hanya saran … keputusan tetap di tangan Owner";
+  - di bawahnya 📊 Angka dari catatan, langsung dari kode.
+- Disimpan di tabel `advice_reports` (satu per bulan, tidak pernah diubah;
+  hanya waktu kirimnya diisi), lalu dikirim ke Owner di Telegram (juga saat
+  Telegram hanya laporan). Bila AI lokal gagal, dicoba lagi tiap 30 menit;
+  setelah 3 kali, laporan berisi angka saja.
+- Perintah, hanya Owner: `saran bulanan` (laporan terbaru dan bulan lain
+  yang tersimpan) dan `buat saran bulanan` (buat sekarang untuk bulan lalu
+  bila belum ada; ditampilkan langsung, tidak dikirim lagi ke Telegram).
+- Web: 💰 Keuangan → **📈 Saran bulanan** (khusus Owner): 📋 Lihat dan
+  ➕ Tambah (= buat saran bulanan). Tidak ada Ubah atau Hapus.
+- Migrasi 0038, izin `scripts/admin/advice_reports_runtime_role.sql`.
+  Turun: `0038_advice_reports.down.sql` (hanya dengan persetujuan Owner).
+- Setelah dipasang (pertengahan bulan), laporan bulan lalu langsung dibuat
+  dan dikirim pada putaran pertama, sekitar 2 menit setelah bot menyala.
+
+Uji setelah dipasang (SB1–SB4):
+
+- SB1: cadangan (BACKUP OK) dan titik kembali.
+- SB2: kode baru, migrasi 0038 dan izinnya → `KODE OK`, `CREATE TABLE`,
+  `REVOKE`, `GRANT` dua kali.
+- SB3: restart → `active`; log berisi "Monthly advice: enabled".
+- SB4: dalam beberapa menit, Saran bulanan bulan lalu masuk ke Telegram
+  Owner, dan tampil di web 📈 Saran bulanan. Isinya tidak dikirim ke chat
+  ini; cukup jawab ya atau tidak.
 
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
 

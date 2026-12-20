@@ -53,6 +53,7 @@ from core.adapters.telegram.stock_count import (
 )
 from core.adapters.telegram.stock_minimums import configured_stock_minimums, handle_stock_minimums
 from core.adapters.telegram.finance import configured_finance, handle_finance, handle_finance_callback
+from core.adapters.telegram.monthly_advice import configured_monthly_advice, handle_monthly_advice, monthly_rounds
 from core.adapters.telegram.finance_import import (
     configured_finance_import,
     handle_finance_import,
@@ -174,6 +175,9 @@ async def route_business(update, context):
         return True
     # Before every other photo reader: a transfer receipt is read by the local AI only.
     if await handle_transfer_proof(update, getattr(context, "bot_data", {}).get("transfer_proof"), reader):
+        return True
+    # Saran bulanan (K5b) before keuangan: "saran bulanan" is its own command.
+    if await handle_monthly_advice(update, getattr(context, "bot_data", {}).get("monthly_advice")):
         return True
     if await handle_finance(update, getattr(context, "bot_data", {}).get("finance")):
         return True
@@ -439,6 +443,10 @@ async def start_web(app):
 async def post_init(app):
     await set_commands(app)
     await start_web(app)
+    advice = app.bot_data.get("monthly_advice")
+    if advice is not None:
+        # K5b: the monthly advice is made from the 1st, 08:30 WIB, and sent to the Owner once.
+        app.create_task(monthly_rounds(app, advice))
 
 
 def main():
@@ -461,6 +469,7 @@ def main():
     app.bot_data["purchase_report"] = configured_purchase_report()
     app.bot_data["finance"] = configured_finance()
     app.bot_data["finance_import"] = configured_finance_import()
+    app.bot_data["monthly_advice"] = configured_monthly_advice()
     app.bot_data["material_usage"] = configured_material_usage()
     app.bot_data["goods_export"] = configured_goods_export()
     app.bot_data["price_history"] = configured_price_history()
@@ -551,6 +560,9 @@ def main():
           + ("enabled (local AI only)" if app.bot_data["photo_kind"] is not None else "DISABLED"), flush=True)
     print("Photo recommendation: "
           + ("enabled" if app.bot_data["photo_recommendation"] is not None else "DISABLED"), flush=True)
+    print("Monthly advice: " + ("DISABLED" if app.bot_data["monthly_advice"] is None
+                                else "enabled (local AI only)" if os.environ.get("AIOS_BRAIN_ENABLED") == "1"
+                                else "enabled (numbers only, no local AI)"), flush=True)
     print("Choice memory: " + ("enabled" if app.bot_data["choice_memory"] is not None else "DISABLED"), flush=True)
     print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)
     print("Specialist router: " + ("enabled (Owner and Admin)" if app.bot_data["specialist_router"] is not None

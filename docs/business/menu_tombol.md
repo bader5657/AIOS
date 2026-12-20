@@ -116,6 +116,7 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 | 🛒 Pembelian | Harga bahan, laporan pembelian | arahkan | arahkan | arahkan |
 | 💰 Keuangan | Dompet | ada | ganti nama (M1b-4, tombol) | tutup bila saldo 0 (M1b-4, tombol, migrasi 0034) |
 | 💰 Keuangan | Catatan uang | ada | ketik ulang / kategori impor (M1b-4, tombol) | ada (M1b-4, tombol) |
+| 💰 Keuangan | 📈 Saran bulanan (K5b, hanya Owner) | buat saran bulanan sekarang | tidak ditampilkan | tidak ditampilkan |
 | 💰 Keuangan | 🏦 Utang (K6, hanya Owner) | cara catat utang dan pinjaman | arahkan (`batal utang U-n`, ketik ulang) | arahkan (`batal utang U-n`) |
 | ⚙️ Lainnya | Ingatan ejaan dan nama | lewat Ya | ada (M1b-3, tombol) | ada (M1b-3, tombol) |
 | ⚙️ Lainnya | Ekspor, status | arahkan | arahkan | arahkan |
@@ -358,6 +359,13 @@ jadi jarak MP4 ke MP7 sebaiknya singkat.
 | MP8 | Telegram: 📋 Menu | enam bagian; setiap menu punya Lihat, Tambah, Ubah, Hapus |
 
 Setelah MP8: M1b-5, Owner mencoba semua tombol dan menyebut yang tidak perlu.
+
+### K5b: 📈 Saran bulanan (2026-12-20)
+
+Menu 💰 Keuangan mendapat **📈 Saran bulanan** (hanya Owner): 📋 Lihat
+menjalankan `saran bulanan`; ➕ Tambah menjalankan `buat saran bulanan`.
+Ubah dan Hapus tidak ditampilkan: saran disimpan sebagai riwayat. Rincian di
+`keuangan.md`, "K5".
 
 ### K6: 🏦 Utang (2026-12-20)
 

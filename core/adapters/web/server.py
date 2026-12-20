@@ -63,7 +63,7 @@ PICTURE_CHOICES = (("🚚 Surat jalan (barang masuk)", "catat barang masuk"), ("
                    ("📝 PO", "catat po"), ("💸 Bukti transfer", "bukti transfer"), ("🏷️ Daftar produk", "baca produk"))
 HELD_GONE = "Berkas itu sudah tidak disimpan. Kirim lagi, dengan keterangan bila perlu."
 # Karyawan see the stock pages only (the handlers check every action again).
-OWNER_KEYS = frozenset({"utang"})  # Rencana K6: utang dan pinjaman, Owner only.
+OWNER_KEYS = frozenset({"utang", "saran"})  # Rencana K6 utang dan pinjaman, K5b saran bulanan: Owner only.
 KARYAWAN_KEYS = frozenset({"bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian", CHAT})
 ACCOUNT = "/akun"
 PEOPLE = "/pengguna"
