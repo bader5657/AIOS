@@ -346,6 +346,20 @@ Uji (setelah dipasang): `neraca` di 💬 Ketik menampilkan HARTA, UTANG, dan
 MODAL; ⚖️ Neraca di web menampilkan tabel yang sama; Admin mendapat "hanya
 Owner". Dipasang 2026-12-20 (NR1, PR #516): Harta, Utang, Modal tampil.
 
+## K3: dashboard (2026-12-20)
+
+K3 (dashboard) disetujui bersama K1–K4 (2026-12-11). Dashboard Keuangan
+memakai web yang sudah ada, tidak dibuat halaman baru:
+
+- 🏠 Ringkasan (khusus Owner) mendapat dua kartu: **Saldo dompet** (jumlah
+  semua dompet, termasuk BCA; membuka 👛 Dompet) dan **Modal (neraca)**
+  (membuka ⚖️ Neraca). Admin tidak melihat kartu ini.
+- Yang sudah ada sebelumnya tetap: 📊 Grafik (uang masuk per bulan,
+  penjualan, piutang), ⚖️ Neraca, 🕘 Riwayat (catatan uang hanya Owner),
+  📋 Kerja hari ini ("beri kategori").
+- Bila angka uang tidak bisa dihitung, kartu lain tetap tampil (log server:
+  `Web: money cards unavailable`). Tanpa migrasi.
+
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
 
 Diganti 2026-12-17: Owner, "Kita kerjakan disini semua saja". Semua kode,

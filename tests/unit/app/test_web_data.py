@@ -72,6 +72,19 @@ class FakeTx:
         return [("w1", "Kas Uji", "BUSINESS", 0, date(2026, 12, 1), None), ("w2", "Bank Uji", "BUSINESS", 0,
                                                                             date(2026, 12, 1), None)]
 
+    # K3: money cards on Ringkasan (Owner), through the neraca.
+    def finance_balances(self):
+        return {"w1": Decimal("150000"), "w2": Decimal("850000")}
+
+    def last_prices(self):
+        return [("Bahan Uji", "kg", Decimal("2000"), date(2026, 12, 1), "Supplier Uji")]
+
+    def order_prices(self):
+        return []
+
+    def costs_ready(self):
+        return False  # no HPP: finished goods are not counted
+
     # R1e-1 (Ingatan M3): "biasanya", read from the records.
     def usual_suppliers(self):
         return {"m1": "Supplier Uji"}
@@ -131,6 +144,12 @@ class WebDataTests(unittest.TestCase):
         self.assertEqual(cards["Piutang"], "Rp60.000")
         self.assertEqual(cards["Penjualan bulan ini"], "Rp100.000")  # P-2 (December); P-1 is November.
         self.assertEqual(cards["Lewat jatuh tempo"], "Rp60.000")  # P-2: 7 days from 1 December.
+        self.assertNotIn("Saldo dompet", cards)  # money cards: Owner only
+        found = self.data.summary(owner=True)
+        cards = {label: (value, key) for label, value, key in found}
+        self.assertEqual(cards["Saldo dompet"], ("Rp1.000.000", "dompet"))
+        # 1.000.000 wallets + 60.000 piutang + 12,5 kg x 2.000 bahan = 1.085.000
+        self.assertEqual(cards["Modal (neraca)"], ("Rp1.085.000", "/neraca"))
 
     def test_attention(self):
         late, low = self.data.attention()

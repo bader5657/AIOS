@@ -629,9 +629,10 @@ class WebServer:
                     if work else '<p class="cat">Tidak ada pekerjaan mendesak hari ini. 👍</p>'))
         if self.data is not None and session.role != "karyawan":
             try:
-                cards = await asyncio.to_thread(self.data.summary)
+                cards = await asyncio.to_thread(self.data.summary, session.role == "owner")
                 content += '<div class="kartu">' + "".join(
-                    f'<a href="/m/{key}">{_e(label)}<b>{_e(value)}</b></a>' for label, value, key in cards) + "</div>"
+                    f'<a href="{key if key.startswith("/") else "/m/" + key}">{_e(label)}<b>{_e(value)}</b></a>'
+                    for label, value, key in cards) + "</div>"
                 content += f'<p class="cat"><a href="{CHARTS}">📊 Lihat grafik penjualan, piutang, dan stok</a></p>'
             except Exception:
                 content += f'<p class="cat">{FAILURE}</p>'

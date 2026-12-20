@@ -92,8 +92,9 @@ class WebData:
         with self._transactions() as tx:
             return getattr(self, "_" + key)(tx)
 
-    def summary(self):
-        """[(label, value, menu key)] for the Ringkasan page."""
+    def summary(self, owner=False):
+        """[(label, value, menu key or page path)] for the Ringkasan page; owner=True adds the money cards
+        (rencana K3): saldo dompet and the neraca's modal, Owner only."""
         with self._transactions() as tx:
             cards = [("Produk", _count(len(tx.products())), "produk"),
                      ("Bahan", _count(len(tx.stock())), "bahan")]
@@ -111,7 +112,20 @@ class WebData:
                           ("Lewat jatuh tempo", rupiah(late), "bayar"),
                           ("Pelanggan", _count(len(tx.customers())), "pelanggan")]
             cards.append(("Supplier", _count(len(tx.suppliers())), "supplier"))
+            if owner and tx.finance_ready():
+                cards += self._money_cards(tx)
         return cards
+
+    def _money_cards(self, tx):
+        """Saldo dompet and the neraca's modal (K3); [] when they cannot be worked out, so the other cards
+        still show."""
+        from core.app import balance_sheet  # here: it reads products, which reads much more
+        try:
+            sheet = balance_sheet.build(tx, self._today())
+        except Exception as error:
+            print(f"Web: money cards unavailable ({type(error).__name__})", flush=True)
+            return []
+        return [("Saldo dompet", rupiah(sheet.cash), "dompet"), ("Modal (neraca)", rupiah(sheet.equity), "/neraca")]
 
     @staticmethod
     def _late(orders, today):
