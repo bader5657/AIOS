@@ -1,0 +1,250 @@
+"""Pembuat Konten KT1 (Content Production System, docs/business/pembuat_konten.md).
+
+Blueprint v1 "Short-Term Priorities" 2; approved by the Owner 2026-12-20 ("Kt 1 -3 setuju"). For one product the
+AI writes three ready-to-copy drafts (short, long, hashtags; for TikTok and YouTube also a title and a short
+video script) to post on Instagram, Facebook, TikTok or YouTube. AIOS never posts anything.
+
+What goes to the AI is only: the product's name and size, whether it is ready in stock (yes/no, never the
+number), the channel, the style and the Owner's note. Never a price (Owner: "Jangan ditulis, selalu tanpa
+harga"), stock figures, costs or any money record; a draft that still shows a price, a phone number or an
+account is cut before it is shown. The best Claude model writes first ("yang terbaik saja"); the local AI on
+this server writes when Claude does not answer. Drafts are kept (migration 0039) so they can be found again.
+
+Commands, Owner and Admins: `buat konten <produk> untuk <instagram|facebook|tiktok|youtube> [santai|resmi]
+[catatan: ...]`, `konten` (the newest drafts) and `konten D-12` (one draft in full).
+"""
+from difflib import get_close_matches
+import re
+
+from core.app import owner_directives
+from core.app.business_members import DENIED, Reply, _private
+from core.app.goods_receipt import _access, operator_reference
+
+CHANNELS = {"instagram": "Instagram", "ig": "Instagram", "facebook": "Facebook", "fb": "Facebook",
+            "tiktok": "TikTok", "youtube": "YouTube", "yt": "YouTube"}
+CHANNEL_KEYS = {"Instagram": "instagram", "Facebook": "facebook", "TikTok": "tiktok", "YouTube": "youtube"}
+VIDEO = {"tiktok", "youtube"}
+STYLES = ("santai", "resmi")
+ROLES = ("owner", "admin")
+MAX_NOTE = 300
+MAX_PART = 2500
+MAX_TAGS = 15
+MAX_DRAFT = 8000
+LISTED = 10
+
+MAKE = re.compile(
+    r"buat(?:kan)?(?: draf)? konten (?P<product>.+?) untuk (?P<channel>" + "|".join(CHANNELS) + r")"
+    r"(?: (?P<style>santai|resmi))?(?: catatan:? ?(?P<note>.+))?", re.IGNORECASE | re.DOTALL)
+LIST = ("konten", "draf konten", "daftar konten")
+SHOW = re.compile(r"konten d-? ?(?P<number>[0-9]{1,7})", re.IGNORECASE)
+
+# Cut from every draft: the Owner never wants a price, and Arahan Owner A3 forbids phones and accounts.
+PRICE = re.compile(r"rp\.? ?[0-9]|[0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+ ?(?:rb|ribu|jt|juta)\b|harga", re.IGNORECASE)
+CONTACT = re.compile(r"(?:\+?62|0)8[0-9 -]{7,}|[0-9]{9,}|rekening|no\.? ?rek", re.IGNORECASE)
+
+ONLY = "Hanya Owner dan Admin yang membuat konten."
+NOT_READY = "Pembuat Konten belum dipasang di server (migrasi 0039)."
+NO_AI = "Pembuat Konten belum aktif: AI penulis belum tersedia di server."
+FAILED = "AI belum bisa membuat draf sekarang. Coba lagi beberapa menit lagi."
+HOW = ("Cara membuat draf konten: buat konten <nama produk> untuk <instagram, facebook, tiktok, atau youtube> "
+       "[santai atau resmi] [catatan: ...]\nContoh: buat konten Inner EF Pelangi untuk instagram santai catatan: "
+       "promo akhir tahun\nDi web: 🏷️ Produk → 📣 Konten → ➕ Tambah.")
+NONE_YET = "Belum ada draf konten. " + HOW
+FOOTER = "Salin lalu posting sendiri; AIOS tidak memposting apa pun. Draf ini tanpa harga."
+
+SCHEMA = {"type": "object", "properties": {
+    "judul": {"type": "string"}, "pendek": {"type": "string"}, "panjang": {"type": "string"},
+    "tagar": {"type": "array", "items": {"type": "string"}}, "naskah": {"type": "string"}},
+    "required": ["judul", "pendek", "panjang", "tagar", "naskah"]}
+INSTRUCTIONS = (
+    "Kamu penulis konten promosi untuk usaha kecil di Indonesia yang membuat dan menjual kardus, kotak, dan "
+    "kemasan. Pembeli yang dituju: semua (pabrik dan pengrajin, toko, reseller, pembeli eceran). Tulis dalam "
+    "bahasa Indonesia, gaya {style}, untuk {channel}. Pakai hanya FAKTA di bawah; jangan mengarang ukuran, bahan, "
+    "atau keunggulan yang tidak disebut. JANGAN menulis harga, angka rupiah, diskon dalam rupiah, nomor telepon, "
+    "nomor rekening, alamat, atau tautan; ajakan cukup \"pesan lewat DM\" atau \"hubungi kami\". Jangan "
+    "menjanjikan hal yang tidak pasti.\n"
+    "Isi JSON:\n"
+    "- judul: judul singkat (untuk TikTok dan YouTube; untuk yang lain boleh kosong)\n"
+    "- pendek: teks pendek 1 sampai 3 kalimat, cocok untuk caption singkat\n"
+    "- panjang: teks lebih lengkap 4 sampai 8 kalimat, boleh dengan emoji secukupnya\n"
+    "- tagar: 5 sampai 12 tagar tanpa spasi, diawali #\n"
+    "- naskah: {script}\n"
+    "Jawab hanya JSON.\n\nFAKTA:\n")
+SCRIPT = ("naskah video singkat 15 sampai 45 detik, adegan per adegan (apa yang direkam dan teks/suara di tiap "
+          "adegan)")
+NO_SCRIPT = "teks kosong"
+
+
+def _key(text):
+    return " ".join(str(text or "").split())
+
+
+def command_kind(text):
+    """("make", product, channel, style, note) | ("list",) | ("show", number) | None."""
+    key = _key(text)
+    if not key:
+        return None
+    if key.casefold().rstrip("?.!") in LIST:
+        return ("list",)
+    asked = SHOW.fullmatch(key)
+    if asked:
+        return ("show", int(asked.group("number")))
+    made = MAKE.fullmatch(key)
+    if made:
+        product = made.group("product").strip(" ,.:")
+        channel = CHANNELS[made.group("channel").casefold()]
+        style = (made.group("style") or "santai").casefold()
+        note = (made.group("note") or "").strip()[:MAX_NOTE]
+        if product:
+            return ("make", product, channel, style, note)
+    if key.casefold().startswith(("buat konten", "buatkan konten", "buat draf konten")):
+        return ("how",)
+    return None
+
+
+def _clean(text, limit=MAX_PART):
+    """The text without lines that show a price, a phone number or an account."""
+    kept = [line for line in str(text or "").replace("\r", "").split("\n")
+            if not PRICE.search(line) and not CONTACT.search(line)]
+    return "\n".join(kept).strip()[:limit]
+
+
+def _tags(tags):
+    found = []
+    for tag in tags if isinstance(tags, list) else []:
+        tag = "#" + re.sub(r"[^0-9A-Za-z_]", "", str(tag).lstrip("#"))
+        if len(tag) > 1 and tag.casefold() not in {item.casefold() for item in found} and not PRICE.search(tag):
+            found.append(tag[:40])
+    return found[:MAX_TAGS]
+
+
+WRITERS = {"claude": "Claude", "lokal": "AI lokal"}
+LABELS = {key: label for label, key in CHANNEL_KEYS.items()}
+
+
+def heading(row):
+    """The first line of a kept draft: number, product, channel, style and who wrote it."""
+    return (f"📣 Draf konten D-{row['number']} · {row['product_name']} · {LABELS[row['channel']]} · "
+            f"{row['style']} (ditulis {WRITERS[row['written_by']]})")
+
+
+def shown(row):
+    return heading(row) + "\n\n" + row["draft"]
+
+
+def draft_text(channel, answer):
+    """The draft body as it is kept (without its heading); None when the AI gave nothing usable."""
+    short, long = _clean(answer.get("pendek")), _clean(answer.get("panjang"))
+    if not short and not long:
+        return None
+    video = CHANNEL_KEYS[channel] in VIDEO
+    parts = []
+    title = _clean(answer.get("judul"), 150)
+    if video and title:
+        parts.append(f"🎯 Judul:\n{title}")
+    if short:
+        parts.append(f"1️⃣ Teks pendek:\n{short}")
+    if long:
+        parts.append(f"2️⃣ Teks panjang:\n{long}")
+    tags = _tags(answer.get("tagar"))
+    if tags:
+        parts.append("#️⃣ Tagar:\n" + " ".join(tags))
+    script = _clean(answer.get("naskah"))
+    if video and script:
+        parts.append(f"🎬 Naskah video:\n{script}")
+    parts.append(FOOTER)
+    return "\n\n".join(parts)[:MAX_DRAFT]
+
+
+def facts(product, ready):
+    """The only facts the AI reads: never a price, a stock figure or a money record."""
+    name, size = product[1], product[2]
+    lines = [f"- Nama produk: {name}"]
+    if size:
+        lines.append(f"- Ukuran: {size}")
+    if ready is True:
+        lines.append("- Stok: ready (siap kirim)")
+    return "\n".join(lines)
+
+
+class ContentMaker:
+    """`models`: (name, model) pairs tried in order; each model has answer(instructions, sentence, schema)."""
+
+    def __init__(self, transactions, models=()):
+        self._transactions = transactions
+        self._models = tuple(models)
+
+    @property
+    def writers(self):
+        return tuple(name for name, _ in self._models)
+
+    def handle(self, actor, text):
+        kind = command_kind(text)
+        if kind is None:
+            return []
+        if not _private(actor):
+            return [Reply(actor.chat_id, DENIED)]
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)
+            if access is None:
+                return [Reply(actor.chat_id, DENIED)]
+            if access[0] not in ROLES:
+                return [Reply(actor.chat_id, ONLY)]
+            if not tx.content_ready():
+                return [Reply(actor.chat_id, NOT_READY)]
+            if kind[0] == "how":
+                return [Reply(actor.chat_id, HOW)]
+            if kind[0] == "list":
+                return [Reply(actor.chat_id, self._list(tx.content_drafts(LISTED)))]
+            if kind[0] == "show":
+                found = tx.content_draft(kind[1])
+                return [Reply(actor.chat_id, shown(found) if found else f"Draf D-{kind[1]} tidak ada.")]
+            products = tx.products()
+            stock = {row[0]: row[3] for row in tx.product_stock()} if tx.product_stock_ready() else {}
+        return [Reply(actor.chat_id, self._make(actor, kind[1:], products, stock))]
+
+    @staticmethod
+    def _list(rows):
+        if not rows:
+            return NONE_YET
+        lines = ["📣 Draf konten terbaru (ketik konten D-angka untuk isi lengkapnya):"]
+        for row in rows:
+            used = " · sudah dipakai" if row.get("used_at") else ""
+            lines.append(f"- D-{row['number']} {row['created_at']:%d-%m} {row['product_name']} · "
+                         f"{LABELS[row['channel']]}{used}")
+        return "\n".join(lines)
+
+    def _make(self, actor, wanted, products, stock):
+        name, channel, style, note = wanted
+        if not self._models:
+            return NO_AI
+        by_name = {_key(row[1]).casefold(): row for row in products}
+        product = by_name.get(_key(name).casefold())
+        if product is None:
+            close = get_close_matches(_key(name).casefold(), list(by_name), n=3, cutoff=0.6)
+            hint = (" Maksudnya: " + ", ".join(by_name[item][1] for item in close) + "?") if close else ""
+            return f"Produk \"{name}\" tidak ada di daftar produk.{hint}"
+        quantity = stock.get(product[0])
+        ready = quantity is not None and quantity > 0
+        video = CHANNEL_KEYS[channel] in VIDEO
+        instructions = owner_directives.block("konten") + INSTRUCTIONS.format(
+            style=style, channel=channel, script=SCRIPT if video else NO_SCRIPT)
+        request = facts(product, ready) + (f"\n- Catatan Owner: {note}" if note else "")
+        for writer, model in self._models:
+            try:
+                answer = model.answer(instructions, request, SCHEMA)
+            except Exception as error:
+                print(f"Content: {writer} unavailable ({type(error).__name__})", flush=True)
+                continue
+            body = draft_text(channel, answer) if isinstance(answer, dict) else None
+            if body is None:
+                continue
+            row = {"product_name": product[1], "channel": CHANNEL_KEYS[channel], "style": style, "draft": body,
+                   "written_by": "claude" if writer == "Claude" else "lokal"}
+            with self._transactions() as tx:
+                row["number"] = tx.add_content_draft(product[0], row["product_name"], row["channel"], style,
+                                                     note or None, body, row["written_by"],
+                                                     operator_reference(actor.user_id))
+            print(f"Content: draft written by {writer}", flush=True)
+            return shown(row)
+        return FAILED

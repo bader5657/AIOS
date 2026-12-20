@@ -163,6 +163,15 @@ OBJECTS = {
         "u": cmd("atur biaya"),
         "h": cmd("hapus biaya"),
     }),
+    # Pembuat Konten KT1 (docs/business/pembuat_konten.md): drafts to copy; AIOS never posts. Owner and Admin.
+    "konten": ("📣 Konten", {
+        "l": cmd("konten"),
+        "t": info("Ketik: buat konten <nama produk> untuk <instagram, facebook, tiktok, atau youtube> "
+                  "[santai atau resmi] [catatan: ...], mis. buat konten Produk Uji A untuk instagram santai "
+                  "catatan: promo akhir tahun. Di web: 🏷️ Produk → 📣 Konten → ➕ Tambah."),
+        "u": info("Draf konten tidak diubah: buat draf baru dengan catatan yang lain."),
+        "h": info("Draf konten disimpan sebagai riwayat dan tidak dihapus."),
+    }),
     # 🛒 Pembelian
     "barang_masuk": ("🚚 Barang masuk", {
         "l": cmd("laporan pembelian"),
@@ -247,7 +256,7 @@ OBJECTS = {
 SECTIONS = {
     "stok": ("📦 Stok", "📦 Stok", ("bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian")),
     "jual": ("🧾 Penjualan", "🧾 Penjualan", ("pesanan", "bayar", "pelanggan", "laporan_jual")),
-    "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp")),
+    "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp", "konten")),
     "beli": ("🛒 Pembelian", "🛒 Pembelian", ("barang_masuk", "po", "supplier", "harga")),
     "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "uang", "utang", "saran")),
     "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("ingatan", "ekspor", "status")),
@@ -260,7 +269,7 @@ MAIN_ROWS = (("stok", "jual"), ("produk", "beli"), ("uang", "lain"))
 # where to go, so they are not shown. Their answers stay in OBJECTS, so an old button still answers, and
 # the typed commands are unchanged. Baca produk dari foto keeps Ubah and Hapus (Owner's choice).
 HIDDEN = frozenset([(key, action) for key in ("pemakaian", "laporan_jual", "harga", "ekspor", "status")
-                    for action in ("t", "u", "h")] + [("saran", "u"), ("saran", "h")])
+                    for action in ("t", "u", "h")] + [("saran", "u"), ("saran", "h"), ("konten", "u"), ("konten", "h")])
 
 
 def reply_keyboard():

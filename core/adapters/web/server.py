@@ -39,7 +39,7 @@ PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")  # aksi, kirim, 
 FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
 CHAT = "chat"
 RECORD_KEYS = ("produksi", "beli_jadi")
-FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk", "utang", "dompet")  # Rencana W3: isian berkolom.
+FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk", "utang", "dompet", "konten")  # Rencana W3: isian berkolom.
 MONEY_LABELS = {"keluar": "Uang keluar", "masuk": "Uang masuk", "pindah": "Pindah dompet"}
 UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
 # Kinds of upload the readers take, by their first bytes (the browser's own type is not trusted).
@@ -994,6 +994,21 @@ class WebServer:
                     + '<input id="tanggal" name="tanggal" type="date"></div>' + end
                     + '<p class="cat">Agar pembayaran pesanan masuk ke dompet ini, ketik sesudahnya: dompet tunai '
                       '&lt;nama&gt; atau dompet transfer &lt;nama&gt;.</p>')
+        if key == "konten":
+            if session.role not in ("owner", "admin"):
+                return '<p class="cat">Hanya Owner dan Admin yang membuat konten.</p>'
+            if not options["products"]:
+                return '<p class="cat">Belum ada produk. Tambah dulu di 🏷️ Produk.</p>'
+            return (start + label("produk", "Produk") + choose("produk", [(n, n) for n in options["products"]])
+                    + label("tujuan", "Untuk") + choose("tujuan", (("instagram", "Instagram"),
+                                                                   ("facebook", "Facebook"),
+                                                                   ("tiktok", "TikTok (judul + naskah video)"),
+                                                                   ("youtube", "YouTube (judul + naskah video)")))
+                    + label("gaya", "Gaya") + choose("gaya", (("santai", "Santai"), ("resmi", "Resmi")))
+                    + label("catatan", "Catatan (boleh kosong, mis. promo akhir tahun, untuk reseller)")
+                    + '<input id="catatan" name="catatan" maxlength="300"></div>' + end
+                    + '<p class="cat">AI menulis 3 draf: teks pendek, teks panjang, dan tagar. Tanpa harga. '
+                      'Salin lalu posting sendiri; AIOS tidak memposting apa pun.</p>')
         wallets = [(name, name) for name in options["wallets"]]
         if not wallets:
             return '<p class="cat">Belum ada dompet. Buat dulu di 👛 Dompet.</p>'

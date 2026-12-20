@@ -8,6 +8,12 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-20)
 
+- Pembuat Konten KT1 (`docs/business/pembuat_konten.md`, migration 0039, grants
+  `scripts/admin/content_drafts_runtime_role.sql`): web 🏷️ Produk → 📣 Konten and `buat konten <produk> untuk
+  <instagram|facebook|tiktok|youtube>`; the best Claude model writes short and long text and hashtags (TikTok
+  and YouTube also a title and a video script), the local AI when Claude does not answer; only name, size and
+  "ready" go to the AI, never a price; lines with a price, phone or account are cut; drafts kept (`konten`,
+  `konten D-n`); Owner and Admin; AIOS never posts
 - Blueprint kept as the Owner's own text (BP1, `docs/business/kesesuaian_blueprint.md`): a test pins
   `docs/AIOS_ARCHITECTURE_v1.md` by its SHA-256 fingerprint; differences decided by the Owner (the web as main
   interface) are recorded in the comparison page, not in the Blueprint. Roadmap v1.4, status only

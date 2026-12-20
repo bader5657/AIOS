@@ -1,0 +1,156 @@
+# Pembuat Konten (Content Production System)
+
+Status: **disetujui Owner 2026-12-20** ("Kt 1 -3 setuju"). Dikerjakan bertahap:
+KT1, lalu KT2, lalu KT3.
+
+## Jawaban Owner (2026-12-20)
+
+1. Diposting di **Instagram, Facebook, TikTok, YouTube**; lainnya menyusul.
+2. Pembeli yang dituju: **semua** (pabrik/pengrajin, toko, reseller, pembeli
+   eceran).
+3. AI penulis: **"yang terbaik saja"**: Claude model terbaik (`claude-opus-5-5`,
+   bisa diganti lewat `AIOS_CONTENT_MODEL`), cadangan AI lokal bila Claude tidak
+   menjawab. Yang dikirim ke Claude hanya nama produk, ukuran, tujuan, gaya, dan
+   catatan Owner.
+4. Harga: **"Jangan ditulis, selalu tanpa harga"**. Harga tidak pernah dikirim ke
+   AI dan draf yang menyebut "Rp" ditolak kode.
+
+## Dasar di pondasi
+
+- Blueprint v1, "Short-Term Priorities" nomor 2: **Content Production System**
+  (setelah Shoegabox Admin, yang sudah selesai). "Initial Specialists":
+  **Content**. "Long-Term Direction": menghasilkan konten otomatis.
+- Core Principle: satu antarmuka, pengguna tidak memilih agent. Konten diminta
+  lewat web (menu atau 💬 Ketik); Specialist Router yang mengarahkan ke staf ahli
+  Konten.
+- Universal Ingestion: foto produk yang dikirim disimpan aslinya dulu, baru
+  dipakai (sudah berjalan untuk semua foto).
+- Roadmap: Business Capability. API dan integrasi luar (mis. kirim langsung ke
+  Instagram) **tidak** dibuat sekarang (Owner 2026-12-20: API bila benar-benar
+  dibutuhkan).
+- Owner 2026-12-20: "fokus kita adalah bisa digunakan setiap hari", jadi yang
+  dipakai sehari-hari dibuat lebih dulu.
+
+## Yang dibuat lebih dulu (dipakai setiap hari)
+
+### KT1. Draf konten produk
+
+Di web, menu baru **📣 Konten** (bagian baru "Pemasaran"):
+
+1. Isian: pilih produk (dari daftar produk), tujuan (Instagram, Facebook,
+   TikTok, YouTube), gaya (santai atau resmi), catatan tambahan (mis. "promo
+   akhir tahun"). Untuk TikTok dan YouTube draf berisi judul, deskripsi, tagar,
+   dan **naskah video singkat** (adegan per adegan), karena keduanya platform
+   video.
+2. Boleh melampirkan foto produk; foto disimpan seperti foto lain.
+3. AIOS membuat **3 pilihan draf**: teks pendek, teks panjang, dan tagar. Fakta
+   diambil dari data AIOS oleh kode: nama produk, ukuran, dan "ready stock" bila
+   stok barang jadi ada (angka stok tidak ditulis). Tanpa harga.
+4. Owner menyalin draf dan memposting sendiri. **AIOS tidak memposting apa pun.**
+5. Juga bisa lewat 💬 Ketik, mis. "buatkan caption untuk Inner EF Pelangi buat
+   status WA".
+
+### KT2. Ide konten mingguan
+
+Setiap Senin, ikut rekap pagi (seperti Peta AIOS): 5 ide posting minggu ini
+dari data, mis. produk yang stoknya banyak (perlu didorong), produk terlaris
+bulan lalu, produk baru. Hanya ide; draf dibuat lewat KT1.
+
+### KT3. Simpanan draf
+
+Halaman 📣 Konten menampilkan draf yang pernah dibuat (30 terbaru), bisa dicari,
+dan ditandai "sudah dipakai". Draf yang ditandai tidak diusulkan lagi minggu
+depan supaya konten tidak berulang.
+
+## Sesudahnya (bukan tahap ini)
+
+- Mengolah foto produk (hapus latar, bingkai, teks di gambar): **Digital Asset
+  Generator**, prioritas Blueprint nomor 3.
+- Ide desain dan kampanye: **Creative Agent**, prioritas nomor 4.
+- **KT4 (usulan, belum disetujui): posting otomatis.** Upload otomatis ke
+  Instagram, Facebook, TikTok, dan YouTube **hanya bisa lewat API resmi
+  masing-masing** (Meta Graph API untuk Instagram dan Facebook, TikTok Content
+  Posting API, YouTube Data API). Syaratnya: akun bisnis/kreator, aplikasi
+  terdaftar dan disetujui tiap platform, serta izin login Owner. Cara tanpa API
+  (robot yang mengklik di browser) melanggar aturan platform dan bisa membuat
+  akun diblokir, jadi tidak dipakai. Dibahas setelah KT1–KT3 dipakai sehari-hari.
+
+## KT1 dibuat (2026-12-20)
+
+Cara kerja:
+
+- Web: 🏷️ Produk → **📣 Konten** → ➕ Tambah. Isian: produk, untuk (Instagram,
+  Facebook, TikTok, YouTube), gaya (santai/resmi), catatan. Dipasang di bagian
+  🏷️ Produk, bukan bagian baru "Pemasaran", supaya tombol menu utama Telegram
+  tidak berubah (6 tombol). Bisa dipindah bila Owner mau.
+- Ketik: `buat konten <produk> untuk <instagram|facebook|tiktok|youtube>
+  [santai|resmi] [catatan: ...]`; `konten` = 10 draf terbaru; `konten D-3` = isi
+  lengkap satu draf. Kalimat biasa ("buatkan konten Produk Uji A untuk ig")
+  dipahami Otak.
+- Yang dikirim ke AI hanya: nama produk, ukuran, "ready" bila stok barang jadi
+  ada (tanpa angka), tujuan, gaya, catatan. Harga, angka stok, HPP, dan keuangan
+  tidak pernah dikirim.
+- Penulis: Claude model terbaik (`claude-opus-5-5`; bisa diganti lewat
+  `AIOS_CONTENT_MODEL`), paling banyak 40 draf per hari (`AIOS_CONTENT_DAILY_LIMIT`).
+  Bila Claude tidak menjawab, menolak, atau batas harian habis, AI lokal yang
+  menulis. Draf menyebut siapa penulisnya.
+- Penjaga dari kode: baris draf yang memuat harga (Rp, angka ribuan, rb/jt, kata
+  "harga"), nomor telepon, atau rekening dibuang sebelum ditampilkan. Tagar yang
+  memuat harga juga dibuang.
+- Draf disimpan (migrasi 0039, tabel `content_drafts`): hanya ditambah, tidak
+  diubah atau dihapus; nanti hanya ditandai "sudah dipakai" (KT3).
+- Hanya Owner dan Admin; Karyawan dan grup ditolak.
+
+Belum di KT1 (menyusul): lampiran foto produk, ingatan gaya pilihan Owner,
+pencarian dan tanda "sudah dipakai" (KT3).
+
+### Pemasangan KT1
+
+Jalankan satu per satu sebagai `aiosadmin` di `aios-prod-01`, setelah PR digabung.
+
+KT1-a (titik kembali):
+
+```bash
+sudo systemctl start aios-backup.service && sleep 2 && sudo journalctl -u aios-backup.service -n 5 --no-pager | grep "BACKUP OK"; cd /opt/aios-src && echo "TITIK KEMBALI $(git rev-parse --short HEAD)"
+```
+
+Hasil: `BACKUP OK` dan `TITIK KEMBALI …`.
+
+KT1-b (kode, migrasi 0039 dan izin):
+
+```bash
+cd /opt/aios-src && git fetch origin main && git merge --ff-only origin/main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && echo "KODE OK" && docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < migrations/postgres/0039_content_drafts.up.sql && docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 < scripts/admin/content_drafts_runtime_role.sql
+```
+
+Hasil: `KODE OK`, lalu `CREATE TABLE`, `CREATE INDEX`, `REVOKE`, `GRANT`, `GRANT`.
+
+KT1-c (jalankan ulang):
+
+```bash
+sudo systemctl restart aios && sleep 8 && systemctl is-active aios && sudo journalctl -u aios -n 80 --no-pager | grep "Content maker"
+```
+
+Hasil: `active` dan `Content maker: enabled (Claude, AI lokal)`.
+
+KT1-d (uji): web → 🏷️ Produk → 📣 Konten → ➕ Tambah, pilih satu produk, untuk
+Instagram, Kirim. Tunggu sampai draf muncul (bisa 1–3 menit). Cukup jawab: draf
+muncul, ya atau tidak, dan apakah ada harga di dalamnya.
+
+## Aturan yang dijaga
+
+- Hanya Owner dan Admin. Draf tidak mengubah data usaha.
+- Tidak ada nomor rekening, telepon, atau alamat dalam draf (Arahan Owner A3);
+  kontak ditambahkan Owner sendiri saat memposting.
+- Angka stok, HPP, laba, dan data keuangan **tidak pernah** dikirim ke AI mana
+  pun untuk konten.
+- Arahan Owner baru bagian "konten" (mis. gaya bahasa usaha) bisa ditambahkan
+  Owner di `arahan_owner.md`.
+- Ingatan: gaya yang sering dipilih Owner diingat setelah Ya (seperti M2).
+
+## Tahap kerja (setelah disetujui)
+
+| Kode | Pekerjaan | Migrasi |
+|---|---|---|
+| KT1 | Isian 📣 Konten di web, draf dari data, juga lewat 💬 Ketik | ya: tabel draf konten |
+| KT2 | Ide konten mingguan di rekap pagi Senin | tidak |
+| KT3 | Simpanan draf, cari, tandai "sudah dipakai" | ikut KT1 |

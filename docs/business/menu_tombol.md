@@ -111,6 +111,7 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 | 🧾 Penjualan | Piutang, laporan penjualan | arahkan | arahkan | arahkan |
 | 🏷️ Produk | Produk dan resep | ada | ada (M1b-2: pilih, form terisi) | ada (M1b-2, tombol) |
 | 🏷️ Produk | Biaya per hari (HPP) | ada | ada | ada (M1b-2, tombol) |
+| 🏷️ Produk | 📣 Konten (KT1, Owner dan Admin) | cara buat konten (di web: isian) | tidak ditampilkan | tidak ditampilkan |
 | 🛒 Pembelian | Barang masuk | ada | koreksi (ada) | ada (batal) |
 | 🛒 Pembelian | PO | ada | koreksi (ada) | ada (batal po) |
 | 🛒 Pembelian | Supplier | dari surat jalan (ada) | ganti nama (M1b-3, tombol) | gabung ke supplier lain (M1b-3, tombol) |
@@ -369,6 +370,13 @@ Menu 💰 Keuangan mendapat **📈 Saran bulanan** (hanya Owner): 📋 Lihat
 menjalankan `saran bulanan`; ➕ Tambah menjalankan `buat saran bulanan`.
 Ubah dan Hapus tidak ditampilkan: saran disimpan sebagai riwayat. Rincian di
 `keuangan.md`, "K5".
+
+### KT1: 📣 Konten (2026-12-20)
+
+Menu 🏷️ Produk mendapat **📣 Konten** (Owner dan Admin): 📋 Lihat menjalankan
+`konten` (draf terbaru); ➕ Tambah menjelaskan `buat konten …` (di web: isian).
+Ubah dan Hapus tidak ditampilkan: draf disimpan sebagai riwayat. Ditaruh di
+🏷️ Produk supaya menu utama tetap enam tombol. Rincian di `pembuat_konten.md`.
 
 ### K6: 🏦 Utang (2026-12-20)
 

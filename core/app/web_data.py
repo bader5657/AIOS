@@ -404,6 +404,8 @@ class WebData:
                 return {} if tx.sales_ready() else None
             if key == "dompet":  # a new wallet (Owner only; the bot checks it again)
                 return {} if tx.finance_ready() else None
+            if key == "konten":  # KT1: product names only, never prices
+                return {"products": [row[1] for row in tx.products()]} if tx.content_ready() else None
             if key == "utang":  # K6, Owner only (the page is closed to others)
                 if not tx.finance_ready() or not tx.debts_ready():
                     return None
@@ -483,6 +485,13 @@ class WebData:
             day = _day(one("tanggal"))
             return (f"buat dompet {one('nama')} {one('jenis')} {one('saldo') or '0'}"
                     + (f" tgl {day}" if day else "")), None
+        if key == "konten":
+            if not one("produk") or one("tujuan") not in ("instagram", "facebook", "tiktok", "youtube"):
+                return None, "Pilih produk dan tujuannya."
+            note = " ".join((field("catatan") or "").split())[:300]
+            return (f"buat konten {one('produk')} untuk {one('tujuan')} "
+                    f"{one('gaya') if one('gaya') in ('santai', 'resmi') else 'santai'}"
+                    + (f" catatan: {note}" if note else "")), None
         return None, "Isian ini tidak ada."
 
     # ---- Tables ----

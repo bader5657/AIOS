@@ -220,6 +220,14 @@ class PostgresGoodsReceiptTransactions:
                                  WHERE a.attrelid = to_regclass('advice_reports') AND a.attnum > 0
                                    AND NOT a.attisdropped AND a.attname <> 'sent_at'
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      -- Pembuat Konten (0039): drafts are added once; only the moment used is filled in.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('content_drafts'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('content_drafts') AND a.attnum > 0
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('used_at', 'used_by_actor_reference')
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       -- Akun web (0036): accounts are never deleted; sessions never rewritten.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('web_accounts'),
                                                       'DELETE,TRUNCATE'), FALSE)
@@ -2132,6 +2140,35 @@ class _Transaction:
         self.connection.execute(
             """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
                WHERE entry_id = %s AND cancelled_at IS NULL""", (actor_reference, entry_id))
+
+    # Pembuat Konten (rencana KT, migration 0039, docs/business/pembuat_konten.md).
+
+    def content_ready(self):
+        """Whether migration 0039 (Pembuat Konten) is applied."""
+        return self.connection.execute("SELECT to_regclass('content_drafts') IS NOT NULL").fetchone()[0]
+
+    _CONTENT = """SELECT number, product_name, channel, style, note, draft, written_by, created_at, used_at
+                  FROM content_drafts"""
+
+    def content_drafts(self, limit=10):
+        """The newest drafts: dicts of number, product_name, channel, style, note, draft, written_by,
+        created_at, used_at."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(self._CONTENT + " ORDER BY number DESC LIMIT %s", (limit,)).fetchall()
+
+    def content_draft(self, number):
+        """One draft by its number (dict as in content_drafts), or None."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(self._CONTENT + " WHERE number = %s", (number,)).fetchone()
+
+    def add_content_draft(self, product_id, product_name, channel, style, note, draft, written_by,
+                          actor_reference):
+        """Keep a new draft; its number."""
+        return self.connection.execute(
+            """INSERT INTO content_drafts (product_id, product_name, channel, style, note, draft, written_by,
+                                           created_at, created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING number""",
+            (product_id, product_name[:80], channel, style, note, draft, written_by, actor_reference)).fetchone()[0]
 
     # Utang: utang supplier dan pinjaman bank (rencana K6, migration 0037).
 
