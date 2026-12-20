@@ -1,4 +1,4 @@
-"""Claude through the Anthropic API: the Otak model and the photo reader.
+"""Claude through the Anthropic API: the Otak model, the photo reader and the content writer.
 
 Opt-in: only built when AIOS_ANTHROPIC_API_KEY is set. Unlike the local AI,
 the sentence or the photo leaves the server (to Anthropic); nothing from the
@@ -26,6 +26,12 @@ BRAIN_TIMEOUT_SECONDS = 30.0
 # A 20-line note needs about 1,500 answer tokens.
 PHOTO_MAX_TOKENS = 8000
 PHOTO_TIMEOUT_SECONDS = 120.0
+# Pembuat Konten (docs/business/pembuat_konten.md): Owner "yang terbaik saja", so the best model, with a
+# daily cap. AIOS_CONTENT_MODEL may name another one.
+CONTENT_MODEL = "claude-opus-5-5"
+CONTENT_DAILY_LIMIT = 40
+CONTENT_MAX_TOKENS = 16000
+CONTENT_TIMEOUT_SECONDS = 180.0
 
 
 class ClaudeUnavailable(Exception):
@@ -158,5 +164,44 @@ class ClaudeDeliveryNoteReader:
                     {"type": "text", "text": request},
                 ],
             }],
+        )
+        return _json_object(text)
+
+
+class ClaudeContentModel:
+    """Same `answer` as the local model, for Pembuat Konten: product facts (never a price) -> drafts.
+
+    A refusal, a cut answer, an error or the daily cap raises ClaudeUnavailable, so the local AI writes."""
+
+    name = "Claude"
+
+    def __init__(self, api_key, model=None, daily_limit=None, client=None, today=None):
+        self._model = model or CONTENT_MODEL
+        self._limit = CONTENT_DAILY_LIMIT if daily_limit is None else daily_limit
+        self._client = client or _client(api_key, CONTENT_TIMEOUT_SECONDS)
+        self._today = today or (lambda: datetime.now(WIB).date())
+        self._lock = threading.Lock()
+        self._day, self._used = None, 0
+
+    def _take_slot(self):
+        with self._lock:
+            day = self._today()
+            if day != self._day:
+                self._day, self._used = day, 0
+            if self._used >= self._limit:
+                return False
+            self._used += 1
+            return True
+
+    def answer(self, instructions, sentence, schema):
+        if not self._take_slot():
+            raise ClaudeUnavailable("daily limit reached", status="limit")
+        text = _text(
+            self._client,
+            model=self._model,
+            max_tokens=CONTENT_MAX_TOKENS,
+            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": _strict(schema)}},
+            system=instructions,
+            messages=[{"role": "user", "content": sentence}],
         )
         return _json_object(text)

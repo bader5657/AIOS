@@ -428,3 +428,13 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   jumlah, jatuh tempo dengan kalender), dan 💳 Bayar utang atau angsuran
   (pilih utang dan dompet; jumlah kosong = angsuran bulan ini). Isian
   dikirim sebagai kalimat chat yang sama, jadi aturannya sama. Tanpa migrasi.
+
+## KT1: 📣 Konten
+
+- 🏷️ Produk → **📣 Konten** (Owner dan Admin; Karyawan mendapat "Hanya Owner
+  dan Admin yang membuat konten."): 📋 Lihat = draf terbaru; ➕ Tambah = isian
+  produk, untuk (Instagram, Facebook, TikTok, YouTube), gaya, catatan. Dikirim
+  sebagai `buat konten … untuk …` yang sama dengan ketik. AI (Claude terbaik,
+  cadangan AI lokal) menulis teks pendek, teks panjang, tagar; TikTok dan
+  YouTube juga judul dan naskah video. Tanpa harga; AIOS tidak memposting.
+  Migrasi 0039. Rincian di `pembuat_konten.md`.

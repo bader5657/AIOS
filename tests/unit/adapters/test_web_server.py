@@ -559,6 +559,21 @@ class WebTablesTests(Base, unittest.TestCase):
         other, _ = self.sign_in(ADMIN)
         self.assertIn("Hanya Owner yang membuat dompet.", self.page(other, "/m/dompet?isi=1"))
 
+    def test_the_content_form_sends_the_chats_own_text(self):
+        from types import SimpleNamespace
+        from core.app.web_data import WebData as Data
+        sid, csrf = self.sign_in(OWNER)
+        self.server.data = SimpleNamespace(table=lambda key: None, role=lambda user_id: "owner",
+                                           form_text=Data.form_text,
+                                           form_options=lambda key: {"products": ["Produk Uji A"]})
+        self.assertIn('href="/m/konten?isi=1"', self.page(sid, "/m/konten"))
+        form = self.page(sid, "/m/konten?isi=1")
+        for part in ('<option value="Produk Uji A">', '<option value="tiktok">', 'name="catatan"', "Tanpa harga"):
+            self.assertIn(part, form)
+        self.call("POST", "/m/konten/catat", {"c": csrf, "produk": "Produk%20Uji%20A", "tujuan": "instagram",
+                                              "gaya": "resmi", "catatan": "promo%20akhir%20tahun"}, sid)
+        self.assertEqual(self.typed[-1], "buat konten Produk Uji A untuk instagram resmi catatan: promo akhir tahun")
+
     def test_column_forms_send_the_chats_own_text(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertIn('href="/m/pesanan?isi=1"', self.page(sid, "/m/pesanan"))

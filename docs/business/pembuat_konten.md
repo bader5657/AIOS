@@ -75,6 +75,67 @@ depan supaya konten tidak berulang.
   (robot yang mengklik di browser) melanggar aturan platform dan bisa membuat
   akun diblokir, jadi tidak dipakai. Dibahas setelah KT1–KT3 dipakai sehari-hari.
 
+## KT1 dibuat (2026-12-20)
+
+Cara kerja:
+
+- Web: 🏷️ Produk → **📣 Konten** → ➕ Tambah. Isian: produk, untuk (Instagram,
+  Facebook, TikTok, YouTube), gaya (santai/resmi), catatan. Dipasang di bagian
+  🏷️ Produk, bukan bagian baru "Pemasaran", supaya tombol menu utama Telegram
+  tidak berubah (6 tombol). Bisa dipindah bila Owner mau.
+- Ketik: `buat konten <produk> untuk <instagram|facebook|tiktok|youtube>
+  [santai|resmi] [catatan: ...]`; `konten` = 10 draf terbaru; `konten D-3` = isi
+  lengkap satu draf. Kalimat biasa ("buatkan konten Produk Uji A untuk ig")
+  dipahami Otak.
+- Yang dikirim ke AI hanya: nama produk, ukuran, "ready" bila stok barang jadi
+  ada (tanpa angka), tujuan, gaya, catatan. Harga, angka stok, HPP, dan keuangan
+  tidak pernah dikirim.
+- Penulis: Claude model terbaik (`claude-opus-5-5`; bisa diganti lewat
+  `AIOS_CONTENT_MODEL`), paling banyak 40 draf per hari (`AIOS_CONTENT_DAILY_LIMIT`).
+  Bila Claude tidak menjawab, menolak, atau batas harian habis, AI lokal yang
+  menulis. Draf menyebut siapa penulisnya.
+- Penjaga dari kode: baris draf yang memuat harga (Rp, angka ribuan, rb/jt, kata
+  "harga"), nomor telepon, atau rekening dibuang sebelum ditampilkan. Tagar yang
+  memuat harga juga dibuang.
+- Draf disimpan (migrasi 0039, tabel `content_drafts`): hanya ditambah, tidak
+  diubah atau dihapus; nanti hanya ditandai "sudah dipakai" (KT3).
+- Hanya Owner dan Admin; Karyawan dan grup ditolak.
+
+Belum di KT1 (menyusul): lampiran foto produk, ingatan gaya pilihan Owner,
+pencarian dan tanda "sudah dipakai" (KT3).
+
+### Pemasangan KT1
+
+Jalankan satu per satu sebagai `aiosadmin` di `aios-prod-01`, setelah PR digabung.
+
+KT1-a (titik kembali):
+
+```bash
+sudo systemctl start aios-backup.service && sleep 2 && sudo journalctl -u aios-backup.service -n 5 --no-pager | grep "BACKUP OK"; cd /opt/aios-src && echo "TITIK KEMBALI $(git rev-parse --short HEAD)"
+```
+
+Hasil: `BACKUP OK` dan `TITIK KEMBALI …`.
+
+KT1-b (kode, migrasi 0039 dan izin):
+
+```bash
+cd /opt/aios-src && git fetch origin main && git merge --ff-only origin/main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && echo "KODE OK" && docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < migrations/postgres/0039_content_drafts.up.sql && docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 < scripts/admin/content_drafts_runtime_role.sql
+```
+
+Hasil: `KODE OK`, lalu `CREATE TABLE`, `CREATE INDEX`, `REVOKE`, `GRANT`, `GRANT`.
+
+KT1-c (jalankan ulang):
+
+```bash
+sudo systemctl restart aios && sleep 8 && systemctl is-active aios && sudo journalctl -u aios -n 80 --no-pager | grep "Content maker"
+```
+
+Hasil: `active` dan `Content maker: enabled (Claude, AI lokal)`.
+
+KT1-d (uji): web → 🏷️ Produk → 📣 Konten → ➕ Tambah, pilih satu produk, untuk
+Instagram, Kirim. Tunggu sampai draf muncul (bisa 1–3 menit). Cukup jawab: draf
+muncul, ya atau tidak, dan apakah ada harga di dalamnya.
+
 ## Aturan yang dijaga
 
 - Hanya Owner dan Admin. Draf tidak mengubah data usaha.
