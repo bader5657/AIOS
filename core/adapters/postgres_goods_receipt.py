@@ -2085,6 +2085,15 @@ class _Transaction:
                WHERE e.entry_number = %s AND (c.side IS NULL OR c.side = 'usaha')
                FOR UPDATE OF e""", (number,))
 
+    def finance_category_habits(self, limit=5000):
+        """(kind, note, category) of live business entries with a description and a category other than
+        lain-lain, newest first: what Ingatan M3c reads the usual category from. Nothing is stored."""
+        return self.connection.execute(
+            """SELECT e.kind, e.note, c.name FROM finance_entries e JOIN finance_categories c USING (category_id)
+               WHERE e.cancelled_at IS NULL AND c.side = 'usaha' AND c.name <> 'lain-lain'
+                 AND e.note IS NOT NULL
+               ORDER BY e.entry_date DESC, e.entry_number DESC LIMIT %s""", (limit,)).fetchall()
+
     def finance_uncategorized_imports(self, limit):
         """Live imported entries still in lain-lain, newest first: (number, kind, amount, date, note, total)."""
         return self.connection.execute(
