@@ -203,6 +203,16 @@ class PostgresGoodsReceiptTransactions:
                                    AND NOT a.attisdropped
                                    AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference')
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      -- Utang (0037): debts and their entries are add-only, only marked cancelled.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('debts'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('debt_entries'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid IN (to_regclass('debts'), to_regclass('debt_entries'))
+                                   AND a.attnum > 0 AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference')
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       -- Akun web (0036): accounts are never deleted; sessions never rewritten.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('web_accounts'),
                                                       'DELETE,TRUNCATE'), FALSE)
@@ -1966,13 +1976,13 @@ class _Transaction:
                FROM finance_wallets w""".replace("{live}", self._live_payment())).fetchall())
 
     def finance_expenses_between(self, start, end):
-        """Sum of live OUT entries of usaha categories except bahan baku (bought through purchases) and
-        modal, dated [start, end)."""
+        """Sum of live OUT entries of usaha categories except bahan baku (bought through purchases),
+        modal, lain-lain and angsuran pokok (a loan paid back, 0037), dated [start, end)."""
         return self.connection.execute(
             """SELECT COALESCE(sum(e.amount), 0) FROM finance_entries e
                JOIN finance_categories c USING (category_id)
                WHERE e.cancelled_at IS NULL AND e.kind = 'OUT' AND c.side = 'usaha'
-                 AND c.name NOT IN ('bahan baku', 'modal', 'lain-lain')
+                 AND c.name NOT IN ('bahan baku', 'modal', 'lain-lain', 'angsuran pokok')
                  AND e.entry_date >= %s AND e.entry_date < %s""",
             (start, end),
         ).fetchone()[0]
@@ -2115,6 +2125,79 @@ class _Transaction:
         self.connection.execute(
             """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
                WHERE entry_id = %s AND cancelled_at IS NULL""", (actor_reference, entry_id))
+
+    # Utang: utang supplier dan pinjaman bank (rencana K6, migration 0037).
+
+    def debts_ready(self):
+        """Whether migration 0037 (utang) is applied."""
+        return self.connection.execute("SELECT to_regclass('debt_entries') IS NOT NULL").fetchone()[0]
+
+    def debts(self):
+        """Live debts, oldest first: dicts of debt_id, name, kind, principal, installment, installments,
+        due_day, due_date, started_on."""
+        cursor = self.connection.execute(
+            """SELECT debt_id, name, kind, principal, installment, installments, due_day, due_date, started_on
+               FROM debts WHERE cancelled_at IS NULL ORDER BY debt_id""")
+        names = [column.name for column in cursor.description]
+        return [dict(zip(names, row)) for row in cursor.fetchall()]
+
+    def debt_entries(self):
+        """Live entries of live debts, oldest first: dicts of entry_id, debt_id, kind, entry_date, amount,
+        principal_part, interest_part, regular, wallet_id, due_date."""
+        cursor = self.connection.execute(
+            """SELECT e.entry_id, e.debt_id, e.kind, e.entry_date, e.amount, e.principal_part, e.interest_part,
+                      e.regular, e.wallet_id, e.due_date
+               FROM debt_entries e JOIN debts d USING (debt_id)
+               WHERE e.cancelled_at IS NULL AND d.cancelled_at IS NULL ORDER BY e.entry_date, e.entry_id""")
+        names = [column.name for column in cursor.description]
+        return [dict(zip(names, row)) for row in cursor.fetchall()]
+
+    def add_debt(self, name, kind, principal, installment, installments, due_day, due_date, started_on,
+                 actor_reference):
+        return self.connection.execute(
+            """INSERT INTO debts (name, kind, principal, installment, installments, due_day, due_date, started_on,
+                   created_at, created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING debt_id""",
+            (name, kind, principal, installment, installments, due_day, due_date, started_on,
+             actor_reference)).fetchone()[0]
+
+    def add_debt_entry(self, debt_id, kind, entry_date, amount, principal_part, interest_part, regular, wallet_id,
+                       principal_entry, interest_entry, due_date, actor_reference):
+        """A new debt entry; returns its number (U-<n>)."""
+        return self.connection.execute(
+            """INSERT INTO debt_entries (debt_id, kind, entry_date, amount, principal_part, interest_part, regular,
+                   wallet_id, principal_entry, interest_entry, due_date, created_at, created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING entry_id""",
+            (debt_id, kind, entry_date, amount, principal_part, interest_part, regular, wallet_id, principal_entry,
+             interest_entry, due_date, actor_reference)).fetchone()[0]
+
+    def debt_entry(self, number):
+        """A debt entry by its number, locked (dict), else None."""
+        return self._one(
+            """SELECT e.entry_id, e.debt_id, d.name, e.kind, e.entry_date, e.amount, e.principal_entry,
+                      e.interest_entry, e.cancelled_at IS NOT NULL OR d.cancelled_at IS NOT NULL AS cancelled
+               FROM debt_entries e JOIN debts d USING (debt_id) WHERE e.entry_id = %s FOR UPDATE OF e""",
+            (number,))
+
+    def cancel_debt_entry(self, number, actor_reference):
+        self.connection.execute(
+            """UPDATE debt_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
+               WHERE entry_id = %s AND cancelled_at IS NULL""", (actor_reference, number))
+
+    def cancel_debt(self, debt_id, actor_reference):
+        self.connection.execute(
+            """UPDATE debts SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
+               WHERE debt_id = %s AND cancelled_at IS NULL""", (actor_reference, debt_id))
+
+    def debt_entry_of(self, finance_number):
+        """The number of the live debt entry a money record belongs to (a debt payment), else None."""
+        if not self.debts_ready():
+            return None
+        row = self.connection.execute(
+            """SELECT entry_id FROM debt_entries
+               WHERE cancelled_at IS NULL AND %s IN (principal_entry, interest_entry)""",
+            (finance_number,)).fetchone()
+        return None if row is None else row[0]
 
     # Keuangan: impor e-Statement BCA (rencana K1-b, migration 0029).
 

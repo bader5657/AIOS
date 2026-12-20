@@ -98,6 +98,7 @@ class FinanceImportTests(unittest.TestCase):
 
     def test_commands(self):
         self.assertEqual(command_kind("impor bca"), "start")
+        self.assertEqual(command_kind("impor bank"), "start")
         self.assertEqual(command_kind("Impor BCA ke Rekening"), "start")
         self.assertEqual(command_kind("daftar impor"), "list")
         self.assertEqual(command_kind("batal impor 01-2026"), "cancel")
@@ -123,7 +124,7 @@ class FinanceImportTests(unittest.TestCase):
 
     def test_preview_then_save_creates_the_wallet(self):
         reply = self.preview()
-        self.assertIn("📄 e-Statement BCA Januari 2026 · rek. …2223", reply.text)
+        self.assertIn("📄 e-Statement bank Januari 2026 · rek. …2223", reply.text)
         self.assertIn("Saldo awal Rp10.000.000 · masuk Rp3.551.235 (2) · keluar Rp2.985.747 (6) · saldo akhir "
                       "Rp10.565.488", reply.text)
         self.assertIn("- bahan baku: keluar Rp1.500.000 (1)", reply.text)

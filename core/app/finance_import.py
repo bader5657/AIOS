@@ -33,7 +33,7 @@ from core.app.finance import MONTHS, WIB, Wallet, _category, _key, _wallet, rupi
 from core.app.goods_receipt import _access, operator_reference
 
 NOT_READY = "Impor e-Statement belum dipasang di server (migrasi 0028 dan 0029)."
-OWNER_ONLY = "Hanya Owner yang bisa mengimpor e-Statement BCA (dompet campuran milik Owner)."
+OWNER_ONLY = "Hanya Owner yang bisa mengimpor e-Statement bank (dompet campuran milik Owner)."
 WINDOW_SECONDS = 30 * 60
 PREVIEW_SECONDS = 60 * 60
 MAX_PREVIEWS = 30
@@ -43,14 +43,15 @@ OTHER = "lain-lain"
 BANK_FEES = "biaya bank"
 # Help (Owner 2026-12-17): the import steps stay one message; the follow-up
 # commands come as a second message, one line per command.
-HOW = ("Impor e-Statement BCA:\n"
-       "1. Unduh e-Statement per bulan dari BCA, tanpa kata sandi.\n"
-       "2. Ketik impor bca, lalu kirim PDF-nya di sini (boleh beberapa sekaligus) dalam 30 menit. "
+HOW = ("Impor e-Statement bank:\n"
+       "1. Unduh e-Statement per bulan dari internet banking, tanpa kata sandi.\n"
+       "2. Ketik impor bank, lalu kirim PDF-nya di sini (boleh beberapa sekaligus) dalam 30 menit. "
        "Mulai dari bulan paling awal (Januari).\n"
        "3. Periksa pratinjau tiap bulan, lalu tekan Simpan.\n"
-       "- Bila belum ada dompet campuran, Simpan pertama membuat dompet BCA (campuran) dengan saldo awal "
+       "- Bila belum ada dompet campuran, Simpan pertama membuat dompet " + DEFAULT_WALLET + " (campuran) "
+       "dengan saldo awal "
        "dari e-Statement.\n"
-       "- Dompet lain: impor bca ke <dompet>.")
+       "- Dompet lain: impor bank ke <dompet>.")
 NEXT_COMMANDS = (
     "daftar impor: bulan yang sudah diimpor",
     "batal impor 01-2026: batalkan satu bulan, lalu kirim ulang PDF-nya",
@@ -58,7 +59,7 @@ NEXT_COMMANDS = (
 )
 NEXT_HOW = "Perintah lanjutan impor:\n" + "\n".join("- " + line for line in NEXT_COMMANDS)
 
-_START = re.compile(r"impor bca(?:\s+ke\s+(?P<wallet>.+))?", re.IGNORECASE)
+_START = re.compile(r"impor (?:bca|bank)(?:\s+ke\s+(?P<wallet>.+))?", re.IGNORECASE)
 _CANCEL = re.compile(r"batal impor\s+(?P<month>[0-9]{1,2})[-/.](?P<year>20[0-9]{2})(?:\s+(?P<wallet>.+))?",
                      re.IGNORECASE)
 _CALLBACK = re.compile(r"fimp:(?P<token>[0-9a-f]{12}):(?P<action>s|b)")
@@ -151,7 +152,7 @@ class FinanceImport:
                     return [Reply(actor.chat_id, f"Dompet \"{named.strip()}\" tidak ada. Ketik dompet untuk daftarnya.")]
                 named = wallet.name
             self._windows[actor.user_id] = (self._clock(), named)
-            return [Reply(actor.chat_id, "Silakan kirim PDF e-Statement BCA (tanpa kata sandi) di sini dalam "
+            return [Reply(actor.chat_id, "Silakan kirim PDF e-Statement bank (tanpa kata sandi) di sini dalam "
                                          "30 menit; boleh beberapa sekaligus. Mulai dari bulan paling awal."
                                          + (f"\nDicatat ke dompet {named}." if named else ""))]
 
@@ -196,7 +197,7 @@ class FinanceImport:
         try:
             statement = parse_statement(self._pdf_lines(bytes(data)))
         except StatementError as error:
-            return [Reply(actor.chat_id, f"❌ PDF tidak diimpor: {error}.\nKirim e-Statement BCA per bulan, "
+            return [Reply(actor.chat_id, f"❌ PDF tidak diimpor: {error}.\nKirim e-Statement bank per bulan, "
                                          "tanpa kata sandi. Tidak ada yang dicatat.")]
         name = MONTHS[statement.month - 1] + f" {statement.year}"
         with self._transactions() as tx:
@@ -245,10 +246,10 @@ class FinanceImport:
             return mixed[0], None
         if not mixed:
             if any(_key(w.name) == _key(DEFAULT_WALLET) for w in wallets):
-                return None, (f"dompet {DEFAULT_WALLET} bukan dompet campuran. Ketik impor bca ke <dompet campuran>, "
+                return None, (f"dompet {DEFAULT_WALLET} bukan dompet campuran. Ketik impor bank ke <dompet campuran>, "
                               "lalu kirim lagi PDF-nya.")
             return None, None
-        return None, ("ada beberapa dompet campuran; ketik impor bca ke <dompet>, lalu kirim lagi PDF-nya.")
+        return None, ("ada beberapa dompet campuran; ketik impor bank ke <dompet>, lalu kirim lagi PDF-nya.")
 
     def _entries(self, tx, wallet, statement):
         """(entries, lines to look at, warnings) for a statement into a wallet (None: a new one)."""
@@ -313,7 +314,8 @@ class FinanceImport:
         names = {category_id: (name, side) for category_id, name, side in tx.finance_categories()}
         name = MONTHS[statement.month - 1] + f" {statement.year}"
         credit = [e for e in statement.rows if e.kind == "IN"]
-        lines = [f"📄 e-Statement BCA {name}" + (f" · rek. …{statement.account_tail}" if statement.account_tail else ""),
+        lines = [f"📄 e-Statement bank {name}"
+                 + (f" · rek. …{statement.account_tail}" if statement.account_tail else ""),
                  f"Saldo awal {rupiah(_rupiah_cents(statement.opening))} · masuk "
                  f"{rupiah(_rupiah_cents(statement.credit))} ({len(credit)}) · keluar "
                  f"{rupiah(_rupiah_cents(statement.debit))} ({len(statement.rows) - len(credit)}) · saldo akhir "
@@ -458,5 +460,5 @@ class FinanceImport:
         balance = Decimal(tx.finance_balances().get(wallet_id, 0))
         wallet = next((row[1] for row in tx.finance_wallets(include_closed=True) if row[0] == wallet_id), "?")
         return (f"✅ Impor {name} dibatalkan: {count} catatan dibatalkan. Saldo {wallet} sekarang {rupiah(balance)}.\n"
-                "Kirim lagi PDF-nya bila perlu (ketik impor bca dulu).")
+                "Kirim lagi PDF-nya bila perlu (ketik impor bank dulu).")
 

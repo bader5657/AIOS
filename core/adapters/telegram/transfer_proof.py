@@ -24,7 +24,7 @@ from core.app.transfer_proof import (
 
 DISABLED = "Keuangan belum aktif."
 PHOTO_DISABLED = ("Membaca foto dengan AI lokal belum diaktifkan. Ketik sendiri, mis. "
-                  "\"keluar 850rb listrik dari BCA\".")
+                  "\"keluar 850rb listrik dari Bank\".")
 PHOTO_FAILURE = ("Foto bukti transfer belum bisa dibaca. Coba foto ulang lebih terang dan lurus (atau kirim "
                  "tangkapan layar), atau ketik sendiri: masuk / keluar / bayar P-<nomor>.")
 READING = "Membaca bukti transfer dengan AI lokal di server, bisa sampai 10 menit. Tunggu saja, tidak perlu kirim ulang."

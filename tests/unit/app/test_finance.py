@@ -145,6 +145,56 @@ class FakeTx:
     def finance_category_habits(self, limit=5000):
         return list(self.s.get("habits", ()))
 
+    # Utang (0037): kept in the same store.
+
+    def debts_ready(self):
+        return "debts" in self.s
+
+    def suppliers(self):
+        return list(self.s.get("suppliers", ()))
+
+    def debts(self):
+        return [dict(d) for d in self.s["debts"] if not d["cancelled"]]
+
+    def debt_entries(self):
+        live = {d["debt_id"] for d in self.s["debts"] if not d["cancelled"]}
+        return [dict(e) for e in self.s["debt_entries"] if not e["cancelled"] and e["debt_id"] in live]
+
+    def add_debt(self, name, kind, principal, installment, installments, due_day, due_date, started_on, reference):
+        debt_id = len(self.s["debts"]) + 1
+        self.s["debts"].append(dict(debt_id=debt_id, name=name, kind=kind, principal=principal,
+                                    installment=installment, installments=installments, due_day=due_day,
+                                    due_date=due_date, started_on=started_on, cancelled=False))
+        return debt_id
+
+    def add_debt_entry(self, debt_id, kind, day, amount, principal, interest, regular, wallet_id, principal_entry,
+                       interest_entry, due_date, reference):
+        entry_id = len(self.s["debt_entries"]) + 1
+        self.s["debt_entries"].append(dict(entry_id=entry_id, debt_id=debt_id, kind=kind, entry_date=day,
+                                           amount=amount, principal_part=principal, interest_part=interest,
+                                           regular=regular, wallet_id=wallet_id, principal_entry=principal_entry,
+                                           interest_entry=interest_entry, due_date=due_date, cancelled=False))
+        return entry_id
+
+    def debt_entry(self, number):
+        if not 0 < number <= len(self.s["debt_entries"]):
+            return None
+        e = self.s["debt_entries"][number - 1]
+        debt = self.s["debts"][e["debt_id"] - 1]
+        return dict(e, name=debt["name"], cancelled=e["cancelled"] or debt["cancelled"])
+
+    def cancel_debt_entry(self, number, reference):
+        self.s["debt_entries"][number - 1]["cancelled"] = True
+
+    def cancel_debt(self, debt_id, reference):
+        self.s["debts"][debt_id - 1]["cancelled"] = True
+
+    def debt_entry_of(self, number):
+        for e in self.s.get("debt_entries", ()):
+            if not e["cancelled"] and number in (e["principal_entry"], e["interest_entry"]):
+                return e["entry_id"]
+        return None
+
     def set_finance_entry_category(self, number, category_id, reference):
         entry = self.s["entries"][number - 1]
         if entry["cancelled"] or entry.get("source") != "import":
@@ -201,13 +251,14 @@ class FinanceTests(unittest.TestCase):
         (text,) = self.say(OWNER, "keuangan")
         self.assertEqual(text, HOW)
         self.assertEqual([title for title, _ in HELP_GROUPS],
-                         ["👛 Lihat saldo", "✍️ Catat uang", "🔁 Pindah dompet", "📊 Laporan (Owner)", "🏷️ Kategori",
+                         ["👛 Lihat saldo", "✍️ Catat uang", "🔁 Pindah dompet", "📊 Laporan (Owner)", "💳 Utang (Owner)",
+                          "🏷️ Kategori",
                           "📥 Impor (Owner)"])
         for title, lines in HELP_GROUPS:
             self.assertIn(title + "\n" + "\n".join("- " + line for line in lines), text)
         # Every line starts with a command the bot understands (made-up values in the gaps).
         fill = {"<nama>": "Kas Uji", "<usaha|campuran>": "usaha", "<saldo awal>": "1jt", "<jumlah>": "10rb",
-                "<keterangan>": "uji", "<dompet>": "Kas Uji"}
+                "<keterangan>": "uji", "<dompet>": "Kas Uji", "<supplier>": "Supplier Uji"}
         for _, lines in HELP_GROUPS:
             for line in lines:
                 for command in line.split(":")[0].split(",")[0].split(" / "):

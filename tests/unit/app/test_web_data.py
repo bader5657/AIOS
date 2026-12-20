@@ -95,6 +95,9 @@ class FakeTx:
     def finance_uncategorized_imports(self, limit):
         return [(9, "keluar", Decimal("1000"), date(2026, 12, 2), "uji", 3)][:limit]
 
+    def debts_ready(self):
+        return False
+
     # Riwayat (catatan 30 hari terakhir).
     def recent_receipts(self, limit):
         return [("r1", "Supplier Uji", "SJ-1", date(2026, 12, 10), datetime(2026, 12, 10, 3, tzinfo=timezone.utc), 2),
@@ -255,6 +258,42 @@ class WebWorkTests(unittest.TestCase):
         self.assertEqual(work[2][1], "uang")
         self.assertIn("3 catatan uang", work[2][0])
         self.assertEqual(len(work), 3)  # P-2 is fully sent: nothing to send.
+
+    def test_debts_to_pay_come_first_for_the_owner_only(self):
+        class Owing(FakeTx):
+            def debts_ready(self):
+                return True
+
+            def debts(self):
+                return [{"debt_id": 1, "name": "Pinjaman Uji", "kind": "pinjaman", "principal": Decimal(10000000),
+                         "installment": Decimal(1000000), "installments": 12, "due_day": 20, "due_date": None,
+                         "started_on": date(2026, 11, 1)},
+                        {"debt_id": 2, "name": "Supplier Uji", "kind": "supplier", "principal": Decimal(5000000),
+                         "installment": None, "installments": None, "due_day": None, "due_date": date(2026, 12, 15),
+                         "started_on": date(2026, 11, 1)}]
+
+            def debt_entries(self):
+                return [{"debt_id": 2, "kind": "bayar", "entry_date": date(2026, 12, 1), "amount": Decimal(1000000),
+                         "principal_part": Decimal(1000000), "interest_part": Decimal(0), "regular": False,
+                         "due_date": None}]
+
+        @contextmanager
+        def owing():
+            yield Owing()
+
+        data = WebData(owing, today=lambda: date(2026, 12, 18))
+        work = data.work("owner")
+        self.assertEqual(work[0], ("💳 Bayar utang Supplier Uji: sisa Rp4.000.000, jatuh tempo lewat 3 hari.",
+                                   "utang"))
+        self.assertEqual(work[1], ("💳 Bayar angsuran Pinjaman Uji: Rp1.000.000, jatuh tempo tanggal 20-12 (ketik: "
+                                   "bayar angsuran Pinjaman Uji dari <dompet>).", "utang"))
+        self.assertNotIn("utang", [key for _, key in data.work("admin")])
+        table = data.table("utang")
+        self.assertEqual(table.rows[0], ("Pinjaman Uji", "Pinjaman bank", "Rp10.000.000", "Rp1.000.000", "12",
+                                         "20-12-2026", "Rp0", "Rp0"))
+        self.assertEqual(table.rows[1][:3], ("Supplier Uji", "Supplier", "Rp4.000.000"))
+        self.assertIn("Jumlah utang Rp14.000.000", table.note)
+        self.assertEqual(WebData(transactions).table("utang").note, "Utang belum dipasang di server (migrasi 0037).")
 
     def test_each_role_sees_its_own_work(self):
         self.assertEqual([key for _, key in self.data.work("admin")], ["bayar", "batas"])
