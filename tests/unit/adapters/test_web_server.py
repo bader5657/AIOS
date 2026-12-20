@@ -495,6 +495,7 @@ class WebTablesTests(Base, unittest.TestCase):
         self.assertIn("<progress", body)
         self.assertIn("💤 Ditunda sampai AIOS sekitar 90%", body)
         self.assertIn("<td>A1</td>", body)
+        self.assertIn("🕓 Nanti", body)
         for role in (ADMIN, WORKER):
             other, _ = self.sign_in(role)
             self.assertNotIn('href="/peta"', self.page(other, "/"))

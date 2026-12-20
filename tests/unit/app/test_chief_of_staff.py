@@ -35,6 +35,11 @@ class ChiefOfStaffTests(unittest.TestCase):
         self.assertFalse(reached(summary(parts(899))))
         self.assertTrue(reached(summary(parts(900))))
 
+    def test_later_parts_are_shown_but_not_counted(self):
+        found = summary(parse(SAMPLE + "| A6 | Uji | Bila dibutuhkan | nanti |\n"))
+        self.assertEqual((found.percent, found.done, found.total), (25, 1, 4))
+        self.assertEqual([part.code for part in with_status(found, "nanti")], ["A6"])
+
     def test_the_headline_names_the_work_in_progress(self):
         found = summary(parse(SAMPLE))
         self.assertEqual(headline(found), "AIOS 25% selesai (target 90%) · sekarang: Pekerjaan dua")
@@ -52,7 +57,8 @@ class ChiefOfStaffTests(unittest.TestCase):
         self.assertIsNotNone(found)
         codes = {part.code for part in with_status(found, "ditunda")}
         self.assertTrue({"A8", "W3"} <= codes)
-        self.assertEqual(len({part.code for part in found.parts}), found.total)
+        self.assertEqual(len({part.code for part in found.parts}), len(found.parts))
+        self.assertEqual(found.total, len(found.parts) - len(with_status(found, "nanti")))
 
 
 if __name__ == "__main__":

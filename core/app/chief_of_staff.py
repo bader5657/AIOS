@@ -8,7 +8,8 @@ from collections import namedtuple
 from pathlib import Path
 
 PATH = Path(__file__).resolve().parents[2] / "docs" / "business" / "peta_aios.md"
-STATUSES = ("selesai", "berjalan", "berikutnya", "menunggu", "ditunda", "belum")
+STATUSES = ("selesai", "berjalan", "berikutnya", "menunggu", "ditunda", "belum", "nanti")
+LATER = "nanti"  # only when needed, or after v1 is 100% (Owner 2026-12-20): shown, not counted
 ROW = re.compile(r"^\|\s*([A-Z]\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*(" + "|".join(STATUSES) + r")\s*\|\s*$")
 TARGET = 90
 MAX_TEXT = 200
@@ -28,9 +29,9 @@ def parse(text):
 
 
 def summary(parts):
-    """The map with its percent done (rounded down, so 89.9 is not reported as 90)."""
+    """The map with its percent done (rounded down, so 89.9 is not reported as 90); `nanti` parts do not count."""
     done = sum(1 for part in parts if part.status == "selesai")
-    total = len(parts)
+    total = sum(1 for part in parts if part.status != LATER)
     return Map(tuple(parts), done * 100 // total if total else 0, done, total)
 
 
