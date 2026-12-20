@@ -43,7 +43,7 @@ import secrets
 import threading
 import time
 
-from core.app import admin_brain, business_advisor, finance, owner_directives, sales
+from core.app import admin_brain, business_advisor, finance, finance_advice, owner_directives, sales
 from core.app.business_members import Reply, _private
 from core.app.choice_memory import apply_to_sentence
 from core.app.goods_receipt import _access
@@ -78,6 +78,10 @@ ADVICE_INSTRUCTIONS = (
 # R1e-2: advice from the records' own numbers, read by the local AI only.
 DATA_ADVICE_LEAD = "💡 Penasihat usaha (dirangkai AI di server ini dari catatan AIOS, tidak mengubah data):\n"
 FACTS_LEAD = "\n\n📊 Angka dari catatan:\n"
+MAX_COMBINED_FACTS = 4000  # money facts and business facts together, for the local AI
+# K5 (Owner 2026-12-20: "ingat hanya saran"): money advice for the Owner, read by the local AI only.
+MONEY_ADVICE_LEAD = ("💡 Penasihat keuangan (hanya saran, dirangkai AI di server ini dari catatan AIOS, tidak "
+                     "mengubah data):\n")
 HOWTO_LEAD = "📝 Caranya:\n"
 HOWTO_SCHEMA = {"type": "object", "properties": {"langkah": {"type": "string"}}, "required": ["langkah"]}
 HIDDEN = "•••"
@@ -448,6 +452,16 @@ def combined_messages(parts):
     return messages
 
 
+def _within(lines, room):
+    kept = []
+    for line in lines:
+        room -= len(line) + 1
+        if room < 0:
+            break
+        kept.append(line)
+    return kept
+
+
 class SpecialistRouter:
     def __init__(self, transactions, model, memory=None, today=None, clock=time.monotonic):
         self._transactions = transactions
@@ -508,12 +522,13 @@ class SpecialistRouter:
             else:
                 answer = self._model_answer(instructions(self._today()), sentence, SCHEMA, private)
                 part, commands, options, first = parse(answer)
-            facts = []
+            facts, money = [], False
             if part == "saran":
-                facts = self._facts(sentence)
+                facts, money = self._facts(actor, sentence)
                 if facts:
-                    advice = self._model_answer(advice_instructions(business_advisor.INSTRUCTIONS
-                                                                    + "\n".join(facts)), sentence, ADVICE_SCHEMA, True)
+                    rules = finance_advice.INSTRUCTIONS if money else business_advisor.INSTRUCTIONS
+                    advice = self._model_answer(advice_instructions(rules + "\n".join(facts)), sentence,
+                                                ADVICE_SCHEMA, True)
                 else:
                     advice = self._model_answer(advice_instructions(ADVICE_INSTRUCTIONS), sentence, ADVICE_SCHEMA,
                                                 private)
@@ -538,7 +553,7 @@ class SpecialistRouter:
             if facts:
                 # Read here only (local AI): amounts may stay; phones, accounts and addresses never.
                 text = hide_private(text.strip())
-                lead = DATA_ADVICE_LEAD
+                lead = MONEY_ADVICE_LEAD if money else DATA_ADVICE_LEAD
             else:
                 text = hide(text.strip())
             if len(text) > MAX_ADVICE:
@@ -564,17 +579,28 @@ class SpecialistRouter:
         record(TEKS, "tidak_paham")
         return Outcome((Reply(actor.chat_id, note + UNKNOWN),))
 
-    def _facts(self, sentence):
-        """Facts from the records for an advice question about them (R1e-2); [] when the question is not
-        about the records, when there is no local AI to read them, or when they cannot be read."""
-        if not business_advisor.needs_data(sentence) or not hasattr(self._model, "answer_local"):
-            return []
+    def _facts(self, actor, sentence):
+        """(facts, money): facts from the records for an advice question about them; [] when the question is
+        not about the records, when there is no local AI to read them, or when they cannot be read.
+        money: the Owner asked about the business's money (K5), so the facts are the money ones; an Admin
+        asking the same gets the Penasihat usaha's facts (R1e-2) when the question is about those."""
+        if not hasattr(self._model, "answer_local"):
+            return [], False
+        about_data = business_advisor.needs_data(sentence)
         try:
+            money = finance_advice.needs_money(sentence) and self.owner(actor)
+            if not money and not about_data:
+                return [], False
             with self._transactions() as tx:
-                return business_advisor.facts(tx, self._today())
+                found = finance_advice.facts(tx, self._today()) if money else []
+                if found:
+                    # Also about customers, products or stock: those facts too, within what the local AI reads.
+                    more = business_advisor.facts(tx, self._today()) if about_data else []
+                    return found + _within(more, MAX_COMBINED_FACTS - sum(len(line) + 1 for line in found)), True
+                return (business_advisor.facts(tx, self._today()) if about_data else []), False
         except Exception as error:
             print(f"Specialist router: business facts unavailable ({type(error).__name__})", flush=True)
-            return []
+            return [], False
 
     def _model_answer(self, instructions, sentence, schema, private):
         """The model's answer; a sentence about money goes to the local model only (decision 4)."""

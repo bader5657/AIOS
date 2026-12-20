@@ -377,6 +377,13 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - K3: 🏠 Ringkasan (khusus Owner) menampilkan kartu **Saldo dompet** dan
   **Modal (neraca)** (`keuangan.md`, "K3: dashboard").
 
+## K5a: Penasihat keuangan lewat 💬 Ketik
+
+- Owner bertanya tentang uang usaha di 💬 Ketik (mis. "aman tidak bayar
+  angsuran bulan depan?"): jawaban "💡 Penasihat keuangan (hanya saran …)"
+  dengan 📊 Angka dari catatan. Tidak ada halaman atau tombol baru. Rincian
+  di `keuangan.md`, "K5".
+
 ## K6: 🏦 Utang
 
 - 💰 Keuangan → **🏦 Utang** (khusus Owner; Admin dan Karyawan 404): tabel

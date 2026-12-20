@@ -6,7 +6,7 @@ Semua data keuangan **tersimpan dan dihitung di server sendiri**.
 
 ## Keputusan Owner (2026-12-11)
 
-- Tahapan K1–K4 disetujui. K5 (penasihat) diputuskan kemudian.
+- Tahapan K1–K4 disetujui. K5 (penasihat) disetujui Owner 2026-12-20, lihat "K5" di bawah.
   - K1: dompet dan catatan uang; impor mutasi BCA.
   - K2: laporan laba rugi, arus kas, neraca, dan rekap pagi.
   - K3: dashboard.
@@ -431,6 +431,36 @@ Dipasang 2026-12-20 (PR #520): UT1 BACKUP OK dan titik kembali, UT2 migrasi
 0037 dan izin, UT3 `active`. U1 lulus dan menu 🏦 Utang tampil. U2–U4 lulus
 2026-12-20 lewat isian web (dicoba Owner dengan angka asli; angkanya tidak
 dikirim ke chat). U5 menunggu akun Admin (WD8); sudah dicakup tes otomatis.
+
+## K5: penasihat keuangan (Owner 2026-12-20)
+
+Owner 2026-12-20: "Untuk k5 yang di atas setuju, sekalian buat juga
+melaporkan saran setiap bulan, ingat hanya saran". Dibuat dalam dua bagian:
+K5a (bertanya lewat 💬 Ketik) dan K5b (saran bulanan, PR berikutnya).
+
+**K5a: bertanya lewat 💬 Ketik** (tanpa migrasi):
+
+- Bila Owner meminta saran tentang uang usaha (kata seperti laba, rugi,
+  biaya, saldo, kas, angsuran, cicilan, bunga, pinjaman, utang, modal, arus
+  kas, hemat), Penasihat menyiapkan **angka keuangan** yang dihitung kode
+  (`core/app/finance_advice.py`):
+  - laba rugi 3 bulan (bulan ini dan 2 bulan sebelumnya), dengan rumus yang
+    sama dengan `laba rugi` (fungsi `profit_numbers` dipakai keduanya);
+  - 5 biaya usaha terbesar bulan ini dibanding bulan sebelumnya;
+  - saldo semua dompet usaha, rata-rata uang keluar per bulan, dan saldo
+    setara berapa bulan pengeluaran;
+  - utang: sisa tiap utang, angsuran berikutnya, sisa kali, bunga yang sudah
+    dibayar, dan angsuran per bulan dibanding rata-rata penjualan masuk;
+  - piutang dan yang lewat jatuh tempo;
+  - uang keluar yang belum dikategorikan (tanda angka biaya bisa kurang).
+- Bila pertanyaannya juga tentang pelanggan, produk atau stok, angka
+  Penasihat usaha (R1e-2) ikut disertakan.
+- Angka ini hanya dibaca **AI lokal di server**; Claude tidak menerima
+  apa pun. Jawaban diawali "💡 Penasihat keuangan (hanya saran, …)", lalu
+  **📊 Angka dari catatan** langsung dari kode.
+- Hanya Owner. Admin yang bertanya hal yang sama mendapat Penasihat usaha
+  biasa, tanpa saldo, laba, dan utang.
+- Tidak mengubah data dan tidak menyimpan apa pun.
 
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
 

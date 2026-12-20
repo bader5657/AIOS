@@ -217,6 +217,10 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap" (`ingatan.md`).
   sebelumnya.
 - Tidak mengubah data, tidak menyimpan apa pun, tanpa migrasi. Owner dan
   Admin, lewat 💬 Ketik di web.
+- K5a (Owner 2026-12-20): pertanyaan Owner tentang uang usaha mendapat angka
+  keuangan (laba rugi 3 bulan, biaya terbesar, saldo, utang, piutang) dari
+  `core/app/finance_advice.py`; jawabannya "💡 Penasihat keuangan (hanya
+  saran …)". Rincian di `keuangan.md`, "K5".
 
 ## R1e-3: Pengarah, daftar kerja hari ini (2026-12-20)
 

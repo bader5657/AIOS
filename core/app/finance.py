@@ -293,6 +293,25 @@ MONTHS = ("Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agust
           "Oktober", "November", "Desember")
 
 
+def profit_numbers(tx, start, end):
+    """The profit and loss of days [start, end), one formula for the laba rugi and the Penasihat keuangan (K5):
+    sales and purchases counted once; lain-lain, modal and pokok pinjaman outside the profit."""
+    sales = sum((Decimal(total or 0) for _, total, _ in tx.sales_payments_between(start, end)), Decimal(0))
+    receipts = Decimal(tx.purchase_total(start, end) or 0)
+    products = Decimal(tx.product_purchases_between(start, end) or 0)
+    usaha = [(name, kind, Decimal(total)) for name, kind, total in tx.finance_usaha_totals(start, end)]
+    expenses = sorted(((name, total) for name, kind, total in usaha
+                       if kind == "OUT" and name not in ("bahan baku", "modal", OTHER, debts.PRINCIPAL_CATEGORY)),
+                      key=lambda item: (-item[1], item[0]))
+    expense_total = sum((total for _, total in expenses), Decimal(0))
+    out = lambda wanted: sum((total for name, kind, total in usaha if kind == "OUT" and name == wanted), Decimal(0))
+    supplier_gap = max(Decimal(0), out("bahan baku") - receipts)
+    gross = sales - receipts - products
+    return {"sales": sales, "receipts": receipts, "products": products, "expenses": expenses,
+            "expense_total": expense_total, "uncategorized": out(OTHER), "principal": out(debts.PRINCIPAL_CATEGORY),
+            "supplier_gap": supplier_gap, "gross": gross, "net": gross - expense_total}
+
+
 class Finance:
     def __init__(self, transactions, today=None):
         self._transactions = transactions
@@ -581,23 +600,11 @@ class Finance:
         purchases counted once, lain-lain and modal outside the profit."""
         match = _PL_YEAR.search(_key(text))
         year = int(match["year"]) if match else self._today().year
-        start, end = date(year, 1, 1), date(year + 1, 1, 1)
-        sales = sum((Decimal(total or 0) for _, total, _ in tx.sales_payments_between(start, end)), Decimal(0))
-        receipts = Decimal(tx.purchase_total(start, end) or 0)
-        products = Decimal(tx.product_purchases_between(start, end) or 0)
-        usaha = [(name, kind, Decimal(total)) for name, kind, total in tx.finance_usaha_totals(start, end)]
-        expenses = sorted(((name, total) for name, kind, total in usaha
-                           if kind == "OUT" and name not in ("bahan baku", "modal", OTHER, debts.PRINCIPAL_CATEGORY)),
-                          key=lambda item: (-item[1], item[0]))
-        expense_total = sum((total for _, total in expenses), Decimal(0))
-        uncategorized = sum((total for name, kind, total in usaha if kind == "OUT" and name == OTHER), Decimal(0))
-        supplier_out = sum((total for name, kind, total in usaha if kind == "OUT" and name == "bahan baku"),
-                           Decimal(0))
-        principal = sum((total for name, kind, total in usaha if kind == "OUT" and name == debts.PRINCIPAL_CATEGORY),
-                        Decimal(0))
-        supplier_gap = max(Decimal(0), supplier_out - receipts)
-        gross = sales - receipts - products
-        net = gross - expense_total
+        numbers = profit_numbers(tx, date(year, 1, 1), date(year + 1, 1, 1))
+        sales, receipts, products = numbers["sales"], numbers["receipts"], numbers["products"]
+        expenses, expense_total = numbers["expenses"], numbers["expense_total"]
+        uncategorized, principal = numbers["uncategorized"], numbers["principal"]
+        supplier_gap, gross, net = numbers["supplier_gap"], numbers["gross"], numbers["net"]
         lines = [f"Laba rugi usaha {year} (per tahun)",
                  f"Pendapatan penjualan (pembayaran pesanan): {rupiah(sales)}",
                  "Harga pokok:",
