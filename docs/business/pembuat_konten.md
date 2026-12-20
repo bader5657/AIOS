@@ -1,6 +1,19 @@
 # Pembuat Konten (Content Production System)
 
-Status: **usulan, menunggu persetujuan Owner** (2026-12-20). Belum ada kode.
+Status: **disetujui Owner 2026-12-20** ("Kt 1 -3 setuju"). Dikerjakan bertahap:
+KT1, lalu KT2, lalu KT3.
+
+## Jawaban Owner (2026-12-20)
+
+1. Diposting di **Instagram, Facebook, TikTok, YouTube**; lainnya menyusul.
+2. Pembeli yang dituju: **semua** (pabrik/pengrajin, toko, reseller, pembeli
+   eceran).
+3. AI penulis: **"yang terbaik saja"**: Claude model terbaik (`claude-opus-5-5`,
+   bisa diganti lewat `AIOS_CONTENT_MODEL`), cadangan AI lokal bila Claude tidak
+   menjawab. Yang dikirim ke Claude hanya nama produk, ukuran, tujuan, gaya, dan
+   catatan Owner.
+4. Harga: **"Jangan ditulis, selalu tanpa harga"**. Harga tidak pernah dikirim ke
+   AI dan draf yang menyebut "Rp" ditolak kode.
 
 ## Dasar di pondasi
 
@@ -24,14 +37,15 @@ Status: **usulan, menunggu persetujuan Owner** (2026-12-20). Belum ada kode.
 
 Di web, menu baru **📣 Konten** (bagian baru "Pemasaran"):
 
-1. Isian: pilih produk (dari daftar produk), tujuan (status WhatsApp,
-   Instagram/Facebook, atau marketplace), gaya (santai atau resmi), centang
-   "sertakan harga" (bawaan: tidak), catatan tambahan (mis. "promo akhir tahun").
+1. Isian: pilih produk (dari daftar produk), tujuan (Instagram, Facebook,
+   TikTok, YouTube), gaya (santai atau resmi), catatan tambahan (mis. "promo
+   akhir tahun"). Untuk TikTok dan YouTube draf berisi judul, deskripsi, tagar,
+   dan **naskah video singkat** (adegan per adegan), karena keduanya platform
+   video.
 2. Boleh melampirkan foto produk; foto disimpan seperti foto lain.
 3. AIOS membuat **3 pilihan draf**: teks pendek, teks panjang, dan tagar. Fakta
-   diambil dari data AIOS oleh kode: nama produk, ukuran, harga jual (hanya bila
-   dicentang), dan "ready stock" bila stok barang jadi ada (angka stok tidak
-   ditulis).
+   diambil dari data AIOS oleh kode: nama produk, ukuran, dan "ready stock" bila
+   stok barang jadi ada (angka stok tidak ditulis). Tanpa harga.
 4. Owner menyalin draf dan memposting sendiri. **AIOS tidak memposting apa pun.**
 5. Juga bisa lewat 💬 Ketik, mis. "buatkan caption untuk Inner EF Pelangi buat
    status WA".
@@ -53,7 +67,13 @@ depan supaya konten tidak berulang.
 - Mengolah foto produk (hapus latar, bingkai, teks di gambar): **Digital Asset
   Generator**, prioritas Blueprint nomor 3.
 - Ide desain dan kampanye: **Creative Agent**, prioritas nomor 4.
-- Posting otomatis ke media sosial: integrasi luar, hanya bila dibutuhkan.
+- **KT4 (usulan, belum disetujui): posting otomatis.** Upload otomatis ke
+  Instagram, Facebook, TikTok, dan YouTube **hanya bisa lewat API resmi
+  masing-masing** (Meta Graph API untuk Instagram dan Facebook, TikTok Content
+  Posting API, YouTube Data API). Syaratnya: akun bisnis/kreator, aplikasi
+  terdaftar dan disetujui tiap platform, serta izin login Owner. Cara tanpa API
+  (robot yang mengklik di browser) melanggar aturan platform dan bisa membuat
+  akun diblokir, jadi tidak dipakai. Dibahas setelah KT1–KT3 dipakai sehari-hari.
 
 ## Aturan yang dijaga
 
@@ -65,16 +85,6 @@ depan supaya konten tidak berulang.
 - Arahan Owner baru bagian "konten" (mis. gaya bahasa usaha) bisa ditambahkan
   Owner di `arahan_owner.md`.
 - Ingatan: gaya yang sering dipilih Owner diingat setelah Ya (seperti M2).
-
-## Pertanyaan untuk Owner sebelum dibuat
-
-1. Konten biasanya diposting di mana? (status WhatsApp, Instagram, Facebook,
-   Shopee/Tokopedia, lainnya)
-2. Siapa pembeli yang dituju? (mis. pabrik/pengrajin sepatu, toko, reseller)
-3. AI penulis: **Claude** (tulisan lebih bagus; yang dikirim hanya nama produk,
-   ukuran, catatan, dan harga bila dicentang) atau **AI lokal saja** (lebih
-   lambat, tulisan lebih sederhana)?
-4. Harga jual boleh ditulis di konten, atau selalu tanpa harga?
 
 ## Tahap kerja (setelah disetujui)
 
