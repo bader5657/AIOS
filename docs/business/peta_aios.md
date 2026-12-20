@@ -15,6 +15,9 @@ oleh program** (`core/app/chief_of_staff.py`), sama seperti 🧭 Arahan Owner:
   pekerjaan yang sedang berjalan, berikutnya, yang menunggu keputusan Owner,
   dan yang ditunda sampai AIOS sekitar 90%.
 - 🏠 Ringkasan (Owner): satu baris "AIOS xx% selesai (target 90%)".
+- Telegram (CS2): setiap Senin, rekap pagi 08.00 ditambah satu pesan "🗺️ Peta AIOS
+  (laporan Senin)": persen, yang sedang dikerjakan, berikutnya, menunggu
+  keputusan Owner, dan jumlah yang ditunda (namanya disebut bila sudah 90%).
 - Persen = baris berstatus `selesai` dibagi semua baris. Semua baris sama
   bobotnya. Baris `berjalan` belum dihitung.
 - Bila persen sudah 90 atau lebih, halaman menyebut bahwa pekerjaan yang
@@ -53,8 +56,8 @@ Status yang dipakai: `selesai`, `berjalan`, `berikutnya`, `menunggu`
 | O4 | Otak | Ingatan dan Arahan Owner | selesai |
 | O5 | Otak | Penasihat usaha | selesai |
 | O6 | Otak | Pengarah: Kerja hari ini | selesai |
-| O7 | Otak | Chief of Staff: Peta AIOS | berjalan |
-| O8 | Otak | Chief of Staff: laporan mingguan ke Telegram | berikutnya |
+| O7 | Otak | Chief of Staff: Peta AIOS | selesai |
+| O8 | Otak | Chief of Staff: laporan mingguan ke Telegram | berjalan |
 | O9 | Otak | Perencana (Planner) | belum |
 | W1 | Web | Masuk, menu, tabel, isian, ubah dan hapus | selesai |
 | W2 | Web | Grafik, Excel, riwayat, tampilan HP | selesai |
@@ -75,3 +78,5 @@ berjalan. Log server mencatat `AIOS map unavailable`.
 1. CS1: web, masuk sebagai Owner. 🏠 Ringkasan menampilkan "AIOS … selesai
    (target 90%)". Menu **🗺️ Peta AIOS** menampilkan persen dan daftar per
    bagian.
+2. CS2: Senin pagi setelah pukul 08.00, rekap pagi di Telegram diikuti pesan
+   "🗺️ Peta AIOS (laporan Senin)".
