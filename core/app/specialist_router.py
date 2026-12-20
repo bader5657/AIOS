@@ -43,7 +43,7 @@ import secrets
 import threading
 import time
 
-from core.app import admin_brain, finance, sales
+from core.app import admin_brain, business_advisor, finance, sales
 from core.app.business_members import Reply, _private
 from core.app.choice_memory import apply_to_sentence
 from core.app.goods_receipt import _access
@@ -75,6 +75,9 @@ ADVICE_INSTRUCTIONS = (
     "jujur bila ada risiko. Kamu tidak punya data usaha ini; jangan mengarang angka, nama, atau data. Bila "
     "perlu data, sarankan perintah yang bisa diketik (mis. laporan penjualan, hpp, piutang, dompet). Hanya "
     "urusan usaha. Jawab hanya JSON: {\"saran\": \"...\"}")
+# R1e-2: advice from the records' own numbers, read by the local AI only.
+DATA_ADVICE_LEAD = "💡 Penasihat usaha (dirangkai AI di server ini dari catatan AIOS, tidak mengubah data):\n"
+FACTS_LEAD = "\n\n📊 Angka dari catatan:\n"
 HOWTO_LEAD = "📝 Caranya:\n"
 HOWTO_SCHEMA = {"type": "object", "properties": {"langkah": {"type": "string"}}, "required": ["langkah"]}
 HIDDEN = "•••"
@@ -485,8 +488,14 @@ class SpecialistRouter:
             else:
                 answer = self._model_answer(instructions(self._today()), sentence, SCHEMA, private)
                 part, commands, options, first = parse(answer)
+            facts = []
             if part == "saran":
-                advice = self._model_answer(ADVICE_INSTRUCTIONS, sentence, ADVICE_SCHEMA, private)
+                facts = self._facts(sentence)
+                if facts:
+                    advice = self._model_answer(business_advisor.INSTRUCTIONS + "\n".join(facts), sentence,
+                                                ADVICE_SCHEMA, True)
+                else:
+                    advice = self._model_answer(ADVICE_INSTRUCTIONS, sentence, ADVICE_SCHEMA, private)
             if part == "cara":
                 steps = self._model_answer(howto_instructions(), sentence, HOWTO_SCHEMA, private)
         except Exception as error:
@@ -505,9 +514,16 @@ class SpecialistRouter:
             if type(text) is not str or not text.strip():
                 record(TEKS, "gagal")
                 return Outcome((Reply(actor.chat_id, FAILED),))
-            text = hide(text.strip())
+            if facts:
+                # Read here only (local AI): amounts may stay; phones, accounts and addresses never.
+                text = hide_private(text.strip())
+                lead = DATA_ADVICE_LEAD
+            else:
+                text = hide(text.strip())
             if len(text) > MAX_ADVICE:
                 text = text[:MAX_ADVICE - 1] + "…"
+            if facts:
+                text += FACTS_LEAD + hide_private("\n".join(facts))
             record(TEKS, agent)
             return Outcome((Reply(actor.chat_id, note + lead + text),))
         if part == "perintah" and commands:
@@ -526,6 +542,18 @@ class SpecialistRouter:
             return self._ask(actor, options, note)
         record(TEKS, "tidak_paham")
         return Outcome((Reply(actor.chat_id, note + UNKNOWN),))
+
+    def _facts(self, sentence):
+        """Facts from the records for an advice question about them (R1e-2); [] when the question is not
+        about the records, when there is no local AI to read them, or when they cannot be read."""
+        if not business_advisor.needs_data(sentence) or not hasattr(self._model, "answer_local"):
+            return []
+        try:
+            with self._transactions() as tx:
+                return business_advisor.facts(tx, self._today())
+        except Exception as error:
+            print(f"Specialist router: business facts unavailable ({type(error).__name__})", flush=True)
+            return []
 
     def _model_answer(self, instructions, sentence, schema, private):
         """The model's answer; a sentence about money goes to the local model only (decision 4)."""
