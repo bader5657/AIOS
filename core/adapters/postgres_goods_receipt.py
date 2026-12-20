@@ -213,6 +213,13 @@ class PostgresGoodsReceiptTransactions:
                                    AND a.attnum > 0 AND NOT a.attisdropped
                                    AND a.attname NOT IN ('cancelled_at', 'cancelled_by_actor_reference')
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      -- Saran bulanan (0038): reports are added once; only sent_at is filled in.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('advice_reports'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('advice_reports') AND a.attnum > 0
+                                   AND NOT a.attisdropped AND a.attname <> 'sent_at'
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       -- Akun web (0036): accounts are never deleted; sessions never rewritten.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('web_accounts'),
                                                       'DELETE,TRUNCATE'), FALSE)
@@ -2127,6 +2134,31 @@ class _Transaction:
                WHERE entry_id = %s AND cancelled_at IS NULL""", (actor_reference, entry_id))
 
     # Utang: utang supplier dan pinjaman bank (rencana K6, migration 0037).
+
+    # Saran bulanan (rencana K5b, migration 0038, docs/business/keuangan.md "K5").
+
+    def advice_ready(self):
+        """Whether migration 0038 (saran bulanan) is applied."""
+        return self.connection.execute("SELECT to_regclass('advice_reports') IS NOT NULL").fetchone()[0]
+
+    def advice_reports(self, limit=12):
+        """The newest saved monthly reports: dicts of month, report, with_ai, created_at, sent_at."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                """SELECT month, report, with_ai, created_at, sent_at FROM advice_reports
+                   ORDER BY month DESC LIMIT %s""", (limit,)).fetchall()
+
+    def add_advice_report(self, month, report, with_ai, actor_reference):
+        """True when the report of `month` was added; False when that month already had one."""
+        return self.connection.execute(
+            """INSERT INTO advice_reports (month, report, with_ai, created_at, created_by_actor_reference)
+               VALUES (%s, %s, %s, clock_timestamp(), %s) ON CONFLICT (month) DO NOTHING""",
+            (month, report, with_ai, actor_reference)).rowcount == 1
+
+    def mark_advice_sent(self, month):
+        """The report of `month` was sent to the Owner."""
+        self.connection.execute("UPDATE advice_reports SET sent_at = clock_timestamp() "
+                                "WHERE month = %s AND sent_at IS NULL", (month,))
 
     def debts_ready(self):
         """Whether migration 0037 (utang) is applied."""

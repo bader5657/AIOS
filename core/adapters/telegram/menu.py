@@ -214,6 +214,14 @@ OBJECTS = {
         "h": info("Batalkan pembayaran: batal utang U-3 (catatan uangnya ikut batal). Hapus utang yang belum "
                   "ada pembayarannya: batal utang <nama>. Hanya Owner."),
     }),
+    # K5b (Owner 2026-12-20: "melaporkan saran setiap bulan, ingat hanya saran"): Owner only.
+    "saran": ("📈 Saran bulanan", {
+        "l": cmd("saran bulanan"),
+        "t": cmd("buat saran bulanan"),
+        "u": info("Saran bulanan tidak diubah: isinya hanya saran dari angka bulan itu. Untuk diskusi, tanya "
+                  "Penasihat lewat ketik, mis. \"bagaimana keuangan bulan lalu?\""),
+        "h": info("Saran bulanan disimpan sebagai riwayat dan tidak dihapus."),
+    }),
     # ⚙️ Lainnya
     "ingatan": ("🧠 Ingatan ejaan dan nama", {
         "l": cmd("ingatan"),
@@ -241,7 +249,7 @@ SECTIONS = {
     "jual": ("🧾 Penjualan", "🧾 Penjualan", ("pesanan", "bayar", "pelanggan", "laporan_jual")),
     "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp")),
     "beli": ("🛒 Pembelian", "🛒 Pembelian", ("barang_masuk", "po", "supplier", "harga")),
-    "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "uang", "utang")),
+    "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "uang", "utang", "saran")),
     "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("ingatan", "ekspor", "status")),
 }
 SECTION_OF = {key: section for section, (_, _, keys) in SECTIONS.items() for key in keys}
@@ -251,8 +259,8 @@ MAIN_ROWS = (("stok", "jual"), ("produk", "beli"), ("uang", "lain"))
 # M1b-5 (Owner 2026-12-20): Tambah, Ubah and Hapus of the five read-only menus (15 buttons) only said
 # where to go, so they are not shown. Their answers stay in OBJECTS, so an old button still answers, and
 # the typed commands are unchanged. Baca produk dari foto keeps Ubah and Hapus (Owner's choice).
-HIDDEN = frozenset((key, action) for key in ("pemakaian", "laporan_jual", "harga", "ekspor", "status")
-                   for action in ("t", "u", "h"))
+HIDDEN = frozenset([(key, action) for key in ("pemakaian", "laporan_jual", "harga", "ekspor", "status")
+                    for action in ("t", "u", "h")] + [("saran", "u"), ("saran", "h")])
 
 
 def reply_keyboard():

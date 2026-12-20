@@ -384,6 +384,14 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   dengan 📊 Angka dari catatan. Tidak ada halaman atau tombol baru. Rincian
   di `keuangan.md`, "K5".
 
+## K5b: 📈 Saran bulanan
+
+- 💰 Keuangan → **📈 Saran bulanan** (khusus Owner; Admin dan Karyawan 404):
+  📋 Lihat menampilkan saran bulan terakhir dan bulan lain yang tersimpan;
+  ➕ Tambah membuat saran bulan lalu sekarang bila belum ada. Dibuat otomatis
+  tiap tanggal 1 pukul 08.30 dan dikirim ke Telegram Owner. Hanya saran;
+  tidak ada data yang diubah. Rincian di `keuangan.md`, "K5". Migrasi 0038.
+
 ## K6: 🏦 Utang
 
 - 💰 Keuangan → **🏦 Utang** (khusus Owner; Admin dan Karyawan 404): tabel
