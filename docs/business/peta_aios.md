@@ -59,7 +59,6 @@ Status yang dipakai: `selesai`, `berjalan`, `berikutnya`, `menunggu`
 | O7 | Otak | Chief of Staff: Peta AIOS | selesai |
 | O8 | Otak | Chief of Staff: laporan mingguan ke Telegram | selesai |
 | O9 | Otak | Perencana (Planner) | belum |
-| O10 | Otak | AI lokal ke model terbaru yang cocok, diuji di server (arahan Owner 2026-12-20) | berikutnya |
 | W1 | Web | Masuk, menu, tabel, isian, ubah dan hapus | selesai |
 | W2 | Web | Grafik, Excel, riwayat, tampilan HP | selesai |
 | W3 | Web | Akun Admin dan Karyawan (WD8) | ditunda |

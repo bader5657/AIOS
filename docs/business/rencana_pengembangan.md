@@ -375,8 +375,12 @@ Kesimpulan diskusi, disetujui Owner:
    saran), `qwen2.5vl:7b` (baca foto), `qwen2.5:1.5b-instruct-q4_K_M` (uji Brain
    lama, dicek apakah masih dipakai). Calon pengganti untuk diuji: `qwen3.5:9b` dan
    `gemma4:e4b` (Desember 2026). Ganti model cukup lewat `runtime.env`, tanpa
-   mengubah kode.
-6. Pengerjaan selama ini sudah sesuai pondasi. Yang belum sejalan hanya catatan
+   mengubah kode. Owner: uji dan penggantian AI lokal dikerjakan **setelah v1
+   selesai 100%** (tidak dihitung di Peta AIOS).
+6. Owner: "kita selesaikan dulu v1". Yang dikerjakan hanya isi Blueprint v1
+   (`AIOS_ARCHITECTURE_v1.md`); hal di luar itu (mis. pembaruan AI lokal) setelah
+   v1 selesai 100%. Bagian yang sudah ada dilewati, lalu lanjut ke berikutnya.
+7. Pengerjaan selama ini sudah sesuai pondasi. Yang belum sejalan hanya catatan
    dokumen, dibahas berikutnya: Peta AIOS belum memuat semua bagian Roadmap; status
    Roadmap ketinggalan; Blueprint masih menyebut Telegram sebagai antarmuka utama.
 
