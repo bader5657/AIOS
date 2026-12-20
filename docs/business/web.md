@@ -377,6 +377,15 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - K3: 🏠 Ringkasan (khusus Owner) menampilkan kartu **Saldo dompet** dan
   **Modal (neraca)** (`keuangan.md`, "K3: dashboard").
 
+## 🗺️ Peta AIOS (Chief of Staff CS1, 2026-12-20)
+
+- Menu Akun → **🗺️ Peta AIOS** (hanya Owner): persen selesai, garis kemajuan,
+  lalu daftar bagian per status (sedang dikerjakan, berikutnya, menunggu
+  Owner, ditunda sampai 90%, belum, selesai). Isinya dibaca dari
+  `peta_aios.md`.
+- 🏠 Ringkasan (Owner): satu baris "AIOS xx% selesai (target 90%)", bisa
+  diklik ke Peta AIOS.
+
 ## Isian 👛 Dompet (2026-12-20)
 
 - Mengikuti permintaan Owner untuk Utang ("lebih enak dibuat tabel jadi

@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS, shown_actions
 from core.adapters.web import charts, forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
-from core.app import owner_directives
+from core.app import chief_of_staff, owner_directives
 from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
 from core.app.xlsx import workbook
@@ -69,6 +69,10 @@ ACCOUNT = "/akun"
 PEOPLE = "/pengguna"
 AGENT_LABELS = {"semua": "semua agent", "penasihat": "Penasihat usaha", "cara": "jawaban cara"}
 DIRECTIVES = "/arahan"  # Ingatan M4: the Owner's standing rules every agent reads (Owner only).
+MAP = "/peta"  # Chief of Staff (CS1): the map of AIOS parts and the percent done (Owner only).
+STATUS_HEADINGS = (("berjalan", "🔨 Sedang dikerjakan"), ("berikutnya", "➡️ Berikutnya"),
+                   ("menunggu", "⏳ Menunggu keputusan Owner"), ("ditunda", "💤 Ditunda sampai AIOS sekitar 90%"),
+                   ("belum", "📝 Belum dimulai"), ("selesai", "✅ Selesai"))
 CHARTS = "/grafik"  # Rencana W7: laporan bergrafik.
 BALANCE = "/neraca"  # Rencana K2: harta, utang, modal hari ini (Owner only).
 HISTORY = "/riwayat"  # Owner 2026-12-19: catatan 30 hari terakhir.
@@ -333,6 +337,8 @@ class WebServer:
                         else self._missing())
             if path == DIRECTIVES:
                 return Response(200, self._directives_page(session)) if session.role == "owner" else self._missing()
+            if path == MAP:
+                return Response(200, self._map_page(session)) if session.role == "owner" else self._missing()
             if path == "/":
                 return Response(200, await self._home(session))
             if path == CHARTS:
@@ -563,6 +569,7 @@ class WebServer:
         if session.role == "owner":
             links.append(f'<a href="{PEOPLE}" class="{on(PEOPLE)}">👥 Pengguna web</a>')
             links.append(f'<a href="{DIRECTIVES}" class="{on(DIRECTIVES)}">🧭 Arahan Owner</a>')
+            links.append(f'<a href="{MAP}" class="{on(MAP)}">🗺️ Peta AIOS</a>')
         sign_out = (f'<form method="post" action="/keluar">{_hidden("c", session.csrf)}'
                     f'<button type="submit" class="kecil">Keluar</button></form>')
         mobile = ('<details class="mob"><summary>☰ AIOS · ' + _e(title) + '</summary>'
@@ -596,7 +603,8 @@ class WebServer:
                 f'<a href="/m/{key}">{_e(OBJECTS[key][0])}</a>' for key in keys) + "</div>"
         content += "<h2>Akun</h2>" + '<div class="kartu">' + f'<a href="{ACCOUNT}">🔑 Akun saya</a>'
         if session.role == "owner":
-            content += f'<a href="{PEOPLE}">👥 Pengguna web</a><a href="{DIRECTIVES}">🧭 Arahan Owner</a>'
+            content += (f'<a href="{PEOPLE}">👥 Pengguna web</a><a href="{DIRECTIVES}">🧭 Arahan Owner</a>'
+                        f'<a href="{MAP}">🗺️ Peta AIOS</a>')
         content += (f'</div><form method="post" action="/keluar" class="atas">{_hidden("c", session.csrf)}'
                     '<button type="submit">Keluar</button></form></div>')
         return self._layout(session, "Menu", content, MENU)
@@ -618,8 +626,35 @@ class WebServer:
                             for item in found) + "</tbody></table></div>")
         return self._layout(session, "Arahan Owner", content, DIRECTIVES)
 
+    def _map_page(self, session):
+        """Chief of Staff (CS1): every AIOS part by status and the percent done towards the Owner's 90%; read only."""
+        found = chief_of_staff.load()
+        content = ("<h1>🗺️ Peta AIOS</h1><p class=\"cat\">Semua bagian AIOS dan statusnya. Persen = bagian yang "
+                   "selesai dibagi semua bagian. Daftar ini ditentukan Owner; perubahan lewat PR seperti biasa.</p>")
+        if found is None:
+            content += '<p class="cat">Peta AIOS belum terbaca. Bagian lain AIOS tetap berjalan.</p>'
+            return self._layout(session, "Peta AIOS", content, MAP)
+        content += (f'<h2>{found.percent}% selesai</h2><progress max="100" value="{found.percent}"></progress>'
+                    f'<p class="cat">{found.done} dari {found.total} bagian selesai. Target Owner: '
+                    f'{chief_of_staff.TARGET}%.</p>')
+        if chief_of_staff.reached(found) and chief_of_staff.with_status(found, "ditunda"):
+            content += '<p><b>Sudah mencapai target: pekerjaan yang ditunda boleh dikerjakan.</b></p>'
+        for status, heading in STATUS_HEADINGS:
+            parts = chief_of_staff.with_status(found, status)
+            if parts:
+                content += (f"<h2>{_e(heading)}</h2>" + '<div class="kotak"><table><thead><tr><th>Kode</th>'
+                            "<th>Bagian</th><th>Pekerjaan</th></tr></thead><tbody>" + "".join(
+                                f"<tr><td>{_e(part.code)}</td><td>{_e(part.area)}</td><td>{_e(part.work)}</td></tr>"
+                                for part in parts) + "</tbody></table></div>")
+        return self._layout(session, "Peta AIOS", content, MAP)
+
     async def _home(self, session):
         content = "<h1>🏠 Ringkasan</h1>"
+        if session.role == "owner":
+            found = chief_of_staff.load()
+            if found is not None:
+                # Chief of Staff (CS1): how far AIOS is, one line that opens the map.
+                content += f'<p class="cat"><a href="{MAP}">🗺️ {_e(chief_of_staff.headline(found))}</a></p>'
         if self.data is not None:
             try:
                 work = await asyncio.to_thread(self.data.work, session.role)
