@@ -50,6 +50,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | S2 | Isian web yang jelas (`web.md` W6, `produk_resep.md`). Update stok: "Barang jadi" dan "Bahan" jadi judul, tanpa tabel Bahan/Takaran yang kosong. Form ✏️ Ubah produk: keterangan di bawah setiap kotak, contoh di kotak kosong, pilihan nama bahan dari stok dan pekerjaan dari daftar biaya. Owner 2026-12-20: "belum jelas apa yang dimasukkan" | terpasang 2026-12-20 (PR #523; KODE OK, active) |
 | K6b | Isian berkolom untuk 🏦 Utang di web (`web.md` K6b): catat pinjaman bank, catat utang supplier, bayar utang/angsuran, masing-masing dengan keterangan. Owner 2026-12-20: "hal-hal seperti ini lebih enak dibuat tabel jadi tinggal mengisi" | terpasang 2026-12-20 (PR #525; KODE OK, active) |
 | K6c | Isian berkolom untuk 👛 Dompet ➕ Tambah (`web.md`): nama, jenis, saldo awal, tanggal; searah permintaan Owner 2026-12-20 "lebih enak dibuat tabel jadi tinggal mengisi" | terpasang 2026-12-20 (PR #531; KODE OK, active); uji DM1 lulus: isian Dompet muncul di web |
+| CS1 | Chief of Staff tahap 1: 🗺️ Peta AIOS (`peta_aios.md`): daftar semua bagian AIOS dengan status, persen selesai menuju target 90%, yang ditunda dibuka saat 90%; satu baris di 🏠 Ringkasan; hanya Owner, tanpa migrasi, tanpa AI. Owner 2026-12-20: "Chief of Staff dulu" | dibuat, menunggu merge dan pemasangan (uji CS1) |
 
 Alasan urutannya:
 

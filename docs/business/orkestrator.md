@@ -83,6 +83,7 @@ Proyek "AIOS – Otak" di Duet tidak dipakai sebagai router; itu tetap tempat ra
 4. **Teks: Claude dulu**, lalu AI lokal sebagai cadangan (sama seperti Otak sekarang).
 5. **Saran usaha dulu.** Pertanyaan umum bisa ditambahkan nanti.
 6. **Chief of Staff: nanti**, setelah Admin usaha dan Keuangan stabil. Tidak dibuat sekarang.
+   Owner 2026-12-20: "Chief of Staff dulu". Tahap 1 (CS1): 🗺️ Peta AIOS (`peta_aios.md`).
 7. **Jawaban hanya ke Owner** untuk sekarang. Bisa dibahas lagi setelah sistem dinilai sudah baik.
 8. **Catatan keputusan:** jenis dan agent yang dipilih, tanpa nominal. Disetujui.
 9. **Ingatan (M2 dan M3) dibaca dulu** sebelum Router mengusulkan tindakan. Disetujui.

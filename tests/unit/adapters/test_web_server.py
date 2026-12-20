@@ -484,6 +484,23 @@ class WebTablesTests(Base, unittest.TestCase):
             self.assertNotIn('href="/arahan"', self.page(other, "/"))
             self.assertEqual(self.call("GET", "/arahan", cookie=other).status, 404)
 
+    def test_the_aios_map_is_for_the_owner(self):
+        sid, _ = self.sign_in(OWNER)
+        home = self.page(sid, "/")
+        self.assertIn('href="/peta"', home)
+        self.assertIn("% selesai (target 90%)", home)
+        self.assertIn('href="/peta"', self.page(sid, "/menu"))
+        body = self.page(sid, "/peta")
+        self.assertIn("🗺️ Peta AIOS", body)
+        self.assertIn("<progress", body)
+        self.assertIn("💤 Ditunda sampai AIOS sekitar 90%", body)
+        self.assertIn("<td>A1</td>", body)
+        for role in (ADMIN, WORKER):
+            other, _ = self.sign_in(role)
+            self.assertNotIn('href="/peta"', self.page(other, "/"))
+            self.assertNotIn("target 90%", self.page(other, "/"))
+            self.assertEqual(self.call("GET", "/peta", cookie=other).status, 404)
+
     def test_the_page_reloads_itself_while_the_bot_works(self):
         sid, _ = self.sign_in(OWNER)
         self.assertNotIn('http-equiv="refresh"', self.page(sid, "/m/pesanan"))
