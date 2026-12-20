@@ -494,6 +494,13 @@ Uji setelah dipasang (SB1–SB4):
   Owner, dan tampil di web 📈 Saran bulanan. Isinya tidak dikirim ke chat
   ini; cukup jawab ya atau tidak.
 
+Dipasang 2026-12-20 (PR #528, #529): SB1 BACKUP OK dan titik kembali, SB2
+migrasi 0038 dan izin, SB3 `active` dan "Monthly advice: enabled". SB4: dalam
+10 menit pertama belum ada laporan otomatis ("Belum ada saran bulanan"); lewat
+➕ Tambah (`buat saran bulanan`) saran November tampil bernomor dengan angka,
+jadi AI lokal berjalan. Pengiriman otomatis ke Telegram dicek lagi pada
+1 Januari 2027.
+
 ## Tempat kerja kode keuangan (Owner 2026-12-15)
 
 Diganti 2026-12-17: Owner, "Kita kerjakan disini semua saja". Semua kode,
