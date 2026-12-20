@@ -2,7 +2,56 @@
 
 ## Unreleased
 
-Added
+Everything below is installed in production but not yet released under a new `VERSION` (still 0.2.0; a version
+change needs the Owner's approval, Governance Decision 005). Newest first. Plan and test records:
+`docs/business/rencana_pengembangan.md`; the map of what is done: `docs/business/peta_aios.md`.
+
+Added (2026-12-16 to 2026-12-20)
+
+- Blueprint kept as the Owner's own text (BP1, `docs/business/kesesuaian_blueprint.md`): a test pins
+  `docs/AIOS_ARCHITECTURE_v1.md` by its SHA-256 fingerprint; differences decided by the Owner (the web as main
+  interface) are recorded in the comparison page, not in the Blueprint. Roadmap v1.4, status only
+- Chief of Staff (CS1–CS3, `docs/business/peta_aios.md`, no migration, no AI): the map of every Blueprint v1 and
+  Roadmap part, read from the document; web 🗺️ Peta AIOS and one line on 🏠 Ringkasan (Owner only) with the
+  percent done towards the Owner's 90% mark; status `nanti` shown but not counted; on Mondays the morning recap
+  adds the map's lines
+- Web forms (`docs/business/web.md`): 🏦 Utang as three fill-in forms (K6b); 👛 Dompet ➕ Tambah as a form
+  (K6c); clearer product forms with notes, examples and name lists (S2); Produksi and Beli jadi list every
+  product (S1)
+- Saran bulanan (K5b, `docs/business/keuangan.md` "K5", migration 0038, grants
+  `scripts/admin/advice_reports_runtime_role.sql`): from the 1st, 08:30 WIB, the past month's advice is made by
+  the local AI from figures computed by code, stored once, sent to the Owner on Telegram and shown on the web
+  📈 Saran bulanan; `buat saran bulanan` makes it now; Owner only; only advice, nothing changes
+- Penasihat keuangan (K5a): the Owner's money questions in 💬 Ketik are answered by the local AI only, from
+  facts computed by code (three months of profit, largest costs, balance and months of cover, debts, piutang)
+- Utang supplier dan pinjaman bank (K6, migration 0037): a loan recorded once, `bayar angsuran` splits principal
+  and interest (an estimate); supplier debts with due dates; reminders in Kerja hari ini; the balance sheet
+  includes them; web 🏦 Utang (Owner only); the word "bank" replaces the bank's name in app texts
+- K2 neraca (harta, utang, modal hari ini) on the web ⚖️ Neraca; K3 cards Saldo dompet and Modal on 🏠 Ringkasan
+  (Owner)
+- Arahan Owner (Ingatan M4, `docs/business/arahan_owner.md`): the Owner's standing rules, read from the document
+  by every agent that asks an AI; web 🧭 Arahan Owner
+- Kategori biasa (M3c): the usual category is suggested for uncategorized bank entries
+- Pengarah (R1e-3): 📋 Kerja hari ini on 🏠 Ringkasan, from the records
+- Penasihat usaha (R1e-2): advice questions answered from the records' figures, local AI only
+- Ingatan "biasanya" (R1e-1): the usual supplier per material and payment method per customer
+- Web AIOS (W1–W10, `docs/business/web.md`, migration 0036): sign-in with user name and password, side menu,
+  summary, tables with search, column forms for every bot form, change and delete with confirmation, photo and
+  PDF upload, people and access (Owner), 📊 Grafik, 📥 Unduh Excel, phone layout, 🕘 Riwayat; Telegram now sends
+  reports only (Owner 2026-12-18)
+- Pengenal jenis foto on the web (Q1d) and a question with buttons for an unreadable file without caption (Q1e)
+- Menu Lihat / Tambah / Ubah / Hapus for every menu (M1b, migrations 0033–0035): deleting is a cancellation
+  with a trace; finance entries, wallets and order payments can be cancelled; buttons that only pointed to
+  another menu are hidden (M1b-5)
+- Hapus pelanggan (migration 0032): Owner only, only a customer without orders; Ubah pelanggan picks the
+  customer with buttons
+- Forms: empty forms for produksi, beli jadi, biaya, batas stok and ubah tanggal; forms filled from the product
+  list with similar-name suggestions; one stock form for production and bought-in goods
+- Specialist Router (R1b, `docs/business/orkestrator.md`): one door for text, photos and bank files, choosing the
+  agent itself; Owner and Admins; business advice answered; amounts shown to the Owner but money sentences stay
+  on the local AI; a server test command without Telegram; help per finance command
+
+Added (2026-12-11 to 2026-12-16)
 
 - Bukti transfer: memori pilihan for names (`docs/business/keuangan.md`, the same `choice_memories` table and
   `ingatan` / `lupa` commands, no new migration): a remembered sender (pelanggan) or recipient (supplier) is shown
