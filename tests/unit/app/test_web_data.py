@@ -223,6 +223,29 @@ class WebFormTests2(unittest.TestCase):
     def text(self, key, values, rows=()):
         return WebData.form_text(key, values.get, rows)
 
+    def test_debt_forms_are_the_chats_own_sentences(self):
+        from core.app import debts as debt_rules
+        text, problem = self.text("utang", {"jenis": "pinjaman", "nama": "Bank Uji", "pokok": "100jt",
+                                            "angsuran": "3,2jt", "kali": "36", "tanggal": "5"})
+        self.assertIsNone(problem)
+        self.assertEqual(text, "catat pinjaman Bank Uji sisa pokok 100jt angsuran 3,2jt sisa 36 kali tanggal 5")
+        self.assertEqual(debt_rules.parse_loan(text)[3:], (36, 5))
+        text, _ = self.text("utang", {"jenis": "utang", "nama": "Supplier Uji", "jumlah": "25jt",
+                                      "tempo": "2027-01-15"})
+        self.assertEqual(text, "catat utang Supplier Uji 25jt jatuh tempo 15-01-2027")
+        self.assertEqual(debt_rules.parse_debt(text)[2], date(2027, 1, 15))
+        self.assertEqual(self.text("utang", {"jenis": "utang", "nama": "Supplier Uji", "jumlah": "25jt"})[0],
+                         "catat utang Supplier Uji 25jt")
+        self.assertEqual(self.text("utang", {"jenis": "bayar", "utang": "angsuran|Bank Uji", "dompet": "Kas Uji"})[0],
+                         "bayar angsuran Bank Uji dari Kas Uji")
+        text, _ = self.text("utang", {"jenis": "bayar", "utang": "utang|Supplier Uji", "jumlah": "lunas",
+                                      "dompet": "Kas Uji"})
+        self.assertEqual(debt_rules.parse_pay(text), ("utang", "Supplier Uji", "lunas", "Kas Uji"))
+        # What is missing is said, nothing is sent.
+        self.assertIsNone(self.text("utang", {"jenis": "pinjaman", "nama": "Bank Uji", "kali": "tiga"})[0])
+        self.assertIsNone(self.text("utang", {"jenis": "bayar", "utang": "utang|Supplier Uji",
+                                              "dompet": "Kas Uji"})[0])
+
     def test_customer_form_is_the_chats_own(self):
         from core.app.customer_form import parse_form
         text, problem = self.text("pelanggan", {"nama": "Toko Uji", "alamat": "Jalan Uji 1", "kota": "Kota Uji"})
@@ -282,6 +305,10 @@ class WebWorkTests(unittest.TestCase):
             yield Owing()
 
         data = WebData(owing, today=lambda: date(2026, 12, 18))
+        options = data.form_options("utang")
+        self.assertEqual(options["wallets"], ["Kas Uji", "Bank Uji"])
+        self.assertEqual([value for value, _ in options["debts"]], ["angsuran|Pinjaman Uji", "utang|Supplier Uji"])
+        self.assertIn("sisa Rp4.000.000", options["debts"][1][1])
         work = data.work("owner")
         self.assertEqual(work[0], ("💳 Bayar utang Supplier Uji: sisa Rp4.000.000, jatuh tempo lewat 3 hari.",
                                    "utang"))

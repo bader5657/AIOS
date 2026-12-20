@@ -424,6 +424,9 @@ Uji setelah dipasang (U1–U5):
 - U4: 🏦 Utang di web menampilkan keduanya; ⚖️ Neraca bagian UTANG terisi.
 - U5: Admin membuka `utang` → "hanya Owner".
 
+Di web, ➕ Tambah di 🏦 Utang membuka tiga isian berkolom (pinjaman bank,
+utang supplier, bayar), yang dikirim sebagai kalimat di atas (K6b, `web.md`).
+
 Dipasang 2026-12-20 (PR #520): UT1 BACKUP OK dan titik kembali, UT2 migrasi
 0037 dan izin, UT3 `active`. U1 lulus dan menu 🏦 Utang tampil. U2–U5
 dicoba Owner dengan angka asli; angkanya tidak dikirim ke chat.

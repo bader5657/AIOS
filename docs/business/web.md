@@ -389,3 +389,10 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - Unggah PDF: pilihan "🏦 Impor e-Statement bank" (kata BCA diganti bank,
   Owner 2026-12-20). Rincian di `keuangan.md`, "K6". Migrasi 0037.
   Dipasang 2026-12-20 (UT1–UT3); menu 🏦 Utang tampil.
+- K6b (Owner 2026-12-20: "lebih enak dibuat tabel jadi tinggal mengisi"):
+  ➕ Tambah di 🏦 Utang membuka tiga isian berkolom, masing-masing dengan
+  keterangan: 🏦 Catat pinjaman bank (nama, sisa pokok, angsuran, sisa kali,
+  tanggal bayar), 🧾 Catat utang supplier (supplier dipilih dari daftar,
+  jumlah, jatuh tempo dengan kalender), dan 💳 Bayar utang atau angsuran
+  (pilih utang dan dompet; jumlah kosong = angsuran bulan ini). Isian
+  dikirim sebagai kalimat chat yang sama, jadi aturannya sama. Tanpa migrasi.

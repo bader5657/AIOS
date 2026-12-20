@@ -508,6 +508,27 @@ class WebTablesTests(Base, unittest.TestCase):
         self.assertNotIn('href="/pengguna"', menu)
         self.assertIn("Geser tabel", self.page(sid, "/m/pesanan"))
 
+    def test_the_debt_page_has_three_forms_to_fill(self):
+        from types import SimpleNamespace
+        from core.app.web_data import WebData as Data
+        sid, csrf = self.sign_in(OWNER)
+        self.server.data = SimpleNamespace(
+            table=lambda key: None, role=lambda user_id: "owner", form_text=Data.form_text,
+            form_options=lambda key: {"suppliers": ["Supplier Uji"], "wallets": ["Kas Uji"],
+                                      "debts": [("angsuran|Bank Uji", "Bank Uji · pinjaman bank · sisa Rp1")]})
+        self.assertIn('href="/m/utang?isi=1"', self.page(sid, "/m/utang"))
+        form = self.page(sid, "/m/utang?isi=1")
+        for part in ("Catat pinjaman bank", "Catat utang supplier", "Bayar utang atau angsuran",
+                     '<option value="Supplier Uji">', '<option value="angsuran|Bank Uji">', "Sisa pokok sekarang"):
+            self.assertIn(part, form)
+        self.call("POST", "/m/utang/catat", {"c": csrf, "jenis": "pinjaman", "nama": "Bank%20Uji", "pokok": "100jt",
+                                             "angsuran": "3%2C2jt", "kali": "36", "tanggal": "5"}, sid)
+        self.assertEqual(self.typed[-1], "catat pinjaman Bank Uji sisa pokok 100jt angsuran 3,2jt sisa 36 kali "
+                                         "tanggal 5")
+        self.call("POST", "/m/utang/catat", {"c": csrf, "jenis": "bayar", "utang": "angsuran%7CBank%20Uji",
+                                             "jumlah": "", "dompet": "Kas%20Uji"}, sid)
+        self.assertEqual(self.typed[-1], "bayar angsuran Bank Uji dari Kas Uji")
+
     def test_column_forms_send_the_chats_own_text(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertIn('href="/m/pesanan?isi=1"', self.page(sid, "/m/pesanan"))

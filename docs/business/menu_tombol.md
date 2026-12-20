@@ -367,3 +367,4 @@ Menu 💰 Keuangan mendapat **🏦 Utang**: 📋 Lihat menjalankan `utang`;
 Owner: di web halaman ini tidak ada untuk Admin dan Karyawan (404); di
 Telegram tombolnya tampil, tetapi perintahnya menjawab "hanya Owner" untuk
 yang lain. Rincian di `keuangan.md`, "K6". Dipasang 2026-12-20.
+Di web, ➕ Tambah membuka isian berkolom (K6b, `web.md`).
