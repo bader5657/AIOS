@@ -223,6 +223,19 @@ class WebFormTests2(unittest.TestCase):
     def text(self, key, values, rows=()):
         return WebData.form_text(key, values.get, rows)
 
+    def test_the_wallet_form_is_the_chats_own_sentence(self):
+        from core.app.finance import _NEW_WALLET, _take_day
+        text, problem = self.text("dompet", {"nama": "Kas Uji", "jenis": "usaha", "saldo": "1,5jt",
+                                             "tanggal": "2026-12-01"})
+        self.assertIsNone(problem)
+        self.assertEqual(text, "buat dompet Kas Uji usaha 1,5jt tgl 01-12-2026")
+        rest, day = _take_day(text, date(2026, 12, 20))
+        self.assertEqual(day, date(2026, 12, 1))
+        self.assertEqual(_NEW_WALLET.fullmatch(rest.strip())["amount"], "1,5jt")
+        self.assertEqual(self.text("dompet", {"nama": "Bank Uji", "jenis": "campuran"})[0],
+                         "buat dompet Bank Uji campuran 0")
+        self.assertIsNone(self.text("dompet", {"nama": "Kas Uji", "jenis": "pribadi"})[0])
+
     def test_debt_forms_are_the_chats_own_sentences(self):
         from core.app import debts as debt_rules
         text, problem = self.text("utang", {"jenis": "pinjaman", "nama": "Bank Uji", "pokok": "100jt",

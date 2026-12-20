@@ -377,6 +377,14 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - K3: 🏠 Ringkasan (khusus Owner) menampilkan kartu **Saldo dompet** dan
   **Modal (neraca)** (`keuangan.md`, "K3: dashboard").
 
+## Isian 👛 Dompet (2026-12-20)
+
+- Mengikuti permintaan Owner untuk Utang ("lebih enak dibuat tabel jadi
+  tinggal mengisi"): ➕ Tambah di 👛 Dompet membuka isian: nama, jenis
+  (usaha atau campuran), saldo awal (boleh kosong = 0), dan tanggal saldo
+  awal (kalender). Dikirim sebagai `buat dompet …` yang sama. Hanya Owner;
+  Admin melihat "Hanya Owner yang membuat dompet." Tanpa migrasi.
+
 ## K5a: Penasihat keuangan lewat 💬 Ketik
 
 - Owner bertanya tentang uang usaha di 💬 Ketik (mis. "aman tidak bayar

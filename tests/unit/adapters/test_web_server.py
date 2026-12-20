@@ -531,6 +531,16 @@ class WebTablesTests(Base, unittest.TestCase):
                                              "jumlah": "", "dompet": "Kas%20Uji"}, sid)
         self.assertEqual(self.typed[-1], "bayar angsuran Bank Uji dari Kas Uji")
 
+    def test_the_wallet_form_is_for_the_owner(self):
+        sid, csrf = self.sign_in(OWNER)
+        form = self.page(sid, "/m/dompet?isi=1")
+        self.assertIn('name="saldo"', form)
+        self.call("POST", "/m/dompet/catat", {"c": csrf, "nama": "Kas%20Baru", "jenis": "usaha", "saldo": "1jt",
+                                              "tanggal": ""}, sid)
+        self.assertEqual(self.typed[-1], "buat dompet Kas Baru usaha 1jt")
+        other, _ = self.sign_in(ADMIN)
+        self.assertIn("Hanya Owner yang membuat dompet.", self.page(other, "/m/dompet?isi=1"))
+
     def test_column_forms_send_the_chats_own_text(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertIn('href="/m/pesanan?isi=1"', self.page(sid, "/m/pesanan"))

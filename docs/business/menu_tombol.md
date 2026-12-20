@@ -189,6 +189,8 @@ dulu bila 0033 memang harus dilepas).
 Kode: `core/app/record_edits.py` (tanpa migrasi baru). Setiap tombol
 menampilkan pilihan sebagai tombol, jadi tidak perlu mengetik nama atau nomor.
 
+- 💰 Keuangan → 👛 Dompet → ➕ Tambah: di Telegram tetap petunjuk ketik; di web
+  isian berkolom (K6c, `web.md`).
 - 🏷️ Produk → ✏️ Ubah (`ubah produk`): pilih produk, bot mengirim formnya
   yang sudah terisi (nama, ukuran, harga jual, sambungan, beli jadi, isi
   ikat, bahan, kerja). Salin, ganti yang perlu, kirim. Nama jangan diganti:
