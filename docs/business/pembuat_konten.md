@@ -74,6 +74,22 @@ depan supaya konten tidak berulang.
   terdaftar dan disetujui tiap platform, serta izin login Owner. Cara tanpa API
   (robot yang mengklik di browser) melanggar aturan platform dan bisa membuat
   akun diblokir, jadi tidak dipakai. Dibahas setelah KT1–KT3 dipakai sehari-hari.
+- **Pilihan lain untuk KT4: penjadwal pihak ketiga** (Owner 2026-12-20 "Jika
+  pihak ketiga bagaimana?"). Layanan ini sudah punya izin resmi dari platform,
+  jadi tidak perlu mendaftar aplikasi sendiri. Perbandingan 2026-12-20 (harga
+  dari situs pembanding, berubah-ubah; cek halaman harga resmi sebelum memilih):
+
+  | Layanan | IG, FB, TikTok, YouTube | Gratis | Berbayar (kira-kira) | API untuk AIOS |
+  |---|---|---|---|---|
+  | Buffer | ya (YouTube: Shorts) | 3 akun, 10 posting terjadwal per akun | sekitar $5–6 per akun per bulan | ya, semua paket termasuk gratis (batas berbeda) |
+  | Metricool | ya | 1 merek, 20 posting per bulan | Starter sekitar $20–25 per bulan | hanya paket Advanced (sekitar $85+ per bulan) |
+  | Publer | ya | 3 akun, 10 posting per akun | Professional sekitar $5 per akun | hanya paket Business ke atas |
+  | Later | ya (YouTube terbatas) | tidak ada, hanya coba 14 hari | Starter sekitar $19 per bulan | tidak ada |
+
+  Usulan: Buffer, karena API-nya ada di semua paket dan keempat platform
+  didukung. Coba manual dulu (salin draf KT1, jadwalkan di Buffer); bila cocok,
+  KT4 menyambungkan AIOS ke Buffer (kunci API disimpan di server, tidak lewat
+  chat). Hanya draf tanpa harga yang dikirim ke Buffer.
 
 ## KT1 dibuat (2026-12-20)
 
