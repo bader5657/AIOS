@@ -340,6 +340,46 @@ Bukti transfer dari foto (`keuangan.md`, bagian "Bukti transfer dari foto"; tanp
 (menunggu Owner), belum diuji di server. Berikutnya: Q1a/Q1b (pengenal jenis foto, AI lokal untuk foto tanpa
 keterangan), lalu Q1c (bukti transfer dari pengenal diteruskan ke pembaca ini).
 
+## Diskusi pondasi dengan Owner (2026-12-20)
+
+Kesimpulan diskusi, disetujui Owner:
+
+1. **Blueprint** (`docs/AIOS_ARCHITECTURE_v1.md`, acuan tertinggi) dan **Roadmap**
+   (`docs/AIOS_Roadmap_Frozen.md`, hanya mencatat kemajuan) adalah satu-satunya
+   blueprint dan roadmap (dicek di repo, semua branch, dan Google Drive). Owner:
+   pengerjaan disesuaikan dengan keduanya dalam hal **urutan**; yang sudah berjalan
+   dibiarkan; keputusan tetap di Owner; saran perbaikan boleh ("itu cuma acuan
+   kerja saja").
+2. **Dokumen pendukung** (`docs/architecture/`): Authority Hierarchy (urutan
+   dokumen), Canonical Model (kamus istilah), Layer Architecture (7 lapisan, dijaga
+   tes batas impor), Domain Foundation (aturan data untuk kode). Tetap sebagai
+   pondasi, tidak ditulis ulang, tidak diperluas tanpa kebutuhan nyata.
+   Domain Foundation dipakai **sebagian**: data Pelanggan (catat pelanggan, nama,
+   kota, alamat, telepon di pesanan dan nota) dan amplop kejadian di jalur inti
+   (Universal Ingestion, Event Engine, AIOS Core). Stok, pembelian, penjualan, dan
+   keuangan dibangun langsung di `core/app` dengan aturan di `docs/business` dan
+   tes otomatis. Blueprint sendiri tidak menyebut Domain Foundation; Roadmap
+   mencatatnya di Foundation (🟡).
+3. **API.** Arah keluar (AIOS memakai layanan lain) sudah dipakai: Telegram Bot API
+   (bot, rekap pagi, monitoring), Anthropic API/Claude (kalimat dan baca foto; angka
+   uang tidak dikirim), Hostinger AI Router (cadangan baca foto), Ollama (AI lokal,
+   API di server sendiri). Arah masuk (program lain memakai AIOS) **belum ada**.
+   Owner: API dibuat hanya bila benar-benar dibutuhkan; sementara pakai yang ada.
+4. **WhatsApp**: dibuat hanya bila Owner membutuhkan. **Mobile app**: ditunda sampai
+   AIOS 100%.
+5. **AI lokal** (arahan Owner): pakai model lokal yang paling canggih yang cocok
+   dengan server, dipasang sesuai kebutuhan. Model lama tetap dipakai bila masih
+   sesuai dan memudahkan; dihapus bila sudah tidak sesuai, karena AI terus
+   berkembang. Model dipilih lewat uji di server sendiri (ketepatan dan waktu),
+   bukan hanya dari berita. Saat ini: `qwen3.5:4b` (kalimat, pengenal jenis foto,
+   saran), `qwen2.5vl:7b` (baca foto), `qwen2.5:1.5b-instruct-q4_K_M` (uji Brain
+   lama, dicek apakah masih dipakai). Calon pengganti untuk diuji: `qwen3.5:9b` dan
+   `gemma4:e4b` (Desember 2026). Ganti model cukup lewat `runtime.env`, tanpa
+   mengubah kode.
+6. Pengerjaan selama ini sudah sesuai pondasi. Yang belum sejalan hanya catatan
+   dokumen, dibahas berikutnya: Peta AIOS belum memuat semua bagian Roadmap; status
+   Roadmap ketinggalan; Blueprint masih menyebut Telegram sebagai antarmuka utama.
+
 ## AIOS v1 – Admin usaha selesai (2026-12-11)
 
 Owner 2026-12-10: "kita selesaikan aios v1 dulu saja". Admin usaha (barang
