@@ -49,7 +49,7 @@ Satu nomor = satu PR (boleh lebih bila perlu).
 | S1 | Form web Produksi dan Beli jadi memuat semua produk (`stok_barang.md`). Owner 2026-12-20: "Inner EF Pelangi" ada di stok barang jadi tetapi tidak ketemu di form, "kan aneh" | terpasang 2026-12-20 (KODE OK, active; stok sudah diupdate Owner) |
 | S2 | Isian web yang jelas (`web.md` W6, `produk_resep.md`). Update stok: "Barang jadi" dan "Bahan" jadi judul, tanpa tabel Bahan/Takaran yang kosong. Form ✏️ Ubah produk: keterangan di bawah setiap kotak, contoh di kotak kosong, pilihan nama bahan dari stok dan pekerjaan dari daftar biaya. Owner 2026-12-20: "belum jelas apa yang dimasukkan" | terpasang 2026-12-20 (PR #523; KODE OK, active) |
 | K6b | Isian berkolom untuk 🏦 Utang di web (`web.md` K6b): catat pinjaman bank, catat utang supplier, bayar utang/angsuran, masing-masing dengan keterangan. Owner 2026-12-20: "hal-hal seperti ini lebih enak dibuat tabel jadi tinggal mengisi" | terpasang 2026-12-20 (PR #525; KODE OK, active) |
-| K6c | Isian berkolom untuk 👛 Dompet ➕ Tambah (`web.md`): nama, jenis, saldo awal, tanggal; searah permintaan Owner 2026-12-20 "lebih enak dibuat tabel jadi tinggal mengisi" | dibuat (tanpa migrasi), menunggu merge dan pemasangan |
+| K6c | Isian berkolom untuk 👛 Dompet ➕ Tambah (`web.md`): nama, jenis, saldo awal, tanggal; searah permintaan Owner 2026-12-20 "lebih enak dibuat tabel jadi tinggal mengisi" | terpasang 2026-12-20 (PR #531; KODE OK, active); uji DM1 lulus: isian Dompet muncul di web |
 
 Alasan urutannya:
 
@@ -384,6 +384,9 @@ Berikutnya dalam K2: neraca (perlu saldo aset dan kewajiban yang belum ada di si
 Masih terbuka untuk Owner: stok minus Inner EF Pelangi dan Inner EF Lea
 (`update stok`), N3 kop usaha (pilihan), uji tombol Ganti PO (menunggu PO
 baru).
+
+Keputusan Owner 2026-12-20: "1 dan 2 menunggu 90%". N3 kop usaha di nota PDF dan WD8 akun
+Admin/Karyawan dikerjakan setelah AIOS sekitar 90% selesai.
 
 ### Infrastruktur
 
