@@ -77,7 +77,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | O12 | Otak | Advisor: diskusi umum, strategi, produktivitas, evaluasi keputusan | belum |
 | I1 | Masukan | Terima dan simpan semua jenis (teks, foto, suara, video, PDF, dokumen, spreadsheet, link) | selesai |
 | I2 | Masukan | Memahami teks, foto, dan PDF | selesai |
-| I3 | Masukan | Perintah lewat suara (Voice): pesan suara dipahami seperti perintah ketik; satu arah, jawaban tetap tulisan | berjalan |
+| I3 | Masukan | Perintah lewat suara (Voice): pesan suara dipahami seperti perintah ketik; satu arah, jawaban tetap tulisan | selesai |
 | I4 | Masukan | Memahami dokumen Word dan spreadsheet | selesai |
 | I5 | Masukan | Memahami link web dan YouTube | belum |
 | I6 | Masukan | Memahami video | belum |
