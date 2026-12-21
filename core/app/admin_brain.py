@@ -25,7 +25,7 @@ import secrets
 import threading
 import time
 
-from core.app import campaigns, content, product_images, sales
+from core.app import campaigns, content, knowledge, product_images, sales
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import _access
 
@@ -89,6 +89,8 @@ Perintah yang HANYA MELIHAT:
 - gambar Produk Uji A label : buat gambar siap posting dari foto produk terakhir
 - buat kampanye bulan depan : rencana kampanye sebulan; kampanye : daftar rencana; kampanye K-3 : satu rencana
 - ide video Produk Uji A : ide video pendek (adegan) untuk TikTok, Reels, YouTube Shorts
+- tanya: gramatur yang cocok untuk kardus makanan : jawaban dari 📚 Pengetahuan (jurnal, literasi, data yang disimpan Owner)
+- pengetahuan : daftar berkas di Pengetahuan; pengetahuan P-3 : satu berkas
 Perintah yang MENGUBAH DATA:
 - ubah tanggal P-12 03-12-{year} : ubah tanggal pesanan
 - ubah tanggal N-5 03-12-{year} : ubah tanggal nota penjualan
@@ -96,7 +98,8 @@ Perintah yang MENGUBAH DATA:
 - bayar P-12 1.500.000 transfer : catat pembayaran (tunai atau transfer), boleh diberi tanggal di belakang
 - nota P-12 kirim : semua barang pesanan dikirim (atau ambil = diambil pelanggan), boleh diberi tanggal
 - batal pesanan P-12 : batalkan pesanan
-- pakai konten D-3 : tandai draf konten sudah diposting"""
+- pakai konten D-3 : tandai draf konten sudah diposting
+- sembunyikan pengetahuan P-3 : berkas Pengetahuan tidak dipakai lagi untuk menjawab"""
 
 
 # A small model follows examples better than rules (server test 2026-12-11:
@@ -184,6 +187,9 @@ def classify(command):
         return None
     if any(pattern.fullmatch(command) for pattern in _READ):
         return "read"
+    known = knowledge.command_kind(command)  # Pengetahuan I4: only hiding changes anything
+    if known is not None:
+        return "write" if known[0] == "hide" else "read"
     # Pembuat Konten (KT1): drafts only; no business record changes.
     if campaigns.command_kind(command) is not None:  # plans only; no business record changes
         return "read"

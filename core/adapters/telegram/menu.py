@@ -192,6 +192,17 @@ OBJECTS = {
         "u": info("Rencana tidak diubah: buat rencana baru."),
         "h": info("Rencana disimpan sebagai riwayat dan tidak dihapus."),
     }),
+    # Pengetahuan I4 (docs/business/baca_dokumen.md): files the local AI answers from; Owner only.
+    "pengetahuan": ("📚 Pengetahuan", {
+        "l": cmd("pengetahuan"),
+        "t": info("Kirim berkas Word, Excel, CSV, PDF, atau teks dengan keterangan simpan pengetahuan (boleh diberi "
+                  "judul: simpan pengetahuan: Jurnal kemasan). Di web: ⚙️ Lainnya → 📚 Pengetahuan → 📎. "
+                  "Lalu tanya isinya: tanya: <pertanyaan>. Jawaban disusun AI lokal di server ini saja."),
+        "u": info("Berkas tidak diubah: simpan versi barunya, lalu sembunyikan yang lama: sembunyikan pengetahuan "
+                  "P-3 (nomornya)."),
+        "h": info("Ketik sembunyikan pengetahuan P-3 (nomornya): tidak dipakai lagi untuk menjawab, isinya tetap "
+                  "tersimpan di server."),
+    }),
     # 🛒 Pembelian
     "barang_masuk": ("🚚 Barang masuk", {
         "l": cmd("laporan pembelian"),
@@ -279,7 +290,7 @@ SECTIONS = {
     "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp", "konten", "gambar", "kampanye")),
     "beli": ("🛒 Pembelian", "🛒 Pembelian", ("barang_masuk", "po", "supplier", "harga")),
     "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "uang", "utang", "saran")),
-    "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("ingatan", "ekspor", "status")),
+    "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("pengetahuan", "ingatan", "ekspor", "status")),
 }
 SECTION_OF = {key: section for section, (_, _, keys) in SECTIONS.items() for key in keys}
 MAIN_ROWS = (("stok", "jual"), ("produk", "beli"), ("uang", "lain"))

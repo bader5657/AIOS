@@ -54,6 +54,7 @@ from core.adapters.telegram.stock_count import (
 from core.adapters.telegram.stock_minimums import configured_stock_minimums, handle_stock_minimums
 from core.adapters.telegram.finance import configured_finance, handle_finance, handle_finance_callback
 from core.adapters.telegram.campaigns import configured_campaigns, handle_campaign_callback, handle_campaigns
+from core.adapters.telegram.knowledge import configured_knowledge, handle_knowledge
 from core.adapters.telegram.content import configured_content, handle_content, handle_content_callback
 from core.adapters.telegram.product_images import (
     configured_product_images,
@@ -175,6 +176,9 @@ async def route_business(update, context):
     if await handle_product_images(update, getattr(context, "bot_data", {}).get("product_images")):
         return True
     if await handle_campaigns(update, getattr(context, "bot_data", {}).get("campaigns")):
+        return True
+    # Pengetahuan (I4): a file captioned simpan pengetahuan, tanya: ..., pengetahuan; before every file reader.
+    if await handle_knowledge(update, getattr(context, "bot_data", {}).get("knowledge")):
         return True
     # Before goods receipt: a bare "supplier" line would read as a form label.
     if await handle_suppliers(update, getattr(context, "bot_data", {}).get("suppliers")):
@@ -495,6 +499,7 @@ def main():
     app.bot_data["content"] = configured_content()
     app.bot_data["product_images"] = configured_product_images()
     app.bot_data["campaigns"] = configured_campaigns()
+    app.bot_data["knowledge"] = configured_knowledge()
     app.bot_data["material_usage"] = configured_material_usage()
     app.bot_data["goods_export"] = configured_goods_export()
     app.bot_data["price_history"] = configured_price_history()
@@ -592,6 +597,9 @@ def main():
     print("Content maker: " + ("DISABLED" if content is None
                                else f"enabled ({', '.join(content.writers) or 'no AI'})"), flush=True)
     print("Campaigns: " + ("enabled" if app.bot_data["campaigns"] is not None else "DISABLED"), flush=True)
+    knowledge = app.bot_data["knowledge"]
+    print("Knowledge: " + ("DISABLED" if knowledge is None else "enabled (local AI)" if knowledge.has_model
+                           else "enabled (search only, no local AI)"), flush=True)
     print("Product images: " + ("enabled" if app.bot_data["product_images"] is not None else "DISABLED"),
           flush=True)
     print("Choice memory: " + ("enabled" if app.bot_data["choice_memory"] is not None else "DISABLED"), flush=True)

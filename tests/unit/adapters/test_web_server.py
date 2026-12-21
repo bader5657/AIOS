@@ -291,6 +291,34 @@ class WebServerTests(Base, unittest.TestCase):
         self.upload("/m/chat/unggah", csrf, sid, jpeg, "kata asing", "foto.jpg")
         self.assertIn("tidak ada yang membacanya", page.entries[-1]["text"])  # Words given: no guessing here.
 
+    def test_word_excel_and_text_files_reach_the_bot_and_can_be_kept_as_knowledge(self):
+        import io
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("word/document.xml", "<x/>")
+        docx = buffer.getvalue()
+        sid, csrf = self.sign_in(OWNER)
+        body = self.page(sid, "/m/pengetahuan")
+        self.assertIn('value="simpan pengetahuan"', body)
+        self.assertIn(".docx,.xlsx,.csv,.txt", body)
+        self.upload("/m/pengetahuan/unggah", csrf, sid, docx, "simpan pengetahuan", "jurnal.docx")
+        self.assertEqual(self.uploads[-1][:2], ("simpan pengetahuan",
+                                                "application/vnd.openxmlformats-officedocument."
+                                                "wordprocessingml.document"))
+        self.upload("/m/chat/unggah", csrf, sid, "Nama,Jumlah\nKardus Uji,3\n".encode(), "", "data.csv")
+        page = self.login.session(sid).state["pages"]["chat"]
+        asked = page.entries[-1]
+        self.assertEqual(asked["rows"][0], (("📚 Simpan ke Pengetahuan", "web-jenis:0"),))
+        self.call("POST", "/m/chat/tekan", {"c": csrf, "m": asked["id"], "d": "web-jenis:0"}, sid)
+        self.assertEqual(self.uploads[-1][:2], ("simpan pengetahuan", "text/csv"))
+        before = len(self.uploads)
+        self.upload("/m/chat/unggah", csrf, sid, b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1lama", "", "lama.doc")
+        self.assertEqual(len(self.uploads), before)
+        for role in (ADMIN, WORKER):
+            other, _ = self.sign_in(role)
+            self.assertNotIn('href="/m/pengetahuan"', self.page(other, "/menu"))
+
     def test_a_post_without_the_page_token_is_refused(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertEqual(self.call("POST", "/m/chat/kirim", {"c": "salah", "teks": "menu"}, sid).status, 403)

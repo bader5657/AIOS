@@ -69,6 +69,9 @@ Owner 2026-12-18: "Aplikasi web penuh" (bukan percakapan seperti chat).
   sendiri sesuai halaman). Dibaca oleh pembaca yang sama di server sendiri;
   e-Statement dan bukti transfer tetap hanya dibaca AI lokal. Jenis berkas
   diperiksa dari isinya, bukan dari namanya.
+  Sejak 2026-12-21 (DK1) tombolnya **📎 Kirim berkas** dan juga menerima Word
+  `.docx`, Excel `.xlsx`, `.csv`, dan teks; pilihannya **📚 Simpan ke
+  Pengetahuan** (`baca_dokumen.md`).
 - Tidak ada migrasi dan tidak ada setelan baru; cukup ambil kode dan restart.
 
 Tahap berikutnya: isian berkolom untuk pesanan, pembayaran, produk, dan
@@ -397,6 +400,15 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   server.
 - 🏠 Ringkasan (Owner): baris "⚠️ Teknis: n hal perlu dicek" hanya muncul bila
   ada lampu merah.
+
+## 📚 Pengetahuan (DK2, 2026-12-21)
+
+- Bagian Lainnya → **📚 Pengetahuan** (hanya Owner): daftar dokumen yang
+  disimpan (No P-n, Judul, Jenis, Bagian, Disimpan).
+- Kirim berkas lewat 📎 di halaman ini langsung tersimpan sebagai pengetahuan.
+- 💬 Ketik `tanya: <pertanyaan>`: AI lokal menjawab dari pengetahuan, dengan
+  sumber. `sembunyikan pengetahuan P-n` menyembunyikan, tidak menghapus.
+- Butuh migrasi 0042 dan hak `knowledge_runtime_role.sql`.
 
 ## Isian 👛 Dompet (2026-12-20)
 

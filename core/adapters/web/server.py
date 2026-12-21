@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS, shown_actions
 from core.adapters.web import charts, forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
-from core.app import chief_of_staff, owner_directives, tech_status
+from core.app import chief_of_staff, document_text, owner_directives, tech_status
 from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
 from core.app.xlsx import workbook
@@ -48,11 +48,12 @@ UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
 UPLOAD_KINDS = ((b"\xff\xd8\xff", "image/jpeg", ".jpg"), (b"\x89PNG\r\n\x1a\n", "image/png", ".png"),
                 (b"%PDF-", "application/pdf", ".pdf"))
 CAPTIONS = ("catat barang masuk", "catat po", "baca nota", "jual langsung", "bukti transfer", "pemasukan",
-            "pengeluaran", "impor bank", "baca produk")
+            "pengeluaran", "impor bank", "baca produk", "simpan pengetahuan")
 PAGE_CAPTIONS = {"barang_masuk": "catat barang masuk", "po": "catat po", "pesanan": "baca nota",
                  "bayar": "bukti transfer", "uang": "impor bank", "produk": "baca produk",
-                 "foto_produk": "baca produk", "gambar": "gambar "}
-BAD_UPLOAD = "Berkas tidak bisa dibaca: kirim foto JPG atau PNG, atau PDF, paling besar 20 MB."
+                 "foto_produk": "baca produk", "gambar": "gambar ", "pengetahuan": "simpan pengetahuan"}
+BAD_UPLOAD = ("Berkas tidak bisa dibaca: kirim foto JPG atau PNG, PDF, Word (.docx), Excel (.xlsx), CSV, atau teks "
+              "(.txt), paling besar 20 MB.")
 UNREAD_UPLOAD = ("Berkas diterima tetapi tidak ada yang membacanya. Isi keterangan, mis. catat barang masuk, "
                  "baca nota, bukti transfer, impor bank, atau baca produk.")
 # Rencana Q1e: a file nobody read is kept a while and the page asks what it is, so it need not be sent again.
@@ -60,12 +61,19 @@ CHOOSE_UPLOAD = "📎 Berkas {name} belum terbaca. Berkas ini apa? Pilih di bawa
 HELD_SECONDS = 30 * 60
 HOLD_PREFIX = "web-jenis:"
 PDF_CHOICES = (("🏦 Impor e-Statement bank", "impor bank"), ("🚚 Surat jalan (barang masuk)", "catat barang masuk"),
-               ("🧾 Nota penjualan", "baca nota"), ("📝 PO", "catat po"), ("🏷️ Daftar produk", "baca produk"))
+               ("🧾 Nota penjualan", "baca nota"), ("📝 PO", "catat po"), ("🏷️ Daftar produk", "baca produk"),
+               ("📚 Simpan ke Pengetahuan", "simpan pengetahuan"))
+# I4: Word, Excel, CSV and text files (recognised by their content; see core.app.document_text).
+DOCUMENT_CHOICES = (("📚 Simpan ke Pengetahuan", "simpan pengetahuan"),)
+DOCUMENT_TYPES = {"word": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"),
+                  "excel": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"),
+                  "csv": ("text/csv", ".csv"), "teks": ("text/plain", ".txt")}
 PICTURE_CHOICES = (("🚚 Surat jalan (barang masuk)", "catat barang masuk"), ("🧾 Nota penjualan", "baca nota"),
                    ("📝 PO", "catat po"), ("💸 Bukti transfer", "bukti transfer"), ("🏷️ Daftar produk", "baca produk"))
 HELD_GONE = "Berkas itu sudah tidak disimpan. Kirim lagi, dengan keterangan bila perlu."
 # Karyawan see the stock pages only (the handlers check every action again).
-OWNER_KEYS = frozenset({"utang", "saran"})  # Rencana K6 utang dan pinjaman, K5b saran bulanan: Owner only.
+# Rencana K6 utang dan pinjaman, K5b saran bulanan, I4 pengetahuan: Owner only.
+OWNER_KEYS = frozenset({"utang", "saran", "pengetahuan"})
 KARYAWAN_KEYS = frozenset({"bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian", CHAT})
 ACCOUNT = "/akun"
 PEOPLE = "/pengguna"
@@ -227,6 +235,13 @@ def _multipart(content_type, body):
         else:
             form.setdefault(name, []).append(data.decode("utf-8", "replace"))
     return form, files
+
+
+def _choices(mime):
+    """What a kept file may be, by its kind: a PDF, a Word/Excel/CSV/text file, or a picture."""
+    if mime == "application/pdf":
+        return PDF_CHOICES
+    return PICTURE_CHOICES if mime.startswith("image/") else DOCUMENT_CHOICES
 
 
 def _looks_like_form(text):
@@ -467,6 +482,8 @@ class WebServer:
         """A photo or PDF from the page, handed to the bot's readers as if sent in the chat."""
         name, data = found if found is not None else ("", b"")
         kind = next(((mime, suffix) for magic, mime, suffix in UPLOAD_KINDS if data.startswith(magic)), None)
+        if kind is None and data and len(data) <= UPLOAD_MAX:
+            kind = DOCUMENT_TYPES.get(document_text.kind_of(name, data))
         if not data or len(data) > UPLOAD_MAX or kind is None:
             page.add("bot", BAD_UPLOAD)
             return
@@ -484,7 +501,7 @@ class WebServer:
         if caption.strip():
             page.add("bot", UNREAD_UPLOAD)
             return
-        choices = PDF_CHOICES if mime == "application/pdf" else PICTURE_CHOICES
+        choices = _choices(mime)
         rows = tuple(((label, f"{HOLD_PREFIX}{index}"),) for index, (label, _) in enumerate(choices))
         entry = page.add("bot", CHOOSE_UPLOAD.format(name=name), rows + ((("❌ Batal", HOLD_PREFIX + "x"),),))
         page.held = {"entry": entry["id"], "name": name, "data": data, "mime": mime, "at": time.monotonic()}
@@ -503,7 +520,7 @@ class WebServer:
             page.add("aku", "▶ ❌ Batal")
             page.add("bot", "Dibatalkan. Berkas tidak dibaca dan tidak dicatat.")
             return
-        choices = PDF_CHOICES if held["mime"] == "application/pdf" else PICTURE_CHOICES
+        choices = _choices(held["mime"])
         _, caption = choices[int(data[len(HOLD_PREFIX):])]
         update, bot = uploaded(page, session.user_id, WebFile(held["data"], held["name"], held["mime"]), caption,
                                self.real_bot)
@@ -1175,12 +1192,13 @@ class WebServer:
         caption = PAGE_CAPTIONS.get(key, "")
         parts.append(f'<form class="unggah" method="post" action="/m/{key}/unggah" enctype="multipart/form-data">'
                      f'{_hidden("c", session.csrf)}<input type="file" name="berkas" '
-                     f'accept="image/jpeg,image/png,application/pdf" required>'
+                     f'accept="image/jpeg,image/png,application/pdf,.docx,.xlsx,.csv,.txt" required>'
                      f'<input name="keterangan" list="keterangan" value="{_e(caption)}" '
                      f'placeholder="Keterangan, mis. catat barang masuk"><datalist id="keterangan">'
                      + "".join(f'<option value="{_e(option)}">' for option in CAPTIONS)
-                     + '</datalist><button type="submit">📎 Kirim foto / PDF</button></form>'
-                     '<p class="cat">Foto JPG/PNG atau PDF, paling besar 20 MB. Dibaca di server sendiri, '
+                     + '</datalist><button type="submit">📎 Kirim berkas</button></form>'
+                     '<p class="cat">Foto JPG/PNG, PDF, Word, Excel, CSV, atau teks, paling besar 20 MB. Dibaca di '
+                     'server sendiri, '
                      'sama seperti dikirim lewat Telegram.'
                      + (' Foto tanpa keterangan: bot menebak jenisnya (surat jalan, nota, PO, bukti transfer) '
                         'bila pengenal jenis foto sudah dinyalakan.' if key == CHAT else '') + '</p>')

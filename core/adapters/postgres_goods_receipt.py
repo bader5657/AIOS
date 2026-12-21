@@ -5,6 +5,7 @@ transaction records the receipt, its items, one RECEIPT movement per item
 and the stock balance, then consumes the confirmation; any error rolls back
 all of it.
 """
+import re
 from contextlib import contextmanager
 from decimal import Decimal
 from uuid import uuid4
@@ -220,6 +221,18 @@ class PostgresGoodsReceiptTransactions:
                                  WHERE a.attrelid = to_regclass('advice_reports') AND a.attnum > 0
                                    AND NOT a.attisdropped AND a.attname <> 'sent_at'
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      -- Pengetahuan (0042): documents and parts are added once; a document is only hidden.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('knowledge_documents'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('knowledge_documents') AND a.attnum > 0
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('hidden_at', 'hidden_by_actor_reference')
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('knowledge_parts'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('knowledge_parts'),
+                                                           'UPDATE'), FALSE)
                       -- Kampanye (0041): plans are added once; only an item's done_at is filled in.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('campaign_plans'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
@@ -2157,6 +2170,65 @@ class _Transaction:
         self.connection.execute(
             """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
                WHERE entry_id = %s AND cancelled_at IS NULL""", (actor_reference, entry_id))
+
+    # Pengetahuan (Masukan I4, migration 0042, docs/business/baca_dokumen.md).
+
+    def knowledge_ready(self):
+        """Whether migration 0042 (pengetahuan) is applied."""
+        return self.connection.execute("SELECT to_regclass('knowledge_documents') IS NOT NULL").fetchone()[0]
+
+    def add_knowledge(self, title, kind, file_name, parts, actor_reference):
+        """Keep a document and its parts (texts, in order); its number."""
+        number = self.connection.execute(
+            """INSERT INTO knowledge_documents (title, kind, file_name, characters, parts, created_at,
+                                                created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING number""",
+            (title, kind, file_name, sum(len(part) for part in parts), len(parts), actor_reference)).fetchone()[0]
+        with self.connection.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO knowledge_parts (document_number, position, body) VALUES (%s, %s, %s)",
+                [(number, position, body) for position, body in enumerate(parts, 1)])
+        return number
+
+    _KNOWLEDGE = """SELECT number, title, kind, file_name, characters, parts, created_at
+                    FROM knowledge_documents WHERE hidden_at IS NULL"""
+
+    def knowledge_documents(self, limit=200):
+        """The shown documents, newest first: dicts of number, title, kind, file_name, characters, parts,
+        created_at."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(self._KNOWLEDGE + " ORDER BY number DESC LIMIT %s", (limit,)).fetchall()
+
+    def knowledge_document(self, number):
+        """One shown document (dict as in knowledge_documents) with "first" (its first part), or None."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            found = cursor.execute(self._KNOWLEDGE + " AND number = %s", (number,)).fetchone()
+            if found is not None:
+                found["first"] = cursor.execute(
+                    "SELECT body FROM knowledge_parts WHERE document_number = %s ORDER BY position LIMIT 1",
+                    (number,)).fetchone()["body"]
+            return found
+
+    def search_knowledge(self, words, limit=5):
+        """The parts that best match any of `words` (letters and digits only), in shown documents: dicts of
+        number, title, position, body."""
+        # A word matches its longer forms too ("kardus" finds "kardusnya"); only letters and digits reach SQL.
+        query = " | ".join(word + ":*" for word in words if re.fullmatch(r"[0-9a-zà-ÿ]{1,40}", word))
+        if not query:
+            return []
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                """SELECT d.number, d.title, p.position, p.body
+                   FROM knowledge_parts p JOIN knowledge_documents d ON d.number = p.document_number
+                   WHERE d.hidden_at IS NULL AND p.words @@ to_tsquery('simple', %(query)s)
+                   ORDER BY ts_rank(p.words, to_tsquery('simple', %(query)s)) DESC, d.number DESC, p.position
+                   LIMIT %(limit)s""", {"query": query, "limit": limit}).fetchall()
+
+    def hide_knowledge(self, number, actor_reference):
+        """Hide a document; True when it was shown."""
+        return self.connection.execute(
+            "UPDATE knowledge_documents SET hidden_at = clock_timestamp(), hidden_by_actor_reference = %s "
+            "WHERE number = %s AND hidden_at IS NULL", (actor_reference, number)).rowcount == 1
 
     # Kampanye (Creative Agent CR1, migration 0041, docs/business/creative_agent.md).
 

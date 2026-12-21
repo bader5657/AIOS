@@ -67,6 +67,11 @@ class AdminBrainTests(unittest.TestCase):
         for command in ("buat kampanye bulan depan", "kampanye", "kampanye K-3", "ide video Produk Uji A"):
             self.assertEqual(classify(command), "read", command)
 
+    def test_knowledge_commands(self):
+        for command in ("pengetahuan", "pengetahuan P-3", "tanya: gramatur kardus makanan"):
+            self.assertEqual(classify(command), "read", command)
+        self.assertEqual(classify("sembunyikan pengetahuan P-3"), "write")
+
     def test_the_answer_is_checked(self):
         self.assertEqual(command_from({"perintah": "  `piutang` "}), "piutang")
         self.assertEqual(command_from('{"perintah": "laporan   penjualan"}'), "laporan penjualan")
