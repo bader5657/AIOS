@@ -1,7 +1,8 @@
 # Digital Asset Generator (Pembuat Gambar Produk)
 
-Status: **AS1–AS3 terpasang** 2026-12-21 (PR #545; KODE OK, active; uji AS1-d
-menunggu jawaban Owner). **AS4 dibuat**, menunggu dipasang (langkah AS4-a sampai
+Status: **AS1–AS3 terpasang** 2026-12-21 (PR #545; KODE OK, active); uji AS1-d
+lulus (dua gambar muncul, tanpa nama produk dan harga). **AS4 dibuat** (PR #546
+digabung), menunggu dipasang (langkah AS4-a sampai
 AS4-d di bawah).
 Owner 2026-12-21: "susun rancangan Digital Asset Generator", lalu jawaban di
 bawah (Keputusan Owner).
