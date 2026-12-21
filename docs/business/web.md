@@ -438,3 +438,6 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   cadangan AI lokal) menulis teks pendek, teks panjang, tagar; TikTok dan
   YouTube juga judul dan naskah video. Tanpa harga; AIOS tidak memposting.
   Migrasi 0039. Rincian di `pembuat_konten.md`.
+- KT3 (2026-12-21): 📋 Lihat di 📣 Konten berupa tabel 200 draf terbaru dengan
+  kolom cari dan 📥 Unduh Excel; ketik `konten D-3` di kotak bawah untuk isi
+  lengkap dan tombol ✅ Tandai sudah dipakai.

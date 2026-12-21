@@ -84,13 +84,15 @@ Perintah yang HANYA MELIHAT:
 - status : keadaan AIOS
 - konten : draf konten promosi terbaru
 - buat konten Inner EF Pelangi untuk instagram santai : AI menulis draf promosi satu produk (instagram, facebook, tiktok, atau youtube; santai atau resmi; boleh ditambah catatan: ...)
+- cari konten kardus : cari draf konten dengan kata itu
 Perintah yang MENGUBAH DATA:
 - ubah tanggal P-12 03-12-{year} : ubah tanggal pesanan
 - ubah tanggal N-5 03-12-{year} : ubah tanggal nota penjualan
 - ubah tanggal bayar P-12 03-12-{year} : ubah tanggal pembayaran
 - bayar P-12 1.500.000 transfer : catat pembayaran (tunai atau transfer), boleh diberi tanggal di belakang
 - nota P-12 kirim : semua barang pesanan dikirim (atau ambil = diambil pelanggan), boleh diberi tanggal
-- batal pesanan P-12 : batalkan pesanan"""
+- batal pesanan P-12 : batalkan pesanan
+- pakai konten D-3 : tandai draf konten sudah diposting"""
 
 
 # A small model follows examples better than rules (server test 2026-12-11:
@@ -179,7 +181,10 @@ def classify(command):
     if any(pattern.fullmatch(command) for pattern in _READ):
         return "read"
     # Pembuat Konten (KT1): drafts only; no business record changes.
-    if content.command_kind(command) not in (None, ("how",)):
+    found = content.command_kind(command)
+    if found is not None and found[0] == "use":
+        return "write"
+    if found not in (None, ("how",)):
         return "read"
     return None
 

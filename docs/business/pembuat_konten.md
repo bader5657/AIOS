@@ -136,6 +136,22 @@ diberi perintah `buat konten <produk> untuk <tujuan>` yang tinggal diketik atau
 dipilih di 📣 Konten. Tanpa AI dan tanpa angka. Tanpa migrasi (memakai tabel
 0039); cukup pasang kode. Pertama terlihat di rekap Senin sesudah dipasang.
 
+### KT3 dibuat (2026-12-21)
+
+- Web 🏷️ Produk → 📣 Konten → 📋 Lihat sekarang berupa **tabel** 200 draf
+  terbaru (No, Tanggal, Produk, Untuk, Ditulis, Awal teks, Dipakai) dengan
+  kolom cari dan 📥 Unduh Excel seperti tabel lain.
+- Di bawah setiap draf ada tombol **✅ Tandai sudah dipakai** (web dan
+  Telegram). Bisa juga diketik: `pakai konten D-3`. Tanda tidak bisa dihapus
+  (draf hanya ditambah).
+- Cari lewat ketik: `cari konten <kata>` mencari di nama produk, catatan, dan isi
+  draf (10 terbaru).
+- Ide konten Senin (KT2) melewati produk yang drafnya ditandai dipakai dalam 14
+  hari terakhir, supaya posting tidak berulang.
+- Otak: `cari konten …` langsung dijalankan; `pakai konten D-n` minta Ya dulu
+  karena menyimpan tanda.
+- Tanpa migrasi (kolom `used_at` sudah ada di 0039); cukup pasang kode.
+
 ### Pemasangan KT1
 
 Jalankan satu per satu sebagai `aiosadmin` di `aios-prod-01`, setelah PR digabung.

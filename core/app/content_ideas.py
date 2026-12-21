@@ -2,8 +2,8 @@
 
 Every Monday the morning recap adds up to five posting ideas for the week, chosen by code from the
 products: the best sellers of the last 30 days (sell again), the products with the most stock ready
-(push them), and the products never turned into a draft. A product drafted in the last 7 days is left
-out so posts do not repeat. Only ideas: the draft is made in 📣 Konten (KT1). No AI, no numbers in the
+(push them), and the products never turned into a draft. A product drafted in the last 7 days, or with
+a draft marked used (KT3) in the last 14 days, is left out so posts do not repeat. Only ideas: the draft is made in 📣 Konten (KT1). No AI, no numbers in the
 message. Standard library only: the recap script imports it.
 """
 MAX_IDEAS = 5
@@ -15,8 +15,9 @@ READY = "siap kirim: kenalkan lagi"
 
 
 def ideas(products, limit=MAX_IDEAS):
-    """[(name, reason, channel)] from dicts of name, stock, sold, drafted_week (bool), drafts (count). Pure."""
-    fresh = [row for row in products if not row.get("drafted_week")]
+    """[(name, reason, channel)] from dicts of name, stock, sold, drafted_week and used_recently (bools),
+    drafts (count). Pure."""
+    fresh = [row for row in products if not row.get("drafted_week") and not row.get("used_recently")]
     chosen, names = [], set()
 
     def take(rows, reason, most):

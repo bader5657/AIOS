@@ -10,7 +10,7 @@ import os
 from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.adapters.telegram.monthly_advice import pieces
 from core.app.business_members import Reply
-from core.app.content import ContentMaker, command_kind
+from core.app.content import PRESS, ContentMaker, command_kind
 from core.app.customer_registration import Actor
 
 MAKING = "⏳ Menulis draf konten dengan AI (bisa 1–3 menit)…"
@@ -68,5 +68,44 @@ async def handle_content(update, maker):
     except Exception:
         await message.reply_text(FAILURE, parse_mode=None)
         return True
-    await _deliver(message.get_bot(), [Reply(reply.chat_id, part) for reply in replies for part in pieces(reply.text)])
+    await _deliver(message.get_bot(), _split(replies))
+    return True
+
+
+def _split(replies):
+    """Long drafts in parts Telegram accepts; a reply's buttons stay under its last part."""
+    out = []
+    for reply in replies:
+        parts = pieces(reply.text)
+        out += [Reply(reply.chat_id, part, reply.buttons if number == len(parts) - 1 else ())
+                for number, part in enumerate(parts)]
+    return out
+
+
+async def handle_content_callback(update, maker):
+    """KT3: the ✅ Tandai sudah dipakai button; False for any other button."""
+    query = getattr(update, "callback_query", None)
+    data = getattr(query, "data", None)
+    if type(data) is not str or PRESS.fullmatch(data) is None:
+        return False
+    await query.answer()
+    message, user = query.message, query.from_user
+    chat = getattr(message, "chat", None)
+    bot = query.get_bot()
+    if maker is None or user is None or chat is None:
+        if chat is not None:
+            await bot.send_message(chat.id, "Pembuat Konten belum aktif." if maker is None else "Akses ditolak.",
+                                   parse_mode=None)
+        return True
+    actor = Actor(user.id, chat.id, chat.type, user.is_bot)
+    try:
+        replies = await asyncio.to_thread(maker.press, actor, data)
+    except Exception:
+        await bot.send_message(chat.id, FAILURE, parse_mode=None)
+        return True  # the button stays, so it can be pressed again
+    await _deliver(bot, replies)
+    try:
+        await query.edit_message_reply_markup(reply_markup=None)
+    except Exception:
+        pass  # the message is too old to edit; the mark is saved
     return True

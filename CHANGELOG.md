@@ -6,8 +6,11 @@ Everything below is installed in production but not yet released under a new `VE
 change needs the Owner's approval, Governance Decision 005). Newest first. Plan and test records:
 `docs/business/rencana_pengembangan.md`; the map of what is done: `docs/business/peta_aios.md`.
 
-Added (2026-12-16 to 2026-12-20)
+Added (2026-12-16 to 2026-12-21)
 
+- Pembuat Konten KT3: web 📣 Konten lists the drafts as a searchable table with Excel; a ✅ Tandai sudah dipakai
+  button under each draft (`pakai konten D-n`), `cari konten <kata>`; Monday ideas skip products posted in the
+  last 14 days; no migration
 - Pembuat Konten KT2: on Mondays the morning recap adds up to five content ideas for the week, chosen by code
   (best sellers of 30 days, most stock ready, never drafted; a product drafted in the last 7 days is skipped),
   each with the `buat konten … untuk …` command; no AI, no numbers; no migration

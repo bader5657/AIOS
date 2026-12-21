@@ -53,7 +53,7 @@ from core.adapters.telegram.stock_count import (
 )
 from core.adapters.telegram.stock_minimums import configured_stock_minimums, handle_stock_minimums
 from core.adapters.telegram.finance import configured_finance, handle_finance, handle_finance_callback
-from core.adapters.telegram.content import configured_content, handle_content
+from core.adapters.telegram.content import configured_content, handle_content, handle_content_callback
 from core.adapters.telegram.monthly_advice import configured_monthly_advice, handle_monthly_advice, monthly_rounds
 from core.adapters.telegram.finance_import import (
     configured_finance_import,
@@ -346,6 +346,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await handle_photo_kind_callback(update, getattr(context, "bot_data", {}).get("photo_kind"),
                                         lambda photo_update: route_photo(photo_update, context)):
+        return
+    if await handle_content_callback(update, getattr(context, "bot_data", {}).get("content")):
         return
     if await handle_suppliers_callback(update, getattr(context, "bot_data", {}).get("suppliers")):
         return
