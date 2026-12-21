@@ -8,6 +8,14 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
+- Creative Agent CR1–CR3 (`docs/business/creative_agent.md`, migration 0041, grants
+  `scripts/admin/campaign_plans_runtime_role.sql`; to be installed): web 🏷️ Produk → 🎨 Kampanye and
+  `buat kampanye [bulan ini|bulan depan|minggu ini|minggu depan] [catatan: …]`; code picks the products (as the
+  Monday ideas) and the moments (twin dates, Harbolnas, year end, school year, Ramadan and Lebaran by estimate);
+  the best Claude model (local AI as fallback) plans per week: product, channel, theme, opening line, visual
+  idea; never a name, price or stock figure to the AI; 📣 and 🖼️ buttons per item run Pembuat Konten and
+  Pembuat Gambar (white background); `ide video <produk>` (CR2); on Mondays this week's plan replaces the
+  content ideas (CR3). Fixes the 🖼️ Buat gambar button under a draft (the draft's product was not read)
 - Digital Asset Generator AS4 (no migration): `latar putih` (web: Latar belakang Putih) cuts
   the product out of its background on this server's processor with the ISNet model (checked by SHA-256, two
   threads, about two seconds a photo), puts it on white and trims to its edges; the original photo is kept as

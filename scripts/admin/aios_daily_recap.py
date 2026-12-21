@@ -217,6 +217,38 @@ CROSS JOIN LATERAL (
 WHERE p.is_active"""
 
 
+def campaign_sql(day):
+    """Read-only: the items of the newest campaign plan for the week starting the day after `day` (CR3)."""
+    if type(day) is not date:
+        raise TypeError("day must be a date")
+    monday = (day + timedelta(days=1)).isoformat()
+    return f"""
+SELECT COALESCE(json_agg(json_build_object(
+    'plan_number', i.plan_number, 'position', i.position, 'product_name', i.product_name, 'channel', i.channel,
+    'theme', i.theme, 'done', i.done_at IS NOT NULL) ORDER BY i.position), '[]'::json)
+FROM campaign_items i
+WHERE i.week_start = DATE '{monday}'
+  AND i.plan_number = (SELECT max(plan_number) FROM campaign_items WHERE week_start = DATE '{monday}')"""
+
+
+def fetch_campaign(day, runner=None):
+    """CR3 text for the week, or None (no plan, not installed, or the database could not answer)."""
+    code, out = (runner or run)(
+        "docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", "aios-postgres",
+        "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -v ON_ERROR_STOP=1 -c "$1"',
+        "sh", "SELECT to_regclass('campaign_items') IS NOT NULL")
+    if code != 0 or out.strip() != "t":
+        return None
+    code, out = (runner or run)(
+        "docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", "aios-postgres",
+        "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -v ON_ERROR_STOP=1 -c "$1"',
+        "sh", campaign_sql(day))
+    if code != 0 or not out:
+        print("RECAP WARNING: campaign plan could not be read", file=sys.stderr)
+        return None
+    return content_ideas.campaign_text(parse(out))
+
+
 def fetch_ideas(day, runner=None):
     """KT2 ideas text for the week, or None (no idea, or the database could not answer)."""
     code, out = (runner or run)(
@@ -513,7 +545,10 @@ def main():
         weekly = map_text(chief_of_staff.load())
         if weekly is not None:
             texts.append(weekly)
-        if sales and not data.get("sales_failed"):
+        plan = fetch_campaign(day)
+        if plan is not None:  # CR3: this week's campaign plan in place of the ideas
+            texts.append(plan)
+        elif sales and not data.get("sales_failed"):
             ideas = fetch_ideas(day)
             if ideas is not None:
                 texts.append(ideas)

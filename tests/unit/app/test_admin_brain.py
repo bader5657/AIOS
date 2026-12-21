@@ -63,6 +63,10 @@ class AdminBrainTests(unittest.TestCase):
                         "piutang\nbatal pesanan P-1", None, "ubah tanggal"):
             self.assertIsNone(classify(command), command)
 
+    def test_creative_commands_read_only(self):
+        for command in ("buat kampanye bulan depan", "kampanye", "kampanye K-3", "ide video Produk Uji A"):
+            self.assertEqual(classify(command), "read", command)
+
     def test_the_answer_is_checked(self):
         self.assertEqual(command_from({"perintah": "  `piutang` "}), "piutang")
         self.assertEqual(command_from('{"perintah": "laporan   penjualan"}'), "laporan penjualan")

@@ -14,7 +14,8 @@ from core.app.goods_receipt_form import quantity_text, rupiah
 from core.app.product_stock import TITLES, _kodi, form_names, pieces_text
 
 CONTENT_ROWS = 200  # KT3: the newest drafts on the web page
-TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier", "utang", "konten", "gambar")
+TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier", "utang", "konten", "gambar",
+          "kampanye")
 KINDS = {"produksi": "PRODUCTION", "beli_jadi": "PURCHASE"}
 # Rencana W3: the ➕ Tambah of these pages is a form with columns; what it sends is the chat's own text.
 FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk")
@@ -405,6 +406,8 @@ class WebData:
                 return {} if tx.sales_ready() else None
             if key == "dompet":  # a new wallet (Owner only; the bot checks it again)
                 return {} if tx.finance_ready() else None
+            if key == "kampanye":  # CR1: nothing to choose but the period
+                return {} if tx.campaign_ready() else None
             if key == "gambar":  # AS1: product names only, never prices
                 return {"products": [row[1] for row in tx.products()]} if tx.images_ready() else None
             if key == "konten":  # KT1: product names only, never prices
@@ -488,6 +491,11 @@ class WebData:
             day = _day(one("tanggal"))
             return (f"buat dompet {one('nama')} {one('jenis')} {one('saldo') or '0'}"
                     + (f" tgl {day}" if day else "")), None
+        if key == "kampanye":
+            scope = one("untuk") if one("untuk") in ("bulan ini", "bulan depan", "minggu ini", "minggu depan") \
+                else "bulan ini"
+            note = " ".join((field("catatan") or "").split())[:300]
+            return f"buat kampanye {scope}" + (f" catatan: {note}" if note else ""), None
         if key == "gambar":
             if not one("produk"):
                 return None, "Pilih produk."
@@ -597,6 +605,20 @@ class WebData:
             return Table("Pelanggan", (), [], note=NOT_READY)
         rows = [(name, city) for _, name, city in tx.customers()]
         return Table("Pelanggan", ("Nama", "Kota"), rows, sheet=(("Nama", "Kota"), rows))
+
+    @staticmethod
+    def _kampanye(tx):
+        """CR1: the items of the newest plans; `kampanye K-3` shows one with its buttons."""
+        if not tx.campaign_ready():
+            return Table("Rencana kampanye", (), [], note="Rencana kampanye belum dipasang di server (migrasi 0041).")
+        from core.app.content import LABELS  # here: it is only needed on this page
+        rows = [(f"K-{row['plan_number']}", f"{row['week_start']:%d-%m-%Y}", str(row["position"]), row["product_name"],
+                 LABELS[row["channel"]], row["moment"] or "", row["theme"], row["hook"] or "",
+                 f"✅ {row['done_at']:%d-%m}" if row.get("done_at") else "")
+                for row in tx.campaign_items(CONTENT_ROWS)]
+        return Table("Rencana kampanye", ("Kampanye", "Minggu mulai", "No", "Produk", "Saluran", "Momen", "Tema",
+                                          "Pembuka", "Dibuat"), rows,
+                     note="Tombol 📣 dan 🖼️: ketik kampanye K-3 (nomornya) di kotak bawah. Rencana baru: ➕ Tambah.")
 
     @staticmethod
     def _gambar(tx):

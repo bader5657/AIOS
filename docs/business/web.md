@@ -457,3 +457,13 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - Di 📣 Konten, tombol 🖼️ Buat gambar di bawah draf membuat gambar dari foto
   terakhir produk itu dengan judul draf. Migrasi 0040. Rincian di
   `aset_digital.md`.
+
+## CR1: 🎨 Kampanye
+
+- 🏷️ Produk → **🎨 Kampanye** (Owner dan Admin): ➕ Tambah = isian Untuk (bulan
+  ini, bulan depan, minggu ini, minggu depan) dan catatan; dikirim sebagai
+  `buat kampanye …` yang sama dengan ketik. Rencana tampil dengan tombol 📣 Konten
+  n dan 🖼️ Gambar n per butir; draf dan gambar muncul di halaman yang sama.
+- 📋 Lihat = tabel butir rencana (kampanye, minggu mulai, produk, saluran, momen,
+  tema, pembuka, ✅ dibuat); ketik `kampanye K-3` untuk tombolnya. Migrasi 0041.
+  Rincian di `creative_agent.md`.

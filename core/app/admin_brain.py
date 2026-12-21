@@ -25,7 +25,7 @@ import secrets
 import threading
 import time
 
-from core.app import content, product_images, sales
+from core.app import campaigns, content, product_images, sales
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import _access
 
@@ -87,6 +87,8 @@ Perintah yang HANYA MELIHAT:
 - cari konten kardus : cari draf konten dengan kata itu
 - gambar : daftar gambar produk yang pernah dibuat; gambar G-3 : kirim lagi satu gambar
 - gambar Produk Uji A label : buat gambar siap posting dari foto produk terakhir
+- buat kampanye bulan depan : rencana kampanye sebulan; kampanye : daftar rencana; kampanye K-3 : satu rencana
+- ide video Produk Uji A : ide video pendek (adegan) untuk TikTok, Reels, YouTube Shorts
 Perintah yang MENGUBAH DATA:
 - ubah tanggal P-12 03-12-{year} : ubah tanggal pesanan
 - ubah tanggal N-5 03-12-{year} : ubah tanggal nota penjualan
@@ -183,6 +185,8 @@ def classify(command):
     if any(pattern.fullmatch(command) for pattern in _READ):
         return "read"
     # Pembuat Konten (KT1): drafts only; no business record changes.
+    if campaigns.command_kind(command) is not None:  # plans only; no business record changes
+        return "read"
     picture = product_images.command_kind(command)
     if picture is not None:
         return "write" if picture[0] == "make" else "read" if picture[0] in ("list", "send") else None

@@ -40,6 +40,10 @@ SHOW = re.compile(r"konten d-? ?(?P<number>[0-9]{1,7})", re.IGNORECASE)
 # KT3: mark a draft used, and find drafts by a word.
 USE = re.compile(r"(?:pakai konten|tandai konten|konten dipakai|sudah dipakai) d-? ?(?P<number>[0-9]{1,7})",
                  re.IGNORECASE)
+# Creative Agent CR2 (docs/business/creative_agent.md): a short video idea is a TikTok draft (title and scenes),
+# usable for Reels and YouTube Shorts too.
+VIDEO_IDEA = re.compile(r"(?:buat(?:kan)? )?ide video (?P<product>.+)", re.IGNORECASE | re.DOTALL)
+VIDEO_NOTE = "ide video pendek tegak 15–30 detik untuk TikTok, Reels, dan YouTube Shorts; adegan jelas dan mudah direkam dengan HP"
 SEARCH = re.compile(r"cari (?:draf )?konten (?P<words>.{2,60})", re.IGNORECASE)
 PRESS = re.compile(r"kt:p:(?P<number>[0-9]{1,7})")
 USE_BUTTON = "✅ Tandai sudah dipakai"
@@ -106,6 +110,9 @@ def command_kind(text):
     searched = SEARCH.fullmatch(key)
     if searched:
         return ("search", searched.group("words").strip())
+    video = VIDEO_IDEA.fullmatch(key)
+    if video and video.group("product").strip(" ,.:"):
+        return ("make", video.group("product").strip(" ,.:"), "TikTok", "santai", VIDEO_NOTE)
     made = MAKE.fullmatch(key)
     if made:
         product = made.group("product").strip(" ,.:")

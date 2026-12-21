@@ -83,13 +83,13 @@ class MenuTests(unittest.IsolatedAsyncioTestCase):
             labels = [button.text for button in buttons(object_menu(key))]
             if key in ("pemakaian", "laporan_jual", "harga", "ekspor", "status"):
                 self.assertEqual(labels, ["📋 Lihat", "⬅️ Kembali"])  # M1b-5: read-only pages
-            elif key in ("saran", "konten", "gambar"):
+            elif key in ("saran", "konten", "gambar", "kampanye"):
                 self.assertEqual(labels, ["📋 Lihat", "➕ Tambah", "⬅️ Kembali"])  # K5b, KT1: kept, never changed
             else:
                 self.assertEqual(labels, ["📋 Lihat", "➕ Tambah", "✏️ Ubah", "🗑️ Hapus", "⬅️ Kembali"])
 
     def test_m1b5_hides_the_buttons_that_only_pointed_elsewhere(self):
-        self.assertEqual(len(HIDDEN), 21)  # five read-only menus x Tambah, Ubah, Hapus; Ubah, Hapus of saran, konten, gambar
+        self.assertEqual(len(HIDDEN), 23)  # five read-only menus x Tambah, Ubah, Hapus; Ubah, Hapus of saran, konten, gambar, kampanye
         for key, action in HIDDEN:
             self.assertEqual(OBJECTS[key][1][action][0], "info")  # never a button that runs something
         self.assertEqual(list(shown_actions("foto_produk")), ["l", "t", "u", "h"])  # Owner kept these

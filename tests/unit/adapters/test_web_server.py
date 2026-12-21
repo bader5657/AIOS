@@ -598,6 +598,21 @@ class WebTablesTests(Base, unittest.TestCase):
         self.assertEqual(answer.status, 303)
         self.assertEqual(self.uploads[-1][:2], ("gambar Produk Uji A bingkai tulisan: promo akhir tahun", "photo"))
 
+    def test_the_campaign_form_sends_the_chats_own_text(self):
+        from types import SimpleNamespace
+        from core.app.web_data import WebData as Data
+        sid, csrf = self.sign_in(OWNER)
+        self.server.data = SimpleNamespace(table=lambda key: None, role=lambda user_id: "owner",
+                                           form_text=Data.form_text, form_options=lambda key: {})
+        form = self.page(sid, "/m/kampanye?isi=1")
+        for part in ('<option value="bulan depan">', 'name="catatan"', "Tanpa harga"):
+            self.assertIn(part, form)
+        self.call("POST", "/m/kampanye/catat", {"c": csrf, "untuk": "bulan%20depan",
+                                                "catatan": "fokus%20toko%20online"}, sid)
+        self.assertEqual(self.typed[-1], "buat kampanye bulan depan catatan: fokus toko online")
+        self.call("POST", "/m/kampanye/catat", {"c": csrf, "untuk": "tahun%20depan", "catatan": ""}, sid)
+        self.assertEqual(self.typed[-1], "buat kampanye bulan ini")
+
     def test_column_forms_send_the_chats_own_text(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertIn('href="/m/pesanan?isi=1"', self.page(sid, "/m/pesanan"))

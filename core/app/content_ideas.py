@@ -42,3 +42,23 @@ def weekly_text(found):
     for number, (name, reason, channel) in enumerate(found, 1):
         lines.append(f"{number}. {name}: {reason}. Ketik: buat konten {name} untuk {channel}")
     return "\n".join(lines)
+
+
+# Creative Agent CR3 (docs/business/creative_agent.md): when a campaign plan covers the week, its items replace
+# the ideas above (one message, not two).
+PLAN_CHANNELS = {"instagram": "Instagram", "facebook": "Facebook", "tiktok": "TikTok", "youtube": "YouTube Shorts"}
+
+
+def campaign_text(items):
+    """The Monday message from this week's plan items (dicts of plan_number, position, product_name, channel,
+    theme, done); None when there is none. Pure."""
+    if not items:
+        return None
+    number = items[0]["plan_number"]
+    lines = [f"🎨 Rencana kampanye minggu ini (K-{number}; tombol 📣 dan 🖼️: ketik kampanye K-{number} di web):"]
+    for item in items:
+        done = " ✅ sudah dibuat" if item.get("done") else ""
+        lines.append(f"{item['position']}. {item['product_name']} · {PLAN_CHANNELS.get(item['channel'], item['channel'])}"
+                     f": {item['theme']}{done}")
+    return "\n".join(lines)
+
