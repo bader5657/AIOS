@@ -1,6 +1,8 @@
 # CTO (Staf Ahli Teknis)
 
-Status: **rancangan 2026-12-21**, menunggu persetujuan Owner. Belum ada kode.
+Status: **CT1–CT3 dibuat 2026-12-21**, menunggu dipasang. Owner 2026-12-21:
+"Setuju dibuat, laporan Senin 07.00". CT4 dan CT5 tetap usulan.
+Rincian teknis dan pemasangan: `docs/operations/monitoring.md`.
 Dasar: Owner memilih "CTO" sesudah prioritas jangka pendek Blueprint (1–4)
 selesai.
 
@@ -74,19 +76,19 @@ sesuai, layanan aktif, dan baris "enabled" saat bot mulai.
   mengubah server dari web.
 - Tidak menampilkan rahasia, isi catatan, alamat, atau angka uang.
 - Tidak menambah hak bot. Berkas ringkasan ditulis root, dibaca bot.
-- Tanpa migrasi database untuk CT1–CT3 (direncanakan).
+- Tanpa migrasi database dan tanpa paket baru untuk CT1–CT3.
 
 ## Pertanyaan untuk Owner
 
-1. CT1–CT3 setuju dibuat?
-2. Laporan mingguan dikirim hari apa (usul: Senin 07.00 bersama laporan pagi)?
+1. CT1–CT3 setuju dibuat? **Setuju dibuat** (2026-12-21).
+2. Laporan mingguan dikirim hari apa? **Senin 07.00** (2026-12-21).
 
 ## Tahapan
 
 | Kode | Isi | Status |
 |---|---|---|
-| CT1 | Halaman 🛠️ Teknis di web (baca-saja) | rancangan |
-| CT2 | Laporan teknis mingguan | rancangan |
-| CT3 | Cek sesudah pasang, satu perintah | rancangan |
+| CT1 | Halaman 🛠️ Teknis di web (baca-saja) | dibuat 2026-12-21, menunggu dipasang |
+| CT2 | Laporan teknis mingguan | dibuat 2026-12-21, menunggu dipasang |
+| CT3 | Cek sesudah pasang, satu perintah | dibuat 2026-12-21, menunggu dipasang |
 | CT4 | Pembaruan keamanan server (laporan) | usulan |
 | CT5 | Tanya teknis lewat 💬 Ketik | usulan |

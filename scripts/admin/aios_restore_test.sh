@@ -43,7 +43,9 @@ FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'B
 LIVE="$("$DOCKER" exec -i "$CONTAINER" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' <<< "$QUERY")"
 RESTORED="$("$DOCKER" exec -i "$TEST" psql -U postgres -d aios_restore -At <<< "$QUERY")"
 echo "TABEL ASLI $(wc -w <<< "$LIVE") PULIH $(wc -w <<< "$RESTORED")"
+SAME=false
 if [[ "$LIVE" == "$RESTORED" ]]; then
+    SAME=true
     echo "ISI SAMA"
 else
     echo "BEDA (tabel=jumlah baris; data bisa bertambah sejak backup dibuat):"
@@ -55,3 +57,9 @@ cmp -s "$BACKUP_ROOT/$B/runtime.env" "$RUNTIME_ENV" && echo "PENGATURAN SAMA" ||
 "$DOCKER" rm -f "$TEST" > /dev/null 2>&1 || true
 trap - EXIT
 echo "PERCOBAAN DIHAPUS"
+# CTO (CT1): the web page 🛠️ Teknis shows when the last restore test ran; date and result only.
+STATUS_DIR="${AIOS_STATUS_DIR:-/opt/aios/data/status}"
+mkdir -p "$STATUS_DIR" && chmod 755 "$STATUS_DIR"
+printf '{"at": "%s", "same": %s, "backup": "%s"}\n' "$(date -Iseconds)" "$SAME" "$B" > "$STATUS_DIR/pemulihan.json"
+chmod 644 "$STATUS_DIR/pemulihan.json"
+echo "TERCATAT"

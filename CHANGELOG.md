@@ -8,6 +8,13 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
+- CTO CT1–CT3 (`docs/business/cto.md`, `docs/operations/monitoring.md`; to be installed): the health check also
+  writes a technical summary without secrets (`/opt/aios/data/status/teknis.json`: service, database, local AI,
+  background model, backup, last restore test, disk, memory, uptime, reboot needed, code version, migrations and
+  grants not yet applied, error counts and kinds from the bot log, features on/off, advice); web 🛠️ Teknis
+  (Owner, read only) and a "⚠️ Teknis" line on the Ringkasan when something is red; a weekly technical report on
+  Monday from 07:00; `aios_health_check.py --pasang` answers PASANG OK or lists what is missing after a deploy;
+  the restore test records its date and result. No migration, no new package, no extra rights for the bot.
 - Creative Agent CR1–CR3 (`docs/business/creative_agent.md`, migration 0041, grants
   `scripts/admin/campaign_plans_runtime_role.sql`): web 🏷️ Produk → 🎨 Kampanye and
   `buat kampanye [bulan ini|bulan depan|minggu ini|minggu depan] [catatan: …]`; code picks the products (as the
