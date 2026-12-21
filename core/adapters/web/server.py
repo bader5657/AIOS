@@ -13,16 +13,17 @@ import asyncio
 import html
 import re
 import time
-from datetime import date
+from datetime import date, datetime
 from email import policy
 from email.parser import BytesParser
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, quote, urlsplit
+from zoneinfo import ZoneInfo
 
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS, shown_actions
 from core.adapters.web import charts, forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
-from core.app import chief_of_staff, owner_directives
+from core.app import chief_of_staff, owner_directives, tech_status
 from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
 from core.app.xlsx import workbook
@@ -71,6 +72,8 @@ PEOPLE = "/pengguna"
 AGENT_LABELS = {"semua": "semua agent", "penasihat": "Penasihat usaha", "cara": "jawaban cara"}
 DIRECTIVES = "/arahan"  # Ingatan M4: the Owner's standing rules every agent reads (Owner only).
 MAP = "/peta"  # Chief of Staff (CS1): the map of AIOS parts and the percent done (Owner only).
+TECH = "/teknis"  # CTO (CT1): is the server healthy, from the health check's summary (Owner only, read only).
+ZONE = ZoneInfo("Asia/Jakarta")
 STATUS_HEADINGS = (("berjalan", "🔨 Sedang dikerjakan"), ("berikutnya", "➡️ Berikutnya"),
                    ("menunggu", "⏳ Menunggu keputusan Owner"), ("ditunda", "💤 Ditunda sampai AIOS sekitar 90%"),
                    ("belum", "📝 Belum dimulai"), ("selesai", "✅ Selesai"),
@@ -342,6 +345,8 @@ class WebServer:
                 return Response(200, self._directives_page(session)) if session.role == "owner" else self._missing()
             if path == MAP:
                 return Response(200, self._map_page(session)) if session.role == "owner" else self._missing()
+            if path == TECH:
+                return Response(200, self._tech_page(session)) if session.role == "owner" else self._missing()
             if path == "/":
                 return Response(200, await self._home(session))
             if path == CHARTS:
@@ -580,6 +585,7 @@ class WebServer:
             links.append(f'<a href="{PEOPLE}" class="{on(PEOPLE)}">👥 Pengguna web</a>')
             links.append(f'<a href="{DIRECTIVES}" class="{on(DIRECTIVES)}">🧭 Arahan Owner</a>')
             links.append(f'<a href="{MAP}" class="{on(MAP)}">🗺️ Peta AIOS</a>')
+            links.append(f'<a href="{TECH}" class="{on(TECH)}">🛠️ Teknis</a>')
         sign_out = (f'<form method="post" action="/keluar">{_hidden("c", session.csrf)}'
                     f'<button type="submit" class="kecil">Keluar</button></form>')
         mobile = ('<details class="mob"><summary>☰ AIOS · ' + _e(title) + '</summary>'
@@ -614,7 +620,7 @@ class WebServer:
         content += "<h2>Akun</h2>" + '<div class="kartu">' + f'<a href="{ACCOUNT}">🔑 Akun saya</a>'
         if session.role == "owner":
             content += (f'<a href="{PEOPLE}">👥 Pengguna web</a><a href="{DIRECTIVES}">🧭 Arahan Owner</a>'
-                        f'<a href="{MAP}">🗺️ Peta AIOS</a>')
+                        f'<a href="{MAP}">🗺️ Peta AIOS</a><a href="{TECH}">🛠️ Teknis</a>')
         content += (f'</div><form method="post" action="/keluar" class="atas">{_hidden("c", session.csrf)}'
                     '<button type="submit">Keluar</button></form></div>')
         return self._layout(session, "Menu", content, MENU)
@@ -659,6 +665,24 @@ class WebServer:
                                 for part in parts) + "</tbody></table></div>")
         return self._layout(session, "Peta AIOS", content, MAP)
 
+    def _tech_page(self, session):
+        """CTO (CT1): the server's health from the health check's summary; read only, nothing here changes it."""
+        content = ("<h1>🛠️ Teknis</h1><p class=\"cat\">Kesehatan server AIOS, diperiksa otomatis setiap 10 menit. "
+                   "Halaman ini hanya untuk dilihat; tindakan tetap lewat kotak perintah dari Claude.</p>")
+        data = tech_status.load()
+        if data is None:
+            content += ('<p class="cat">Ringkasan teknis belum ada. Muncul paling lambat 10 menit sesudah '
+                        'pemeriksaan otomatis berjalan.</p>')
+            return self._layout(session, "Teknis", content, TECH)
+        found = tech_status.rows(data, datetime.now(ZONE))
+        content += ('<div class="kotak"><table><thead><tr><th></th><th>Bagian</th><th>Keadaan</th></tr></thead><tbody>'
+                    + "".join(f"<tr><td>{_e(row.lamp)}</td><td>{_e(row.label)}</td><td>{_e(row.text)}</td></tr>"
+                              for row in found) + "</tbody></table></div>")
+        tips = tech_status.advice(data)
+        content += "<h2>Saran</h2>" + ("<ul>" + "".join(f"<li>{_e(tip)}</li>" for tip in tips) + "</ul>" if tips
+                                        else '<p class="cat">Tidak ada yang perlu dilakukan. 👍</p>')
+        return self._layout(session, "Teknis", content, TECH)
+
     async def _home(self, session):
         content = "<h1>🏠 Ringkasan</h1>"
         if session.role == "owner":
@@ -666,6 +690,12 @@ class WebServer:
             if found is not None:
                 # Chief of Staff (CS1): how far AIOS is, one line that opens the map.
                 content += f'<p class="cat"><a href="{MAP}">🗺️ {_e(chief_of_staff.headline(found))}</a></p>'
+            data = tech_status.load()
+            if data is not None:
+                # CTO (CT1): only when something on the server is red.
+                red = tech_status.attention(tech_status.rows(data, datetime.now(ZONE)))
+                if red:
+                    content += f'<p class="cat"><a href="{TECH}">⚠️ Teknis: {red} hal perlu dicek</a></p>'
         if self.data is not None:
             try:
                 work = await asyncio.to_thread(self.data.work, session.role)

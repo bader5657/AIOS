@@ -1,13 +1,18 @@
 import asyncio
+import json
 import re
 import sys
+import tempfile
 import unittest
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import quote
 
 from core.adapters.telegram import main
-from core.adapters.web.server import COOKIE, SAVED, UNKNOWN, WebServer
+from core.adapters.web.server import COOKIE, SAVED, UNKNOWN, ZONE, WebServer
+from core.app import tech_status
 from core.app.customer_registration import Actor
 from core.app.web_login import LOCKED, WRONG, WebLogin
 
@@ -501,6 +506,33 @@ class WebTablesTests(Base, unittest.TestCase):
             self.assertNotIn('href="/peta"', self.page(other, "/"))
             self.assertNotIn("target 90%", self.page(other, "/"))
             self.assertEqual(self.call("GET", "/peta", cookie=other).status, 404)
+
+    def test_the_technical_page_is_for_the_owner_and_read_only(self):
+        now = datetime.now(ZONE)
+        summary = {"checked_at": now.isoformat(timespec="minutes"), "problems": {"disk": "Disk server hampir penuh."},
+                   "disk": 90, "migrations": {"latest": "0041", "missing": []}, "grants": [],
+                   "errors": {"count": 0, "kinds": []}, "advice": ["Disk sudah 90% terpakai; <b>minta</b> panduan."]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "teknis.json"
+            path.write_text(json.dumps(summary))
+            with patch.object(tech_status, "PATH", path):
+                sid, _ = self.sign_in(OWNER)
+                self.assertIn('⚠️ Teknis: 1 hal perlu dicek', self.page(sid, "/"))
+                self.assertIn('href="/teknis"', self.page(sid, "/menu"))
+                body = self.page(sid, "/teknis")
+                self.assertIn("🛠️ Teknis", body)
+                self.assertIn("<td>🔴</td><td>Disk</td><td>90% terpakai</td>", body)
+                self.assertIn("Lengkap (terakhir 0041)", body)
+                self.assertIn("&lt;b&gt;minta&lt;/b&gt;", body)
+                self.assertNotIn("<form method=\"post\" action=\"/teknis", body)
+                for role in (ADMIN, WORKER):
+                    other, _ = self.sign_in(role)
+                    self.assertNotIn('href="/teknis"', self.page(other, "/"))
+                    self.assertEqual(self.call("GET", "/teknis", cookie=other).status, 404)
+            with patch.object(tech_status, "PATH", Path(tmp) / "missing.json"):
+                sid, _ = self.sign_in(OWNER)
+                self.assertIn("Ringkasan teknis belum ada", self.page(sid, "/teknis"))
+                self.assertNotIn("⚠️ Teknis", self.page(sid, "/"))
 
     def test_the_page_reloads_itself_while_the_bot_works(self):
         sid, _ = self.sign_in(OWNER)

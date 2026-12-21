@@ -386,6 +386,18 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - 🏠 Ringkasan (Owner): satu baris "AIOS xx% selesai (target 90%)", bisa
   diklik ke Peta AIOS.
 
+## 🛠️ Teknis (CTO CT1, 2026-12-21)
+
+- Menu Akun → **🛠️ Teknis** (hanya Owner, hanya untuk dilihat): lampu
+  🟢🟡🔴 per bagian (pemeriksaan otomatis, bot, database, AI baca foto, hapus
+  latar, backup malam, uji pemulihan, disk, memori, server, versi kode,
+  migrasi, hak akses, kesalahan bot 24 jam, fitur) dan daftar **Saran**.
+- Isinya dibaca dari ringkasan yang ditulis pemeriksaan otomatis setiap 10
+  menit (`docs/operations/monitoring.md`); tidak ada tombol yang mengubah
+  server.
+- 🏠 Ringkasan (Owner): baris "⚠️ Teknis: n hal perlu dicek" hanya muncul bila
+  ada lampu merah.
+
 ## Isian 👛 Dompet (2026-12-20)
 
 - Mengikuti permintaan Owner untuk Utang ("lebih enak dibuat tabel jadi

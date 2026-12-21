@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import tempfile
@@ -48,6 +49,7 @@ class RestoreTestScriptTests(unittest.TestCase):
             AIOS_BACKUP_POSTGRES_ENV=str(postgres_env),
             AIOS_BACKUP_DOCKER=str(docker),
             AIOS_RESTORE_TEST_WAIT="0",
+            AIOS_STATUS_DIR=str(self.tmp / "status"),
             FAKE_DOCKER_LOG=str(self.log),
         )
         made = subprocess.run(["bash", str(BACKUP)], env=self.env, capture_output=True, text=True, timeout=60)
@@ -70,12 +72,16 @@ class RestoreTestScriptTests(unittest.TestCase):
         calls = self.log.read_text()
         self.assertIn("--network none", calls)
         self.assertTrue(calls.rstrip().endswith("rm -f aios-restore-test"))
+        record = json.loads((self.tmp / "status/pemulihan.json").read_text())
+        self.assertTrue(record["same"])
+        self.assertIn("TERCATAT", result.stdout)
 
     def test_a_difference_is_listed(self):
         result = self.run_script(FAKE_RESTORED="customers=1 products=5")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("BEDA", result.stdout)
         self.assertIn("customers=1", result.stdout)
+        self.assertFalse(json.loads((self.tmp / "status/pemulihan.json").read_text())["same"])
 
     def test_a_damaged_backup_stops_before_restoring(self):
         [backup] = [p for p in (self.tmp / "backups").iterdir() if not p.name.startswith(".")]
