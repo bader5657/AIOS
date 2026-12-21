@@ -1,7 +1,8 @@
 # Baca Word dan Excel (Masukan I4) dan 📚 Pengetahuan (Otak O11)
 
 Status: **DK1–DK2 terpasang 2026-12-21** (PR #552; active, `Knowledge: enabled (local AI)`,
-PASANG OK); DK2-b terpasang (PR #553); DK2-c menunggu dipasang. Owner
+PASANG OK); DK2-b (PR #553) dan DK2-c (PR #554) terpasang; **uji Owner lulus**: "ringkas P-1"
+menampilkan ringkasan dengan sumber P-1. **DK1–DK2 selesai**; DK3 berikutnya. Owner
 memilih "Baca Word/Excel" sesudah CTO selesai.
 
 ## Keputusan Owner (2026-12-21)
@@ -65,10 +66,10 @@ memilih "Baca Word/Excel" sesudah CTO selesai.
 
 | Kode | Isi | Status |
 |---|---|---|
-| DK1 | Terima dan baca Word/Excel/CSV/teks (web dan Telegram) | terpasang 2026-12-21 |
-| DK2 | 📚 Pengetahuan, `tanya:` dengan AI lokal dan sumber | terpasang 2026-12-21; uji Owner: AI tidak bisa membaca |
+| DK1 | Terima dan baca Word/Excel/CSV/teks (web dan Telegram) | selesai 2026-12-21 |
+| DK2 | 📚 Pengetahuan, `tanya:` dengan AI lokal dan sumber | selesai 2026-12-21 (uji Owner lulus sesudah DK2-b dan DK2-c) |
 | DK2-b | Pertanyaan tentang seluruh berkas dan `P-n` membaca berkas dari awal; Word dengan isian formulir; pesan PDF hasil scan | terpasang 2026-12-21 (PR #553) |
-| DK2-c | `tanya` tanpa titik dua dan `ringkas P-n` tidak lagi diambil Penasihat usaha | dibuat, menunggu dipasang |
+| DK2-c | `tanya` tanpa titik dua dan `ringkas P-n` tidak lagi diambil Penasihat usaha | terpasang 2026-12-21 (PR #554); uji lulus |
 | DK3 | Excel ke pencatatan: Produk, Pesanan/PO, Mutasi bank (pratinjau, ✅ Simpan) | berikutnya |
 | DK4 | Ringkasan isi Word oleh AI lokal | usulan |
 
