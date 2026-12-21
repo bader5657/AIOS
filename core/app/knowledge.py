@@ -38,6 +38,8 @@ isi isinya utama berkas dokumen file ringkas ringkasan ringkaslah rangkum rangku
 penting bahas membahas dibahas kesimpulan simpulkan simpulan terakhir baru terbaru tadi barusan
 """.split())
 NAMED = re.compile(r"\bp-?(?P<number>[0-9]{1,6})\b", re.IGNORECASE)
+# "ringkas P-1", "ringkasan p-2", "isi P-3": a summary of one file, without "tanya:".
+SUMMARY = re.compile(r"(?:ringkas(?:an|kan)?|rangkum(?:an|kan)?|isi|inti)\s+p-?[0-9]{1,6}", re.IGNORECASE)
 
 LIST = re.compile(r"pengetahuan", re.IGNORECASE)
 SHOW = re.compile(r"pengetahuan\s+p-?(?P<number>[0-9]{1,6})", re.IGNORECASE)
@@ -71,9 +73,19 @@ def command_kind(text):
     if found:
         return ("hide", int(found.group("number")))
     found = ASK.fullmatch(text)
-    if found and (text.lower().startswith("tanya:") or text.lower().startswith("tanya pengetahuan")):
+    if found and (re.match(r"tanya\s*[:,]|tanya\s+pengetahuan\b", text, re.IGNORECASE)
+                  or (re.match(r"tanya\s", text, re.IGNORECASE) and _about_files(found.group("question")))):
         return ("ask", " ".join(found.group("question").split())[:500])
+    if SUMMARY.fullmatch(text):
+        return ("ask", " ".join(text.split())[:500])
     return None
+
+
+def _about_files(question):
+    """A question without the colon that is still about the files: it names one (P-n) or starts with
+    isi / ringkas / inti ... (so "tanya ringkas P-1" is not taken by the Penasihat usaha)."""
+    words = re.findall(r"[0-9a-zà-ÿ]+", (question or "").lower())
+    return NAMED.search(question or "") is not None or (bool(words) and words[0] in WHOLE)
 
 
 def is_save(caption):
