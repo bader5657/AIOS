@@ -67,7 +67,8 @@ INSTRUCTIONS = (
     "Kamu penulis konten promosi untuk usaha kecil di Indonesia yang membuat dan menjual kardus, kotak, dan "
     "kemasan. Pembeli yang dituju: semua (pabrik dan pengrajin, toko, reseller, pembeli eceran). Tulis dalam "
     "bahasa Indonesia, gaya {style}, untuk {channel}. Pakai hanya FAKTA di bawah; jangan mengarang ukuran, bahan, "
-    "atau keunggulan yang tidak disebut. JANGAN menulis harga, angka rupiah, diskon dalam rupiah, nomor telepon, "
+    "atau keunggulan yang tidak disebut. Sebut produk seperti di FAKTA (kardus dan ukurannya); JANGAN menulis "
+    "nama produk lain, kode, atau merek. JANGAN menulis harga, angka rupiah, diskon dalam rupiah, nomor telepon, "
     "nomor rekening, alamat, atau tautan; ajakan cukup \"pesan lewat DM\" atau \"hubungi kami\". Jangan "
     "menjanjikan hal yang tidak pasti.\n"
     "Isi JSON:\n"
@@ -80,6 +81,8 @@ INSTRUCTIONS = (
 SCRIPT = ("naskah video singkat 15 sampai 45 detik, adegan per adegan (apa yang direkam dan teks/suara di tiap "
           "adegan)")
 NO_SCRIPT = "teks kosong"
+# Owner 2026-12-21: "untuk YouTube buat YouTube short saja": a vertical short video, like TikTok.
+SHORTS = "YouTube Shorts (video tegak pendek)"
 
 
 def _key(text):
@@ -116,18 +119,25 @@ def command_kind(text):
     return None
 
 
-def _clean(text, limit=MAX_PART):
-    """The text without lines that show a price, a phone number or an account."""
+def _hides(line, hidden):
+    plain = " ".join(line.split()).casefold()
+    return any(name and name in plain for name in hidden)
+
+
+def _clean(text, limit=MAX_PART, hidden=()):
+    """The text without lines that show a price, a phone number, an account or a hidden name."""
     kept = [line for line in str(text or "").replace("\r", "").split("\n")
-            if not PRICE.search(line) and not CONTACT.search(line)]
+            if not PRICE.search(line) and not CONTACT.search(line) and not _hides(line, hidden)]
     return "\n".join(kept).strip()[:limit]
 
 
-def _tags(tags):
+def _tags(tags, hidden=()):
     found = []
+    squeezed = {re.sub(r"[^0-9a-z]", "", name) for name in hidden} - {""}
     for tag in tags if isinstance(tags, list) else []:
         tag = "#" + re.sub(r"[^0-9A-Za-z_]", "", str(tag).lstrip("#"))
-        if len(tag) > 1 and tag.casefold() not in {item.casefold() for item in found} and not PRICE.search(tag):
+        if len(tag) > 1 and tag.casefold() not in {item.casefold() for item in found} and not PRICE.search(tag) \
+                and not any(name in tag.casefold() for name in squeezed):
             found.append(tag[:40])
     return found[:MAX_TAGS]
 
@@ -147,29 +157,39 @@ def shown(row):
     return heading(row) + "\n\n" + row["draft"] + used
 
 
+IMAGE_BUTTON = "🖼️ Buat gambar"  # AS2 (docs/business/aset_digital.md), answered by core.app.product_images
+
+
 def _buttons(row):
-    """The button that marks a draft used (KT3); none once it is."""
-    return () if row.get("used_at") else ((USE_BUTTON, f"kt:p:{row['number']}"),)
+    """✅ Tandai sudah dipakai (KT3) until it is; 🖼️ Buat gambar from the draft's product (AS2)."""
+    image = (IMAGE_BUTTON, f"gb:d:{row['number']}")
+    return (image,) if row.get("used_at") else ((USE_BUTTON, f"kt:p:{row['number']}"), image)
 
 
-def draft_text(channel, answer):
+def public_name(size):
+    """How content calls a product (Owner 2026-12-21: "cukup kardus + ukuran")."""
+    return f"kardus ukuran {size}" if size else "kardus"
+
+
+def draft_text(channel, answer, hidden=()):
     """The draft body as it is kept (without its heading); None when the AI gave nothing usable."""
-    short, long = _clean(answer.get("pendek")), _clean(answer.get("panjang"))
+    hidden = tuple(" ".join(str(name).split()).casefold() for name in hidden if name and len(str(name).strip()) >= 4)
+    short, long = _clean(answer.get("pendek"), hidden=hidden), _clean(answer.get("panjang"), hidden=hidden)
     if not short and not long:
         return None
     video = CHANNEL_KEYS[channel] in VIDEO
     parts = []
-    title = _clean(answer.get("judul"), 150)
+    title = _clean(answer.get("judul"), 150, hidden)
     if video and title:
         parts.append(f"🎯 Judul:\n{title}")
     if short:
         parts.append(f"1️⃣ Teks pendek:\n{short}")
     if long:
         parts.append(f"2️⃣ Teks panjang:\n{long}")
-    tags = _tags(answer.get("tagar"))
+    tags = _tags(answer.get("tagar"), hidden)
     if tags:
         parts.append("#️⃣ Tagar:\n" + " ".join(tags))
-    script = _clean(answer.get("naskah"))
+    script = _clean(answer.get("naskah"), hidden=hidden)
     if video and script:
         parts.append(f"🎬 Naskah video:\n{script}")
     parts.append(FOOTER)
@@ -177,11 +197,11 @@ def draft_text(channel, answer):
 
 
 def facts(product, ready):
-    """The only facts the AI reads: never a price, a stock figure or a money record."""
-    name, size = product[1], product[2]
-    lines = [f"- Nama produk: {name}"]
-    if size:
-        lines.append(f"- Ukuran: {size}")
+    """The only facts the AI reads: never a price, a stock figure or a money record. Never the product's own
+    name either (Owner 2026-12-21: "untuk nama jangan di pakai di konten manapun karena tidak umum"): the
+    product is "kardus" with its size."""
+    size = product[2]
+    lines = [f"- Produk: {public_name(size)}"]
     if ready is True:
         lines.append("- Stok: ready (siap kirim)")
     return "\n".join(lines)
@@ -277,7 +297,7 @@ class ContentMaker:
         ready = quantity is not None and quantity > 0
         video = CHANNEL_KEYS[channel] in VIDEO
         instructions = owner_directives.block("konten") + INSTRUCTIONS.format(
-            style=style, channel=channel, script=SCRIPT if video else NO_SCRIPT)
+            style=style, channel=SHORTS if channel == "YouTube" else channel, script=SCRIPT if video else NO_SCRIPT)
         request = facts(product, ready) + (f"\n- Catatan Owner: {note}" if note else "")
         for writer, model in self._models:
             try:
@@ -285,7 +305,7 @@ class ContentMaker:
             except Exception as error:
                 print(f"Content: {writer} unavailable ({type(error).__name__})", flush=True)
                 continue
-            body = draft_text(channel, answer) if isinstance(answer, dict) else None
+            body = draft_text(channel, answer, (product[1],)) if isinstance(answer, dict) else None
             if body is None:
                 continue
             row = {"product_name": product[1], "channel": CHANNEL_KEYS[channel], "style": style, "draft": body,

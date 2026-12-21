@@ -39,7 +39,7 @@ PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")  # aksi, kirim, 
 FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
 CHAT = "chat"
 RECORD_KEYS = ("produksi", "beli_jadi")
-FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk", "utang", "dompet", "konten")  # Rencana W3: isian berkolom.
+FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk", "utang", "dompet", "konten", "gambar")  # Rencana W3: isian berkolom.
 MONEY_LABELS = {"keluar": "Uang keluar", "masuk": "Uang masuk", "pindah": "Pindah dompet"}
 UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
 # Kinds of upload the readers take, by their first bytes (the browser's own type is not trusted).
@@ -49,7 +49,7 @@ CAPTIONS = ("catat barang masuk", "catat po", "baca nota", "jual langsung", "buk
             "pengeluaran", "impor bank", "baca produk")
 PAGE_CAPTIONS = {"barang_masuk": "catat barang masuk", "po": "catat po", "pesanan": "baca nota",
                  "bayar": "bukti transfer", "uang": "impor bank", "produk": "baca produk",
-                 "foto_produk": "baca produk"}
+                 "foto_produk": "baca produk", "gambar": "gambar "}
 BAD_UPLOAD = "Berkas tidak bisa dibaca: kirim foto JPG atau PNG, atau PDF, paling besar 20 MB."
 UNREAD_UPLOAD = ("Berkas diterima tetapi tidak ada yang membacanya. Isi keterangan, mis. catat barang masuk, "
                  "baca nota, bukti transfer, impor bank, atau baca produk.")
@@ -86,6 +86,7 @@ RELOAD_SECONDS = 5
 WAITING = "⏳ Bot sedang bekerja. Halaman ini dimuat ulang sendiri setiap 5 detik sampai hasilnya muncul."
 
 STYLE = """
+img.gambar{display:block;max-width:100%;max-height:420px;margin:.5em 0;border:1px solid #ccd}
 *{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
 background:#f3f5f8;color:#1c2430}a{color:#1f4f8a;text-decoration:none}a:hover{text-decoration:underline}
 .app{display:flex;min-height:100vh}.side{width:250px;flex:none;background:#172a45;color:#d9e2ef;padding:14px 10px;
@@ -417,6 +418,13 @@ class WebServer:
                 await self._record(session, key, page, form)
             elif action == "catat" and key in FORM_KEYS and self.data is not None:
                 await self._entry(session, key, page, form)
+            elif action == "unggah" and key == "gambar" and value(form, "produk") and self.data is not None:
+                # AS1: the 🖼️ Gambar form; its fields become the photo's caption, as in the chat.
+                caption, missing = self.data.form_text("gambar", lambda name: value(form, name))
+                if missing:
+                    page.add("bot", missing)
+                else:
+                    await self._upload(session, page, files.get("berkas"), caption)
             elif action == "unggah":
                 await self._upload(session, page, files.get("berkas"), value(form, "keterangan").strip()[:MAX_TEXT])
             elif action == "bersih":
@@ -994,6 +1002,25 @@ class WebServer:
                     + '<input id="tanggal" name="tanggal" type="date"></div>' + end
                     + '<p class="cat">Agar pembayaran pesanan masuk ke dompet ini, ketik sesudahnya: dompet tunai '
                       '&lt;nama&gt; atau dompet transfer &lt;nama&gt;.</p>')
+        if key == "gambar":
+            if session.role not in ("owner", "admin"):
+                return '<p class="cat">Hanya Owner dan Admin yang membuat gambar produk.</p>'
+            if not options["products"]:
+                return '<p class="cat">Belum ada produk. Tambah dulu di 🏷️ Produk.</p>'
+            return (f'<form method="post" action="/m/{key}/unggah" enctype="multipart/form-data">'
+                    f'{_hidden("c", session.csrf)}<div class="kolom">'
+                    + label("berkas", "Foto produk (JPG/PNG, paling besar 20 MB)")
+                    + '<input id="berkas" type="file" name="berkas" accept="image/jpeg,image/png" required></div>'
+                    + label("produk", "Produk") + choose("produk", [(n, n) for n in options["products"]])
+                    + label("gaya", "Gaya") + choose("gaya", (("label", "Label: foto penuh, pita biru tua di bawah"),
+                                                              ("bingkai", "Bingkai: kartu putih berbingkai biru tua"),
+                                                              ("polos", "Polos: foto saja, tanpa tulisan")))
+                    + label("tulisan", "Tulisan tambahan (boleh kosong, mis. promo akhir tahun)")
+                    + '<input id="tulisan" name="tulisan" maxlength="60"></div>' + end
+                    + '<p class="cat">Dibuat dua ukuran sekaligus: persegi (Instagram/Facebook) dan tegak (Story, '
+                      'Reels, TikTok, YouTube Shorts). Tulisan di gambar: "Kardus ukuran …", "Ready stock" bila '
+                      'stok ada, dan tulisan tambahan. Tanpa harga dan tanpa nama produk. Diolah di server, foto '
+                      'tidak dikirim ke mana pun.</p>')
         if key == "konten":
             if session.role not in ("owner", "admin"):
                 return '<p class="cat">Hanya Owner dan Admin yang membuat konten.</p>'
@@ -1003,7 +1030,7 @@ class WebServer:
                     + label("tujuan", "Untuk") + choose("tujuan", (("instagram", "Instagram"),
                                                                    ("facebook", "Facebook"),
                                                                    ("tiktok", "TikTok (judul + naskah video)"),
-                                                                   ("youtube", "YouTube (judul + naskah video)")))
+                                                                   ("youtube", "YouTube Shorts (judul + naskah video)")))
                     + label("gaya", "Gaya") + choose("gaya", (("santai", "Santai"), ("resmi", "Resmi")))
                     + label("catatan", "Catatan (boleh kosong, mis. promo akhir tahun, untuk reseller)")
                     + '<input id="catatan" name="catatan" maxlength="300"></div>' + end
@@ -1081,6 +1108,8 @@ class WebServer:
             text = _e(entry["text"])
             if entry["file"] is not None:
                 file_id, filename = entry["file"]
+                if filename.lower().endswith(".jpg"):  # AS1: a made picture is shown as well
+                    text += f'\n<img class="gambar" src="/berkas/{key}/{file_id}" alt="{_e(filename)}">'
                 text += f'\n<a href="/berkas/{key}/{file_id}">⬇️ Unduh {_e(filename)}</a>'
             rows = "".join('<div class="row">' + "".join(
                 self._button(session, f"/m/{key}/tekan", label, (("m", entry["id"]), ("d", data)), "kecil")
@@ -1302,7 +1331,8 @@ class WebServer:
             return Response(404, _document(TITLE, '<div class="tengah">Berkas sudah tidak ada. '
                                                   '<a href="/">Kembali</a></div>'))
         filename, data = found
-        kind = ("application/pdf" if filename.lower().endswith(".pdf")
+        kind = ("application/pdf" if filename.lower().endswith(".pdf") else "image/jpeg"
+                if filename.lower().endswith(".jpg")
                 else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 if filename.lower().endswith(".xlsx") else "application/octet-stream")
         return Response(200, data, kind, (("Content-Disposition", f"attachment; filename*=UTF-8''{quote(filename)}"),))

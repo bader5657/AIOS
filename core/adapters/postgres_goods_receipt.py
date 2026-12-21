@@ -220,6 +220,11 @@ class PostgresGoodsReceiptTransactions:
                                  WHERE a.attrelid = to_regclass('advice_reports') AND a.attnum > 0
                                    AND NOT a.attisdropped AND a.attname <> 'sent_at'
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      -- Gambar produk (0040): rows are added once, never rewritten or removed.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('product_images'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('product_images'),
+                                                           'UPDATE'), FALSE)
                       -- Pembuat Konten (0039): drafts are added once; only the moment used is filled in.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('content_drafts'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
@@ -2140,6 +2145,43 @@ class _Transaction:
         self.connection.execute(
             """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
                WHERE entry_id = %s AND cancelled_at IS NULL""", (actor_reference, entry_id))
+
+    # Gambar produk (rencana AS, migration 0040, docs/business/aset_digital.md).
+
+    def images_ready(self):
+        """Whether migration 0040 (gambar produk) is applied."""
+        return self.connection.execute("SELECT to_regclass('product_images') IS NOT NULL").fetchone()[0]
+
+    _IMAGES = """SELECT number, product_id, product_name, style, words, original_path, square_path, tall_path,
+                        draft_number, created_at FROM product_images"""
+
+    def product_images(self, limit=200):
+        """The newest made pictures: dicts of number, product_id, product_name, style, words, original_path,
+        square_path, tall_path, draft_number, created_at."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(self._IMAGES + " ORDER BY number DESC LIMIT %s", (limit,)).fetchall()
+
+    def product_image(self, number):
+        """One made picture by its number (dict as in product_images), or None."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(self._IMAGES + " WHERE number = %s", (number,)).fetchone()
+
+    def latest_product_photo(self, product_id):
+        """The newest original photo path of a product, or None (AS2: a picture from a draft)."""
+        found = self.connection.execute(
+            "SELECT original_path FROM product_images WHERE product_id = %s ORDER BY number DESC LIMIT 1",
+            (product_id,)).fetchone()
+        return found[0] if found else None
+
+    def add_product_image(self, product_id, product_name, style, words, original_path, square_path, tall_path,
+                          draft_number, actor_reference):
+        """Keep a made picture; its number."""
+        return self.connection.execute(
+            """INSERT INTO product_images (product_id, product_name, style, words, original_path, square_path,
+                                           tall_path, draft_number, created_at, created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING number""",
+            (product_id, product_name[:80], style, words, original_path, square_path, tall_path, draft_number,
+             actor_reference)).fetchone()[0]
 
     # Pembuat Konten (rencana KT, migration 0039, docs/business/pembuat_konten.md).
 

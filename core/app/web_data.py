@@ -14,7 +14,7 @@ from core.app.goods_receipt_form import quantity_text, rupiah
 from core.app.product_stock import TITLES, _kodi, form_names, pieces_text
 
 CONTENT_ROWS = 200  # KT3: the newest drafts on the web page
-TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier", "utang", "konten")
+TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier", "utang", "konten", "gambar")
 KINDS = {"produksi": "PRODUCTION", "beli_jadi": "PURCHASE"}
 # Rencana W3: the ➕ Tambah of these pages is a form with columns; what it sends is the chat's own text.
 FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk")
@@ -405,6 +405,8 @@ class WebData:
                 return {} if tx.sales_ready() else None
             if key == "dompet":  # a new wallet (Owner only; the bot checks it again)
                 return {} if tx.finance_ready() else None
+            if key == "gambar":  # AS1: product names only, never prices
+                return {"products": [row[1] for row in tx.products()]} if tx.images_ready() else None
             if key == "konten":  # KT1: product names only, never prices
                 return {"products": [row[1] for row in tx.products()]} if tx.content_ready() else None
             if key == "utang":  # K6, Owner only (the page is closed to others)
@@ -486,6 +488,12 @@ class WebData:
             day = _day(one("tanggal"))
             return (f"buat dompet {one('nama')} {one('jenis')} {one('saldo') or '0'}"
                     + (f" tgl {day}" if day else "")), None
+        if key == "gambar":
+            if not one("produk"):
+                return None, "Pilih produk."
+            words = " ".join((field("tulisan") or "").split())[:60]
+            return (f"gambar {one('produk')} {one('gaya') if one('gaya') in ('polos', 'bingkai', 'label') else 'label'}"
+                    + (f" tulisan: {words}" if words else "")), None
         if key == "konten":
             if not one("produk") or one("tujuan") not in ("instagram", "facebook", "tiktok", "youtube"):
                 return None, "Pilih produk dan tujuannya."
@@ -588,6 +596,17 @@ class WebData:
             return Table("Pelanggan", (), [], note=NOT_READY)
         rows = [(name, city) for _, name, city in tx.customers()]
         return Table("Pelanggan", ("Nama", "Kota"), rows, sheet=(("Nama", "Kota"), rows))
+
+    @staticmethod
+    def _gambar(tx):
+        """AS3: the pictures made, newest first; `gambar G-3` sends one again."""
+        if not tx.images_ready():
+            return Table("Gambar produk", (), [], note="Gambar produk belum dipasang di server (migrasi 0040).")
+        rows = [(f"G-{row['number']}", f"{row['created_at']:%d-%m-%Y}", row["product_name"], row["style"],
+                 row["words"] or "", f"D-{row['draft_number']}" if row.get("draft_number") else "")
+                for row in tx.product_images(CONTENT_ROWS)]
+        return Table("Gambar produk", ("No", "Tanggal", "Produk", "Gaya", "Tulisan", "Dari draf"), rows,
+                     note="Unduh lagi: ketik gambar G-3 (nomornya) di kotak bawah. Buat baru: ➕ Tambah.")
 
     @staticmethod
     def _konten(tx):

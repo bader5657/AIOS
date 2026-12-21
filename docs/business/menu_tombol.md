@@ -112,6 +112,7 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 | 🏷️ Produk | Produk dan resep | ada | ada (M1b-2: pilih, form terisi) | ada (M1b-2, tombol) |
 | 🏷️ Produk | Biaya per hari (HPP) | ada | ada | ada (M1b-2, tombol) |
 | 🏷️ Produk | 📣 Konten (KT1, Owner dan Admin) | cara buat konten (di web: isian) | tidak ditampilkan | tidak ditampilkan |
+| 🏷️ Produk | 🖼️ Gambar (AS1, Owner dan Admin) | cara buat gambar (di web: isian dengan foto) | tidak ditampilkan | tidak ditampilkan |
 | 🛒 Pembelian | Barang masuk | ada | koreksi (ada) | ada (batal) |
 | 🛒 Pembelian | PO | ada | koreksi (ada) | ada (batal po) |
 | 🛒 Pembelian | Supplier | dari surat jalan (ada) | ganti nama (M1b-3, tombol) | gabung ke supplier lain (M1b-3, tombol) |
@@ -379,6 +380,15 @@ Ubah dan Hapus tidak ditampilkan: draf disimpan sebagai riwayat. Ditaruh di
 🏷️ Produk supaya menu utama tetap enam tombol. Rincian di `pembuat_konten.md`.
 KT3 (2026-12-21): di bawah setiap draf ada tombol **✅ Tandai sudah dipakai**
 (data tombol `kt:p:<nomor>`); ketik `pakai konten D-3` atau `cari konten <kata>`.
+
+### AS1–AS3: 🖼️ Gambar (2026-12-21)
+
+Menu 🏷️ Produk mendapat **🖼️ Gambar** (Owner dan Admin): 📋 Lihat menjalankan
+`gambar` (gambar terbaru); ➕ Tambah menjelaskan cara mengirim foto dengan
+keterangan `gambar <produk> [polos|bingkai|label] [tulisan: ...]` (di web:
+isian dengan unggah foto). Ubah dan Hapus tidak ditampilkan: gambar disimpan
+sebagai riwayat. Di bawah setiap draf 📣 Konten ada tombol **🖼️ Buat gambar**
+(data tombol `gb:d:<nomor draf>`). Rincian di `aset_digital.md`.
 
 ### K6: 🏦 Utang (2026-12-20)
 

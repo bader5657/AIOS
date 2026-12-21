@@ -8,6 +8,13 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
+- Digital Asset Generator AS1–AS3 (`docs/business/aset_digital.md`, migration 0040, grants
+  `scripts/admin/product_images_runtime_role.sql`; to be installed): web 🏷️ Produk → 🖼️ Gambar and
+  `gambar <produk> [polos|bingkai|label] [tulisan: …]` with a product photo make a square (1080×1080) and a tall
+  (1080×1920, Story/Reels/TikTok/YouTube Shorts) picture in white and dark blue on this server (Pillow, no AI);
+  words from AIOS data ("Kardus ukuran …", "Ready stock"), never a price or the product name; the original
+  photo kept first; 🖼️ Buat gambar under each content draft; `gambar` lists, `gambar G-n` sends again. Content
+  drafts no longer name the product (Owner: "cukup kardus + ukuran") and YouTube means Shorts
 - Pembuat Konten KT3: web 📣 Konten lists the drafts as a searchable table with Excel; a ✅ Tandai sudah dipakai
   button under each draft (`pakai konten D-n`), `cari konten <kata>`; Monday ideas skip products posted in the
   last 14 days; no migration

@@ -54,6 +54,11 @@ from core.adapters.telegram.stock_count import (
 from core.adapters.telegram.stock_minimums import configured_stock_minimums, handle_stock_minimums
 from core.adapters.telegram.finance import configured_finance, handle_finance, handle_finance_callback
 from core.adapters.telegram.content import configured_content, handle_content, handle_content_callback
+from core.adapters.telegram.product_images import (
+    configured_product_images,
+    handle_product_images,
+    handle_product_images_callback,
+)
 from core.adapters.telegram.monthly_advice import configured_monthly_advice, handle_monthly_advice, monthly_rounds
 from core.adapters.telegram.finance_import import (
     configured_finance_import,
@@ -164,6 +169,9 @@ async def route_business(update, context):
         return True
     # Pembuat Konten (KT1): buat konten ... untuk ..., konten, konten D-n.
     if await handle_content(update, getattr(context, "bot_data", {}).get("content")):
+        return True
+    # Gambar produk (AS1–AS3): a photo captioned gambar <produk>, gambar, gambar G-n.
+    if await handle_product_images(update, getattr(context, "bot_data", {}).get("product_images")):
         return True
     # Before goods receipt: a bare "supplier" line would read as a form label.
     if await handle_suppliers(update, getattr(context, "bot_data", {}).get("suppliers")):
@@ -349,6 +357,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await handle_content_callback(update, getattr(context, "bot_data", {}).get("content")):
         return
+    if await handle_product_images_callback(update, getattr(context, "bot_data", {}).get("product_images")):
+        return
     if await handle_suppliers_callback(update, getattr(context, "bot_data", {}).get("suppliers")):
         return
     if await handle_sales_callback(update, getattr(context, "bot_data", {}).get("sales")):
@@ -477,6 +487,7 @@ def main():
     app.bot_data["finance_import"] = configured_finance_import()
     app.bot_data["monthly_advice"] = configured_monthly_advice()
     app.bot_data["content"] = configured_content()
+    app.bot_data["product_images"] = configured_product_images()
     app.bot_data["material_usage"] = configured_material_usage()
     app.bot_data["goods_export"] = configured_goods_export()
     app.bot_data["price_history"] = configured_price_history()
@@ -573,6 +584,8 @@ def main():
     content = app.bot_data["content"]
     print("Content maker: " + ("DISABLED" if content is None
                                else f"enabled ({', '.join(content.writers) or 'no AI'})"), flush=True)
+    print("Product images: " + ("enabled" if app.bot_data["product_images"] is not None else "DISABLED"),
+          flush=True)
     print("Choice memory: " + ("enabled" if app.bot_data["choice_memory"] is not None else "DISABLED"), flush=True)
     print("Admin brain: " + ("enabled" if app.bot_data["admin_brain"] is not None else "DISABLED"), flush=True)
     print("Specialist router: " + ("enabled (Owner and Admin)" if app.bot_data["specialist_router"] is not None

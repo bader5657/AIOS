@@ -574,6 +574,30 @@ class WebTablesTests(Base, unittest.TestCase):
                                               "gaya": "resmi", "catatan": "promo%20akhir%20tahun"}, sid)
         self.assertEqual(self.typed[-1], "buat konten Produk Uji A untuk instagram resmi catatan: promo akhir tahun")
 
+    def test_the_picture_form_sends_the_photo_with_the_chats_caption(self):
+        from types import SimpleNamespace
+        from core.app.web_data import WebData as Data
+        sid, csrf = self.sign_in(OWNER)
+        self.server.data = SimpleNamespace(table=lambda key: None, role=lambda user_id: "owner",
+                                           form_text=Data.form_text,
+                                           form_options=lambda key: {"products": ["Produk Uji A"]})
+        form = self.page(sid, "/m/gambar?isi=1")
+        for part in ('action="/m/gambar/unggah"', 'enctype="multipart/form-data"', '<option value="Produk Uji A">',
+                     '<option value="bingkai">', 'name="tulisan"', "YouTube Shorts"):
+            self.assertIn(part, form)
+        boundary = "batasuji"
+        jpeg = b"\xff\xd8\xff\xe0" + b"0" * 100
+        fields = {"c": csrf, "produk": "Produk Uji A", "gaya": "bingkai", "tulisan": "promo akhir tahun"}
+        parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{text}\r\n'.encode()
+                 for name, text in fields.items()]
+        parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="berkas"; filename="foto.jpg"\r\n'
+                      f'Content-Type: image/jpeg\r\n\r\n').encode() + jpeg + b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode())
+        headers = {"cookie": f"{COOKIE}={sid}", "content-type": f"multipart/form-data; boundary={boundary}"}
+        answer = asyncio.run(self.server.respond("POST", "/m/gambar/unggah", headers, b"".join(parts)))
+        self.assertEqual(answer.status, 303)
+        self.assertEqual(self.uploads[-1][:2], ("gambar Produk Uji A bingkai tulisan: promo akhir tahun", "photo"))
+
     def test_column_forms_send_the_chats_own_text(self):
         sid, csrf = self.sign_in(OWNER)
         self.assertIn('href="/m/pesanan?isi=1"', self.page(sid, "/m/pesanan"))
