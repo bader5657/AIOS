@@ -8,7 +8,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
-- CTO CT1–CT3 (`docs/business/cto.md`, `docs/operations/monitoring.md`; to be installed): the health check also
+- CTO CT1–CT3 (`docs/business/cto.md`, `docs/operations/monitoring.md`): the health check also
   writes a technical summary without secrets (`/opt/aios/data/status/teknis.json`: service, database, local AI,
   background model, backup, last restore test, disk, memory, uptime, reboot needed, code version, migrations and
   grants not yet applied, error counts and kinds from the bot log, features on/off, advice); web 🛠️ Teknis

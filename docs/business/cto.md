@@ -1,6 +1,6 @@
 # CTO (Staf Ahli Teknis)
 
-Status: **CT1–CT3 dibuat 2026-12-21**, menunggu dipasang. Owner 2026-12-21:
+Status: **CT1–CT3 terpasang 2026-12-21** (PR #550; KODE OK, active, HEALTH OK); uji CT-c lulus (PASANG OK, halaman 🛠️ Teknis tampil). **CT1–CT3 selesai.** Owner 2026-12-21:
 "Setuju dibuat, laporan Senin 07.00". CT4 dan CT5 tetap usulan.
 Rincian teknis dan pemasangan: `docs/operations/monitoring.md`.
 Dasar: Owner memilih "CTO" sesudah prioritas jangka pendek Blueprint (1–4)
@@ -87,8 +87,8 @@ sesuai, layanan aktif, dan baris "enabled" saat bot mulai.
 
 | Kode | Isi | Status |
 |---|---|---|
-| CT1 | Halaman 🛠️ Teknis di web (baca-saja) | dibuat 2026-12-21, menunggu dipasang |
-| CT2 | Laporan teknis mingguan | dibuat 2026-12-21, menunggu dipasang |
-| CT3 | Cek sesudah pasang, satu perintah | dibuat 2026-12-21, menunggu dipasang |
+| CT1 | Halaman 🛠️ Teknis di web (baca-saja) | selesai 2026-12-21 |
+| CT2 | Laporan teknis mingguan | selesai 2026-12-21 |
+| CT3 | Cek sesudah pasang, satu perintah | selesai 2026-12-21 |
 | CT4 | Pembaruan keamanan server (laporan) | usulan |
 | CT5 | Tanya teknis lewat 💬 Ketik | usulan |
