@@ -152,6 +152,12 @@ dipilih di 📣 Konten. Tanpa AI dan tanpa angka. Tanpa migrasi (memakai tabel
   karena menyimpan tanda.
 - Tanpa migrasi (kolom `used_at` sudah ada di 0039); cukup pasang kode.
 
+### Hasil uji (2026-12-21)
+
+KT1-d lulus (draf muncul, tanpa harga), KT2 lulus (📣 Ide konten minggu ini
+muncul di rekap Senin), KT3-b lulus (tabel muncul, tombol ✅ jalan). KT1–KT3
+selesai.
+
 ### Pemasangan KT1
 
 Jalankan satu per satu sebagai `aiosadmin` di `aios-prod-01`, setelah PR digabung.

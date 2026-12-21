@@ -88,8 +88,8 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | W6 | Antarmuka | WhatsApp (bila dibutuhkan Owner) | nanti |
 | W7 | Antarmuka | API: pintu untuk program lain (bila benar-benar dibutuhkan) | nanti |
 | W8 | Antarmuka | Mobile app (setelah v1 100%) | nanti |
-| S1 | Staf ahli | Pembuat Konten (Content Production System) | berjalan |
-| S2 | Staf ahli | Digital Asset Generator | belum |
+| S1 | Staf ahli | Pembuat Konten (Content Production System) | selesai |
+| S2 | Staf ahli | Digital Asset Generator | berikutnya |
 | S3 | Staf ahli | Creative Agent | belum |
 | S4 | Staf ahli | CTO | belum |
 | L1 | Intelligence | Lapisan Intelligence (Roadmap; perlu evaluasi dan persetujuan Owner) | menunggu |
