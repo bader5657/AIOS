@@ -9,7 +9,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 Added (2026-12-16 to 2026-12-21)
 
 - Creative Agent CR1–CR3 (`docs/business/creative_agent.md`, migration 0041, grants
-  `scripts/admin/campaign_plans_runtime_role.sql`; to be installed): web 🏷️ Produk → 🎨 Kampanye and
+  `scripts/admin/campaign_plans_runtime_role.sql`): web 🏷️ Produk → 🎨 Kampanye and
   `buat kampanye [bulan ini|bulan depan|minggu ini|minggu depan] [catatan: …]`; code picks the products (as the
   Monday ideas) and the moments (twin dates, Harbolnas, year end, school year, Ramadan and Lebaran by estimate);
   the best Claude model (local AI as fallback) plans per week: product, channel, theme, opening line, visual
