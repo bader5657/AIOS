@@ -183,6 +183,15 @@ OBJECTS = {
         "u": info("Gambar tidak diubah: buat gambar baru dengan gaya atau tulisan lain."),
         "h": info("Gambar disimpan sebagai riwayat dan tidak dihapus."),
     }),
+    # Creative Agent CR1 (docs/business/creative_agent.md): plans; Owner and Admin.
+    "kampanye": ("🎨 Kampanye", {
+        "l": cmd("kampanye"),
+        "t": info("Ketik: buat kampanye [bulan ini, bulan depan, minggu ini, atau minggu depan] [catatan: ...], "
+                  "mis. buat kampanye bulan depan catatan: fokus pembeli toko online. Di web: 🏷️ Produk → "
+                  "🎨 Kampanye → ➕ Tambah. Di bawah rencana ada tombol 📣 (draf konten) dan 🖼️ (gambar)."),
+        "u": info("Rencana tidak diubah: buat rencana baru."),
+        "h": info("Rencana disimpan sebagai riwayat dan tidak dihapus."),
+    }),
     # 🛒 Pembelian
     "barang_masuk": ("🚚 Barang masuk", {
         "l": cmd("laporan pembelian"),
@@ -267,7 +276,7 @@ OBJECTS = {
 SECTIONS = {
     "stok": ("📦 Stok", "📦 Stok", ("bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian")),
     "jual": ("🧾 Penjualan", "🧾 Penjualan", ("pesanan", "bayar", "pelanggan", "laporan_jual")),
-    "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp", "konten", "gambar")),
+    "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp", "konten", "gambar", "kampanye")),
     "beli": ("🛒 Pembelian", "🛒 Pembelian", ("barang_masuk", "po", "supplier", "harga")),
     "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "uang", "utang", "saran")),
     "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("ingatan", "ekspor", "status")),
@@ -280,7 +289,9 @@ MAIN_ROWS = (("stok", "jual"), ("produk", "beli"), ("uang", "lain"))
 # where to go, so they are not shown. Their answers stay in OBJECTS, so an old button still answers, and
 # the typed commands are unchanged. Baca produk dari foto keeps Ubah and Hapus (Owner's choice).
 HIDDEN = frozenset([(key, action) for key in ("pemakaian", "laporan_jual", "harga", "ekspor", "status")
-                    for action in ("t", "u", "h")] + [("saran", "u"), ("saran", "h"), ("konten", "u"), ("konten", "h"), ("gambar", "u"), ("gambar", "h")])
+                    for action in ("t", "u", "h")] + [("saran", "u"), ("saran", "h"), ("konten", "u"), ("konten", "h"),
+                                                      ("gambar", "u"), ("gambar", "h"), ("kampanye", "u"),
+                                                      ("kampanye", "h")])
 
 
 def reply_keyboard():

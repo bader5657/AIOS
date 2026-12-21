@@ -220,6 +220,18 @@ class PostgresGoodsReceiptTransactions:
                                  WHERE a.attrelid = to_regclass('advice_reports') AND a.attnum > 0
                                    AND NOT a.attisdropped AND a.attname <> 'sent_at'
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
+                      -- Kampanye (0041): plans are added once; only an item's done_at is filled in.
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('campaign_plans'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR COALESCE(has_any_column_privilege(current_user, to_regclass('campaign_plans'),
+                                                           'UPDATE'), FALSE)
+                      OR COALESCE(has_table_privilege(current_user, to_regclass('campaign_items'),
+                                                      'UPDATE,DELETE,TRUNCATE'), FALSE)
+                      OR EXISTS (SELECT 1 FROM pg_attribute a
+                                 WHERE a.attrelid = to_regclass('campaign_items') AND a.attnum > 0
+                                   AND NOT a.attisdropped
+                                   AND a.attname NOT IN ('done_at', 'done_by_actor_reference')
+                                   AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       -- Gambar produk (0040): rows are added once, never rewritten or removed.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('product_images'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
@@ -2146,6 +2158,89 @@ class _Transaction:
             """UPDATE finance_entries SET cancelled_at = clock_timestamp(), cancelled_by_actor_reference = %s
                WHERE entry_id = %s AND cancelled_at IS NULL""", (actor_reference, entry_id))
 
+    # Kampanye (Creative Agent CR1, migration 0041, docs/business/creative_agent.md).
+
+    def campaign_ready(self):
+        """Whether migration 0041 (kampanye) is applied."""
+        return self.connection.execute("SELECT to_regclass('campaign_plans') IS NOT NULL").fetchone()[0]
+
+    def campaign_products(self, day):
+        """Every active product for a plan: dicts of product_id, name, size, stock, sold (30 days to `day`),
+        drafts, drafted_week, used_recently (as the Monday ideas, KT2)."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                """SELECT p.product_id, p.name, p.size, p.stock_qty AS stock, s.sold, d.drafts,
+                          COALESCE(d.last >= %(day)s::date - 6, FALSE) AS drafted_week,
+                          COALESCE(d.used >= %(day)s::date - 13, FALSE) AS used_recently
+                   FROM products p
+                   CROSS JOIN LATERAL (
+                       SELECT COALESCE(sum(l.quantity), 0) AS sold
+                       FROM sales_order_lines l JOIN sales_orders o ON o.order_id = l.order_id
+                       WHERE l.product_id = p.product_id AND o.cancelled_at IS NULL
+                         AND o.order_date > %(day)s::date - 30 AND o.order_date <= %(day)s::date) s
+                   CROSS JOIN LATERAL (
+                       SELECT count(*) AS drafts, max(c.created_at) AS last, max(c.used_at) AS used
+                       FROM content_drafts c WHERE c.product_id = p.product_id) d
+                   WHERE p.is_active ORDER BY lower(p.name)""", {"day": day}).fetchall()
+
+    def add_campaign_plan(self, scope, period_start, period_end, note, summary, written_by, items,
+                          actor_reference):
+        """Keep a plan and its items (dicts of position, week_start, product_id, product_name, channel, moment,
+        theme, hook, visual); the plan's number."""
+        number = self.connection.execute(
+            """INSERT INTO campaign_plans (scope, period_start, period_end, note, summary, written_by, created_at,
+                                           created_by_actor_reference)
+               VALUES (%s, %s, %s, %s, %s, %s, clock_timestamp(), %s) RETURNING number""",
+            (scope, period_start, period_end, note, summary, written_by, actor_reference)).fetchone()[0]
+        for item in items:
+            self.connection.execute(
+                """INSERT INTO campaign_items (plan_number, position, week_start, product_id, product_name, channel,
+                                               moment, theme, hook, visual)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (number, item["position"], item["week_start"], item["product_id"], item["product_name"][:80],
+                 item["channel"], item["moment"], item["theme"], item["hook"], item["visual"]))
+        return number
+
+    _PLANS = """SELECT number, scope, period_start, period_end, note, summary, written_by, created_at
+                FROM campaign_plans"""
+    _ITEMS = """SELECT plan_number, position, week_start, product_id, product_name, channel, moment, theme, hook,
+                       visual, done_at FROM campaign_items"""
+
+    def campaign_plans(self, limit=10):
+        """The newest plans: dicts of number, scope, period_start, period_end, note, summary, written_by,
+        created_at."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(self._PLANS + " ORDER BY number DESC LIMIT %s", (limit,)).fetchall()
+
+    def campaign_plan(self, number):
+        """One plan (dict as in campaign_plans) with "items" (dicts as in campaign_item), or None."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            plan = cursor.execute(self._PLANS + " WHERE number = %s", (number,)).fetchone()
+            if plan is not None:
+                plan["items"] = cursor.execute(self._ITEMS + " WHERE plan_number = %s ORDER BY position",
+                                               (number,)).fetchall()
+            return plan
+
+    def campaign_item(self, number, position):
+        """One item: dict of plan_number, position, week_start, product_id, product_name, channel, moment,
+        theme, hook, visual, done_at; or None."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(self._ITEMS + " WHERE plan_number = %s AND position = %s",
+                                  (number, position)).fetchone()
+
+    def campaign_items(self, limit=200):
+        """The items of the newest plans, newest plan first."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(self._ITEMS + " ORDER BY plan_number DESC, position LIMIT %s",
+                                  (limit,)).fetchall()
+
+    def mark_campaign_item(self, number, position, actor_reference):
+        """The item was turned into content; True when it was not marked before."""
+        return self.connection.execute(
+            "UPDATE campaign_items SET done_at = clock_timestamp(), done_by_actor_reference = %s "
+            "WHERE plan_number = %s AND position = %s AND done_at IS NULL",
+            (actor_reference, number, position)).rowcount == 1
+
     # Gambar produk (rencana AS, migration 0040, docs/business/aset_digital.md).
 
     def images_ready(self):
@@ -2189,8 +2284,8 @@ class _Transaction:
         """Whether migration 0039 (Pembuat Konten) is applied."""
         return self.connection.execute("SELECT to_regclass('content_drafts') IS NOT NULL").fetchone()[0]
 
-    _CONTENT = """SELECT number, product_name, channel, style, note, draft, written_by, created_at, used_at
-                  FROM content_drafts"""
+    _CONTENT = """SELECT number, product_id, product_name, channel, style, note, draft, written_by, created_at,
+                         used_at FROM content_drafts"""
 
     def content_drafts(self, limit=10):
         """The newest drafts: dicts of number, product_name, channel, style, note, draft, written_by,

@@ -39,7 +39,8 @@ PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")  # aksi, kirim, 
 FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
 CHAT = "chat"
 RECORD_KEYS = ("produksi", "beli_jadi")
-FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk", "utang", "dompet", "konten", "gambar")  # Rencana W3: isian berkolom.
+FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk", "utang", "dompet", "konten", "gambar",
+             "kampanye")  # Rencana W3: isian berkolom.
 MONEY_LABELS = {"keluar": "Uang keluar", "masuk": "Uang masuk", "pindah": "Pindah dompet"}
 UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
 # Kinds of upload the readers take, by their first bytes (the browser's own type is not trusted).
@@ -1023,6 +1024,18 @@ class WebServer:
                       'Reels, TikTok, YouTube Shorts). Tulisan di gambar: "Kardus ukuran …", "Ready stock" bila '
                       'stok ada, dan tulisan tambahan. Tanpa harga dan tanpa nama produk. Diolah di server, foto '
                       'tidak dikirim ke mana pun.</p>')
+        if key == "kampanye":
+            if session.role not in ("owner", "admin"):
+                return '<p class="cat">Hanya Owner dan Admin yang membuat rencana kampanye.</p>'
+            return (start + label("untuk", "Untuk") + choose("untuk", (("bulan ini", "Bulan ini (sisa minggunya)"),
+                                                                      ("bulan depan", "Bulan depan (4–5 minggu)"),
+                                                                      ("minggu ini", "Minggu ini"),
+                                                                      ("minggu depan", "Minggu depan")))
+                    + label("catatan", "Catatan (boleh kosong, mis. fokus pembeli toko online)")
+                    + '<input id="catatan" name="catatan" maxlength="300"></div>' + end
+                    + '<p class="cat">AI menyusun rencana per minggu: produk, saluran, momen (12.12, akhir tahun, '
+                      'Ramadan, Lebaran, tahun ajaran baru, tanggal kembar), tema, kalimat pembuka, ide foto/video. '
+                      'Di bawahnya tombol 📣 (draf konten) dan 🖼️ (gambar). Tanpa harga.</p>')
         if key == "konten":
             if session.role not in ("owner", "admin"):
                 return '<p class="cat">Hanya Owner dan Admin yang membuat konten.</p>'

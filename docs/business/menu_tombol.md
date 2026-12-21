@@ -113,6 +113,7 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 | 🏷️ Produk | Biaya per hari (HPP) | ada | ada | ada (M1b-2, tombol) |
 | 🏷️ Produk | 📣 Konten (KT1, Owner dan Admin) | cara buat konten (di web: isian) | tidak ditampilkan | tidak ditampilkan |
 | 🏷️ Produk | 🖼️ Gambar (AS1, Owner dan Admin) | cara buat gambar (di web: isian dengan foto) | tidak ditampilkan | tidak ditampilkan |
+| 🏷️ Produk | 🎨 Kampanye (CR1, Owner dan Admin) | cara buat rencana (di web: isian) | tidak ditampilkan | tidak ditampilkan |
 | 🛒 Pembelian | Barang masuk | ada | koreksi (ada) | ada (batal) |
 | 🛒 Pembelian | PO | ada | koreksi (ada) | ada (batal po) |
 | 🛒 Pembelian | Supplier | dari surat jalan (ada) | ganti nama (M1b-3, tombol) | gabung ke supplier lain (M1b-3, tombol) |
@@ -390,6 +391,15 @@ isian dengan unggah foto). Ubah dan Hapus tidak ditampilkan: gambar disimpan
 sebagai riwayat. Di bawah setiap draf 📣 Konten ada tombol **🖼️ Buat gambar**
 (data tombol `gb:d:<nomor draf>`). AS4 (2026-12-21): ➕ Tambah juga menyebut
 pilihan `latar putih`. Rincian di `aset_digital.md`.
+
+### CR1: 🎨 Kampanye (2026-12-21)
+
+Menu 🏷️ Produk mendapat **🎨 Kampanye** (Owner dan Admin): 📋 Lihat menjalankan
+`kampanye` (rencana terbaru); ➕ Tambah menjelaskan `buat kampanye …` (di web:
+isian). Ubah dan Hapus tidak ditampilkan: rencana disimpan sebagai riwayat. Di
+bawah rencana, tiap butir punya tombol **📣 Konten n** (data `cr:k:<rencana>:<butir>`)
+dan **🖼️ Gambar n** (data `cr:g:<rencana>:<butir>`). Rincian di
+`creative_agent.md`.
 
 ### K6: 🏦 Utang (2026-12-20)
 

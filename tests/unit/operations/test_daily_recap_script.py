@@ -271,6 +271,28 @@ class MondayIdeasTests(unittest.TestCase):
         out = '[{"name": "Produk Uji A", "stock": 5, "sold": 0, "drafts": 0, "drafted_week": false}]'
         self.assertIn("Produk Uji A", recap.fetch_ideas(recap.date(2026, 12, 20), runner=lambda *command: (0, out)))
 
+    def test_cr3_campaign_plan_replaces_the_ideas(self):
+        sql = recap.campaign_sql(recap.date(2026, 12, 27))
+        self.assertIn("DATE '2026-12-28'", sql)
+        self.assertIn("campaign_items", sql)
+        calls = []
+
+        def runner(*command):
+            calls.append(command[-1])
+            if "to_regclass" in command[-1]:
+                return 0, "t"
+            return 0, ('[{"plan_number": 2, "position": 1, "product_name": "Produk Uji A", "channel": "youtube", '
+                       '"theme": "Kardus kuat akhir tahun", "done": true}]')
+
+        text = recap.fetch_campaign(recap.date(2026, 12, 27), runner=runner)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("🎨 Rencana kampanye minggu ini (K-2", text)
+        self.assertIn("1. Produk Uji A · YouTube Shorts: Kardus kuat akhir tahun ✅ sudah dibuat", text)
+        self.assertIsNone(recap.fetch_campaign(recap.date(2026, 12, 27), runner=lambda *command: (0, "f")))
+        self.assertIsNone(recap.fetch_campaign(recap.date(2026, 12, 27), runner=lambda *command: (1, "")))
+        empty = lambda *command: (0, "t") if "to_regclass" in command[-1] else (0, "[]")
+        self.assertIsNone(recap.fetch_campaign(recap.date(2026, 12, 27), runner=empty))
+
 
 if __name__ == "__main__":
     unittest.main()
