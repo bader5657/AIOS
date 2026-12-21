@@ -56,6 +56,7 @@ _READ = (
     re.compile(r"pemakaian(?: bahan)?" + _MONTH, re.IGNORECASE),
     re.compile(r"ekspor(?: (?:stok|barang masuk|po|harga))?" + _MONTH, re.IGNORECASE),
     re.compile(r"harga(?: [^\n]{1,120})?", re.IGNORECASE),
+    re.compile(r"rencana(?: pesanan)?(?: [^\n]{1,120})?", re.IGNORECASE),
 )
 SALES_READ = {"report", "receivables", "customers", "customer_show", "show", "customer", "pdf"}
 SALES_WRITE = {"cancel", "pay", "note", "date_pay", "date_note", "date_order"}
@@ -77,6 +78,7 @@ Perintah yang HANYA MELIHAT:
 - pemakaian : pemakaian bahan bulan ini; pemakaian 11-{year}
 - harga : harga beli terakhir semua bahan; harga SH EF 600x1000 (riwayat harga satu bahan)
 - sisa po : PO yang barangnya belum lengkap datang
+- rencana : langkah menyiapkan semua pesanan yang belum dikirim (berapa yang harus diproduksi, bahan yang kurang, PO yang perlu dibuat); rencana P-12 : satu pesanan; rencana 500 Produk Uji A : bila ada pesanan baru sebanyak itu
 - nota pdf P-12 : kirim nota pesanan sebagai PDF
 - ekspor : file Excel bulan ini; ekspor 11-{year}
 - produk : daftar produk
@@ -109,6 +111,7 @@ EXAMPLES = """\
 Contoh:
 - "siapa saja yang masih punya utang?" -> {"perintah": "piutang"}
 - "penjualan bulan lalu berapa?" -> {"perintah": "laporan penjualan bulan lalu"}
+- "apa yang harus disiapkan untuk pesanan minggu ini?" -> {"perintah": "rencana"}
 - "tanggal pesanan P-1 harusnya 3 Desember" -> {"perintah": "ubah tanggal P-1 03-12-{year}"}
 - "tanggal pesanan Irfan salah, harusnya 4 Desember" -> {"perintah": "pesanan Irfan"}
 - "Irfan sudah bayar 2 juta transfer untuk P-3" -> {"perintah": "bayar P-3 2.000.000 transfer"}

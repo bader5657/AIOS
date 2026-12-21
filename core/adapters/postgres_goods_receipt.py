@@ -1084,6 +1084,24 @@ class _Transaction:
                ORDER BY i.material_id, count(DISTINCT r.receipt_id) DESC, max(r.received_at) DESC""",
             (self.USUAL_TIMES,)).fetchall())
 
+    def plan_materials(self):
+        """(material_id, name, unit, stock) of every active material (🗺️ Rencana pesanan, O9)."""
+        return self.connection.execute(
+            "SELECT material_id, name, unit, stock_qty FROM material_stock WHERE is_active").fetchall()
+
+    def plan_order_lines(self):
+        """(order number, customer, product_id, ordered pieces, delivered pieces) of every live order line whose
+        order is not cancelled and not fully sent, oldest order first (🗺️ Rencana pesanan, O9)."""
+        return self.connection.execute(
+            """SELECT o.order_number, c.name, l.product_id, sum(l.quantity)::integer,
+                      COALESCE((SELECT sum(n.quantity) FROM sales_note_lines n JOIN sales_notes s USING (note_id)
+                                WHERE s.order_id = o.order_id AND n.product_id = l.product_id), 0)::integer
+               FROM sales_orders o JOIN customers c USING (customer_id)
+               JOIN sales_order_lines l ON l.order_id = o.order_id
+               WHERE o.cancelled_at IS NULL
+               GROUP BY o.order_id, o.order_number, o.order_date, c.name, l.product_id
+               ORDER BY o.order_date, o.order_number""").fetchall()
+
     def minimums(self):
         """(material_id, name, unit, stock, minimum) of every active material with a minimum."""
         return self.connection.execute(

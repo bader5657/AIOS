@@ -6,8 +6,12 @@ Everything below is installed in production but not yet released under a new `VE
 change needs the Owner's approval, Governance Decision 005). Newest first. Plan and test records:
 `docs/business/rencana_pengembangan.md`; the map of what is done: `docs/business/peta_aios.md`.
 
-Added (2026-12-16 to 2026-12-21)
+Added (2026-12-16 to 2026-12-22)
 
+- Planner O9 (to be installed; `docs/business/perencana.md`, no migration): `rencana`, `rencana P-12` and
+  `rencana 500 <product>` give ordered steps computed by code from the records: finished goods to produce,
+  materials from the product recipes against stock plus what open POs still bring, what to buy from the usual
+  supplier, then production and sending. Read only; Owner and Admin; menu 🧾 Penjualan → 🗺️ Rencana pesanan.
 - Voice commands I3 (Owner test passed; `docs/business/perintah_suara.md`, no migration, packages
   `requirements-voice.txt`, flag `AIOS_VOICE_ENABLED=1`): web 🎤 Rekam suara under every typing box, a sound
   file through 📎, or a Telegram voice message from the Owner or an Admin is turned into text on this server
