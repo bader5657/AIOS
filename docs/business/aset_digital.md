@@ -1,7 +1,8 @@
 # Digital Asset Generator (Pembuat Gambar Produk)
 
-Status: **rancangan, menunggu persetujuan Owner** (2026-12-21). Belum ada kode.
-Owner 2026-12-21: "susun rancangan Digital Asset Generator".
+Status: **AS1–AS3 dibuat, menunggu dipasang** (2026-12-21). AS4 berikutnya.
+Owner 2026-12-21: "susun rancangan Digital Asset Generator", lalu jawaban di
+bawah (Keputusan Owner).
 
 ## Dasar di pondasi
 
@@ -18,49 +19,102 @@ Owner 2026-12-21: "susun rancangan Digital Asset Generator".
   pengolah gambar yang dipakai (Pillow) **sudah terpasang** di server.
 - Owner 2026-12-20: "fokus kita adalah bisa digunakan setiap hari".
 
-## Yang dibuat lebih dulu (dipakai setiap hari)
+## Keputusan Owner (2026-12-21)
+
+- "untuk nama jangan di pakai di konten manapun karena tidak umum": **nama
+  produk tidak ditulis** di gambar maupun di draf konten. Cukup **kardus +
+  ukuran** (mis. "Kardus ukuran 20x20x10").
+- "untuk YouTube buat YouTube short saja biar bisa dibuat semua sekaligus":
+  tidak ada ukuran lebar. Setiap gambar dibuat **dua ukuran sekaligus**.
+- Warna: **putih dan biru tua**.
+- AS4 hapus latar belakang: **"Sekarang sekalian"** (dikerjakan sesudah AS1–AS3).
+
+## Cara kerja (AS1–AS3)
 
 ### AS1. Foto produk siap posting
 
-Di web, 🏷️ Produk → **🖼️ Gambar** → ➕ Tambah:
+Di web, 🏷️ Produk → **🖼️ Gambar** → ➕ Tambah: unggah foto, pilih produk, pilih
+gaya, boleh isi satu baris tulisan (mis. "promo akhir tahun"), Kirim. Di
+Telegram atau 💬 Ketik: kirim foto dengan keterangan
+`gambar <nama produk> [polos|bingkai|label] [tulisan: ...]`. Tanpa foto,
+`gambar <nama produk>` memakai foto terakhir produk itu.
 
-1. Unggah foto produk (atau pilih foto produk yang pernah diunggah), pilih
-   produk dari daftar.
-2. Pilih ukuran (boleh lebih dari satu sekaligus):
-   - Instagram/Facebook feed: persegi 1080×1080
-   - Story, Reels, TikTok: tegak 1080×1920
-   - YouTube thumbnail: lebar 1280×720
-3. Pilih gaya: **polos** (foto saja dirapikan), **bingkai** (pinggiran warna
-   dengan nama produk), atau **label** (pita tulisan di bawah).
-4. Tulisan di gambar dari data AIOS oleh kode: nama produk, ukuran, dan
-   "Ready stock" bila stok ada. **Tanpa harga, tanpa telepon, tanpa rekening.**
-   Boleh ditambah satu baris tulisan dari Owner (mis. "Promo akhir tahun") atau
-   judul dari draf konten.
-5. AIOS membuat gambar dalam beberapa detik; Owner mengunduh (📥) lalu memposting
-   sendiri, bersama teks dari 📣 Konten.
+Hasilnya dua file JPG untuk diunduh, lalu diposting sendiri:
 
-Gambar dibuat oleh **kode di server** (bukan AI): foto dirapikan (diputar sesuai
-kamera, dipotong ke ukuran tanpa gepeng, terang-kontras sedikit dirapikan),
-lalu diberi bingkai dan tulisan. **Foto tidak dikirim ke luar server.**
+- **persegi** 1080×1080: Instagram/Facebook feed
+- **tegak** 1080×1920: Story, Reels, TikTok, YouTube Shorts
+
+Gaya:
+
+- **label** (bawaan): foto penuh, pita biru tua di bawah dengan tulisan putih
+- **bingkai**: kartu putih berbingkai biru tua, tulisan biru tua di bawah foto
+- **polos**: foto saja
+
+Tulisan di gambar diisi kode dari data AIOS: "Kardus ukuran …", "Ready stock"
+bila stok ada, dan satu baris dari Owner. **Tanpa harga, tanpa nama produk,
+tanpa telepon, tanpa rekening**; baris yang memuat nama produk dibuang.
+
+Gambar dibuat oleh **kode di server** (Pillow, bukan AI): foto diputar sesuai
+kamera, warnanya **tidak diubah** (tetap seperti difoto). Bila bentuk foto jauh
+berbeda dari ukuran gambar (mis. foto lebar untuk ukuran tegak), foto ditampilkan
+utuh di atas latar putih, tidak dipotong. **Foto tidak dikirim ke luar server.**
+Foto asli disimpan dulu di `/opt/aios/data/documents/images`, hasilnya di
+`.../images/aset`; PostgreSQL hanya menyimpan catatan dan lokasinya (migrasi
+0040, tabel `product_images`).
 
 ### AS2. Sambungan dengan Pembuat Konten
 
-Di bawah draf konten (KT1) ada tombol **🖼️ Buat gambar**: langsung ke isian AS1
-dengan produk, ukuran (sesuai tujuan draf: TikTok/YouTube tegak atau lebar,
-Instagram/Facebook persegi) dan judul draf sudah terisi.
+Di bawah setiap draf konten (📣 Konten) ada tombol **🖼️ Buat gambar**: gambar
+langsung dibuat dari foto terakhir produk draf itu, dengan judul draf sebagai
+tulisan. Draf konten juga mengikuti keputusan Owner: nama produk tidak ditulis
+(cukup kardus + ukuran), dan YouTube berarti YouTube Shorts.
 
 ### AS3. Simpanan gambar
 
-Halaman 🖼️ Gambar menampilkan gambar yang pernah dibuat (tabel dengan cari, seperti
-📣 Konten), bisa diunduh lagi. Gambar hanya ditambah, tidak diubah.
+🖼️ Gambar → 📋 Lihat: tabel gambar yang pernah dibuat (No G-n, tanggal, produk,
+gaya, tulisan, dari draf). Unduh lagi: ketik `gambar G-3`. Gambar hanya
+ditambah, tidak diubah atau dihapus.
 
-## Usulan tambahan (perlu persetujuan, bukan tahap ini)
+### Pemasangan AS1–AS3
 
-- **AS4. Hapus latar belakang** foto produk (latar jadi putih atau warna
-  pilihan), memakai alat AI kecil yang berjalan **di server** (sekitar 200 MB,
-  beberapa detik per foto, tanpa kartu grafis, foto tidak keluar server). Perlu
-  memasang satu paket baru di server.
-- **AS5. Katalog produk** satu gambar atau PDF berisi beberapa produk (foto,
+Jalankan satu per satu sebagai `aiosadmin` di `aios-prod-01`, setelah PR digabung.
+
+AS1-a (titik kembali):
+
+```bash
+sudo systemctl start aios-backup.service && sleep 2 && sudo journalctl -u aios-backup.service -n 5 --no-pager | grep "BACKUP OK"; cd /opt/aios-src && echo "TITIK KEMBALI $(git rev-parse --short HEAD)"
+```
+
+Hasil: `BACKUP OK` dan `TITIK KEMBALI …`.
+
+AS1-b (kode, migrasi 0040 dan izin):
+
+```bash
+cd /opt/aios-src && git fetch origin main && git merge --ff-only origin/main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && echo "KODE OK" && docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < migrations/postgres/0040_product_images.up.sql && docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 < scripts/admin/product_images_runtime_role.sql
+```
+
+Hasil: `KODE OK`, lalu `CREATE TABLE`, `CREATE INDEX`, `REVOKE`, `GRANT`.
+
+AS1-c (jalankan ulang):
+
+```bash
+sudo systemctl restart aios && sleep 8 && systemctl is-active aios && sudo journalctl -u aios -n 80 --no-pager | grep "Product images"
+```
+
+Hasil: `active` dan `Product images: enabled`.
+
+AS1-d (uji): web → 🏷️ Produk → 🖼️ Gambar → ➕ Tambah, unggah satu foto produk,
+pilih produk, gaya label, Kirim. Cukup jawab: dua gambar muncul, ya atau tidak,
+dan apakah ada nama produk atau harga di gambar.
+
+## Berikutnya dan usulan
+
+- **AS4. Hapus latar belakang** (disetujui "Sekarang sekalian"): latar foto
+  produk jadi putih, memakai alat AI kecil yang berjalan **di server** (sekitar
+  200 MB, beberapa detik per foto, tanpa kartu grafis, foto tidak keluar
+  server). Perlu memasang satu paket baru di server; dikerjakan sesudah AS1–AS3
+  terpasang.
+- **AS5 (usulan, perlu persetujuan). Katalog produk** satu gambar atau PDF berisi beberapa produk (foto,
   nama, ukuran, ready), **tanpa harga**, untuk dikirim ke pembeli atau
   diposting sebagai carousel.
 - Gambar buatan AI (bukan dari foto) dan ide desain kampanye: **Creative
@@ -74,23 +128,20 @@ Halaman 🖼️ Gambar menampilkan gambar yang pernah dibuat (tabel dengan cari,
 - Foto asli disimpan dulu sebelum diolah; foto asli tidak pernah ditimpa.
 - Tidak ada AI luar: semua diolah di server.
 
-## Pertanyaan untuk Owner
+## Pertanyaan untuk Owner (sudah dijawab 2026-12-21)
 
-1. Ukuran: tiga ukuran di atas (persegi, tegak, lebar) sudah cukup?
-2. Nama usaha atau logo di gambar: mau dipasang? Bila ya, Owner mengunggah file
-   logo sekali (atau cukup tulisan nama usaha). Catatan: kop nota (N3) tetap
-   menunggu 90%; logo gambar ini terpisah.
-3. Warna bingkai dan tulisan: ada warna usaha? Bila tidak, AIOS memakai putih
-   dan biru tua.
-4. AS4 hapus latar belakang: dimasukkan sekarang (memasang paket baru di
-   server), atau nanti?
+1. Ukuran: dua saja (persegi dan tegak); YouTube cukup Shorts.
+2. Nama: nama produk tidak dipakai; cukup kardus + ukuran. Logo atau nama usaha
+   tidak dipasang (kop nota N3 tetap menunggu 90%).
+3. Warna: putih dan biru tua.
+4. AS4: sekarang sekalian.
 
 ## Tahap kerja (setelah disetujui)
 
 | Kode | Pekerjaan | Migrasi |
 |---|---|---|
-| AS1 | Isian 🖼️ Gambar di web: foto, produk, ukuran, gaya, tulisan; unduh | ya: tabel gambar (asal foto, produk, ukuran, lokasi file) |
-| AS2 | Tombol 🖼️ Buat gambar di bawah draf konten | tidak |
-| AS3 | Tabel gambar yang pernah dibuat, cari, unduh lagi | ikut AS1 |
-| AS4 | Hapus latar belakang (usulan) | tidak; paket baru di server |
+| AS1 | Isian 🖼️ Gambar di web dan perintah `gambar`: foto, produk, gaya, tulisan; dua ukuran; unduh (**dibuat**) | 0040 `product_images` |
+| AS2 | Tombol 🖼️ Buat gambar di bawah draf konten (**dibuat**) | tidak |
+| AS3 | Tabel gambar, `gambar G-n` unduh lagi (**dibuat**) | ikut AS1 |
+| AS4 | Hapus latar belakang (disetujui, berikutnya) | tidak; paket baru di server |
 | AS5 | Katalog produk tanpa harga (usulan) | tidak |

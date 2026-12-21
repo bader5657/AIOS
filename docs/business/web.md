@@ -441,3 +441,17 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - KT3 (2026-12-21): 📋 Lihat di 📣 Konten berupa tabel 200 draf terbaru dengan
   kolom cari dan 📥 Unduh Excel; ketik `konten D-3` di kotak bawah untuk isi
   lengkap dan tombol ✅ Tandai sudah dipakai.
+
+## AS1–AS3: 🖼️ Gambar
+
+- 🏷️ Produk → **🖼️ Gambar** (Owner dan Admin): ➕ Tambah = isian unggah foto,
+  produk, gaya (label, bingkai, polos), satu baris tulisan. Dikirim sebagai foto
+  dengan keterangan `gambar <produk> <gaya> tulisan: …`, sama dengan Telegram.
+  Hasilnya dua gambar JPG (persegi 1080×1080 dan tegak 1080×1920) tampil di
+  halaman sebagai pratinjau dengan tautan unduh. Tanpa harga dan tanpa nama
+  produk; dibuat kode di server, foto tidak keluar server.
+- 📋 Lihat = tabel gambar (No G-n, tanggal, produk, gaya, tulisan, dari draf);
+  ketik `gambar G-3` di kotak bawah untuk mengunduh lagi.
+- Di 📣 Konten, tombol 🖼️ Buat gambar di bawah draf membuat gambar dari foto
+  terakhir produk itu dengan judul draf. Migrasi 0040. Rincian di
+  `aset_digital.md`.

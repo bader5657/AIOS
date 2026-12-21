@@ -110,7 +110,8 @@ class MakerTests(unittest.TestCase):
         service, store = maker([("Claude", claude), ("AI lokal", Model())])
         reply = service.handle(OWNER, "buat konten produk uji a untuk tiktok catatan: untuk reseller")[0].text
         instructions, request = claude.asked[0]
-        self.assertIn("- Nama produk: Produk Uji A\n- Ukuran: 20x20x10\n- Stok: ready (siap kirim)", request)
+        self.assertIn("- Produk: kardus ukuran 20x20x10\n- Stok: ready (siap kirim)", request)
+        self.assertNotIn("Produk Uji A", request)  # Owner 2026-12-21: the product's own name is never used
         self.assertIn("Catatan Owner: untuk reseller", request)
         for secret in ("2800", "2.800", "5"):
             self.assertNotIn(secret, request.replace("20x20x10", ""))
@@ -176,11 +177,33 @@ class MakerTests(unittest.TestCase):
         self.assertEqual(service.handle(OWNER, "konten D-9")[0].text, "Draf D-9 tidak ada.")
 
 
+class NameAndShortsTests(unittest.TestCase):
+    def test_the_name_is_never_sent_nor_shown_and_youtube_is_shorts(self):
+        answer = {"judul": "Produk Uji A kuat", "pendek": "Kardus kuat siap kirim.",
+                  "panjang": "Produk uji a pilihan tepat.\nKardus kokoh untuk usaha.", "tagar": ["#produkujia", "#kardus"],
+                  "naskah": "Adegan 1."}
+        claude = Model(answer)
+        service, store = maker([("Claude", claude)])
+        reply = service.handle(OWNER, "buat konten Produk Uji A untuk youtube")[0].text
+        instructions, request = claude.asked[0]
+        self.assertIn("untuk YouTube Shorts (video tegak pendek)", instructions)
+        self.assertNotIn("Produk Uji A", request)
+        body = store[0]["draft"]
+        self.assertNotIn("uji a", body.casefold())
+        self.assertNotIn("🎯 Judul", body)  # its only line held the name
+        self.assertIn("Kardus kokoh untuk usaha.", body)
+        self.assertIn("#kardus", body)
+        self.assertTrue(reply.startswith("📣 Draf konten D-1 · Produk Uji A · YouTube"))  # the Owner still sees it
+
+    def test_a_product_without_size_is_just_kardus(self):
+        self.assertEqual(content.facts(OTHER, False), "- Produk: kardus")
+
+
 class UsedAndSearchTests(unittest.TestCase):
     def test_mark_used_by_button_and_by_typing_and_search(self):
         service, store = maker([("Claude", Model(GOOD, GOOD))])
         made = service.handle(OWNER, "buat konten Produk Uji A untuk instagram")[0]
-        self.assertEqual(made.buttons, ((content.USE_BUTTON, "kt:p:1"),))
+        self.assertEqual(made.buttons, ((content.USE_BUTTON, "kt:p:1"), (content.IMAGE_BUTTON, "gb:d:1")))
         service.handle(ADMIN, "buat konten Kotak Uji B untuk facebook")
         self.assertIn("✅ Draf D-1 (Produk Uji A, Instagram) ditandai sudah dipakai.",
                       service.press(ADMIN, "kt:p:1")[0].text)
@@ -188,8 +211,8 @@ class UsedAndSearchTests(unittest.TestCase):
         self.assertIn("sudah ditandai dipakai 21-12-2026", service.handle(OWNER, "pakai konten D-1")[0].text)
         shown = service.handle(OWNER, "konten D-1")[0]
         self.assertIn("✅ Sudah dipakai 21-12-2026.", shown.text)
-        self.assertEqual(shown.buttons, ())
-        self.assertEqual(service.handle(OWNER, "konten D-2")[0].buttons, ((content.USE_BUTTON, "kt:p:2"),))
+        self.assertEqual(shown.buttons, ((content.IMAGE_BUTTON, "gb:d:1"),))
+        self.assertEqual(service.handle(OWNER, "konten D-2")[0].buttons[0], (content.USE_BUTTON, "kt:p:2"))
         self.assertIn("- D-1 20-12 Produk Uji A · Instagram · sudah dipakai", service.handle(OWNER, "konten")[0].text)
         self.assertEqual(service.handle(OWNER, "pakai konten D-9")[0].text, "Draf D-9 tidak ada.")
         found = service.handle(OWNER, "cari konten kotak")[0].text

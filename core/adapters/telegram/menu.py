@@ -173,6 +173,15 @@ OBJECTS = {
                   "pakai konten D-3 (atau tombol ✅ di bawah draf). Cari draf: cari konten <kata>."),
         "h": info("Draf konten disimpan sebagai riwayat dan tidak dihapus."),
     }),
+    # Digital Asset Generator AS1–AS3 (docs/business/aset_digital.md): pictures to download; Owner and Admin.
+    "gambar": ("🖼️ Gambar", {
+        "l": cmd("gambar"),
+        "t": info("Kirim foto produk dengan keterangan: gambar <nama produk> [polos, bingkai, atau label] "
+                  "[tulisan: ...], mis. gambar Produk Uji A label tulisan: promo akhir tahun. Di web: 🏷️ Produk → "
+                  "🖼️ Gambar → ➕ Tambah. Dua ukuran sekaligus; tanpa harga dan tanpa nama produk."),
+        "u": info("Gambar tidak diubah: buat gambar baru dengan gaya atau tulisan lain."),
+        "h": info("Gambar disimpan sebagai riwayat dan tidak dihapus."),
+    }),
     # 🛒 Pembelian
     "barang_masuk": ("🚚 Barang masuk", {
         "l": cmd("laporan pembelian"),
@@ -257,7 +266,7 @@ OBJECTS = {
 SECTIONS = {
     "stok": ("📦 Stok", "📦 Stok", ("bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian")),
     "jual": ("🧾 Penjualan", "🧾 Penjualan", ("pesanan", "bayar", "pelanggan", "laporan_jual")),
-    "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp", "konten")),
+    "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp", "konten", "gambar")),
     "beli": ("🛒 Pembelian", "🛒 Pembelian", ("barang_masuk", "po", "supplier", "harga")),
     "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "uang", "utang", "saran")),
     "lain": ("⚙️ Lainnya", "⚙️ Lainnya", ("ingatan", "ekspor", "status")),
@@ -270,7 +279,7 @@ MAIN_ROWS = (("stok", "jual"), ("produk", "beli"), ("uang", "lain"))
 # where to go, so they are not shown. Their answers stay in OBJECTS, so an old button still answers, and
 # the typed commands are unchanged. Baca produk dari foto keeps Ubah and Hapus (Owner's choice).
 HIDDEN = frozenset([(key, action) for key in ("pemakaian", "laporan_jual", "harga", "ekspor", "status")
-                    for action in ("t", "u", "h")] + [("saran", "u"), ("saran", "h"), ("konten", "u"), ("konten", "h")])
+                    for action in ("t", "u", "h")] + [("saran", "u"), ("saran", "h"), ("konten", "u"), ("konten", "h"), ("gambar", "u"), ("gambar", "h")])
 
 
 def reply_keyboard():

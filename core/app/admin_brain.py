@@ -25,7 +25,7 @@ import secrets
 import threading
 import time
 
-from core.app import content, sales
+from core.app import content, product_images, sales
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import _access
 
@@ -85,6 +85,8 @@ Perintah yang HANYA MELIHAT:
 - konten : draf konten promosi terbaru
 - buat konten Inner EF Pelangi untuk instagram santai : AI menulis draf promosi satu produk (instagram, facebook, tiktok, atau youtube; santai atau resmi; boleh ditambah catatan: ...)
 - cari konten kardus : cari draf konten dengan kata itu
+- gambar : daftar gambar produk yang pernah dibuat; gambar G-3 : kirim lagi satu gambar
+- gambar Produk Uji A label : buat gambar siap posting dari foto produk terakhir
 Perintah yang MENGUBAH DATA:
 - ubah tanggal P-12 03-12-{year} : ubah tanggal pesanan
 - ubah tanggal N-5 03-12-{year} : ubah tanggal nota penjualan
@@ -181,6 +183,9 @@ def classify(command):
     if any(pattern.fullmatch(command) for pattern in _READ):
         return "read"
     # Pembuat Konten (KT1): drafts only; no business record changes.
+    picture = product_images.command_kind(command)
+    if picture is not None:
+        return "write" if picture[0] == "make" else "read" if picture[0] in ("list", "send") else None
     found = content.command_kind(command)
     if found is not None and found[0] == "use":
         return "write"

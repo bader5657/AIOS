@@ -91,6 +91,16 @@ depan supaya konten tidak berulang.
   KT4 menyambungkan AIOS ke Buffer (kunci API disimpan di server, tidak lewat
   chat). Hanya draf tanpa harga yang dikirim ke Buffer.
 
+## Keputusan Owner 2026-12-21 (ikut AS1)
+
+- "untuk nama jangan di pakai di konten manapun karena tidak umum": nama produk
+  **tidak dikirim ke AI dan tidak ditulis** di draf. Fakta untuk AI hanya
+  "kardus ukuran …" dan "ready"; baris dan tagar yang memuat nama produk dibuang
+  kode.
+- "untuk YouTube buat YouTube short saja": tujuan YouTube berarti **YouTube
+  Shorts** (video tegak pendek); isian web menulis "YouTube Shorts".
+- Di bawah draf ada tombol 🖼️ Buat gambar (AS2, `aset_digital.md`).
+
 ## KT1 dibuat (2026-12-20)
 
 Cara kerja:
