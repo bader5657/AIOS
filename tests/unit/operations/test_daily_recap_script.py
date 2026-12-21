@@ -244,13 +244,15 @@ class MondayIdeasTests(unittest.TestCase):
             {"name": "Produk Uji B", "stock": 900, "sold": 0, "drafts": 1, "drafted_week": False},
             {"name": "Produk Uji C", "stock": 0, "sold": 0, "drafts": 0, "drafted_week": False},
             {"name": "Produk Uji D", "stock": 400, "sold": 900, "drafts": 1, "drafted_week": True},
-            {"name": "Produk Uji E", "stock": 10, "sold": 0, "drafts": 3, "drafted_week": False}]
+            {"name": "Produk Uji E", "stock": 10, "sold": 0, "drafts": 3, "drafted_week": False},
+            {"name": "Produk Uji F", "stock": 999, "sold": 999, "drafts": 1, "drafted_week": False,
+             "used_recently": True}]
 
     def test_the_ideas(self):
         found = recap.content_ideas.ideas(self.ROWS)
         self.assertEqual([(name, channel) for name, _, channel in found],
                          [("Produk Uji A", "instagram"), ("Produk Uji B", "tiktok"), ("Produk Uji E", "facebook"),
-                          ("Produk Uji C", "youtube")])  # D was drafted this week
+                          ("Produk Uji C", "youtube")])  # D drafted this week, F posted lately (KT3)
         self.assertEqual(found[0][1], recap.content_ideas.SOLD)
         self.assertEqual(found[3][1], recap.content_ideas.NEVER)
         text = recap.content_ideas.weekly_text(found)
@@ -263,6 +265,7 @@ class MondayIdeasTests(unittest.TestCase):
         sql = recap.ideas_sql(recap.date(2026, 12, 20))
         self.assertIn("content_drafts", sql)
         self.assertIn("DATE '2026-12-14'", sql)
+        self.assertIn("DATE '2026-12-07'", sql)  # a draft marked used in the last 14 days
         self.assertNotIn("sale_price", sql)
         self.assertIsNone(recap.fetch_ideas(recap.date(2026, 12, 20), runner=lambda *command: (1, "")))
         out = '[{"name": "Produk Uji A", "stock": 5, "sold": 0, "drafts": 0, "drafted_week": false}]'

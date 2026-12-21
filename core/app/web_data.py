@@ -13,7 +13,8 @@ from core.app.goods_receipt import _access
 from core.app.goods_receipt_form import quantity_text, rupiah
 from core.app.product_stock import TITLES, _kodi, form_names, pieces_text
 
-TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier", "utang")
+CONTENT_ROWS = 200  # KT3: the newest drafts on the web page
+TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier", "utang", "konten")
 KINDS = {"produksi": "PRODUCTION", "beli_jadi": "PURCHASE"}
 # Rencana W3: the ➕ Tambah of these pages is a form with columns; what it sends is the chat's own text.
 FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk")
@@ -587,6 +588,22 @@ class WebData:
             return Table("Pelanggan", (), [], note=NOT_READY)
         rows = [(name, city) for _, name, city in tx.customers()]
         return Table("Pelanggan", ("Nama", "Kota"), rows, sheet=(("Nama", "Kota"), rows))
+
+    @staticmethod
+    def _konten(tx):
+        """Pembuat Konten KT3: the kept drafts, newest first; the table's search finds them by any word."""
+        if not tx.content_ready():
+            return Table("Draf konten", (), [], note="Pembuat Konten belum dipasang di server (migrasi 0039).")
+        from core.app.content import LABELS, WRITERS  # here: it is only needed on this page
+        rows = []
+        for row in tx.content_drafts(CONTENT_ROWS):
+            body = " ".join(row["draft"].split("\n", 2)[1:2]).strip() if "\n" in row["draft"] else row["draft"]
+            rows.append((f"D-{row['number']}", f"{row['created_at']:%d-%m-%Y}", row["product_name"],
+                         LABELS[row["channel"]], WRITERS[row["written_by"]], body[:80],
+                         f"{row['used_at']:%d-%m-%Y}" if row.get("used_at") else "belum"))
+        return Table("Draf konten", ("No", "Tanggal", "Produk", "Untuk", "Ditulis", "Awal teks", "Dipakai"), rows,
+                     note="Isi lengkap dan tombol ✅ Tandai sudah dipakai: ketik konten D-3 (nomornya) di kotak "
+                          "bawah. Kolom cari menemukan kata apa saja di tabel.")
 
     @staticmethod
     def _supplier(tx):

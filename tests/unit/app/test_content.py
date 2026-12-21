@@ -31,6 +31,15 @@ class ContentTx:
     def content_drafts(self, limit=10):
         return sorted(self.store, key=lambda row: row["number"], reverse=True)[:limit]
 
+    def search_content_drafts(self, words, limit=10):
+        found = [row for row in self.store if words.casefold() in (row["product_name"] + " " + row["draft"]).casefold()]
+        return sorted(found, key=lambda row: row["number"], reverse=True)[:limit]
+
+    def mark_content_used(self, number, actor):
+        row = self.content_draft(number)
+        row["used_at"], row["used_by"] = datetime(2026, 12, 21, 10, 0), actor
+        return True
+
     def content_draft(self, number):
         return next((row for row in self.store if row["number"] == number), None)
 
@@ -88,6 +97,9 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(command_kind("konten"), ("list",))
         self.assertEqual(command_kind("konten D-12"), ("show", 12))
         self.assertEqual(command_kind("buat konten"), ("how",))
+        self.assertEqual(command_kind("pakai konten D-3"), ("use", 3))
+        self.assertEqual(command_kind("sudah dipakai d3"), ("use", 3))
+        self.assertEqual(command_kind("cari konten kardus kuat"), ("search", "kardus kuat"))
         self.assertIsNone(command_kind("konten bagus"))
         self.assertIsNone(command_kind("stok"))
 
@@ -162,6 +174,35 @@ class MakerTests(unittest.TestCase):
         shown = service.handle(OWNER, "konten D-1")[0].text
         self.assertTrue(shown.startswith("📣 Draf konten D-1 · Produk Uji A · Instagram · santai"))
         self.assertEqual(service.handle(OWNER, "konten D-9")[0].text, "Draf D-9 tidak ada.")
+
+
+class UsedAndSearchTests(unittest.TestCase):
+    def test_mark_used_by_button_and_by_typing_and_search(self):
+        service, store = maker([("Claude", Model(GOOD, GOOD))])
+        made = service.handle(OWNER, "buat konten Produk Uji A untuk instagram")[0]
+        self.assertEqual(made.buttons, ((content.USE_BUTTON, "kt:p:1"),))
+        service.handle(ADMIN, "buat konten Kotak Uji B untuk facebook")
+        self.assertIn("✅ Draf D-1 (Produk Uji A, Instagram) ditandai sudah dipakai.",
+                      service.press(ADMIN, "kt:p:1")[0].text)
+        self.assertEqual(store[0]["used_by"], operator_reference(7))
+        self.assertIn("sudah ditandai dipakai 21-12-2026", service.handle(OWNER, "pakai konten D-1")[0].text)
+        shown = service.handle(OWNER, "konten D-1")[0]
+        self.assertIn("✅ Sudah dipakai 21-12-2026.", shown.text)
+        self.assertEqual(shown.buttons, ())
+        self.assertEqual(service.handle(OWNER, "konten D-2")[0].buttons, ((content.USE_BUTTON, "kt:p:2"),))
+        self.assertIn("- D-1 20-12 Produk Uji A · Instagram · sudah dipakai", service.handle(OWNER, "konten")[0].text)
+        self.assertEqual(service.handle(OWNER, "pakai konten D-9")[0].text, "Draf D-9 tidak ada.")
+        found = service.handle(OWNER, "cari konten kotak")[0].text
+        self.assertIn("Kotak Uji B", found)
+        self.assertNotIn("Produk Uji A", found)
+        self.assertEqual(service.handle(OWNER, "cari konten zzz")[0].text, 'Tidak ada draf konten dengan kata "zzz".')
+        self.assertEqual(service.press(WORKER, "kt:p:2")[0].text, ONLY)
+        self.assertEqual(service.press(OWNER, "lain"), [])
+
+    def test_the_otak_classes(self):
+        from core.app.admin_brain import classify
+        self.assertEqual(classify("pakai konten D-3"), "write")
+        self.assertEqual(classify("cari konten kardus"), "read")
 
 
 class ClaudeContentModelTests(unittest.TestCase):

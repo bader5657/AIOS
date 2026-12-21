@@ -2161,6 +2161,20 @@ class _Transaction:
         with self.connection.cursor(row_factory=dict_row) as cursor:
             return cursor.execute(self._CONTENT + " WHERE number = %s", (number,)).fetchone()
 
+    def search_content_drafts(self, words, limit=10):
+        """The newest drafts whose product, note or text holds `words` (case ignored), as in content_drafts."""
+        pattern = "%" + words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                self._CONTENT + " WHERE product_name ILIKE %s OR note ILIKE %s OR draft ILIKE %s"
+                " ORDER BY number DESC LIMIT %s", (pattern, pattern, pattern, limit)).fetchall()
+
+    def mark_content_used(self, number, actor_reference):
+        """KT3: the draft was posted; True when it was not marked before."""
+        return self.connection.execute(
+            "UPDATE content_drafts SET used_at = clock_timestamp(), used_by_actor_reference = %s "
+            "WHERE number = %s AND used_at IS NULL", (actor_reference, number)).rowcount == 1
+
     def add_content_draft(self, product_id, product_name, channel, style, note, draft, written_by,
                           actor_reference):
         """Keep a new draft; its number."""

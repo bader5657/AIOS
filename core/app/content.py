@@ -37,6 +37,13 @@ MAKE = re.compile(
     r"(?: (?P<style>santai|resmi))?(?: catatan:? ?(?P<note>.+))?", re.IGNORECASE | re.DOTALL)
 LIST = ("konten", "draf konten", "daftar konten")
 SHOW = re.compile(r"konten d-? ?(?P<number>[0-9]{1,7})", re.IGNORECASE)
+# KT3: mark a draft used, and find drafts by a word.
+USE = re.compile(r"(?:pakai konten|tandai konten|konten dipakai|sudah dipakai) d-? ?(?P<number>[0-9]{1,7})",
+                 re.IGNORECASE)
+SEARCH = re.compile(r"cari (?:draf )?konten (?P<words>.{2,60})", re.IGNORECASE)
+PRESS = re.compile(r"kt:p:(?P<number>[0-9]{1,7})")
+USE_BUTTON = "✅ Tandai sudah dipakai"
+SEARCHED = 10
 
 # Cut from every draft: the Owner never wants a price, and Arahan Owner A3 forbids phones and accounts.
 PRICE = re.compile(r"rp\.? ?[0-9]|[0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+ ?(?:rb|ribu|jt|juta)\b|harga", re.IGNORECASE)
@@ -80,7 +87,8 @@ def _key(text):
 
 
 def command_kind(text):
-    """("make", product, channel, style, note) | ("list",) | ("show", number) | None."""
+    """("make", product, channel, style, note) | ("list",) | ("show", number) | ("use", number)
+    | ("search", words) | ("how",) | None."""
     key = _key(text)
     if not key:
         return None
@@ -89,6 +97,12 @@ def command_kind(text):
     asked = SHOW.fullmatch(key)
     if asked:
         return ("show", int(asked.group("number")))
+    used = USE.fullmatch(key)
+    if used:
+        return ("use", int(used.group("number")))
+    searched = SEARCH.fullmatch(key)
+    if searched:
+        return ("search", searched.group("words").strip())
     made = MAKE.fullmatch(key)
     if made:
         product = made.group("product").strip(" ,.:")
@@ -129,7 +143,13 @@ def heading(row):
 
 
 def shown(row):
-    return heading(row) + "\n\n" + row["draft"]
+    used = f"\n\n✅ Sudah dipakai {row['used_at']:%d-%m-%Y}." if row.get("used_at") else ""
+    return heading(row) + "\n\n" + row["draft"] + used
+
+
+def _buttons(row):
+    """The button that marks a draft used (KT3); none once it is."""
+    return () if row.get("used_at") else ((USE_BUTTON, f"kt:p:{row['number']}"),)
 
 
 def draft_text(channel, answer):
@@ -198,16 +218,45 @@ class ContentMaker:
                 return [Reply(actor.chat_id, self._list(tx.content_drafts(LISTED)))]
             if kind[0] == "show":
                 found = tx.content_draft(kind[1])
-                return [Reply(actor.chat_id, shown(found) if found else f"Draf D-{kind[1]} tidak ada.")]
+                if found is None:
+                    return [Reply(actor.chat_id, f"Draf D-{kind[1]} tidak ada.")]
+                return [Reply(actor.chat_id, shown(found), _buttons(found))]
+            if kind[0] == "use":
+                return [Reply(actor.chat_id, self._use(tx, actor, kind[1]))]
+            if kind[0] == "search":
+                return [Reply(actor.chat_id, self._list(tx.search_content_drafts(kind[1], SEARCHED), kind[1]))]
             products = tx.products()
             stock = {row[0]: row[3] for row in tx.product_stock()} if tx.product_stock_ready() else {}
-        return [Reply(actor.chat_id, self._make(actor, kind[1:], products, stock))]
+        found = self._make(actor, kind[1:], products, stock)
+        if isinstance(found, str):
+            return [Reply(actor.chat_id, found)]
+        return [Reply(actor.chat_id, shown(found), _buttons(found))]
+
+    def press(self, actor, data):
+        """The ✅ Tandai sudah dipakai button: the same as `pakai konten D-n`."""
+        pressed = PRESS.fullmatch(data or "")
+        if pressed is None:
+            return []
+        return self.handle(actor, f"pakai konten D-{pressed.group('number')}")
 
     @staticmethod
-    def _list(rows):
+    def _use(tx, actor, number):
+        found = tx.content_draft(number)
+        if found is None:
+            return f"Draf D-{number} tidak ada."
+        if found.get("used_at"):
+            return f"Draf D-{number} sudah ditandai dipakai {found['used_at']:%d-%m-%Y}."
+        tx.mark_content_used(number, operator_reference(actor.user_id))
+        return (f"✅ Draf D-{number} ({found['product_name']}, {LABELS[found['channel']]}) ditandai sudah dipakai. "
+                "Ide konten Senin tidak mengusulkan produk ini selama 2 minggu.")
+
+    @staticmethod
+    def _list(rows, words=None):
         if not rows:
-            return NONE_YET
-        lines = ["📣 Draf konten terbaru (ketik konten D-angka untuk isi lengkapnya):"]
+            return f"Tidak ada draf konten dengan kata \"{words}\"." if words else NONE_YET
+        lines = [f"📣 Draf konten dengan kata \"{words}\":" if words else
+                 "📣 Draf konten terbaru (ketik konten D-angka untuk isi lengkapnya, cari konten <kata> untuk "
+                 "mencari):"]
         for row in rows:
             used = " · sudah dipakai" if row.get("used_at") else ""
             lines.append(f"- D-{row['number']} {row['created_at']:%d-%m} {row['product_name']} · "
@@ -246,5 +295,5 @@ class ContentMaker:
                                                      note or None, body, row["written_by"],
                                                      operator_reference(actor.user_id))
             print(f"Content: draft written by {writer}", flush=True)
-            return shown(row)
+            return row
         return FAILED

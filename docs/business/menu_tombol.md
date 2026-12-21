@@ -377,6 +377,8 @@ Menu 🏷️ Produk mendapat **📣 Konten** (Owner dan Admin): 📋 Lihat menja
 `konten` (draf terbaru); ➕ Tambah menjelaskan `buat konten …` (di web: isian).
 Ubah dan Hapus tidak ditampilkan: draf disimpan sebagai riwayat. Ditaruh di
 🏷️ Produk supaya menu utama tetap enam tombol. Rincian di `pembuat_konten.md`.
+KT3 (2026-12-21): di bawah setiap draf ada tombol **✅ Tandai sudah dipakai**
+(data tombol `kt:p:<nomor>`); ketik `pakai konten D-3` atau `cari konten <kata>`.
 
 ### K6: 🏦 Utang (2026-12-20)
 

@@ -199,10 +199,12 @@ def ideas_sql(day):
     if type(day) is not date:
         raise TypeError("day must be a date")
     week = f"((DATE '{(day - timedelta(days=6)).isoformat()}')::timestamp AT TIME ZONE 'Asia/Jakarta')"
+    fortnight = f"((DATE '{(day - timedelta(days=13)).isoformat()}')::timestamp AT TIME ZONE 'Asia/Jakarta')"
     return f"""
 SELECT COALESCE(json_agg(json_build_object(
     'name', p.name, 'stock', p.stock_qty, 'sold', s.sold, 'drafts', d.drafts,
-    'drafted_week', COALESCE(d.last >= {week}, FALSE)) ORDER BY lower(p.name)), '[]'::json)
+    'drafted_week', COALESCE(d.last >= {week}, FALSE),
+    'used_recently', COALESCE(d.used >= {fortnight}, FALSE)) ORDER BY lower(p.name)), '[]'::json)
 FROM products p
 CROSS JOIN LATERAL (
     SELECT COALESCE(sum(l.quantity), 0) AS sold
@@ -210,7 +212,7 @@ CROSS JOIN LATERAL (
     WHERE l.product_id = p.product_id AND o.cancelled_at IS NULL
       AND o.order_date > DATE '{day.isoformat()}' - 30 AND o.order_date <= DATE '{day.isoformat()}') s
 CROSS JOIN LATERAL (
-    SELECT count(*) AS drafts, max(c.created_at) AS last FROM content_drafts c
+    SELECT count(*) AS drafts, max(c.created_at) AS last, max(c.used_at) AS used FROM content_drafts c
     WHERE c.product_id = p.product_id) d
 WHERE p.is_active"""
 

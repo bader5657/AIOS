@@ -169,7 +169,8 @@ OBJECTS = {
         "t": info("Ketik: buat konten <nama produk> untuk <instagram, facebook, tiktok, atau youtube> "
                   "[santai atau resmi] [catatan: ...], mis. buat konten Produk Uji A untuk instagram santai "
                   "catatan: promo akhir tahun. Di web: 🏷️ Produk → 📣 Konten → ➕ Tambah."),
-        "u": info("Draf konten tidak diubah: buat draf baru dengan catatan yang lain."),
+        "u": info("Draf konten tidak diubah: buat draf baru dengan catatan yang lain. Setelah diposting, tandai: "
+                  "pakai konten D-3 (atau tombol ✅ di bawah draf). Cari draf: cari konten <kata>."),
         "h": info("Draf konten disimpan sebagai riwayat dan tidak dihapus."),
     }),
     # 🛒 Pembelian
