@@ -74,7 +74,7 @@ Status : 🟡 In Progress
   Advisor umum.
 - Content (Pembuat Konten) dan Digital Asset Generator: ✅ terpasang 2026-12-21.
 - Creative Agent: ✅ terpasang 2026-12-21.
-- Specialist lain (CTO): ⏳ belum.
+- Specialist lain (CTO): ✅ CT1–CT3 terpasang 2026-12-21 (`docs/business/cto.md`).
 
 Sesuai arah v1: ya. Urutan berikutnya mengikuti Blueprint "Short-Term
 Priorities": Content Production System, Digital Asset Generator, Creative Agent.
