@@ -89,8 +89,8 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | W7 | Antarmuka | API: pintu untuk program lain (bila benar-benar dibutuhkan) | nanti |
 | W8 | Antarmuka | Mobile app (setelah v1 100%) | nanti |
 | S1 | Staf ahli | Pembuat Konten (Content Production System) | selesai |
-| S2 | Staf ahli | Digital Asset Generator | berjalan |
-| S3 | Staf ahli | Creative Agent | belum |
+| S2 | Staf ahli | Digital Asset Generator | selesai |
+| S3 | Staf ahli | Creative Agent | menunggu |
 | S4 | Staf ahli | CTO | belum |
 | L1 | Intelligence | Lapisan Intelligence (Roadmap; perlu evaluasi dan persetujuan Owner) | menunggu |
 | X1 | Integrasi luar | Layanan luar yang dipakai: Telegram, Claude, AI Router | selesai |
