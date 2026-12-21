@@ -388,7 +388,8 @@ Menu 🏷️ Produk mendapat **🖼️ Gambar** (Owner dan Admin): 📋 Lihat me
 keterangan `gambar <produk> [polos|bingkai|label] [tulisan: ...]` (di web:
 isian dengan unggah foto). Ubah dan Hapus tidak ditampilkan: gambar disimpan
 sebagai riwayat. Di bawah setiap draf 📣 Konten ada tombol **🖼️ Buat gambar**
-(data tombol `gb:d:<nomor draf>`). Rincian di `aset_digital.md`.
+(data tombol `gb:d:<nomor draf>`). AS4 (2026-12-21): ➕ Tambah juga menyebut
+pilihan `latar putih`. Rincian di `aset_digital.md`.
 
 ### K6: 🏦 Utang (2026-12-20)
 

@@ -110,9 +110,12 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(command_kind("gambar"), ("list",))
         self.assertEqual(command_kind("gambar", photo=True), ("how",))
         self.assertEqual(command_kind("gambar G-3"), ("send", 3))
-        self.assertEqual(command_kind("gambar Produk Uji A"), ("make", "Produk Uji A", "label", ""))
+        self.assertEqual(command_kind("gambar Produk Uji A"), ("make", "Produk Uji A", "label", "", False))
         self.assertEqual(command_kind("gambar Produk Uji A bingkai tulisan: promo akhir tahun", photo=True),
-                         ("make", "Produk Uji A", "bingkai", "promo akhir tahun"))
+                         ("make", "Produk Uji A", "bingkai", "promo akhir tahun", False))
+        self.assertEqual(command_kind("gambar Produk Uji A label latar putih tulisan: promo", photo=True),
+                         ("make", "Produk Uji A", "label", "promo", True))
+        self.assertEqual(command_kind("gambar Produk Uji A latar putih"), ("make", "Produk Uji A", "label", "", True))
         self.assertIsNone(command_kind("stok"))
         self.assertIsNone(command_kind(""))
 
@@ -177,6 +180,40 @@ class MakeTests(unittest.TestCase):
         self.assertIn("tidak ada", images.handle(OWNER, "gambar G-9")[0].text)
         self.assertEqual(images.handle(OWNER, "gambar", JPEG)[0].text, HOW)
         self.assertNotIn("Inner", HOW)
+
+
+class WhiteBackgroundTests(unittest.TestCase):
+    def test_white_uses_the_remover_and_keeps_the_original(self):
+        removed = []
+
+        def remove(data):
+            removed.append(data)
+            return b"putih"
+
+        images, state = maker()
+        images._remove = remove
+        out = images.handle(OWNER, "gambar Produk Uji A latar putih", JPEG)
+        self.assertEqual(removed, [JPEG])
+        self.assertEqual(images._render.calls[0][0], b"putih")
+        self.assertIn("Latar dibuat putih.", out[0].text)
+        self.assertEqual(images._store.files[state["rows"][0]["original_path"]], JPEG)
+
+    def test_without_remover_the_photo_is_kept_and_said(self):
+        images, _ = maker()
+        out = images.handle(OWNER, "gambar Produk Uji A latar putih", JPEG)
+        self.assertEqual(images._render.calls[0][0], JPEG)
+        self.assertIn(product_images.NO_REMOVER, out[0].text)
+        plain = images.handle(OWNER, "gambar Produk Uji A", JPEG)
+        self.assertNotIn("Latar", plain[0].text)
+
+    def test_remover_error_is_a_bad_photo(self):
+        def remove(data):
+            raise ValueError("bad")
+
+        images, state = maker()
+        images._remove = remove
+        self.assertEqual(images.handle(OWNER, "gambar Produk Uji A latar putih", JPEG)[0].text, BAD_PHOTO)
+        self.assertEqual(state["rows"], [])
 
 
 class PressTests(unittest.TestCase):

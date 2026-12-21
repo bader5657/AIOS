@@ -177,7 +177,8 @@ OBJECTS = {
     "gambar": ("🖼️ Gambar", {
         "l": cmd("gambar"),
         "t": info("Kirim foto produk dengan keterangan: gambar <nama produk> [polos, bingkai, atau label] "
-                  "[tulisan: ...], mis. gambar Produk Uji A label tulisan: promo akhir tahun. Di web: 🏷️ Produk → "
+                  "[latar putih] [tulisan: ...], mis. gambar Produk Uji A label latar putih tulisan: promo akhir "
+                  "tahun. Di web: 🏷️ Produk → "
                   "🖼️ Gambar → ➕ Tambah. Dua ukuran sekaligus; tanpa harga dan tanpa nama produk."),
         "u": info("Gambar tidak diubah: buat gambar baru dengan gaya atau tulisan lain."),
         "h": info("Gambar disimpan sebagai riwayat dan tidak dihapus."),

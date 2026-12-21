@@ -398,6 +398,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.content", "core.adapters.postgres_goods_receipt"),
                 ("core.adapters.telegram.main", "core.adapters.telegram.product_images"),
                 ("core.adapters.telegram.product_images", "core.adapters.image_render"),
+                ("core.adapters.telegram.product_images", "core.adapters.background_removal"),
                 ("core.adapters.telegram.product_images", "core.adapters.postgres_goods_receipt"),
                 ("core.adapters.telegram.product_images", "core.adapters.telegram.business_members"),
                 ("core.adapters.telegram.product_images", "core.adapters.telegram.goods_receipt"),
@@ -648,7 +649,9 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
             "dotenv": {"core/adapters/telegram/main.py"},
             "anthropic": {"core/adapters/claude.py"},
             "pypdf": {"core/adapters/pdf_text.py"},
-            "PIL": {"core/adapters/image_render.py", "core/adapters/ollama_goods_reader.py", "core/storage/metadata_engine.py"},
+            "numpy": {"core/adapters/background_removal.py"},
+            "onnxruntime": {"core/adapters/background_removal.py"},
+            "PIL": {"core/adapters/background_removal.py", "core/adapters/image_render.py", "core/adapters/ollama_goods_reader.py", "core/storage/metadata_engine.py"},
             "psycopg": {
                 "core/registry/postgres_registry.py",
                 "core/material_receipts/repository.py",

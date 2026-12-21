@@ -1,6 +1,8 @@
 # Digital Asset Generator (Pembuat Gambar Produk)
 
-Status: **AS1–AS3 dibuat, menunggu dipasang** (2026-12-21). AS4 berikutnya.
+Status: **AS1–AS3 terpasang** 2026-12-21 (PR #545; KODE OK, active; uji AS1-d
+menunggu jawaban Owner). **AS4 dibuat**, menunggu dipasang (langkah AS4-a sampai
+AS4-d di bawah).
 Owner 2026-12-21: "susun rancangan Digital Asset Generator", lalu jawaban di
 bawah (Keputusan Owner).
 
@@ -107,13 +109,70 @@ AS1-d (uji): web → 🏷️ Produk → 🖼️ Gambar → ➕ Tambah, unggah sa
 pilih produk, gaya label, Kirim. Cukup jawab: dua gambar muncul, ya atau tidak,
 dan apakah ada nama produk atau harga di gambar.
 
-## Berikutnya dan usulan
+## AS4. Hapus latar belakang (dibuat 2026-12-21)
 
-- **AS4. Hapus latar belakang** (disetujui "Sekarang sekalian"): latar foto
-  produk jadi putih, memakai alat AI kecil yang berjalan **di server** (sekitar
-  200 MB, beberapa detik per foto, tanpa kartu grafis, foto tidak keluar
-  server). Perlu memasang satu paket baru di server; dikerjakan sesudah AS1–AS3
-  terpasang.
+Owner 2026-12-21: AS4 "Sekarang sekalian".
+
+- Di web, isian 🖼️ Gambar mendapat pilihan **Latar belakang**: **Putih** (latar
+  foto dihapus; pilihan pertama) atau **Asli**. Di Telegram/Ketik: tambahkan
+  `latar putih`, mis. `gambar Produk Uji A label latar putih tulisan: promo`.
+- Caranya: AI kecil **ISNet** (`isnet-general-use`, sekitar 170 MB) berjalan di
+  **prosesor server**, tanpa kartu grafis, sekitar 2 detik per foto (diuji di 4
+  inti). Foto tidak keluar server. Produk dipotong dari latarnya, ditaruh di
+  latar putih, dirapikan ke tepi produk, lalu dibuat dua ukuran seperti AS1.
+- **Foto asli tetap disimpan apa adanya** sebelum diolah.
+- File model diperiksa sidik SHA-256 sebelum dipakai
+  (`60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a`); bila
+  tidak cocok, paket belum terpasang, atau file tidak ada, gambar tetap dibuat
+  dengan latar asli dan balasan menyebut "Hapus latar belum dipasang di
+  server". Memakai 2 inti prosesor supaya AIOS dan AI lokal tetap lancar.
+- Tanpa migrasi. Paket baru di venv aplikasi: `numpy`, `onnxruntime`
+  (`requirements.txt`).
+- Tombol 🖼️ Buat gambar di bawah draf konten (AS2) tetap memakai latar asli;
+  untuk latar putih pakai isian atau perintah.
+
+### Pemasangan AS4
+
+Jalankan satu per satu sebagai `aiosadmin` di `aios-prod-01`, setelah PR digabung.
+
+AS4-a (titik kembali):
+
+```bash
+sudo systemctl start aios-backup.service && sleep 2 && sudo journalctl -u aios-backup.service -n 5 --no-pager | grep "BACKUP OK"; cd /opt/aios-src && echo "TITIK KEMBALI $(git rev-parse --short HEAD)"
+```
+
+Hasil: `BACKUP OK` dan `TITIK KEMBALI …`.
+
+AS4-b (kode dan paket):
+
+```bash
+cd /opt/aios-src && git fetch origin main && git merge --ff-only origin/main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && echo "KODE OK" && V=/opt/aios/runtime/venv && if [ -w "$V/lib" ]; then "$V/bin/pip" install -q numpy==2.5.3 onnxruntime==1.29.0; else sudo "$V/bin/pip" install -q numpy==2.5.3 onnxruntime==1.29.0; fi && "$V/bin/python" -c "import onnxruntime, numpy; print('PAKET OK', onnxruntime.__version__)"
+```
+
+Hasil: `KODE OK` dan `PAKET OK 1.29.0`.
+
+AS4-c (file model, sekitar 170 MB, diperiksa sidiknya):
+
+```bash
+sudo install -d -o aiosadmin -g aiosadmin -m 750 /opt/aios/data/models && curl -fsSL -o /opt/aios/data/models/isnet-general-use.onnx https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx && echo "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a  /opt/aios/data/models/isnet-general-use.onnx" | sha256sum -c
+```
+
+Hasil: `/opt/aios/data/models/isnet-general-use.onnx: OK`.
+
+AS4-d (jalankan ulang):
+
+```bash
+sudo systemctl restart aios && sleep 15 && systemctl is-active aios && sudo journalctl -u aios -n 80 --no-pager | grep -E "Background removal|Product images"
+```
+
+Hasil: `active`, `Background removal: enabled`, `Product images: enabled`.
+
+AS4-e (uji): web → 🏷️ Produk → 🖼️ Gambar → ➕ Tambah, unggah foto produk, Latar
+belakang **Putih**, Kirim. Cukup jawab: latarnya jadi putih dan produknya utuh,
+ya atau tidak.
+
+## Usulan berikutnya
+
 - **AS5 (usulan, perlu persetujuan). Katalog produk** satu gambar atau PDF berisi beberapa produk (foto,
   nama, ukuran, ready), **tanpa harga**, untuk dikirim ke pembeli atau
   diposting sebagai carousel.
@@ -143,5 +202,5 @@ dan apakah ada nama produk atau harga di gambar.
 | AS1 | Isian 🖼️ Gambar di web dan perintah `gambar`: foto, produk, gaya, tulisan; dua ukuran; unduh (**dibuat**) | 0040 `product_images` |
 | AS2 | Tombol 🖼️ Buat gambar di bawah draf konten (**dibuat**) | tidak |
 | AS3 | Tabel gambar, `gambar G-n` unduh lagi (**dibuat**) | ikut AS1 |
-| AS4 | Hapus latar belakang (disetujui, berikutnya) | tidak; paket baru di server |
+| AS4 | Hapus latar belakang: pilihan Latar putih, AI kecil di server (**dibuat**) | tidak; paket baru dan file model di server |
 | AS5 | Katalog produk tanpa harga (usulan) | tidak |
