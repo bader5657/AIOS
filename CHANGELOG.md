@@ -8,12 +8,12 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
-- 📚 Pengetahuan DK2-c (to be installed): `tanya : …`, `tanya ringkas P-1`, `ringkas P-1` and `isi P-1` reach
+- 📚 Pengetahuan DK2-c: `tanya : …`, `tanya ringkas P-1`, `ringkas P-1` and `isi P-1` reach
   Pengetahuan instead of the Penasihat usaha (which answered from business records).
 - 📚 Pengetahuan DK2-b: a question about a whole file ("apa isi utama berkas ini?", "ringkas")
   reads the newest file from its start and `tanya: ringkas P-n` reads file P-n, instead of searching for those
   words; Word text inside form fields (content controls) is read; a scanned PDF gets a plain message.
-- Read Word/Excel and 📚 Pengetahuan DK1–DK2 (`docs/business/baca_dokumen.md`, migration 0042,
+- Read Word/Excel and 📚 Pengetahuan DK1–DK2 (Owner test passed; `docs/business/baca_dokumen.md`, migration 0042,
   grants `scripts/admin/knowledge_runtime_role.sql`): web 📎 Kirim berkas also takes `.docx`, `.xlsx`, `.csv` and
   text with a "📚 Simpan ke Pengetahuan" choice (PDF too); Telegram caption `simpan pengetahuan [judul]`; code reads
   the file without a new package and stores it in parts (P-n) with a word index; `tanya: …` is answered by the

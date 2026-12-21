@@ -70,8 +70,8 @@ Status : 🟡 In Progress
 - Keuangan (Finance specialist): ✅ dompet, impor mutasi bank, laporan, utang,
   penasihat dan saran bulanan, terpasang 2026-12-12 s.d. 2026-12-20.
 - AIOS Brain: ✅ Specialist Router, Penasihat usaha, Pengarah, Ingatan dan Arahan
-  Owner, Chief of Staff (Peta AIOS); belum: Planner, Decision Engine, Knowledge,
-  Advisor umum.
+  Owner, Chief of Staff (Peta AIOS), Knowledge (📚 Pengetahuan, 2026-12-21); belum:
+  Planner, Decision Engine, Advisor umum.
 - Content (Pembuat Konten) dan Digital Asset Generator: ✅ terpasang 2026-12-21.
 - Creative Agent: ✅ terpasang 2026-12-21.
 - Specialist lain (CTO): ✅ CT1–CT3 terpasang 2026-12-21 (`docs/business/cto.md`).
