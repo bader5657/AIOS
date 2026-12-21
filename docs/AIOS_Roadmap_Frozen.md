@@ -73,7 +73,8 @@ Status : 🟡 In Progress
   Owner, Chief of Staff (Peta AIOS); belum: Planner, Decision Engine, Knowledge,
   Advisor umum.
 - Content (Pembuat Konten) dan Digital Asset Generator: ✅ terpasang 2026-12-21.
-- Specialist lain (Creative, CTO): ⏳ belum; Creative Agent dirancang 2026-12-21.
+- Creative Agent: ✅ terpasang 2026-12-21.
+- Specialist lain (CTO): ⏳ belum.
 
 Sesuai arah v1: ya. Urutan berikutnya mengikuti Blueprint "Short-Term
 Priorities": Content Production System, Digital Asset Generator, Creative Agent.

@@ -1,0 +1,92 @@
+# CTO (Staf Ahli Teknis)
+
+Status: **rancangan 2026-12-21**, menunggu persetujuan Owner. Belum ada kode.
+Dasar: Owner memilih "CTO" sesudah prioritas jangka pendek Blueprint (1–4)
+selesai.
+
+## Dasar di pondasi
+
+- Blueprint v1, "Initial Specialists": Admin, Finance, **CTO**, Content,
+  Creative. Blueprint tidak merinci isinya. Rancangan ini mengisi tugas
+  "penjaga teknis": memastikan server, data, dan pemasangan sehat, lalu
+  melaporkannya dalam bahasa awam.
+- Arah Owner: **web adalah tempat kendali penuh, Telegram hanya menerima
+  laporan**. Owner awam, jadi laporan ditulis tanpa istilah teknis.
+- Yang sudah ada dan dipakai ulang, tidak dibuat dua kali:
+  - `aios_health_check.py` (timer setiap 10 menit, root): bot, database,
+    AI lokal, umur backup (26 jam), disk (85%), peringatan ulang tiap 6 jam,
+    laporan pagi 07.00.
+  - Backup malam dan `aios_restore_test.sh` (uji pemulihan F5).
+  - `core/mission/status.py` (perintah `status`: fitur aktif/nonaktif).
+- Batas keamanan tetap: tidak menampilkan kata sandi, token, kunci API, DSN,
+  atau isi `runtime.env`; tidak mengubah data usaha; tidak menjalankan
+  perintah server sendiri. CTO **hanya membaca dan melapor**; tindakan tetap
+  dijalankan Owner.
+
+## Yang diusulkan dibuat lebih dulu
+
+### CT1. Halaman 🛠️ Teknis di web
+
+Satu halaman baca-saja: "Apakah AIOS sehat?"
+
+- Lampu hijau/kuning/merah per bagian: bot, database, AI lokal (baca foto,
+  hapus latar), backup terakhir (jam dan umur), uji pemulihan terakhir, disk,
+  memori, lama server menyala.
+- Versi kode yang terpasang (kode singkat dan tanggal PR terakhir) dan apakah
+  semua migrasi database sudah terpasang (dibandingkan dengan daftar di repo).
+- Fitur aktif/nonaktif (dari `status` yang sudah ada).
+- Jumlah kesalahan di catatan bot 24 jam terakhir (**jumlah dan jenis saja,
+  bukan isinya**, agar tidak ada data pribadi yang tampil).
+
+Cara aman: layanan bot tidak berjalan sebagai root, jadi cek kesehatan
+(root, 10 menit) **menulis satu berkas ringkasan** tanpa rahasia, lalu web
+hanya membaca berkas itu. Bot tidak diberi hak tambahan.
+
+### CT2. Laporan teknis mingguan (Telegram)
+
+Sekali seminggu, satu pesan pendek: "Minggu ini AIOS sehat 7/7 hari; backup
+7/7; disk 41% (naik 2%); 3 kali gangguan kecil, semuanya pulih sendiri."
+Ditambah **saran** bila perlu, mis. "Disk naik cepat, perlu dibersihkan
+bulan depan" atau "Ada pembaruan keamanan server; minta panduan pasang".
+Dibuat oleh kode dari berkas ringkasan CT1; tidak memakai AI dan tidak
+mengirim data ke luar.
+
+### CT3. Cek sesudah pasang (satu perintah)
+
+Sekarang setiap pemasangan memakai beberapa kotak dan Owner membaca hasil
+`grep`. CT3 menjadi satu perintah sesudah restart yang menjawab satu baris:
+**"PASANG OK"** atau daftar yang kurang, mis. "migrasi 0041 belum terpasang",
+"hak akses kampanye belum diberikan", "fitur X DISABLED". Isinya: kode sama
+dengan `origin/main`, semua migrasi terpasang, hak akses peran database
+sesuai, layanan aktif, dan baris "enabled" saat bot mulai.
+
+## Usulan sesudahnya (belum dibuat)
+
+- **CT4. Pembaruan keamanan server**: hitung paket yang perlu diperbarui dan
+  apakah server perlu dinyalakan ulang; hanya laporan, pemasangan tetap oleh
+  Owner dengan panduan kotak.
+- **CT5. Tanya teknis**: lewat 💬 Ketik, mis. "kenapa bot tadi lambat?",
+  dijawab dari berkas ringkasan dalam bahasa awam.
+
+## Aturan
+
+- Baca-saja. Tidak ada tombol yang menyalakan ulang, menghapus, atau
+  mengubah server dari web.
+- Tidak menampilkan rahasia, isi catatan, alamat, atau angka uang.
+- Tidak menambah hak bot. Berkas ringkasan ditulis root, dibaca bot.
+- Tanpa migrasi database untuk CT1–CT3 (direncanakan).
+
+## Pertanyaan untuk Owner
+
+1. CT1–CT3 setuju dibuat?
+2. Laporan mingguan dikirim hari apa (usul: Senin 07.00 bersama laporan pagi)?
+
+## Tahapan
+
+| Kode | Isi | Status |
+|---|---|---|
+| CT1 | Halaman 🛠️ Teknis di web (baca-saja) | rancangan |
+| CT2 | Laporan teknis mingguan | rancangan |
+| CT3 | Cek sesudah pasang, satu perintah | rancangan |
+| CT4 | Pembaruan keamanan server (laporan) | usulan |
+| CT5 | Tanya teknis lewat 💬 Ketik | usulan |
