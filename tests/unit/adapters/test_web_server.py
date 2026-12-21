@@ -309,9 +309,16 @@ class WebServerTests(Base, unittest.TestCase):
         self.upload("/m/chat/unggah", csrf, sid, "Nama,Jumlah\nKardus Uji,3\n".encode(), "", "data.csv")
         page = self.login.session(sid).state["pages"]["chat"]
         asked = page.entries[-1]
-        self.assertEqual(asked["rows"][0], (("📚 Simpan ke Pengetahuan", "web-jenis:0"),))
-        self.call("POST", "/m/chat/tekan", {"c": csrf, "m": asked["id"], "d": "web-jenis:0"}, sid)
+        self.assertEqual([row[0][0] for row in asked["rows"]],
+                         ["🏷️ Daftar produk", "📝 PO", "🏦 Mutasi bank", "📚 Simpan ke Pengetahuan", "❌ Batal"])
+        self.call("POST", "/m/chat/tekan", {"c": csrf, "m": asked["id"], "d": "web-jenis:3"}, sid)
         self.assertEqual(self.uploads[-1][:2], ("simpan pengetahuan", "text/csv"))
+        self.upload("/m/chat/unggah", csrf, sid, "Tanggal,Keterangan\n".encode(), "", "mutasi.csv")
+        asked = page.entries[-1]
+        self.call("POST", "/m/chat/tekan", {"c": csrf, "m": asked["id"], "d": "web-jenis:2"}, sid)
+        self.assertEqual(self.uploads[-1][:2], ("impor bank", "text/csv"))
+        self.upload("/m/chat/unggah", csrf, sid, docx, "", "catatan.docx")
+        self.assertEqual(page.entries[-1]["rows"][0], (("📚 Simpan ke Pengetahuan", "web-jenis:0"),))
         before = len(self.uploads)
         self.upload("/m/chat/unggah", csrf, sid, b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1lama", "", "lama.doc")
         self.assertEqual(len(self.uploads), before)

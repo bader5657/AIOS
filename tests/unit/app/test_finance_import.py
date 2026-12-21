@@ -144,6 +144,19 @@ class FinanceImportTests(unittest.TestCase):
         self.assertIn("sudah tidak berlaku", self.press(reply)[0])
         self.assertIn("sudah diimpor", self.preview().text)
 
+    def test_a_statement_read_from_a_table_uses_the_same_preview(self):
+        from core.app.sheet_import import bank_statement
+        statement, _ = bank_statement([("Mutasi", [
+            ["Tanggal", "Keterangan", "Debet", "Kredit", "Saldo"],
+            ["01-01-2026", "Saldo awal", "", "", "1.000.000"],
+            ["05-01-2026", "Transfer dari Toko Uji", "", "250.000", "1.250.000"]])])
+        (reply,) = self.app.preview(OWNER, b"", "impor bank", statement)
+        self.assertIn("📄 e-Statement bank Januari 2026\n", reply.text + "\n")
+        self.assertIn("Saldo awal Rp1.000.000 · masuk Rp250.000 (1)", reply.text)
+        self.assertNotIn("rek.", reply.text.splitlines()[0])
+        self.assertEqual(self.store["entries"], [])
+        self.assertIn("✅ Januari 2026 diimpor", self.press(reply)[0])
+
     def test_cancel_button_and_expiry_save_nothing(self):
         reply = self.preview()
         self.assertEqual(self.press(reply, "b"), ["Impor Januari 2026 dibatalkan. Tidak ada yang dicatat."])

@@ -55,6 +55,7 @@ from core.adapters.telegram.stock_minimums import configured_stock_minimums, han
 from core.adapters.telegram.finance import configured_finance, handle_finance, handle_finance_callback
 from core.adapters.telegram.campaigns import configured_campaigns, handle_campaign_callback, handle_campaigns
 from core.adapters.telegram.knowledge import configured_knowledge, handle_knowledge
+from core.adapters.telegram.sheet_import import handle_sheet_import
 from core.adapters.telegram.content import configured_content, handle_content, handle_content_callback
 from core.adapters.telegram.product_images import (
     configured_product_images,
@@ -179,6 +180,10 @@ async def route_business(update, context):
         return True
     # Pengetahuan (I4): a file captioned simpan pengetahuan, tanya: ..., pengetahuan; before every file reader.
     if await handle_knowledge(update, getattr(context, "bot_data", {}).get("knowledge")):
+        return True
+    # Excel/CSV into records (DK3): baca produk, catat po, impor bank on a table file; before their photo/PDF readers.
+    data = getattr(context, "bot_data", {})
+    if await handle_sheet_import(update, data.get("products"), data.get("purchase_order"), data.get("finance_import")):
         return True
     # Before goods receipt: a bare "supplier" line would read as a form label.
     if await handle_suppliers(update, getattr(context, "bot_data", {}).get("suppliers")):

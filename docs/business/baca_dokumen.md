@@ -2,7 +2,7 @@
 
 Status: **DK1–DK2 terpasang 2026-12-21** (PR #552; active, `Knowledge: enabled (local AI)`,
 PASANG OK); DK2-b (PR #553) dan DK2-c (PR #554) terpasang; **uji Owner lulus**: "ringkas P-1"
-menampilkan ringkasan dengan sumber P-1. **DK1–DK2 selesai**; DK3 berikutnya. Owner
+menampilkan ringkasan dengan sumber P-1. **DK1–DK2 selesai**; DK3 dibuat, menunggu dipasang. Owner
 memilih "Baca Word/Excel" sesudah CTO selesai.
 
 ## Keputusan Owner (2026-12-21)
@@ -56,6 +56,29 @@ memilih "Baca Word/Excel" sesudah CTO selesai.
   **📚 Pengetahuan** di bagian Lainnya.
 - Hanya Owner. Otak Admin mengenali kalimat biasa untuk perintah ini.
 
+### DK3. Excel/CSV ke pencatatan (dibuat 2026-12-21)
+
+Owner: "Sudah merge 555, lanjut DK3". Tabel dibaca **kode** di server, tidak ke
+AI mana pun; hasilnya masuk ke pratinjau yang sama dengan foto/PDF, dan tidak
+ada yang tersimpan sebelum **✅ Simpan**.
+
+- Web: Excel/CSV yang dikirim lewat 📎 memunculkan pilihan **🏷️ Daftar produk**,
+  **📝 PO**, **🏦 Mutasi bank**, atau **📚 Simpan ke Pengetahuan**. Di halaman
+  Produk, PO, dan Keuangan pilihan itu terisi sendiri.
+- Telegram: kirim berkas `.xlsx`/`.csv` dengan keterangan `baca produk`,
+  `catat po`, atau `impor bank` (atau balas berkasnya dengan kalimat itu).
+  Paling besar 5 MB.
+- Kolom dikenali dari judulnya:
+  - **Produk**: Nama (Nama Barang), Ukuran, out 1 / out 2 / Lembar, Kategori,
+    Gramatur. Paling banyak 30 produk per kiriman; lembar dicocokkan ke stok.
+  - **PO**: Ukuran dan Jumlah (Dipesan), Gramatur, Harga, Kategori; Supplier,
+    Tanggal, No. PO, DP sebagai kolom atau baris "label: isi" di atas tabel.
+    Satu PO per berkas.
+  - **Mutasi bank**: Tanggal, Keterangan, Debet dan Kredit (atau Jumlah dengan
+    DB/CR), Saldo; satu bulan per berkas. Ditolak bila saldo tidak cocok,
+    sama seperti e-Statement PDF. Baris PEND (belum dibukukan) tidak ikut.
+- Tanggal Excel dan angka Excel dibaca apa adanya; rumus dibaca hasilnya.
+
 ## Aturan
 
 - Tidak ada yang tersimpan tanpa perintah Owner (pilihan 📚 atau keterangan).
@@ -70,7 +93,7 @@ memilih "Baca Word/Excel" sesudah CTO selesai.
 | DK2 | 📚 Pengetahuan, `tanya:` dengan AI lokal dan sumber | selesai 2026-12-21 (uji Owner lulus sesudah DK2-b dan DK2-c) |
 | DK2-b | Pertanyaan tentang seluruh berkas dan `P-n` membaca berkas dari awal; Word dengan isian formulir; pesan PDF hasil scan | terpasang 2026-12-21 (PR #553) |
 | DK2-c | `tanya` tanpa titik dua dan `ringkas P-n` tidak lagi diambil Penasihat usaha | terpasang 2026-12-21 (PR #554); uji lulus |
-| DK3 | Excel ke pencatatan: Produk, Pesanan/PO, Mutasi bank (pratinjau, ✅ Simpan) | berikutnya |
+| DK3 | Excel/CSV ke pencatatan: Produk, PO, Mutasi bank (pratinjau, ✅ Simpan; kode saja, tanpa AI) | dibuat 2026-12-21, menunggu dipasang |
 | DK4 | Ringkasan isi Word oleh AI lokal | usulan |
 
 ## Pemasangan

@@ -63,6 +63,7 @@ TEMPLATE = "PO pembelian:\nSupplier:\nTanggal:\nNo. PO:\nDP diminta:\nBarang:\n"
 HELP = (
     "Cara mencatat PO:\n"
     "- Paling mudah: kirim foto PO dengan keterangan: catat po\n"
+    "- Dari Excel/CSV (kolom Ukuran dan Jumlah, satu PO per berkas): kirim berkasnya dengan keterangan: catat po\n"
     "- Atau salin form di bawah, isi, lalu kirim.\n"
     "- Satu baris per barang: kategori ukuran gramatur; jumlah lembar; harga per lembar\n"
     "- Contoh: EF 1175x525 K125/M125/M125; 6.000; 2.882\n"

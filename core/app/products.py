@@ -70,6 +70,7 @@ HOW = ("Tambah atau ubah produk: salin form berikut, ganti isinya, lalu kirim (n
        "untuk ikat tulis juga isinya: \"Isi ikat: 50\". "
        "Selain Nama, semua boleh dikosongkan.\n"
        "Banyak produk sekaligus dari daftar tulisan tangan: kirim fotonya dengan keterangan baca produk.\n"
+       "Dari Excel/CSV (kolom Nama, Ukuran, out 1, out 2): kirim berkasnya dengan keterangan baca produk.\n"
        "Hapus produk: hapus produk <nama>")
 INVALID = "Form produk tidak bisa dibaca"
 NOT_FOUND = "Produk \"{}\" tidak ada. Ketik produk untuk melihat daftar."
@@ -403,7 +404,7 @@ class Products:
             access = _access(tx, actor.user_id)
             return access is not None and access[0] in DECIDERS
 
-    def prepare_photo(self, actor, rows):
+    def prepare_photo(self, actor, rows, source="foto"):
         """The forms and the preview of a product list read from a photo (product_photo.rows_from_reading),
         with Simpan / Batal when at least one product is complete."""
         if not _private(actor):
@@ -423,7 +424,7 @@ class Products:
         if loose:
             tail.append(loose)
         if rows.get("unclear"):
-            tail.append("⚠️ Kurang jelas di foto: " + "; ".join(rows["unclear"]) + ". Cocokkan dengan kertasnya.")
+            tail.append(f"⚠️ Kurang jelas di {source}: " + "; ".join(rows["unclear"]) + ". Cocokkan dengan kertasnya.")
         if waiting:
             tail.append(f"Yang ⚠️ ({len(waiting)}) tidak ikut disimpan. Formnya ada di pesan di atas: salin, "
                         "lengkapi, lalu kirim satu per satu.")
@@ -434,7 +435,7 @@ class Products:
             tail.append("Belum ada produk yang lengkap, jadi tidak ada tombol Simpan.")
         # One Telegram message holds 4096 characters; the rows give way, never the summary and the button.
         budget = PREVIEW_BUDGET - sum(len(line) + 1 for line in tail)
-        shown = [f"Periksa produk dari foto ({len(found)} barang):"]
+        shown = [f"Periksa produk dari {source} ({len(found)} barang):"]
         for number, draft in enumerate(found):
             parts = [draft["name"]] + ([draft["size"]] if draft["size"] else [])
             parts += [line.replace("; ", " ") for line in draft["lines"]]

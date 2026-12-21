@@ -72,6 +72,8 @@ Owner 2026-12-18: "Aplikasi web penuh" (bukan percakapan seperti chat).
   Sejak 2026-12-21 (DK1) tombolnya **📎 Kirim berkas** dan juga menerima Word
   `.docx`, Excel `.xlsx`, `.csv`, dan teks; pilihannya **📚 Simpan ke
   Pengetahuan** (`baca_dokumen.md`).
+  Sejak DK3 (2026-12-21) Excel/CSV juga bisa menjadi **🏷️ Daftar produk**,
+  **📝 PO**, atau **🏦 Mutasi bank**: dibaca kode, pratinjau, lalu ✅ Simpan.
 - Tidak ada migrasi dan tidak ada setelan baru; cukup ambil kode dan restart.
 
 Tahap berikutnya: isian berkolom untuk pesanan, pembayaran, produk, dan

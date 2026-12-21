@@ -65,6 +65,9 @@ PDF_CHOICES = (("🏦 Impor e-Statement bank", "impor bank"), ("🚚 Surat jalan
                ("📚 Simpan ke Pengetahuan", "simpan pengetahuan"))
 # I4: Word, Excel, CSV and text files (recognised by their content; see core.app.document_text).
 DOCUMENT_CHOICES = (("📚 Simpan ke Pengetahuan", "simpan pengetahuan"),)
+# DK3: an Excel or CSV table may also be a product list, a PO or a bank mutation (read by code, never an AI).
+SHEET_CHOICES = (("🏷️ Daftar produk", "baca produk"), ("📝 PO", "catat po"), ("🏦 Mutasi bank", "impor bank"),
+                 ("📚 Simpan ke Pengetahuan", "simpan pengetahuan"))
 DOCUMENT_TYPES = {"word": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"),
                   "excel": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"),
                   "csv": ("text/csv", ".csv"), "teks": ("text/plain", ".txt")}
@@ -238,9 +241,11 @@ def _multipart(content_type, body):
 
 
 def _choices(mime):
-    """What a kept file may be, by its kind: a PDF, a Word/Excel/CSV/text file, or a picture."""
+    """What a kept file may be, by its kind: a PDF, an Excel/CSV table, a Word/text file, or a picture."""
     if mime == "application/pdf":
         return PDF_CHOICES
+    if mime in (DOCUMENT_TYPES["excel"][0], DOCUMENT_TYPES["csv"][0]):
+        return SHEET_CHOICES
     return PICTURE_CHOICES if mime.startswith("image/") else DOCUMENT_CHOICES
 
 

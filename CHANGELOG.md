@@ -8,6 +8,11 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
+- Excel/CSV into records DK3 (to be installed; `docs/business/baca_dokumen.md`, no migration): an `.xlsx` or
+  `.csv` captioned `baca produk`, `catat po` or `impor bank` (web: 🏷️ Daftar produk, 📝 PO, 🏦 Mutasi bank choices)
+  is read by code on this server, never by an AI, into the same preview as a photo or PDF, saved only with
+  ✅ Simpan. Columns are recognised by their names; one PO and one month of bank mutation per file; a mutation
+  whose balances do not add up is refused like a PDF e-Statement.
 - 📚 Pengetahuan DK2-c: `tanya : …`, `tanya ringkas P-1`, `ringkas P-1` and `isi P-1` reach
   Pengetahuan instead of the Penasihat usaha (which answered from business records).
 - 📚 Pengetahuan DK2-b: a question about a whole file ("apa isi utama berkas ini?", "ringkas")
