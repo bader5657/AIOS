@@ -2,7 +2,7 @@
 
 Status: **DK1–DK2 terpasang 2026-12-21** (PR #552; active, `Knowledge: enabled (local AI)`,
 PASANG OK); DK2-b (PR #553) dan DK2-c (PR #554) terpasang; **uji Owner lulus**: "ringkas P-1"
-menampilkan ringkasan dengan sumber P-1. **DK1–DK2 selesai**; DK3 dibuat, menunggu dipasang. Owner
+menampilkan ringkasan dengan sumber P-1. **DK1–DK3 selesai** (DK3 dengan perbaikan DK3-b dan DK3-c). Owner
 memilih "Baca Word/Excel" sesudah CTO selesai.
 
 ## Keputusan Owner (2026-12-21)
@@ -93,9 +93,9 @@ ada yang tersimpan sebelum **✅ Simpan**.
 | DK2 | 📚 Pengetahuan, `tanya:` dengan AI lokal dan sumber | selesai 2026-12-21 (uji Owner lulus sesudah DK2-b dan DK2-c) |
 | DK2-b | Pertanyaan tentang seluruh berkas dan `P-n` membaca berkas dari awal; Word dengan isian formulir; pesan PDF hasil scan | terpasang 2026-12-21 (PR #553) |
 | DK2-c | `tanya` tanpa titik dua dan `ringkas P-n` tidak lagi diambil Penasihat usaha | terpasang 2026-12-21 (PR #554); uji lulus |
-| DK3 | Excel/CSV ke pencatatan: Produk, PO, Mutasi bank (pratinjau, ✅ Simpan; kode saja, tanpa AI) | terpasang 2026-12-21 (PR #556; BACKUP OK, KODE OK, active); uji Owner menunggu berkas .xlsx |
+| DK3 | Excel/CSV ke pencatatan: Produk, PO, Mutasi bank (pratinjau, ✅ Simpan; kode saja, tanpa AI) | selesai 2026-12-21 (PR #556; uji Owner: Excel dibaca dalam detik oleh kode, tidak ada yang tersimpan tanpa Simpan; Simpan dari Excel sungguhan menunggu ada berkas) |
 | DK3-b | Petunjuk AI pembaca foto produk dan nota tanpa nama contoh (uji Owner: foto PO dan foto surat jalan dikirim di halaman 🏷️ Produk, yang selalu membaca foto sebagai daftar produk; terbaca "Banci Batik dll", disalin dari contoh petunjuk). Foto yang bukan daftar produk sekarang dijawab "belum bisa dibaca" dengan arahan ke halaman 📝 PO, 🚚 Barang masuk, atau 🧾 Pesanan | terpasang 2026-12-21 (PR #557; KODE OK, active) |
-| DK3-c | Tabel tanpa kolom Ukuran/lembar ditolak sebagai daftar produk; baris Total/Jumlah tidak dianggap barang (uji Owner: Excel surat jalan di 🏷️ Produk menjadi 4 "produk", termasuk "Total"; tidak ada yang tersimpan) | dibuat, menunggu dipasang |
+| DK3-c | Tabel tanpa kolom Ukuran/lembar ditolak sebagai daftar produk; baris Total/Jumlah tidak dianggap barang (uji Owner: Excel surat jalan di 🏷️ Produk menjadi 4 "produk", termasuk "Total"; tidak ada yang tersimpan) | selesai 2026-12-21 (PR #558; uji DK-n lulus: Excel surat jalan ditolak dengan arahan ke 🚚 Barang masuk) |
 | DK4 | Ringkasan isi Word oleh AI lokal | usulan |
 
 ## Pemasangan
