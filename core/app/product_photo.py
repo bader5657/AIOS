@@ -63,7 +63,8 @@ PRODUCT_READING_INSTRUCTIONS = (
     "unclear: short notes in Indonesian for text you could not read with certainty or a sheet whose row is "
     "unclear, e.g. 'ukuran baris 3: 117,5x525 atau 1175x525'; empty list when clear. "
     "Every name and number must come from the photo itself, never from these instructions. When the photo "
-    "is not a product list or cannot be read, return empty lists; never invent rows."
+    "is not a product list (for example a purchase order, a delivery note or a sales note) or cannot be read, "
+    "return empty lists; never invent rows."
 )
 
 _SIZE = re.compile(r"(?P<a>[0-9]+(?:[.,][0-9]+)?)\s*[x×X*]\s*(?P<b>[0-9]+(?:[.,][0-9]+)?)")

@@ -10,7 +10,8 @@ Added (2026-12-16 to 2026-12-21)
 
 - Photo readers DK3-b (to be installed): the product-list and sales-note reading instructions no longer hold
   example product or customer names, which the local AI copied when it could not read a photo; it is told to
-  return nothing rather than invent rows.
+  return nothing rather than invent rows; a PO, delivery-note or sales-note photo sent as a product list gets
+  a pointer to its own page.
 - Excel/CSV into records DK3 ( `docs/business/baca_dokumen.md`, no migration): an `.xlsx` or
   `.csv` captioned `baca produk`, `catat po` or `impor bank` (web: 🏷️ Daftar produk, 📝 PO, 🏦 Mutasi bank choices)
   is read by code on this server, never by an AI, into the same preview as a photo or PDF, saved only with
