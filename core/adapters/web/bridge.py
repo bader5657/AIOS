@@ -140,7 +140,7 @@ class WebFile:
 class WebMessage:
     """A message on the page: what the person typed, or the bot's message a button sits on."""
 
-    caption = photo = document = reply_to_message = None
+    caption = photo = document = voice = audio = reply_to_message = None
     forward_origin = sender_chat = via_bot = None
 
     def __init__(self, bot, user, text, message_id=0, photo=None, document=None):
@@ -200,8 +200,15 @@ def uploaded(page, user_id, file, caption, real_bot):
     """The update for an uploaded photo (a JPG/PNG/WEBP picture), PDF or other file (Word, Excel, CSV, text; I4),
     with its caption."""
     bot, user = WebBot(page, user_id, real_bot), WebUser(user_id)
+    mime = file.mime_type or ""
+    if mime.startswith("audio/"):
+        # I3: a recording from 🎤 Rekam suara (or a sound file) is a voice message, heard as a typed line.
+        entry = page.add("aku", f"{UPLOAD_MARK}🎤 Pesan suara")
+        message = WebMessage(bot, user, None, entry["mid"])
+        message.voice = file
+        return WebUpdate(user, message=message), bot
     entry = page.add("aku", f"{UPLOAD_MARK}{file.file_name}" + (f"\n{caption}" if caption else ""))
-    picture = (file.mime_type or "").startswith("image/")
+    picture = mime.startswith("image/")
     message = WebMessage(bot, user, caption, entry["mid"], photo=[file] if picture else None,
                          document=None if picture else file)
     return WebUpdate(user, message=message), bot

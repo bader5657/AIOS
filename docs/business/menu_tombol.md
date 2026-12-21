@@ -38,6 +38,9 @@ pengaturan baru di `runtime.env`.
 | 💰 Keuangan | Saldo dompet `dompet`, Cara pakai keuangan `keuangan` |
 | ⚙️ Lainnya | 📚 Pengetahuan `pengetahuan` (Owner; tanya `tanya: …`, simpan berkas `simpan pengetahuan`, DK2), Ekspor Excel `ekspor`, Status bot `status`, Ingatan ejaan dan nama `ingatan` (memori pilihan, M2) |
 
+Perintah suara (I3, `perintah_suara.md`): di web, tombol **🎤 Rekam suara** ada di bawah kotak ketik setiap
+halaman, bukan di menu. Kalimat yang terdengar berjalan persis seperti diketik.
+
 ## Aturan
 
 - Tombol menjalankan perintah **persis seperti bila diketik** oleh orang yang
