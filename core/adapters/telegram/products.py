@@ -25,7 +25,9 @@ from core.app.products import CANCEL, CONFIRM, Products, command_kind, photo_cap
 DISABLED = "Produk belum diaktifkan."
 PHOTO_DISABLED = "Membaca foto belum diaktifkan. Ketik produk untuk cara menulis form."
 PHOTO_FAILURE = ("Foto daftar produk belum bisa dibaca. Coba foto ulang lebih terang dan lurus, "
-                 "atau ketik form Produk: (ketik produk untuk contohnya).")
+                 "atau ketik form Produk: (ketik produk untuk contohnya).\n"
+                 "Bila ini foto PO, surat jalan, atau nota, kirim di halaman 📝 PO, 🚚 Barang masuk, atau 🧾 Pesanan: "
+                 "di halaman Produk sebuah foto selalu dibaca sebagai daftar produk.")
 READING_FAST = "Membaca foto daftar produk, biasanya kurang dari 1 menit. Tunggu saja, tidak perlu kirim ulang."
 READING_SLOW = "Membaca foto daftar produk, bisa sampai 10 menit. Tunggu saja, tidak perlu kirim ulang."
 REQUEST = "Read this product list."

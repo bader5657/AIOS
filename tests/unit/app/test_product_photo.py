@@ -185,5 +185,17 @@ class ProductPhotoTests(unittest.TestCase):
         self.assertFalse(replies[-1].buttons)
 
 
+class ReadingInstructionTests(unittest.TestCase):
+    def test_no_real_names_for_the_ai_to_copy(self):
+        # Owner 2026-12-21: a photo the local AI could not read came back with the instructions' example
+        # product name. The readers' instructions hold no product or customer names any more.
+        from core.app.product_photo import PRODUCT_READING_INSTRUCTIONS
+        from core.app.sales_photo import SALES_READING_INSTRUCTIONS
+        for text in (PRODUCT_READING_INSTRUCTIONS, SALES_READING_INSTRUCTIONS):
+            for name in ("Banci", "Batik", "Irfan", "Daleman", "Pelangi"):
+                self.assertNotIn(name, text)
+            self.assertIn("never from these instructions", text)
+
+
 if __name__ == "__main__":
     unittest.main()
