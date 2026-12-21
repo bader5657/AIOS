@@ -45,7 +45,7 @@ dikerjakan.
 | Initial Specialists: Admin, Finance | terpasang | ya |
 | Initial Specialists: Content | Pembuat Konten KT1–KT3 terpasang 2026-12-21 | ya |
 | Initial Specialists: Creative | Creative Agent CR1–CR3 terpasang 2026-12-21 | ya |
-| Initial Specialists: CTO | belum | belum |
+| Initial Specialists: CTO | belum | rancangan 2026-12-21 (`cto.md`), menunggu persetujuan Owner |
 | Universal Ingestion: semua jenis diterima, file asli disimpan dulu | diterima dan disimpan; dipahami: teks, foto, PDF | ya, sebagian |
 | Storage: file asli di `/opt/aios/data/documents`, PostgreSQL menyimpan metadata | sesuai | ya |
 | Source `/opt/aios-src`, runtime `/opt/aios`; rahasia tidak masuk Git | sesuai | ya |

@@ -91,7 +91,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | S1 | Staf ahli | Pembuat Konten (Content Production System) | selesai |
 | S2 | Staf ahli | Digital Asset Generator | selesai |
 | S3 | Staf ahli | Creative Agent | selesai |
-| S4 | Staf ahli | CTO | belum |
+| S4 | Staf ahli | CTO (`cto.md`) | rancangan, menunggu persetujuan |
 | L1 | Intelligence | Lapisan Intelligence (Roadmap; perlu evaluasi dan persetujuan Owner) | menunggu |
 | X1 | Integrasi luar | Layanan luar yang dipakai: Telegram, Claude, AI Router | selesai |
 | X2 | Integrasi luar | Bank, marketplace, Google (bila dibutuhkan) | nanti |
