@@ -51,6 +51,8 @@ HOW = ("Impor e-Statement bank:\n"
        "- Bila belum ada dompet campuran, Simpan pertama membuat dompet " + DEFAULT_WALLET + " (campuran) "
        "dengan saldo awal "
        "dari e-Statement.\n"
+       "- Mutasi dari Excel/CSV (kolom Tanggal, Keterangan, Debet/Kredit, Saldo; satu bulan per berkas): kirim "
+       "dengan keterangan impor bank.\n"
        "- Dompet lain: impor bank ke <dompet>.")
 NEXT_COMMANDS = (
     "daftar impor: bulan yang sudah diimpor",
@@ -185,8 +187,9 @@ class FinanceImport:
 
     # A PDF.
 
-    def preview(self, actor, data, caption=None):
-        """The preview reply for one PDF (bytes), with Simpan / Batal; nothing is saved."""
+    def preview(self, actor, data, caption=None, statement=None):
+        """The preview reply for one PDF (bytes), or for a `statement` already read from an Excel or CSV
+        mutation (sheet_import, DK3), with Simpan / Batal; nothing is saved."""
         if not _private(actor):
             return [Reply(actor.chat_id, DENIED)] if type(getattr(actor, "chat_id", None)) is int else []
         if command_kind(caption) == "start":
@@ -195,7 +198,8 @@ class FinanceImport:
             if not opened.text.startswith("Silakan"):
                 return [opened]
         try:
-            statement = parse_statement(self._pdf_lines(bytes(data)))
+            if statement is None:
+                statement = parse_statement(self._pdf_lines(bytes(data)))
         except StatementError as error:
             return [Reply(actor.chat_id, f"❌ PDF tidak diimpor: {error}.\nKirim e-Statement bank per bulan, "
                                          "tanpa kata sandi. Tidak ada yang dicatat.")]

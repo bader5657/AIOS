@@ -60,6 +60,7 @@ COMMANDS = {
 INFO = {
     "baca_produk": ("Baca produk dari foto:\n"
                     "Kirim foto daftar produk, lalu tulis keterangan foto: baca produk\n"
+                    "Excel/CSV juga bisa (kolom Nama, Ukuran, out 1, out 2), dengan keterangan yang sama.\n"
                     "Bot menampilkan pratinjau per barang. Tidak ada yang disimpan sebelum Anda menekan Simpan."),
 }
 

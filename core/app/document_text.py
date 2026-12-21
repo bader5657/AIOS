@@ -139,8 +139,11 @@ def _value(cell, shared):
             return ""
     if kind == "b":
         return "ya" if text == "1" else "tidak"
-    if re.fullmatch(r"-?[0-9]+\.0+", text):
+    if kind in (None, "n") and re.fullmatch(r"-?[0-9]+\.0+", text):
         return text.split(".")[0]
+    if kind in (None, "n") and re.fullmatch(r"-?[0-9]+\.[0-9]+", text):
+        # A number as Excel keeps it ("1898.5"): written the Indonesian way, so a point is never a decimal.
+        return text.replace(".", ",")
     return text
 
 
@@ -165,6 +168,17 @@ def _table_lines(rows):
 
 def excel_text(data):
     """Every sheet of an .xlsx: its name, then its rows (values as saved, formulas as their result)."""
+    lines = []
+    for name, rows in excel_sheets(data):
+        table = _table_lines(rows)
+        if table:
+            lines.append(f"Lembar: {name}")
+            lines += table
+    return "\n".join(lines)
+
+
+def excel_sheets(data):
+    """[(sheet name, rows)] of an .xlsx; each row a list of cell texts (formulas as their saved result)."""
     with _open(data) as archive:
         try:
             names = set(archive.namelist())
@@ -178,7 +192,7 @@ def excel_text(data):
                 for rel in _xml(archive, "xl/_rels/workbook.xml.rels").iter(REL + "Relationship"):
                     target = rel.get("Target", "").lstrip("/")
                     targets[rel.get("Id")] = target if target.startswith("xl/") else "xl/" + target
-            lines, count = [], 0
+            sheets, count = [], 0
             for sheet in book.iter(S + "sheet"):
                 member = targets.get(sheet.get(R))
                 if member not in names:
@@ -193,13 +207,10 @@ def excel_text(data):
                     count += 1
                     if count > MAX_ROWS:
                         raise DocumentError(f"Excel lebih dari {MAX_ROWS} baris; pecah dulu menjadi beberapa berkas.")
-                table = _table_lines(rows)
-                if table:
-                    lines.append(f"Lembar: {sheet.get('name') or 'tanpa nama'}")
-                    lines += table
+                sheets.append((sheet.get("name") or "tanpa nama", rows))
         except (KeyError, ET.ParseError):
             raise DocumentError("Berkas Excel rusak.") from None
-    return "\n".join(lines)
+    return sheets
 
 
 def _decode(data):
@@ -212,6 +223,11 @@ def _decode(data):
 
 
 def csv_text(data):
+    return "\n".join(_table_lines(csv_rows(data)))
+
+
+def csv_rows(data):
+    """The rows of a CSV file (comma, semicolon or tab), each a list of cell texts."""
     text = _decode(data)
     try:
         dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
@@ -220,7 +236,16 @@ def csv_text(data):
     rows = list(csv.reader(io.StringIO(text), dialect))
     if len(rows) > MAX_ROWS:
         raise DocumentError(f"CSV lebih dari {MAX_ROWS} baris; pecah dulu menjadi beberapa berkas.")
-    return "\n".join(_table_lines(rows))
+    return rows
+
+
+def sheets_of(kind, data):
+    """[(sheet name, rows)] of an Excel or CSV file; DocumentError when it cannot be read."""
+    if kind == "excel":
+        return excel_sheets(data)
+    if kind == "csv":
+        return [("CSV", csv_rows(data))]
+    raise DocumentError("Hanya Excel (.xlsx) atau CSV yang bisa dibaca sebagai tabel.")
 
 
 def text_of(kind, data, pdf_lines=None):
