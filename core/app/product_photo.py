@@ -52,8 +52,8 @@ PRODUCT_READING_INSTRUCTIONS = (
     "The list usually has columns: Nama Barang (product name), Ukuran (box size PxLxT in cm, e.g. "
     "'29x15,5x9,5'), and one or two sheet columns headed 'out 1' or 'out 2' holding the size of the corrugated "
     "sheet (lembar) the box is cut from, in mm, e.g. '540x480'. "
-    "products: one per written product row, top to bottom. name_text: the product name as written, e.g. "
-    "'Banci Batik'. size_text: the box size as written, else empty string. sheets: the sheet sizes written on "
+    "products: one per written product row, top to bottom. name_text: the product name exactly as "
+    "written in that row. size_text: the box size as written, else empty string. sheets: the sheet sizes written on "
     "that same row; empty list when the row has none. For each sheet: size_text exactly as written (keep "
     "commas or dots, e.g. '117,5x525'); out_text: the number of the 'out' heading of the column it is in "
     "('1' or '2'), else empty string; category_text: 'EF' or 'SF' when written next to it, else empty "
@@ -61,7 +61,9 @@ PRODUCT_READING_INSTRUCTIONS = (
     "loose_sheets: sheet sizes that are written between rows or elsewhere and do not clearly belong to one "
     "product row; same fields as sheets. Never attach a sheet to a product unless it is on that row. "
     "unclear: short notes in Indonesian for text you could not read with certainty or a sheet whose row is "
-    "unclear, e.g. 'ukuran Batik: 117,5x525 atau 1175x525'; empty list when clear."
+    "unclear, e.g. 'ukuran baris 3: 117,5x525 atau 1175x525'; empty list when clear. "
+    "Every name and number must come from the photo itself, never from these instructions. When the photo "
+    "is not a product list or cannot be read, return empty lists; never invent rows."
 )
 
 _SIZE = re.compile(r"(?P<a>[0-9]+(?:[.,][0-9]+)?)\s*[x×X*]\s*(?P<b>[0-9]+(?:[.,][0-9]+)?)")

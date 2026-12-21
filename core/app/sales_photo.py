@@ -45,14 +45,14 @@ SALES_READING_INSTRUCTIONS = (
     "This photo is a handwritten Indonesian sales nota (nota penjualan) of a box and corrugated sheet "
     "supplier; it may be rotated. Copy text exactly as written, character by character. Never "
     "calculate, convert or guess. "
-    "customer: the buyer's name after 'Kepada', 'Tuan', 'Toko' or 'Yth', e.g. 'Irfan'; never the seller "
-    "printed in the header. place: the town or area written with the buyer, e.g. 'Daleman', else empty "
+    "customer: the buyer's name after 'Kepada', 'Tuan', 'Toko' or 'Yth'; never the seller "
+    "printed in the header. place: the town or area written with the buyer, else empty "
     "string; never a street address. date_text: the nota date exactly as written, e.g. '10/12/26' or "
     "'10 Des 2026', else empty string. "
     "The printed columns are usually: Banyaknya, Nama Barang, Isi coli (two columns: coli and Lembar), "
     "Harga satuan (Rp), Jumlah (Rp). "
-    "items: one per written goods row. name_text: the goods as written in 'Nama Barang', e.g. "
-    "'Inner EF Pelangi'. quantity_text: the 'Banyaknya' column with its unit as written, e.g. '40 kd', "
+    "items: one per written goods row. name_text: the goods exactly as written in "
+    "'Nama Barang'. quantity_text: the 'Banyaknya' column with its unit as written, e.g. '40 kd', "
     "'50 kodi', '800 lbr', '120 box', '16 coli'. coli_text: the number in the 'Isi coli' column 'coli', else empty "
     "string. per_coli_text: the number in the 'Isi coli' column 'Lembar' (sheets in one coli), else empty "
     "string. price_text: the 'Harga satuan' on that row, e.g. '30.000', else empty string. total_text: the "
@@ -60,7 +60,8 @@ SALES_READING_INSTRUCTIONS = (
     "written at the bottom, else empty string. "
     "Ignore phone numbers, addresses, bank accounts, signatures and stamps. "
     "unclear: short notes in Indonesian for text you could not read with certainty, e.g. "
-    "'harga baris 2: 47.000 atau 41.000'; empty list when clear."
+    "'harga baris 2: 47.000 atau 41.000'; empty list when clear. "
+    "Every name and number must come from the photo itself, never from these instructions; never invent rows."
 )
 
 _SHORT_DATE = re.compile(r"(?P<d>[0-9]{1,2})\s*[-/.]\s*(?P<m>[0-9]{1,2})\s*[-/.]\s*(?P<y>[0-9]{2})")

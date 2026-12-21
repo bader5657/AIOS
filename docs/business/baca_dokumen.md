@@ -93,7 +93,8 @@ ada yang tersimpan sebelum **✅ Simpan**.
 | DK2 | 📚 Pengetahuan, `tanya:` dengan AI lokal dan sumber | selesai 2026-12-21 (uji Owner lulus sesudah DK2-b dan DK2-c) |
 | DK2-b | Pertanyaan tentang seluruh berkas dan `P-n` membaca berkas dari awal; Word dengan isian formulir; pesan PDF hasil scan | terpasang 2026-12-21 (PR #553) |
 | DK2-c | `tanya` tanpa titik dua dan `ringkas P-n` tidak lagi diambil Penasihat usaha | terpasang 2026-12-21 (PR #554); uji lulus |
-| DK3 | Excel/CSV ke pencatatan: Produk, PO, Mutasi bank (pratinjau, ✅ Simpan; kode saja, tanpa AI) | dibuat 2026-12-21, menunggu dipasang |
+| DK3 | Excel/CSV ke pencatatan: Produk, PO, Mutasi bank (pratinjau, ✅ Simpan; kode saja, tanpa AI) | terpasang 2026-12-21 (PR #556; BACKUP OK, KODE OK, active); uji Owner menunggu berkas .xlsx |
+| DK3-b | Petunjuk AI pembaca foto produk dan nota tanpa nama contoh (uji Owner: foto tabel terbaca "Banci Batik dll", disalin dari contoh petunjuk) | dibuat, menunggu dipasang |
 | DK4 | Ringkasan isi Word oleh AI lokal | usulan |
 
 ## Pemasangan
