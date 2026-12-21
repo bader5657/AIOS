@@ -24,8 +24,9 @@ def configured_product_images():
     if os.environ.get("AIOS_GOODS_RECEIPT_ENABLED") != "1":
         return None
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
+    from core.adapters.background_removal import configured
     return ImageMaker(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
-                      make_all)
+                      make_all, remove=configured())
 
 
 async def _send_all(bot, replies):

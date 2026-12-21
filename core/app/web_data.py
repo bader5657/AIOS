@@ -493,6 +493,7 @@ class WebData:
                 return None, "Pilih produk."
             words = " ".join((field("tulisan") or "").split())[:60]
             return (f"gambar {one('produk')} {one('gaya') if one('gaya') in ('polos', 'bingkai', 'label') else 'label'}"
+                    + (" latar putih" if one("latar") == "putih" else "")
                     + (f" tulisan: {words}" if words else "")), None
         if key == "konten":
             if not one("produk") or one("tujuan") not in ("instagram", "facebook", "tiktok", "youtube"):

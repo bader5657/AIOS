@@ -8,8 +8,13 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
+- Digital Asset Generator AS4 (to be installed; no migration): `latar putih` (web: Latar belakang Putih) cuts
+  the product out of its background on this server's processor with the ISNet model (checked by SHA-256, two
+  threads, about two seconds a photo), puts it on white and trims to its edges; the original photo is kept as
+  it came; without the package or model the picture keeps its background and says so. New packages: numpy,
+  onnxruntime
 - Digital Asset Generator AS1–AS3 (`docs/business/aset_digital.md`, migration 0040, grants
-  `scripts/admin/product_images_runtime_role.sql`; to be installed): web 🏷️ Produk → 🖼️ Gambar and
+  `scripts/admin/product_images_runtime_role.sql`): web 🏷️ Produk → 🖼️ Gambar and
   `gambar <produk> [polos|bingkai|label] [tulisan: …]` with a product photo make a square (1080×1080) and a tall
   (1080×1920, Story/Reels/TikTok/YouTube Shorts) picture in white and dark blue on this server (Pillow, no AI);
   words from AIOS data ("Kardus ukuran …", "Ready stock"), never a price or the product name; the original

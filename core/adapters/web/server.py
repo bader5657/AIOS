@@ -1015,6 +1015,8 @@ class WebServer:
                     + label("gaya", "Gaya") + choose("gaya", (("label", "Label: foto penuh, pita biru tua di bawah"),
                                                               ("bingkai", "Bingkai: kartu putih berbingkai biru tua"),
                                                               ("polos", "Polos: foto saja, tanpa tulisan")))
+                    + label("latar", "Latar belakang") + choose("latar", (("putih", "Putih: latar foto dihapus (AI kecil di server)"),
+                                                                       ("asli", "Asli: seperti difoto")))
                     + label("tulisan", "Tulisan tambahan (boleh kosong, mis. promo akhir tahun)")
                     + '<input id="tulisan" name="tulisan" maxlength="60"></div>' + end
                     + '<p class="cat">Dibuat dua ukuran sekaligus: persegi (Instagram/Facebook) dan tegak (Story, '

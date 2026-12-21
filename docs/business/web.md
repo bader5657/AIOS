@@ -450,6 +450,8 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   Hasilnya dua gambar JPG (persegi 1080×1080 dan tegak 1080×1920) tampil di
   halaman sebagai pratinjau dengan tautan unduh. Tanpa harga dan tanpa nama
   produk; dibuat kode di server, foto tidak keluar server.
+- AS4: isian punya pilihan **Latar belakang**: Putih (latar foto dihapus oleh AI
+  kecil di server) atau Asli; dikirim sebagai `… latar putih …`.
 - 📋 Lihat = tabel gambar (No G-n, tanggal, produk, gaya, tulisan, dari draf);
   ketik `gambar G-3` di kotak bawah untuk mengunduh lagi.
 - Di 📣 Konten, tombol 🖼️ Buat gambar di bawah draf membuat gambar dari foto

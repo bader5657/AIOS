@@ -33,7 +33,8 @@ LISTED = 10
 DEFAULT_STYLE = "label"
 
 MAKE = re.compile(r"(?:buat(?:kan)? )?gambar (?P<product>.+?)(?: (?P<style>polos|bingkai|label))?"
-                  r"(?: tulisan:? ?(?P<words>.+))?", re.IGNORECASE | re.DOTALL)
+                  r"(?: (?P<white>latar putih|tanpa latar|hapus latar))?(?: tulisan:? ?(?P<words>.+))?",
+                  re.IGNORECASE | re.DOTALL)
 LIST = ("gambar", "daftar gambar", "gambar produk")
 SEND = re.compile(r"gambar g-? ?(?P<number>[0-9]{1,7})", re.IGNORECASE)
 PRESS = re.compile(r"gb:d:(?P<number>[0-9]{1,7})")
@@ -44,9 +45,11 @@ USES = {"persegi": "Instagram/Facebook feed", "tegak": "Story, Reels, TikTok, Yo
 ONLY = "Hanya Owner dan Admin yang membuat gambar produk."
 NOT_READY = "Gambar produk belum dipasang di server (migrasi 0040)."
 HOW = ("Cara membuat gambar produk: kirim foto produk dengan keterangan gambar <nama produk> [polos, bingkai, "
-       "atau label] [tulisan: ...].\nContoh: gambar Produk Uji A label tulisan: promo akhir tahun\n"
+       "atau label] [latar putih] [tulisan: ...].\nContoh: gambar Produk Uji A label latar putih tulisan: promo "
+       "akhir tahun\nlatar putih = latar belakang foto dihapus, diganti putih.\n"
        "Di web: 🏷️ Produk → 🖼️ Gambar → ➕ Tambah. Dibuat dua ukuran sekaligus: persegi (Instagram/Facebook) dan "
        "tegak (Story, Reels, TikTok, YouTube Shorts). Nama produk tidak ditulis di gambar.")
+NO_REMOVER = "Hapus latar belum dipasang di server, jadi latar foto tetap seperti aslinya."
 NO_PHOTO = ("Belum ada foto untuk produk ini. Kirim fotonya dulu dengan keterangan gambar <nama produk>, atau di "
             "web: 🖼️ Gambar → ➕ Tambah.")
 BAD_PHOTO = "Foto tidak bisa dibaca. Kirim foto JPG atau PNG."
@@ -60,7 +63,7 @@ def _key(text):
 
 
 def command_kind(text, photo=False):
-    """("make", product, style, words) | ("list",) | ("send", number) | ("how",) | None. With a photo only
+    """("make", product, style, words, white) | ("list",) | ("send", number) | ("how",) | None. With a photo only
     "make" (or "how" for a bare `gambar`) counts."""
     key = _key(text)
     if not key:
@@ -76,7 +79,7 @@ def command_kind(text, photo=False):
         style = (made.group("style") or DEFAULT_STYLE).casefold()
         words = _key(made.group("words"))[:MAX_WORDS]
         if product:
-            return ("make", product, style, words)
+            return ("make", product, style, words, made.group("white") is not None)
     return None
 
 
@@ -110,11 +113,13 @@ class FileStore:
 
 
 class ImageMaker:
-    def __init__(self, transactions, render, store=None):
+    def __init__(self, transactions, render, store=None, remove=None):
         """render(photo bytes, style, lines) -> [(size name, jpeg bytes, use)]: core.adapters.image_render.make_all
-        (Pillow lives in the adapter)."""
+        (Pillow lives in the adapter). remove(photo bytes) -> photo bytes on white (AS4,
+        core.adapters.background_removal), or None when not installed."""
         self._transactions = transactions
         self._render = render
+        self._remove = remove
         self._store = store or FileStore()
 
     def handle(self, actor, text, photo=None):
@@ -139,7 +144,7 @@ class ImageMaker:
                 return self._send(actor, found)
             products = tx.products()
             stock = {row[0]: row[3] for row in tx.product_stock()} if tx.product_stock_ready() else {}
-            _, name, style, words = kind
+            _, name, style, words, white = kind
             by_name = {_key(row[1]).casefold(): row for row in products}
             product = by_name.get(_key(name).casefold())
             if product is None:
@@ -149,7 +154,8 @@ class ImageMaker:
             original = None if photo is not None else tx.latest_product_photo(product[0])
         if photo is None and original is None:
             return [Reply(actor.chat_id, NO_PHOTO)]
-        return self._make(actor, product, (stock.get(product[0]) or 0) > 0, style, words, photo, original)
+        return self._make(actor, product, (stock.get(product[0]) or 0) > 0, style, words, photo, original,
+                          white=white)
 
     def press(self, actor, data):
         """AS2: 🖼️ Buat gambar under a content draft: its product's newest photo, with the draft's title."""
@@ -188,10 +194,16 @@ class ImageMaker:
             return NOT_READY
         return None
 
-    def _make(self, actor, product, ready, style, words, photo, original, draft=None):
+    def _make(self, actor, product, ready, style, words, photo, original, draft=None, white=False):
         source = photo if photo is not None else self._store.read(original)
         shown = lines(product[2], ready, words, (product[1],))
+        note = ""
         try:
+            if white and self._remove is not None:  # AS4: the original is still kept as it came
+                source = self._remove(source)
+                note = " Latar dibuat putih."
+            elif white:
+                note = " " + NO_REMOVER
             made = self._render(source, style, shown)
         except ValueError:
             return [Reply(actor.chat_id, BAD_PHOTO)]
@@ -203,7 +215,7 @@ class ImageMaker:
                                           paths["persegi"], paths["tegak"], draft,
                                           operator_reference(actor.user_id))
         print(f"Images: G-{number} made", flush=True)
-        caption = DONE.format(number=number, public=content.public_name(product[2]), style=style)
+        caption = DONE.format(number=number, public=content.public_name(product[2]), style=style) + note
         return [Reply(actor.chat_id, caption)] + [
             Document(actor.chat_id, f"gambar-G{number}-{name}.jpg", data, f"G-{number} {name}: {use}")
             for name, data, use in made]
