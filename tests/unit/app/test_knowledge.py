@@ -137,6 +137,14 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn("[1] (P-1", model.asked[0])
         self.assertEqual(maker.handle(OWNER, "tanya: harga emas hari ini")[0].text, NO_MATCH)
 
+    def test_asks_typed_without_the_colon(self):
+        for text in ("tanya : ringkas P-1", "Tanya, ringkas P-1", "tanya ringkas P-1", "ringkas P-1",
+                     "Ringkasan p-1", "tanya isi berkas terbaru"):
+            self.assertEqual(command_kind(text)[0], "ask", text)
+        self.assertEqual(command_kind("ringkas P-1"), ("ask", "ringkas P-1"))
+        for text in ("tanya penjualan bulan ini bagaimana", "ringkas penjualan", "tanya"):
+            self.assertIsNone(command_kind(text), text)
+
     def test_questions_about_a_whole_document_read_it_from_the_start(self):
         model = Model({"jawaban": "Berkas membahas gramatur kardus.", "sumber": [1]})
         maker, state = service(model)

@@ -1,7 +1,7 @@
 # Baca Word dan Excel (Masukan I4) dan 📚 Pengetahuan (Otak O11)
 
 Status: **DK1–DK2 terpasang 2026-12-21** (PR #552; active, `Knowledge: enabled (local AI)`,
-PASANG OK); perbaikan DK2-b menunggu dipasang. Owner
+PASANG OK); DK2-b terpasang (PR #553); DK2-c menunggu dipasang. Owner
 memilih "Baca Word/Excel" sesudah CTO selesai.
 
 ## Keputusan Owner (2026-12-21)
@@ -47,6 +47,9 @@ memilih "Baca Word/Excel" sesudah CTO selesai.
 - Pertanyaan tentang seluruh berkas ("apa isi utama berkas ini?", "ringkas")
   membaca berkas terbaru dari awal; `tanya: ringkas P-n` membaca berkas P-n
   (DK2-b, sesudah uji Owner: jawaban "tidak bisa membacanya").
+- Tanpa titik dua juga dikenali (DK2-c, sesudah uji Owner: muncul data lama
+  dari Penasihat usaha): `tanya : …`, `tanya ringkas P-1`, `ringkas P-1`,
+  `isi P-1`. Pertanyaan "tanya …" lain tanpa titik dua tetap ke Penasihat usaha.
 - `pengetahuan` (daftar), `pengetahuan P-n` (lihat),
   `sembunyikan pengetahuan P-n` (disembunyikan, tidak dihapus). Web: halaman
   **📚 Pengetahuan** di bagian Lainnya.
@@ -64,7 +67,8 @@ memilih "Baca Word/Excel" sesudah CTO selesai.
 |---|---|---|
 | DK1 | Terima dan baca Word/Excel/CSV/teks (web dan Telegram) | terpasang 2026-12-21 |
 | DK2 | 📚 Pengetahuan, `tanya:` dengan AI lokal dan sumber | terpasang 2026-12-21; uji Owner: AI tidak bisa membaca |
-| DK2-b | Pertanyaan tentang seluruh berkas dan `P-n` membaca berkas dari awal; Word dengan isian formulir; pesan PDF hasil scan | dibuat, menunggu dipasang |
+| DK2-b | Pertanyaan tentang seluruh berkas dan `P-n` membaca berkas dari awal; Word dengan isian formulir; pesan PDF hasil scan | terpasang 2026-12-21 (PR #553) |
+| DK2-c | `tanya` tanpa titik dua dan `ringkas P-n` tidak lagi diambil Penasihat usaha | dibuat, menunggu dipasang |
 | DK3 | Excel ke pencatatan: Produk, Pesanan/PO, Mutasi bank (pratinjau, ✅ Simpan) | berikutnya |
 | DK4 | Ringkasan isi Word oleh AI lokal | usulan |
 
