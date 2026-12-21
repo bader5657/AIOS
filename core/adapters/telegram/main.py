@@ -56,6 +56,7 @@ from core.adapters.telegram.finance import configured_finance, handle_finance, h
 from core.adapters.telegram.campaigns import configured_campaigns, handle_campaign_callback, handle_campaigns
 from core.adapters.telegram.knowledge import configured_knowledge, handle_knowledge
 from core.adapters.telegram.sheet_import import handle_sheet_import
+from core.adapters.telegram.voice import configured_voice, handle_voice
 from core.adapters.telegram.content import configured_content, handle_content, handle_content_callback
 from core.adapters.telegram.product_images import (
     configured_product_images,
@@ -264,6 +265,10 @@ async def route_photo(update, context):
 
 async def answer_message(update, context):
     """True when the menu, the business chain or the Otak answered a message (chat and web)."""
+    # Perintah suara (I3): a voice message is heard on this server, then answered as the same sentence typed.
+    if await handle_voice(update, getattr(context, "bot_data", {}).get("voice"),
+                          lambda spoken: answer_message(spoken, context)):
+        return True
     if await handle_menu(update):
         return True
     router = getattr(context, "bot_data", {}).get("specialist_router")
@@ -460,7 +465,7 @@ async def start_web(app):
         return True
 
     server = WebServer(login, answer_text, answer_press, app.bot, configured_web_data(),
-                       app.bot_data.get("business_members"))
+                       app.bot_data.get("business_members"), voice=app.bot_data.get("voice") is not None)
     host, port = web_address()
     try:
         await server.start(host, port)
@@ -505,6 +510,7 @@ def main():
     app.bot_data["product_images"] = configured_product_images()
     app.bot_data["campaigns"] = configured_campaigns()
     app.bot_data["knowledge"] = configured_knowledge()
+    app.bot_data["voice"] = configured_voice()
     app.bot_data["material_usage"] = configured_material_usage()
     app.bot_data["goods_export"] = configured_goods_export()
     app.bot_data["price_history"] = configured_price_history()
@@ -605,6 +611,9 @@ def main():
     knowledge = app.bot_data["knowledge"]
     print("Knowledge: " + ("DISABLED" if knowledge is None else "enabled (local AI)" if knowledge.has_model
                            else "enabled (search only, no local AI)"), flush=True)
+    voice = app.bot_data["voice"]
+    print("Voice commands: " + ("DISABLED" if voice is None else "enabled (local AI)" if voice.installed()
+                                else "enabled, model NOT downloaded"), flush=True)
     print("Product images: " + ("enabled" if app.bot_data["product_images"] is not None else "DISABLED"),
           flush=True)
     print("Choice memory: " + ("enabled" if app.bot_data["choice_memory"] is not None else "DISABLED"), flush=True)

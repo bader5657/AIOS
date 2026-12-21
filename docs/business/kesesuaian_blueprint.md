@@ -34,7 +34,7 @@ dikerjakan.
 | Future interfaces: Web | sudah ada dan menjadi utama | ya |
 | Future interfaces: Mobile | ditunda sampai v1 100% (Owner 2026-12-20) | berbeda (waktu) |
 | Future interfaces: API | dibuat hanya bila benar-benar dibutuhkan (Owner 2026-12-20) | belum |
-| Future interfaces: Voice | perintah lewat suara, satu arah; jawaban tulisan (Owner 2026-12-20) | belum |
+| Future interfaces: Voice | perintah lewat suara, satu arah; jawaban tulisan (Owner 2026-12-20); 🎤 Rekam suara, Whisper lokal (`perintah_suara.md`) | dibuat, menunggu dipasang |
 | Future interfaces: WhatsApp jika diperlukan | dibuat bila Owner membutuhkan | belum |
 | Official Pipeline | Telegram Adapter → Universal Ingestion → Request Context → … → AIOS Core terpasang (Core Platform selesai); web memakai aturan yang sama | ya |
 | AIOS Brain: Chief of Staff | 🗺️ Peta AIOS dan laporan Senin | ya |

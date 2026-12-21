@@ -8,6 +8,10 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
+- Voice commands I3 (to be installed; `docs/business/perintah_suara.md`, no migration, packages
+  `requirements-voice.txt`, flag `AIOS_VOICE_ENABLED=1`): web 🎤 Rekam suara under every typing box, a sound
+  file through 📎, or a Telegram voice message from the Owner or an Admin is turned into text on this server
+  (Whisper small, CPU, never an outside AI) and runs as the same sentence typed; answers stay written.
 - Excel/CSV DK3-c (Owner test passed): a table without a size or sheet column is refused as a product list (a
   delivery note is pointed to 🚚 Barang masuk), and Total/Jumlah rows are never items.
 - Photo readers DK3-b: the product-list and sales-note reading instructions no longer hold

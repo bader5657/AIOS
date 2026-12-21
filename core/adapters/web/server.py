@@ -47,13 +47,17 @@ UNIT_CHOICES = ("pcs", "kodi", "ikat", "lembar", "box")
 # Kinds of upload the readers take, by their first bytes (the browser's own type is not trusted).
 UPLOAD_KINDS = ((b"\xff\xd8\xff", "image/jpeg", ".jpg"), (b"\x89PNG\r\n\x1a\n", "image/png", ".png"),
                 (b"%PDF-", "application/pdf", ".pdf"))
+# I3: sound, for Perintah suara (🎤 Rekam suara records .webm on Android/PC and .m4a on iPhone).
+SOUND_KINDS = ((b"OggS", "audio/ogg", ".ogg"), (b"\x1a\x45\xdf\xa3", "audio/webm", ".webm"),
+               (b"ID3", "audio/mpeg", ".mp3"), (b"\xff\xfb", "audio/mpeg", ".mp3"), (b"\xff\xf3", "audio/mpeg", ".mp3"))
+VOICE_OFF = "🎤 Perintah suara belum dinyalakan di server. Untuk sekarang ketik perintahnya."
 CAPTIONS = ("catat barang masuk", "catat po", "baca nota", "jual langsung", "bukti transfer", "pemasukan",
             "pengeluaran", "impor bank", "baca produk", "simpan pengetahuan")
 PAGE_CAPTIONS = {"barang_masuk": "catat barang masuk", "po": "catat po", "pesanan": "baca nota",
                  "bayar": "bukti transfer", "uang": "impor bank", "produk": "baca produk",
                  "foto_produk": "baca produk", "gambar": "gambar ", "pengetahuan": "simpan pengetahuan"}
-BAD_UPLOAD = ("Berkas tidak bisa dibaca: kirim foto JPG atau PNG, PDF, Word (.docx), Excel (.xlsx), CSV, atau teks "
-              "(.txt), paling besar 20 MB.")
+BAD_UPLOAD = ("Berkas tidak bisa dibaca: kirim foto JPG atau PNG, PDF, Word (.docx), Excel (.xlsx), CSV, teks "
+              "(.txt), atau suara, paling besar 20 MB.")
 UNREAD_UPLOAD = ("Berkas diterima tetapi tidak ada yang membacanya. Isi keterangan, mis. catat barang masuk, "
                  "baca nota, bukti transfer, impor bank, atau baca produk.")
 # Rencana Q1e: a file nobody read is kept a while and the page asks what it is, so it need not be sent again.
@@ -164,7 +168,8 @@ background:#fff;z-index:1;box-shadow:1px 0 0 #e7ebf0}.kotak th:first-child{backg
 .bawah{display:flex}h1{font-size:20px}.tengah{margin:6vh 12px}}
 """
 SECURITY_HEADERS = (
-    ("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; "
+    ("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; "
+                                "form-action 'self'; "
                                 "frame-ancestors 'none'; base-uri 'none'"),
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "no-referrer"),
@@ -240,6 +245,51 @@ def _multipart(content_type, body):
     return form, files
 
 
+def sound_kind(data):
+    """(mime, suffix) of a sound file by its first bytes, or None (I3)."""
+    found = next(((mime, suffix) for magic, mime, suffix in SOUND_KINDS if data.startswith(magic)), None)
+    if found is None and data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        found = ("audio/wav", ".wav")
+    if found is None and data[4:8] == b"ftyp":
+        found = ("audio/mp4", ".m4a")  # iPhone recordings and voice memos (an .mp4 video gives its sound)
+    return found
+
+
+RECORD_PART = ('<div id="rekam" class="rekam" hidden><button type="button">🎤 Rekam suara</button>'
+               '<p class="cat">Tekan, ucapkan satu perintah (mis. "stok" atau "catat pengeluaran 50 ribu bensin"), '
+               'lalu tekan lagi untuk kirim. Didengar di server sendiri, jawabannya tetap tulisan.</p></div>'
+               '<script src="/rekam.js" defer></script>')
+# I3: the page's only script; it records with the browser's microphone and sends it as an upload.
+RECORDER = """(function(){
+var box=document.getElementById('rekam'),form=document.querySelector('form.unggah');
+if(!box||!form||!window.MediaRecorder||!navigator.mediaDevices||!window.fetch)return;
+var button=box.querySelector('button'),note=box.querySelector('.cat'),rec=null,parts=[],timer=null,started=0;
+box.hidden=false;
+function say(t){note.textContent=t;}
+function send(blob){
+var type=blob.type||'',ext=type.indexOf('mp4')>=0?'m4a':type.indexOf('ogg')>=0?'ogg':'webm',data=new FormData();
+data.append('c',form.querySelector('input[name=c]').value);data.append('berkas',blob,'suara.'+ext);
+data.append('keterangan','');say('⏳ Mengirim dan mendengarkan… tunggu sebentar.');button.disabled=true;
+fetch(form.action,{method:'POST',body:data,credentials:'same-origin'}).then(function(){
+location.replace(location.pathname+'?s='+Date.now()+'#hasil');}).catch(function(){
+say('Gagal mengirim. Coba lagi.');button.disabled=false;});}
+button.addEventListener('click',function(){
+if(rec){rec.stop();return;}
+navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+parts=[];var r=new MediaRecorder(stream);rec=r;
+r.ondataavailable=function(e){if(e.data&&e.data.size)parts.push(e.data);};
+r.onstop=function(){stream.getTracks().forEach(function(t){t.stop();});clearInterval(timer);rec=null;
+button.textContent='🎤 Rekam suara';var blob=new Blob(parts,{type:r.mimeType||''});
+if(blob.size)send(blob);else say('Tidak ada suara terekam. Coba lagi.');};
+r.start();started=Date.now();button.textContent='⏹️ Berhenti dan kirim';say('🔴 Merekam…');
+timer=setInterval(function(){var n=Math.round((Date.now()-started)/1000);
+say('🔴 Merekam… '+n+' detik (paling lama 2 menit)');if(n>=115&&rec)rec.stop();},500);
+}).catch(function(){say('Mikrofon belum diizinkan. Izinkan mikrofon untuk situs ini di pengaturan browser, lalu coba lagi.');});
+});
+})();
+"""
+
+
 def _choices(mime):
     """What a kept file may be, by its kind: a PDF, an Excel/CSV table, a Word/text file, or a picture."""
     if mime == "application/pdf":
@@ -260,9 +310,10 @@ class WebServer:
     """`answer_text(update, bot)` and `answer_press(update, bot)` are main's chains; True when answered.
     `data` (core.app.web_data.WebData) fills the tables; without it the pages show the chat's answers."""
 
-    def __init__(self, login, answer_text, answer_press, real_bot=None, data=None, members=None):
+    def __init__(self, login, answer_text, answer_press, real_bot=None, data=None, members=None, voice=False):
         self.login, self.answer_text, self.answer_press = login, answer_text, answer_press
         self.real_bot, self.data, self.members = real_bot, data, members
+        self.voice = voice  # I3: show 🎤 Rekam suara (Perintah suara is on).
         self._server = None
 
     async def start(self, host, port):
@@ -339,6 +390,8 @@ class WebServer:
         value = lambda source, name: (source.get(name) or [""])[0]
         if path == "/gaya.css" and method == "GET":
             return Response(200, STYLE.encode(), "text/css; charset=utf-8")
+        if path == "/rekam.js" and method == "GET":
+            return Response(200, RECORDER.encode(), "text/javascript; charset=utf-8")
         if path == "/masuk":
             if method == "GET":
                 token = value(query, "t")
@@ -487,6 +540,7 @@ class WebServer:
         """A photo or PDF from the page, handed to the bot's readers as if sent in the chat."""
         name, data = found if found is not None else ("", b"")
         kind = next(((mime, suffix) for magic, mime, suffix in UPLOAD_KINDS if data.startswith(magic)), None)
+        kind = kind or sound_kind(data)
         if kind is None and data and len(data) <= UPLOAD_MAX:
             kind = DOCUMENT_TYPES.get(document_text.kind_of(name, data))
         if not data or len(data) > UPLOAD_MAX or kind is None:
@@ -496,6 +550,9 @@ class WebServer:
         update, bot = uploaded(page, session.user_id, WebFile(data, name, kind[0]), caption, self.real_bot)
         try:
             if not await self.answer_text(update, bot):
+                if kind[0].startswith("audio/"):
+                    page.add("bot", VOICE_OFF)
+                    return
                 self._hold(page, name, data, kind[0], caption)
         except Exception:
             page.add("bot", FAILURE)
@@ -1193,16 +1250,17 @@ class WebServer:
         draft = session.state.get("drafts", {}).get(key, "")
         parts.append(f'<form id="kotak" class="kirim" method="post" action="/m/{key}/kirim">'
                      f'{_hidden("c", session.csrf)}<textarea name="teks" placeholder="Ketik perintah atau isi '
-                     f'form…">{_e(draft)}</textarea><button type="submit" class="utama">Kirim</button></form>')
+                     f'form…">{_e(draft)}</textarea><button type="submit" class="utama">Kirim</button></form>'
+                     + (RECORD_PART if self.voice else ''))
         caption = PAGE_CAPTIONS.get(key, "")
         parts.append(f'<form class="unggah" method="post" action="/m/{key}/unggah" enctype="multipart/form-data">'
                      f'{_hidden("c", session.csrf)}<input type="file" name="berkas" '
-                     f'accept="image/jpeg,image/png,application/pdf,.docx,.xlsx,.csv,.txt" required>'
+                     f'accept="image/jpeg,image/png,application/pdf,.docx,.xlsx,.csv,.txt,audio/*" required>'
                      f'<input name="keterangan" list="keterangan" value="{_e(caption)}" '
                      f'placeholder="Keterangan, mis. catat barang masuk"><datalist id="keterangan">'
                      + "".join(f'<option value="{_e(option)}">' for option in CAPTIONS)
                      + '</datalist><button type="submit">📎 Kirim berkas</button></form>'
-                     '<p class="cat">Foto JPG/PNG, PDF, Word, Excel, CSV, atau teks, paling besar 20 MB. Dibaca di '
+                     '<p class="cat">Foto JPG/PNG, PDF, Word, Excel, CSV, teks, atau suara, paling besar 20 MB. Dibaca di '
                      'server sendiri, '
                      'sama seperti dikirim lewat Telegram.'
                      + (' Foto tanpa keterangan: bot menebak jenisnya (surat jalan, nota, PO, bukti transfer) '

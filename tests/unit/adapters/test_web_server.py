@@ -263,6 +263,35 @@ class WebServerTests(Base, unittest.TestCase):
         self.assertIn("Berkas tidak bisa dibaca", self.page(sid, "/m/uang"))
         self.assertEqual(self.upload("/m/uang/unggah", "salah", sid, jpeg, "").status, 403)
 
+    def test_a_recording_is_a_voice_message_and_the_button_shows_only_when_on(self):
+        sid, csrf = self.sign_in(OWNER)
+        self.assertNotIn('id="rekam"', self.page(sid, "/m/chat"))
+        self.assertIn("audio/*", self.page(sid, "/m/chat"))
+        self.upload("/m/chat/unggah", csrf, sid, b"\x1a\x45\xdf\xa3" + b"0" * 50, "", "suara.webm")
+        page = self.login.session(sid).state["pages"]["chat"]
+        self.assertEqual(page.entries[-2]["text"], "📎 🎤 Pesan suara")
+        self.assertIn("belum dinyalakan", page.entries[-1]["text"])  # Not offered as Pengetahuan.
+        self.assertIsNone(page.held)
+        self.server.voice = True
+        body = self.page(sid, "/m/chat")
+        self.assertIn('id="rekam" class="rekam" hidden', body)
+        self.assertIn('<script src="/rekam.js" defer></script>', body)
+        script = self.call("GET", "/rekam.js")
+        self.assertEqual((script.status, script.content_type), (200, "text/javascript; charset=utf-8"))
+        self.assertIn(b"MediaRecorder", script.body)
+        from core.adapters.web.server import SECURITY_HEADERS
+        policy = dict(SECURITY_HEADERS)["Content-Security-Policy"]
+        self.assertIn("script-src 'self'", policy)
+        self.assertNotIn("unsafe-inline", policy)
+
+    def test_sound_kinds_by_their_first_bytes(self):
+        from core.adapters.web.server import sound_kind
+        self.assertEqual(sound_kind(b"OggS\x00"), ("audio/ogg", ".ogg"))
+        self.assertEqual(sound_kind(b"\x00\x00\x00\x1cftypM4A "), ("audio/mp4", ".m4a"))
+        self.assertEqual(sound_kind(b"RIFF\x00\x00\x00\x00WAVEfmt "), ("audio/wav", ".wav"))
+        self.assertEqual(sound_kind(b"ID3\x04"), ("audio/mpeg", ".mp3"))
+        self.assertIsNone(sound_kind(b"PK\x03\x04"))
+
     def test_a_file_nobody_read_is_kept_and_its_kind_asked(self):
         sid, csrf = self.sign_in(OWNER)
         self.upload("/m/chat/unggah", csrf, sid, b"%PDF-1.7 uji", "", "rekening.pdf")
