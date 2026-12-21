@@ -2209,6 +2209,15 @@ class _Transaction:
                     (number,)).fetchone()["body"]
             return found
 
+    def knowledge_parts(self, number, limit=5):
+        """The first parts of one shown document, in order (dicts as search_knowledge gives)."""
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                """SELECT d.number, d.title, p.position, p.body
+                   FROM knowledge_parts p JOIN knowledge_documents d ON d.number = p.document_number
+                   WHERE d.hidden_at IS NULL AND d.number = %s ORDER BY p.position LIMIT %s""",
+                (number, limit)).fetchall()
+
     def search_knowledge(self, words, limit=5):
         """The parts that best match any of `words` (letters and digits only), in shown documents: dicts of
         number, title, position, body."""

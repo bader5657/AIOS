@@ -98,7 +98,13 @@ def word_text(data):
             raise DocumentError("Berkas Word rusak.") from None
     body = root.find(W + "body")
     lines = []
-    for child in (body if body is not None else []):
+    _blocks(body if body is not None else [], lines)
+    return "\n".join(lines)
+
+
+def _blocks(parent, lines):
+    """Paragraphs and table rows, also inside content controls and custom XML (forms and templates)."""
+    for child in parent:
         if child.tag == W + "p":
             line = _paragraph(child)
             if line:
@@ -108,7 +114,8 @@ def word_text(data):
                 cells = [" ".join(_paragraph(p) for p in cell.iter(W + "p")).strip() for cell in row.iter(W + "tc")]
                 if any(cells):
                     lines.append(" | ".join(cells))
-    return "\n".join(lines)
+        elif child.tag in (W + "sdt", W + "sdtContent", W + "customXml"):
+            _blocks(child, lines)
 
 
 def _column(reference):
@@ -238,6 +245,9 @@ def text_of(kind, data, pdf_lines=None):
     text = "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     if not text:
+        if kind == "pdf":
+            raise DocumentError("PDF ini tidak memuat tulisan (hasil scan atau foto). Kirim versi Word atau PDF "
+                                "yang tulisannya bisa dipilih.")
         raise DocumentError("Tidak ada tulisan yang terbaca di berkas ini.")
     if len(text) > MAX_CHARACTERS:
         raise DocumentError("Berkas terlalu panjang (lebih dari sekitar 500 halaman); pecah dulu.")

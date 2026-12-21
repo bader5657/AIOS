@@ -42,6 +42,11 @@ class DocumentTextTests(unittest.TestCase):
         self.assertEqual(kind_of("jurnal.docx", data), "word")
         self.assertEqual(text_of("word", data), "Jurnal kemasan\nGramatur 150\nBahan | K150")
 
+    def test_word_text_inside_content_controls(self):
+        data = word('<w:sdt><w:sdtContent><w:p><w:r><w:t>Isian formulir</w:t></w:r></w:p></w:sdtContent></w:sdt>'
+                    '<w:p><w:r><w:t>Akhir</w:t></w:r></w:p>')
+        self.assertEqual(text_of("word", data), "Isian formulir\nAkhir")
+
     def test_excel_rows_carry_their_column_names(self):
         rows = ('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
                 '<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>30.0</v></c><c r="D2" t="inlineStr">'
