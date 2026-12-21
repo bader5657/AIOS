@@ -1,0 +1,70 @@
+# Baca Word dan Excel (Masukan I4) dan 📚 Pengetahuan (Otak O11)
+
+Status: **DK1–DK2 dibuat 2026-12-21, menunggu dipasang** (migrasi 0042). Owner
+memilih "Baca Word/Excel" sesudah CTO selesai.
+
+## Keputusan Owner (2026-12-21)
+
+- Berkas yang dipakai, kata Owner: "Jurnal, literasi, data dll, termasuk semua
+  yang ada di atas, agar ai lebih pintar, jika saya sewaktu waktu mengerti
+  informasi saya berikan ke ai saya".
+- **Semua AI lokal saja.** Isi berkas tidak pernah dikirim ke Claude.
+- **Pengetahuan dulu**: simpan berkas sebagai pengetahuan dan bisa ditanya.
+  Excel ke pencatatan (Produk, Pesanan/PO, Mutasi bank) menyusul.
+
+## Dasar di pondasi
+
+- Blueprint v1, "Universal Ingestion": semua jenis berkas diterima, file asli
+  disimpan dulu. Peta AIOS: I4 "Memahami dokumen Word dan spreadsheet" dan O11
+  "Knowledge: pengetahuan usaha yang bisa ditanyakan".
+- Dipakai ulang: pembaca PDF yang sudah ada, alur "📎 Berkas ini apa?" di web,
+  AI lokal Otak Admin (`answer_local`), hak akses Owner.
+
+## Yang dibuat
+
+### DK1. Terima dan baca Word, Excel, CSV, teks
+
+- Web: tombol **📎 Kirim berkas** menerima foto, PDF, `.docx`, `.xlsx`, `.csv`,
+  `.txt`/`.md` (paling besar 20 MB). Berkas Word/Excel/CSV/teks memunculkan
+  pilihan **📚 Simpan ke Pengetahuan**; PDF mendapat pilihan yang sama di
+  samping pilihan lama.
+- Telegram: kirim berkas dengan keterangan `simpan pengetahuan [judul]`, atau
+  balas berkas dengan kalimat itu.
+- Kode di server mengubah isi menjadi teks tanpa paket baru. Excel: setiap
+  lembar, baris dengan judul kolom menjadi "Judul: isi". Rumus dibaca hasilnya
+  saja; makro tidak pernah dijalankan. Berkas Word/Excel lama (`.doc`, `.xls`),
+  berkata sandi, atau rusak diberi tahu, tidak dibaca paksa.
+
+### DK2. 📚 Pengetahuan dan `tanya:`
+
+- Isi dipotong per bagian (sekitar 1.000 huruf) dan disimpan dengan nomor
+  **P-n**. Pencarian kata memakai indeks database (kata awal juga cocok:
+  "kardus" menemukan "kardusnya").
+- `tanya: <pertanyaan>`: kode mencari bagian yang paling cocok, AI lokal
+  menyusun jawaban **hanya dari bagian itu**, selalu dengan sumber
+  (P-n, judul, bagian). Tanpa AI lokal, AIOS menampilkan potongan yang cocok.
+- `pengetahuan` (daftar), `pengetahuan P-n` (lihat),
+  `sembunyikan pengetahuan P-n` (disembunyikan, tidak dihapus). Web: halaman
+  **📚 Pengetahuan** di bagian Lainnya.
+- Hanya Owner. Otak Admin mengenali kalimat biasa untuk perintah ini.
+
+## Aturan
+
+- Tidak ada yang tersimpan tanpa perintah Owner (pilihan 📚 atau keterangan).
+- Isi berkas tidak ditulis ke catatan server dan tidak dikirim ke Claude.
+- Jawaban `tanya:` disertai sumber; Owner diminta memeriksa sumber bila penting.
+
+## Tahapan
+
+| Kode | Isi | Status |
+|---|---|---|
+| DK1 | Terima dan baca Word/Excel/CSV/teks (web dan Telegram) | dibuat, menunggu dipasang |
+| DK2 | 📚 Pengetahuan, `tanya:` dengan AI lokal dan sumber | dibuat, menunggu dipasang |
+| DK3 | Excel ke pencatatan: Produk, Pesanan/PO, Mutasi bank (pratinjau, ✅ Simpan) | berikutnya |
+| DK4 | Ringkasan isi Word oleh AI lokal | usulan |
+
+## Pemasangan
+
+Migrasi `0042_knowledge.up.sql`, hak `scripts/admin/knowledge_runtime_role.sql`,
+lalu mulai ulang. Catatan mulai menulis `Knowledge: enabled (local AI)` bila
+Otak Admin menyala, atau `enabled (search only, no local AI)`.

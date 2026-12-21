@@ -15,7 +15,7 @@ from core.app.product_stock import TITLES, _kodi, form_names, pieces_text
 
 CONTENT_ROWS = 200  # KT3: the newest drafts on the web page
 TABLES = ("bahan", "barang", "produk", "pesanan", "pelanggan", "supplier", "utang", "konten", "gambar",
-          "kampanye")
+          "kampanye", "pengetahuan")
 KINDS = {"produksi": "PRODUCTION", "beli_jadi": "PURCHASE"}
 # Rencana W3: the ➕ Tambah of these pages is a form with columns; what it sends is the chat's own text.
 FORM_KEYS = ("pesanan", "bayar", "uang", "pelanggan", "produk")
@@ -605,6 +605,18 @@ class WebData:
             return Table("Pelanggan", (), [], note=NOT_READY)
         rows = [(name, city) for _, name, city in tx.customers()]
         return Table("Pelanggan", ("Nama", "Kota"), rows, sheet=(("Nama", "Kota"), rows))
+
+    @staticmethod
+    def _pengetahuan(tx):
+        """I4: the documents kept as knowledge, newest first; `pengetahuan P-3` shows one."""
+        if not tx.knowledge_ready():
+            return Table("Pengetahuan", (), [], note="Pengetahuan belum dipasang di server (migrasi 0042).")
+        from core.app.document_text import KIND_LABELS  # here: it is only needed on this page
+        rows = [(f"P-{row['number']}", row["title"], KIND_LABELS.get(row["kind"], ""), str(row["parts"]),
+                 f"{row['created_at']:%d-%m-%Y}") for row in tx.knowledge_documents(CONTENT_ROWS)]
+        return Table("Pengetahuan", ("No", "Judul", "Jenis", "Bagian", "Disimpan"), rows,
+                     note="Tanya isinya: ketik tanya: <pertanyaan> di kotak bawah (dijawab AI lokal di server). "
+                          "Simpan berkas baru: 📎 di bawah (Word, Excel, CSV, PDF, teks).")
 
     @staticmethod
     def _kampanye(tx):

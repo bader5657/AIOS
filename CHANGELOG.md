@@ -8,6 +8,13 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
+- Read Word/Excel and 📚 Pengetahuan DK1–DK2 (to be installed; `docs/business/baca_dokumen.md`, migration 0042,
+  grants `scripts/admin/knowledge_runtime_role.sql`): web 📎 Kirim berkas also takes `.docx`, `.xlsx`, `.csv` and
+  text with a "📚 Simpan ke Pengetahuan" choice (PDF too); Telegram caption `simpan pengetahuan [judul]`; code reads
+  the file without a new package and stores it in parts (P-n) with a word index; `tanya: …` is answered by the
+  local AI only from the matching parts, always with sources (search excerpts without local AI); `pengetahuan`,
+  `pengetahuan P-n`, `sembunyikan pengetahuan P-n` (hidden, never deleted); web 📚 Pengetahuan; Owner only.
+  File content never goes to Claude.
 - CTO CT1–CT3 (`docs/business/cto.md`, `docs/operations/monitoring.md`): the health check also
   writes a technical summary without secrets (`/opt/aios/data/status/teknis.json`: service, database, local AI,
   background model, backup, last restore test, disk, memory, uptime, reboot needed, code version, migrations and

@@ -73,12 +73,12 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | O8 | Otak | Chief of Staff: laporan mingguan ke Telegram | selesai |
 | O9 | Otak | Perencana (Planner) | belum |
 | O10 | Otak | Decision Engine: aturan kapan AIOS bertindak sendiri dan kapan bertanya | belum |
-| O11 | Otak | Knowledge: pengetahuan usaha (cara kerja, aturan, dokumen) yang bisa ditanyakan | belum |
+| O11 | Otak | Knowledge: pengetahuan usaha (cara kerja, aturan, dokumen) yang bisa ditanyakan | berjalan |
 | O12 | Otak | Advisor: diskusi umum, strategi, produktivitas, evaluasi keputusan | belum |
 | I1 | Masukan | Terima dan simpan semua jenis (teks, foto, suara, video, PDF, dokumen, spreadsheet, link) | selesai |
 | I2 | Masukan | Memahami teks, foto, dan PDF | selesai |
 | I3 | Masukan | Perintah lewat suara (Voice): pesan suara dipahami seperti perintah ketik; satu arah, jawaban tetap tulisan | belum |
-| I4 | Masukan | Memahami dokumen Word dan spreadsheet | belum |
+| I4 | Masukan | Memahami dokumen Word dan spreadsheet | berjalan |
 | I5 | Masukan | Memahami link web dan YouTube | belum |
 | I6 | Masukan | Memahami video | belum |
 | W1 | Antarmuka | Web: masuk, menu, tabel, isian, ubah dan hapus | selesai |

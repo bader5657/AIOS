@@ -124,7 +124,7 @@ class WebBot:
 
 
 class WebFile:
-    """An uploaded photo or PDF, read the way the handlers read a Telegram file."""
+    """An uploaded photo, PDF or document, read the way the handlers read a Telegram file."""
 
     def __init__(self, data, file_name=None, mime_type=None):
         self._data, self.file_name, self.mime_type = bytes(data), file_name, mime_type
@@ -197,10 +197,11 @@ def typed(page, user_id, text, real_bot):
 
 
 def uploaded(page, user_id, file, caption, real_bot):
-    """The update for an uploaded photo (a JPG/PNG/WEBP picture) or PDF, with its caption."""
+    """The update for an uploaded photo (a JPG/PNG/WEBP picture), PDF or other file (Word, Excel, CSV, text; I4),
+    with its caption."""
     bot, user = WebBot(page, user_id, real_bot), WebUser(user_id)
     entry = page.add("aku", f"{UPLOAD_MARK}{file.file_name}" + (f"\n{caption}" if caption else ""))
-    picture = file.mime_type != "application/pdf"
+    picture = (file.mime_type or "").startswith("image/")
     message = WebMessage(bot, user, caption, entry["mid"], photo=[file] if picture else None,
                          document=None if picture else file)
     return WebUpdate(user, message=message), bot
