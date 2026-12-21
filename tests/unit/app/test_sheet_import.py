@@ -42,6 +42,17 @@ class ProductTests(unittest.TestCase):
         with self.assertRaises(SheetError):
             product_reading(table(("Tanggal", "Jumlah"), ("1", "2")))
 
+    def test_a_delivery_note_table_and_total_rows_are_not_products(self):
+        # Owner 2026-12-21: a surat jalan in Excel sent as a product list became four "products", one "Total".
+        with self.assertRaisesRegex(SheetError, "bukan daftar produk"):
+            product_reading(table(("No", "Nama Barang", "Kategori", "Ukuran (mm)", "Banyaknya (lbr)"),
+                                  ("1", "SH EF 600 X 1000 K125/M125/M125", "EF", "600x1000", "6030"),
+                                  ("", "Total", "", "", "6030")))
+        reading = product_reading(table(("Nama", "Ukuran"), ("Produk Uji A", "20x20x10"), ("Total", "")))
+        self.assertEqual([item["name_text"] for item in reading["products"]], ["Produk Uji A"])
+        reading = po_reading(table(("Ukuran", "Jumlah"), ("565x700", "10"), ("Total", "10")))
+        self.assertEqual(len(reading["items"]), 1)
+
 
 class PurchaseOrderTests(unittest.TestCase):
     def test_one_po_with_its_details_above_the_table(self):

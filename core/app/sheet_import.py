@@ -84,6 +84,14 @@ def _table(sheets, wanted, needed):
     return None
 
 
+TOTALS = {"total", "jumlah", "subtotal", "sub total", "grand total", "total keseluruhan", "jumlah total"}
+
+
+def _is_total(row):
+    """A summing row under a table ("Total", "Jumlah"): never an item."""
+    return any(_key(_cell(row, i)) in TOTALS for i in range(min(len(row), 3)))
+
+
 def _labels(rows):
     """{label key: value} from "label: value" cells or a label cell followed by its value, above a table."""
     found = {}
@@ -140,10 +148,13 @@ def product_reading(sheets):
         out = re.fullmatch(r"out\s*([0-9])", key)
         if out or key in SHEET or re.fullmatch(r"lembar\s*[0-9]", key):
             sheet_columns.append((index, out.group(1) if out else ""))
+    if "size" not in columns and not sheet_columns:
+        raise SheetError("Tabel ini sepertinya bukan daftar produk: tidak ada kolom Ukuran atau kolom lembar "
+                         "(out 1, out 2, Lembar). Surat jalan dikirim sebagai foto di halaman 🚚 Barang masuk.")
     products = []
     for row in rows[start + 1:]:
         name = _cell(row, columns["name"])
-        if not name:
+        if not name or _is_total(row):
             continue
         sheets_read = [{"size_text": _cell(row, index), "out_text": out,
                         "category_text": _cell(row, columns.get("category")),
@@ -176,7 +187,7 @@ def po_reading(sheets):
     items, heads = [], set()
     for row in rows[start + 1:]:
         size, quantity = _cell(row, columns["size"]), _cell(row, columns["quantity"])
-        if not size and not quantity:
+        if (not size and not quantity) or _is_total(row):
             continue
         if not size or not quantity:
             raise SheetError("Ada baris PO tanpa ukuran atau tanpa jumlah; lengkapi dulu di Excel.")

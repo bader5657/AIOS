@@ -8,7 +8,9 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
-- Photo readers DK3-b (to be installed): the product-list and sales-note reading instructions no longer hold
+- Excel/CSV DK3-c (to be installed): a table without a size or sheet column is refused as a product list (a
+  delivery note is pointed to 🚚 Barang masuk), and Total/Jumlah rows are never items.
+- Photo readers DK3-b: the product-list and sales-note reading instructions no longer hold
   example product or customer names, which the local AI copied when it could not read a photo; it is told to
   return nothing rather than invent rows; a PO, delivery-note or sales-note photo sent as a product list gets
   a pointer to its own page.
