@@ -74,7 +74,7 @@ Owner 2026-12-18: "Aplikasi web penuh" (bukan percakapan seperti chat).
   Pengetahuan** (`baca_dokumen.md`).
   Sejak DK3 (2026-12-21) Excel/CSV juga bisa menjadi **🏷️ Daftar produk**,
   **📝 PO**, atau **🏦 Mutasi bank**: dibaca kode, pratinjau, lalu ✅ Simpan.
-  Sejak I3 (2026-12-21, menunggu dipasang) di bawah setiap kotak ketik ada
+  Sejak I3 (2026-12-22) di bawah setiap kotak ketik ada
   **🎤 Rekam suara**: ucapkan satu perintah, AIOS menulis `🎤 Terdengar: «…»`
   lalu menjawab seperti perintah itu diketik. Berkas suara lewat 📎 juga
   diterima. Didengar di server sendiri (`perintah_suara.md`).

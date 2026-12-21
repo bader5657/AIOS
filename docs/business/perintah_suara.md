@@ -41,7 +41,7 @@ Kode: `core/app/voice.py` (siapa boleh, antre, merapikan kalimat), `core/adapter
 
 | Kode | Isi | Status |
 |---|---|---|
-| I3-a | Perintah suara: web 🎤 Rekam suara, berkas suara, pesan suara Telegram; Whisper lokal | dibuat, menunggu dipasang |
+| I3-a | Perintah suara: web 🎤 Rekam suara, berkas suara, pesan suara Telegram; Whisper lokal | selesai 2026-12-22 (PR #560; V1–V4 BACKUP OK, KODE OK, PAKET OK, model OK, active, Voice commands enabled; uji V5 lulus: «sisa po» terdengar dan dijawab) |
 
 ## Pasang (Owner, di `aios-prod-01` sebagai `aiosadmin`)
 
