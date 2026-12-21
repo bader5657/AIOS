@@ -1,6 +1,7 @@
 # Baca Word dan Excel (Masukan I4) dan 📚 Pengetahuan (Otak O11)
 
-Status: **DK1–DK2 dibuat 2026-12-21, menunggu dipasang** (migrasi 0042). Owner
+Status: **DK1–DK2 terpasang 2026-12-21** (PR #552; active, `Knowledge: enabled (local AI)`,
+PASANG OK); perbaikan DK2-b menunggu dipasang. Owner
 memilih "Baca Word/Excel" sesudah CTO selesai.
 
 ## Keputusan Owner (2026-12-21)
@@ -43,6 +44,9 @@ memilih "Baca Word/Excel" sesudah CTO selesai.
 - `tanya: <pertanyaan>`: kode mencari bagian yang paling cocok, AI lokal
   menyusun jawaban **hanya dari bagian itu**, selalu dengan sumber
   (P-n, judul, bagian). Tanpa AI lokal, AIOS menampilkan potongan yang cocok.
+- Pertanyaan tentang seluruh berkas ("apa isi utama berkas ini?", "ringkas")
+  membaca berkas terbaru dari awal; `tanya: ringkas P-n` membaca berkas P-n
+  (DK2-b, sesudah uji Owner: jawaban "tidak bisa membacanya").
 - `pengetahuan` (daftar), `pengetahuan P-n` (lihat),
   `sembunyikan pengetahuan P-n` (disembunyikan, tidak dihapus). Web: halaman
   **📚 Pengetahuan** di bagian Lainnya.
@@ -58,8 +62,9 @@ memilih "Baca Word/Excel" sesudah CTO selesai.
 
 | Kode | Isi | Status |
 |---|---|---|
-| DK1 | Terima dan baca Word/Excel/CSV/teks (web dan Telegram) | dibuat, menunggu dipasang |
-| DK2 | 📚 Pengetahuan, `tanya:` dengan AI lokal dan sumber | dibuat, menunggu dipasang |
+| DK1 | Terima dan baca Word/Excel/CSV/teks (web dan Telegram) | terpasang 2026-12-21 |
+| DK2 | 📚 Pengetahuan, `tanya:` dengan AI lokal dan sumber | terpasang 2026-12-21; uji Owner: AI tidak bisa membaca |
+| DK2-b | Pertanyaan tentang seluruh berkas dan `P-n` membaca berkas dari awal; Word dengan isian formulir; pesan PDF hasil scan | dibuat, menunggu dipasang |
 | DK3 | Excel ke pencatatan: Produk, Pesanan/PO, Mutasi bank (pratinjau, ✅ Simpan) | berikutnya |
 | DK4 | Ringkasan isi Word oleh AI lokal | usulan |
 

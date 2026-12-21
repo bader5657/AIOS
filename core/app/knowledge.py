@@ -17,8 +17,10 @@ ONLY = "Hanya Owner yang memakai Pengetahuan."
 NOT_READY = "Pengetahuan belum dipasang di server (migrasi 0042)."
 NONE_YET = ("📚 Pengetahuan masih kosong. Kirim berkas Word, Excel, CSV, PDF, atau teks dengan keterangan "
             "simpan pengetahuan (di web: 📚 Pengetahuan → 📎), lalu tanya: <pertanyaan>.")
-NO_MATCH = "Belum ada bagian di 📚 Pengetahuan yang cocok dengan pertanyaan ini. Coba kata lain."
-ASK_HOW = "Tulis pertanyaannya, mis. tanya: berapa gramatur yang cocok untuk kardus makanan?"
+NO_MATCH = ("Belum ada bagian di 📚 Pengetahuan yang cocok dengan pertanyaan ini. Coba kata yang ada di berkas, "
+            "atau sebut nomornya, mis. tanya: ringkas P-1.")
+ASK_HOW = ("Tulis pertanyaannya, mis. tanya: berapa gramatur yang cocok untuk kardus makanan? "
+           "atau tanya: ringkas P-1.")
 LISTED = 30
 SHOWN_PARTS = 5
 EXCERPT = 400
@@ -29,6 +31,13 @@ apa apakah bagaimana gimana kenapa mengapa berapa kapan dimana mana siapa yang d
 pada dalam ini itu ada adalah ke di tidak bisa saya kami kita anda bapak ibu tolong mohon jelaskan sebutkan
 tentang soal menurut seperti juga akan sudah belum lebih paling cara agar supaya jika kalau maka the and for
 """.split())
+# Words that ask about a whole document rather than name its content ("apa isi utama berkas ini?"): such a
+# question reads the document's opening parts in order instead of searching for these words.
+WHOLE = frozenset("""
+isi isinya utama berkas dokumen file ringkas ringkasan ringkaslah rangkum rangkuman inti intinya pokok poin
+penting bahas membahas dibahas kesimpulan simpulkan simpulan terakhir baru terbaru tadi barusan
+""".split())
+NAMED = re.compile(r"\bp-?(?P<number>[0-9]{1,6})\b", re.IGNORECASE)
 
 LIST = re.compile(r"pengetahuan", re.IGNORECASE)
 SHOW = re.compile(r"pengetahuan\s+p-?(?P<number>[0-9]{1,6})", re.IGNORECASE)
@@ -40,7 +49,8 @@ INSTRUCTIONS = (
     "Kamu asisten pengetahuan usaha. Jawab pertanyaan Owner dalam bahasa Indonesia yang sederhana, HANYA dari "
     "kutipan bernomor yang diberikan. Jangan menambah fakta dari luar kutipan. Angka, nama, dan istilah disalin "
     "apa adanya. Bila kutipan tidak menjawab, katakan bahwa jawabannya belum ada di pengetahuan. Isi `sumber` "
-    "dengan nomor kutipan yang dipakai. Paling banyak 8 kalimat.")
+    "dengan nomor kutipan yang dipakai. Bila Owner meminta isi atau ringkasan, ringkas poin penting dari "
+    "kutipan. Paling banyak 8 kalimat.")
 SCHEMA = {"type": "object",
           "properties": {"jawaban": {"type": "string"},
                          "sumber": {"type": "array", "items": {"type": "integer"}}},
@@ -77,8 +87,8 @@ def is_save(caption):
 def words_of(question):
     """The search words of a question: letters and digits only, without question words; at most 12."""
     found = []
-    for word in re.findall(r"[0-9a-zà-ÿ]+", (question or "").lower()):
-        if (len(word) >= 3 or word.isdigit()) and word not in STOPWORDS and word not in found:
+    for word in re.findall(r"[0-9a-zà-ÿ]+", NAMED.sub(" ", (question or "").lower())):
+        if (len(word) >= 3 or word.isdigit()) and word not in STOPWORDS | WHOLE and word not in found:
             found.append(word)
     return found[:12]
 
@@ -178,11 +188,29 @@ class Knowledge:
                                              "Isinya tetap tersimpan di server.")]
             if not kind[1]:
                 return [Reply(actor.chat_id, ASK_HOW)]
-            words = words_of(kind[1])
-            hits = tx.search_knowledge(words, SHOWN_PARTS) if words else []
+            hits = self._find(tx, kind[1])
+        if hits is None:
+            return [Reply(actor.chat_id, NONE_YET)]
         if not hits:
             return [Reply(actor.chat_id, NO_MATCH)]
         return [Reply(actor.chat_id, self._answer(kind[1], hits))]
+
+    @staticmethod
+    def _find(tx, question):
+        """The parts for a question: a named document (P-n) or, for a question about the whole document
+        without other words, the newest one, read from its start; otherwise the best search matches.
+        None when there is no document at all."""
+        named = NAMED.search(question)
+        words = words_of(question)
+        if named:
+            return tx.knowledge_parts(int(named.group("number")), SHOWN_PARTS)
+        hits = tx.search_knowledge(words, SHOWN_PARTS) if words else []
+        if hits or (words and not set(re.findall(r"[0-9a-zà-ÿ]+", question.lower())) & WHOLE):
+            return hits
+        documents = tx.knowledge_documents(1)
+        if not documents:
+            return None
+        return tx.knowledge_parts(documents[0]["number"], SHOWN_PARTS)
 
     def _answer(self, question, hits):
         if self._model is None:

@@ -47,6 +47,11 @@ class Tx:
                 for doc in self.knowledge_documents() for i, body in enumerate(doc["bodies"], 1)
                 if any(word in body.lower() for word in words)][:limit]
 
+    def knowledge_parts(self, number, limit=5):
+        doc = next((d for d in self.state["docs"] if d["number"] == number and not d["hidden"]), None)
+        return [] if doc is None else [{"number": number, "title": doc["title"], "position": i, "body": body}
+                                       for i, body in enumerate(doc["bodies"], 1)][:limit]
+
     def hide_knowledge(self, number, actor):
         doc = next((d for d in self.state["docs"] if d["number"] == number), None)
         if doc is None or doc["hidden"]:
@@ -131,6 +136,20 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn("AI lokal", answer)
         self.assertIn("[1] (P-1", model.asked[0])
         self.assertEqual(maker.handle(OWNER, "tanya: harga emas hari ini")[0].text, NO_MATCH)
+
+    def test_questions_about_a_whole_document_read_it_from_the_start(self):
+        model = Model({"jawaban": "Berkas membahas gramatur kardus.", "sumber": [1]})
+        maker, state = service(model)
+        self.assertEqual(maker.handle(OWNER, "tanya: apa isi utama berkas ini?")[0].text, NONE_YET)
+        maker.save(OWNER, "jurnal.txt", TEXT, "")
+        maker.save(OWNER, "catatan.txt", "Catatan uji tentang lem.".encode(), "")
+        answer = maker.handle(OWNER, "tanya: apa isi utama berkas ini?")[0].text
+        self.assertIn('Sumber: P-2 "catatan", bagian 1', answer)
+        self.assertIn("Catatan uji tentang lem.", model.asked[-1])
+        maker.handle(OWNER, "tanya: ringkas P-1")
+        self.assertIn("Kardus makanan", model.asked[-1])
+        self.assertEqual(words_of("ringkas isi P-1 tentang kardus"), ["kardus"])
+        self.assertIn("belum ada", maker.handle(OWNER, "tanya: ringkas P-9")[0].text.lower())
 
     def test_without_or_failing_ai_the_parts_are_shown(self):
         for model in (None, Model(fail=True), Model({"jawaban": " ", "sumber": []})):
