@@ -72,7 +72,8 @@ Status : 🟡 In Progress
 - AIOS Brain: ✅ Specialist Router, Penasihat usaha, Pengarah, Ingatan dan Arahan
   Owner, Chief of Staff (Peta AIOS); belum: Planner, Decision Engine, Knowledge,
   Advisor umum.
-- Specialist lain (Content, Creative, CTO) dan Digital Asset Generator: ⏳ belum.
+- Content (Pembuat Konten) dan Digital Asset Generator: ✅ terpasang 2026-12-21.
+- Specialist lain (Creative, CTO): ⏳ belum; Creative Agent dirancang 2026-12-21.
 
 Sesuai arah v1: ya. Urutan berikutnya mengikuti Blueprint "Short-Term
 Priorities": Content Production System, Digital Asset Generator, Creative Agent.

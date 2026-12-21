@@ -8,7 +8,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-21)
 
-- Digital Asset Generator AS4 (to be installed; no migration): `latar putih` (web: Latar belakang Putih) cuts
+- Digital Asset Generator AS4 (no migration): `latar putih` (web: Latar belakang Putih) cuts
   the product out of its background on this server's processor with the ISNet model (checked by SHA-256, two
   threads, about two seconds a photo), puts it on white and trims to its edges; the original photo is kept as
   it came; without the package or model the picture keeps its background and says so. New packages: numpy,

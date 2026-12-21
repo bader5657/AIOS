@@ -43,14 +43,16 @@ dikerjakan.
 | AIOS Brain: AIOS Memory | Ingatan M2–M4 dan Arahan Owner | ya |
 | AIOS Brain: Decision Engine, Knowledge, Planner | belum | belum |
 | Initial Specialists: Admin, Finance | terpasang | ya |
-| Initial Specialists: CTO, Content, Creative | belum | belum |
+| Initial Specialists: Content | Pembuat Konten KT1–KT3 terpasang 2026-12-21 | ya |
+| Initial Specialists: CTO, Creative | Creative: rancangan `creative_agent.md` menunggu Owner; CTO belum | belum |
 | Universal Ingestion: semua jenis diterima, file asli disimpan dulu | diterima dan disimpan; dipahami: teks, foto, PDF | ya, sebagian |
 | Storage: file asli di `/opt/aios/data/documents`, PostgreSQL menyimpan metadata | sesuai | ya |
 | Source `/opt/aios-src`, runtime `/opt/aios`; rahasia tidak masuk Git | sesuai | ya |
 | Service: `aios.service`, aktif setelah reboot, satu polling Telegram | sesuai | ya |
 | Current Version: `0.1.0-alpha` | `VERSION` 0.2.0 (Owner 2026-12-11: "Setuju 0.2.0"); Blueprint mencatat versi saat ditulis | berbeda (waktu) |
 | Short-Term Priorities: 1 Shoegabox Admin | selesai | ya |
-| Short-Term Priorities: 2 Content Production System, 3 Digital Asset Generator, 4 Creative Agent | belum; urutan berikutnya | belum |
+| Short-Term Priorities: 2 Content Production System, 3 Digital Asset Generator | selesai 2026-12-21 (KT1–KT3; AS1–AS4) | ya |
+| Short-Term Priorities: 4 Creative Agent | rancangan menunggu Owner | belum |
 | Fitur baru harus mendukung salah satu prioritas, selain itu masuk backlog | Keuangan, web, dan Otak dikerjakan atas keputusan Owner (rencana K1, W1, R1) | berbeda (keputusan Owner) |
 | Development Rules: satu tahap satu waktu, diverifikasi sebelum lanjut | satu PR per tahap, uji di server sebelum tahap berikutnya | ya |
 | Development Rules: uji melalui Telegram | uji sekarang lewat web (Telegram hanya laporan) | berbeda (ikut antarmuka) |

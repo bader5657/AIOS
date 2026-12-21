@@ -1,9 +1,11 @@
 # Digital Asset Generator (Pembuat Gambar Produk)
 
 Status: **AS1–AS3 terpasang** 2026-12-21 (PR #545; KODE OK, active); uji AS1-d
-lulus (dua gambar muncul, tanpa nama produk dan harga). **AS4 dibuat** (PR #546
-digabung), menunggu dipasang (langkah AS4-a sampai
-AS4-d di bawah).
+lulus (dua gambar muncul, tanpa nama produk dan harga). **AS4 terpasang**
+2026-12-21 (PR #546; paket dan file AI terpasang, `Background removal:
+enabled`); uji AS4-e lulus (latar jadi putih, produk utuh). **AS1–AS4 selesai.**
+Sisa: AS5 katalog (usulan). Berikutnya menurut Blueprint: Creative Agent
+(`creative_agent.md`).
 Owner 2026-12-21: "susun rancangan Digital Asset Generator", lalu jawaban di
 bawah (Keputusan Owner).
 
