@@ -11,7 +11,7 @@ Added (2026-12-16 to 2026-12-22)
 - Decision Engine O10 (to be installed; `docs/business/aturan_aios.md`, no migration, no flag): one rule book
   for what AIOS does on an AI's suggestion (look at once; a change only for the Owner with Jalankan first;
   never delete, unknown commands, or money and knowledge to an outside AI), used by the Specialist Router and
-  the Otak, with the Owner's web page ⚖️ Aturan AIOS and today's counts. An Admin no longer gets Jalankan
+  the Otak, with the Owner's web page 📜 Aturan AIOS and today's counts. An Admin no longer gets Jalankan
   from the Otak for a change.
 - Advisor O12 (Owner test passed; the local AI now reads two shorter knowledge parts, to answer sooner; `docs/business/advisor.md`, no migration, no flag): the Owner's general
   questions are discussed instead of "not available yet", a decision being weighed is answered as choices,

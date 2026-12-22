@@ -1,4 +1,4 @@
-"""⚖️ Decision Engine (Otak O10; Blueprint AIOS Brain: Decision Engine; docs/business/aturan_aios.md).
+"""📜 Decision Engine (Otak O10; Blueprint AIOS Brain: Decision Engine; docs/business/aturan_aios.md).
 
 One rule book for what AIOS may do on an AI's suggestion (Owner 2026-12-22: "Setuju O10"):
 
@@ -9,7 +9,7 @@ One rule book for what AIOS may do on an AI's suggestion (Owner 2026-12-22: "Set
 
 Commands the Owner types are not suggestions and are not judged here; they keep their own module checks.
 Every AI part that acts (Specialist Router, Otak) asks `decide` first, and the counts of today are shown on the
-web page ⚖️ Aturan AIOS. Pure apart from the counts, which live in memory (from the last start, per day, WIB).
+web page 📜 Aturan AIOS. Pure apart from the counts, which live in memory (from the last start, per day, WIB).
 """
 from collections import Counter, namedtuple
 from datetime import datetime, timedelta, timezone

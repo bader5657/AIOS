@@ -315,7 +315,7 @@ class AdminBrain:
         if level == decision_engine.SENDIRI:
             return Outcome((Reply(actor.chat_id, f"🧠 Saya jalankan: {command}"),), run=command)
         if level == decision_engine.TOLAK:
-            return Outcome((Reply(actor.chat_id, f"🧠 Maksud Anda:\n{command}\n\n⚖️ Tidak dijalankan lewat Otak: "
+            return Outcome((Reply(actor.chat_id, f"🧠 Maksud Anda:\n{command}\n\n📜 Tidak dijalankan lewat Otak: "
                                                  f"{reason}. Bila Anda berhak, ketik sendiri perintahnya."),))
         token = self._keep(actor, command)
         return Outcome((Reply(

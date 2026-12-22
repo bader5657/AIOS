@@ -93,7 +93,7 @@ UNKNOWN = ("🧠 Maaf, saya belum paham maksudnya. Saya baru mengerti urusan Adm
            "- \"piutang siapa saja?\"\n- \"stok bahan sekarang\"\n- \"saldo dompet\"\nAtau pakai perintah biasa.")
 STALE = "Tombol ini sudah tidak berlaku (lebih dari 10 menit atau sudah dipakai). Kirim kalimatnya lagi."
 CANCELLED = "Dibatalkan. Tidak ada yang diubah."
-REFUSED = "⚖️ Tidak dijalankan: {reason} (Aturan AIOS)."
+REFUSED = "📜 Tidak dijalankan: {reason} (Aturan AIOS)."
 USERS = {"owner", "admin"}
 ONLY_USERS = "Specialist Router hanya untuk Owner dan Admin."
 ONLY_OWNER = "Mengubah data lewat Specialist Router hanya bisa oleh Owner."
