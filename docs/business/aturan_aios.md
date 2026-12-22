@@ -28,7 +28,9 @@ pemeriksaan hak di tiap bagian.
 | Kode | Isi | Status |
 |---|---|---|
 | O10-a | Buku aturan tiga tingkat, dipakai Router dan Otak, halaman web 📜 Aturan AIOS | terpasang 2026-12-22 (PR #571; KODE OK, active) |
-| O10-b | Simbol menu diganti ⚖️ → 📜 agar tidak sama dengan ⚖️ Neraca (pilihan Owner) | dibuat, menunggu dipasang |
+| O10-b | Simbol menu diganti ⚖️ → 📜 agar tidak sama dengan ⚖️ Neraca (pilihan Owner) | terpasang 2026-12-22 (PR #572) |
+
+**O10 selesai** 2026-12-22: uji Owner D2 lulus ("Ya sesuai"). Peta AIOS mencapai 90%.
 
 ## Pasang (Owner, di `aios-prod-01` sebagai `aiosadmin`)
 
