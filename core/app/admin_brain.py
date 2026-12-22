@@ -25,7 +25,7 @@ import secrets
 import threading
 import time
 
-from core.app import campaigns, content, knowledge, product_images, sales
+from core.app import campaigns, content, decision_engine, knowledge, product_images, sales
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import _access
 
@@ -307,8 +307,16 @@ class AdminBrain:
             name = shown[len("pesanan "):]
             return Outcome((Reply(actor.chat_id, f"🧠 Saya jalankan: {shown}\n"
                                                  + WHICH_ORDER.format(name=name)),), run=shown)
-        if classify(command) == "read":
+        # Decision Engine O10: look at once; a change only for the Owner, with [Jalankan] first.
+        with self._transactions() as tx:
+            access = _access(tx, actor.user_id)
+        level, reason = decision_engine.judged(decision_engine.kind_of(command, classify),
+                                               access is not None and access[0] == "owner")
+        if level == decision_engine.SENDIRI:
             return Outcome((Reply(actor.chat_id, f"🧠 Saya jalankan: {command}"),), run=command)
+        if level == decision_engine.TOLAK:
+            return Outcome((Reply(actor.chat_id, f"🧠 Maksud Anda:\n{command}\n\n⚖️ Tidak dijalankan lewat Otak: "
+                                                 f"{reason}. Bila Anda berhak, ketik sendiri perintahnya."),))
         token = self._keep(actor, command)
         return Outcome((Reply(
             actor.chat_id,

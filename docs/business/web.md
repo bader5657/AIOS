@@ -426,6 +426,11 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   awal (kalender). Dikirim sebagai `buat dompet …` yang sama. Hanya Owner;
   Admin melihat "Hanya Owner yang membuat dompet." Tanpa migrasi.
 
+## ⚖️ Aturan AIOS (O10, 2026-12-22)
+
+- Owner: menu Akun → ⚖️ Aturan AIOS (`/aturan`): tiga tingkat aturan usulan AI dan hitungan hari ini; hanya
+  dibaca (`aturan_aios.md`).
+
 ## 💬 Advisor lewat 💬 Ketik (O12, 2026-12-22)
 
 - Owner: kalimat umum (produktivitas, diskusi, topik lain) dijawab "💬 Advisor"; keputusan yang ditimbang

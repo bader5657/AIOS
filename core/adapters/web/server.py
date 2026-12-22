@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS, shown_actions
 from core.adapters.web import charts, forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
-from core.app import chief_of_staff, document_text, owner_directives, tech_status
+from core.app import chief_of_staff, decision_engine, document_text, owner_directives, tech_status
 from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
 from core.app.xlsx import workbook
@@ -87,6 +87,7 @@ PEOPLE = "/pengguna"
 AGENT_LABELS = {"semua": "semua agent", "penasihat": "Penasihat usaha", "cara": "jawaban cara"}
 DIRECTIVES = "/arahan"  # Ingatan M4: the Owner's standing rules every agent reads (Owner only).
 MAP = "/peta"  # Chief of Staff (CS1): the map of AIOS parts and the percent done (Owner only).
+RULES = "/aturan"  # Decision Engine (O10): what AIOS may do on an AI's suggestion, and today's counts (Owner only).
 TECH = "/teknis"  # CTO (CT1): is the server healthy, from the health check's summary (Owner only, read only).
 ZONE = ZoneInfo("Asia/Jakarta")
 STATUS_HEADINGS = (("berjalan", "🔨 Sedang dikerjakan"), ("berikutnya", "➡️ Berikutnya"),
@@ -418,6 +419,8 @@ class WebServer:
                 return Response(200, self._directives_page(session)) if session.role == "owner" else self._missing()
             if path == MAP:
                 return Response(200, self._map_page(session)) if session.role == "owner" else self._missing()
+            if path == RULES:
+                return Response(200, self._rules_page(session)) if session.role == "owner" else self._missing()
             if path == TECH:
                 return Response(200, self._tech_page(session)) if session.role == "owner" else self._missing()
             if path == "/":
@@ -664,6 +667,7 @@ class WebServer:
             links.append(f'<a href="{PEOPLE}" class="{on(PEOPLE)}">👥 Pengguna web</a>')
             links.append(f'<a href="{DIRECTIVES}" class="{on(DIRECTIVES)}">🧭 Arahan Owner</a>')
             links.append(f'<a href="{MAP}" class="{on(MAP)}">🗺️ Peta AIOS</a>')
+            links.append(f'<a href="{RULES}" class="{on(RULES)}">⚖️ Aturan AIOS</a>')
             links.append(f'<a href="{TECH}" class="{on(TECH)}">🛠️ Teknis</a>')
         sign_out = (f'<form method="post" action="/keluar">{_hidden("c", session.csrf)}'
                     f'<button type="submit" class="kecil">Keluar</button></form>')
@@ -699,7 +703,8 @@ class WebServer:
         content += "<h2>Akun</h2>" + '<div class="kartu">' + f'<a href="{ACCOUNT}">🔑 Akun saya</a>'
         if session.role == "owner":
             content += (f'<a href="{PEOPLE}">👥 Pengguna web</a><a href="{DIRECTIVES}">🧭 Arahan Owner</a>'
-                        f'<a href="{MAP}">🗺️ Peta AIOS</a><a href="{TECH}">🛠️ Teknis</a>')
+                        f'<a href="{MAP}">🗺️ Peta AIOS</a><a href="{RULES}">⚖️ Aturan AIOS</a>'
+                        f'<a href="{TECH}">🛠️ Teknis</a>')
         content += (f'</div><form method="post" action="/keluar" class="atas">{_hidden("c", session.csrf)}'
                     '<button type="submit">Keluar</button></form></div>')
         return self._layout(session, "Menu", content, MENU)
@@ -720,6 +725,18 @@ class WebServer:
                             "</td></tr>"
                             for item in found) + "</tbody></table></div>")
         return self._layout(session, "Arahan Owner", content, DIRECTIVES)
+
+    def _rules_page(self, session):
+        """Decision Engine (O10): the rule book and today's decisions; read only."""
+        counts = decision_engine.today()
+        content = (f'<h1>⚖️ Aturan AIOS</h1><p class="cat">{_e(decision_engine.NOTE)}</p>'
+                   '<div class="kotak"><table><thead><tr><th>Tingkat</th><th>Isi</th><th>Hari ini</th></tr></thead>'
+                   "<tbody>" + "".join(
+                       f"<tr><td>{_e(title)}</td><td>{_e(text)}</td><td>{counts[level]}</td></tr>"
+                       for level, title, text in decision_engine.RULES) + "</tbody></table></div>"
+                   '<p class="cat">Hari ini = usulan AI sejak AIOS terakhir dinyalakan (dihitung ulang tiap hari). '
+                   "Aturan ini ditetapkan Owner; perubahan lewat PR seperti biasa.</p>")
+        return self._layout(session, "Aturan AIOS", content, RULES)
 
     def _map_page(self, session):
         """Chief of Staff (CS1): every AIOS part by status and the percent done towards the Owner's 90%; read only."""
