@@ -16,7 +16,7 @@ def summary(**changes):
         "started_at": "2026-12-21T08:00+07:00", "photo_ai": True, "background_model": True,
         "backup": {"at": "2026-12-21T02:17+07:00", "ok": True},
         "restore": {"at": "2026-12-20T10:00:00+07:00", "same": True},
-        "disk": 40, "memory": 50, "uptime_days": 12, "reboot": False,
+        "disk": 40, "memory": 50, "uptime_days": 12, "reboot": False, "updates": {"all": 3, "security": 0},
         "code": {"commit": "554f7f4", "at": "2026-12-21T08:00+07:00", "pr": "549"},
         "migrations": {"latest": "0041", "missing": []}, "grants": [],
         "errors": {"count": 0, "kinds": []}, "features": {"on": ["Web", "Campaigns"], "off": []},
@@ -43,7 +43,9 @@ class TechStatusTests(unittest.TestCase):
             checked_at=(NOW - timedelta(hours=2)).isoformat(), problems={"bot": "Bot AIOS tidak berjalan."},
             disk=88, memory=86, reboot=True, migrations={"latest": "0041", "missing": ["0041"]},
             grants=["campaign_plans_runtime_role.sql"], errors={"count": 2, "kinds": [["TimeoutError", 2]]},
-            restore=None, background_model=False, photo_ai=None))
+            restore=None, background_model=False, photo_ai=None, updates={"all": 9, "security": 2}))
+        self.assertEqual(found["Pembaruan server"],
+                         (tech_status.YELLOW, "2 pembaruan keamanan dari 9 paket; jalankan kotak CT4 (cto.md)"))
         self.assertEqual(found["Pemeriksaan otomatis"][0], tech_status.RED)
         self.assertEqual(found["Bot"], (tech_status.RED, "Bot AIOS tidak berjalan."))
         self.assertEqual(found["Disk"][0], tech_status.RED)

@@ -8,6 +8,9 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Security updates CT4 (to be installed; `docs/business/cto.md`, no migration, no flag): the health check counts
+  the server's pending package updates (security ones apart) from a simulation; 🛠️ Teknis and the Monday report
+  show them, and the Owner installs them with the CT4-u box. Nothing is installed from AIOS.
 - Business analysis L1-e and L1-f (installed, Owner test passed; `docs/business/analisa_usaha.md`, no migration, no flag): the
   monthly advice also reads the patterns (local AI only); next month's draft PO per factory from the estimate, which
   only fills the chat box: a PO is saved when the Owner presses Simpan on the usual preview.

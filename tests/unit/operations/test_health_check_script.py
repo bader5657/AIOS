@@ -367,3 +367,28 @@ class DeployCheckTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecurityUpdatesTest(unittest.TestCase):
+    """CT4: the pending updates are counted from a simulation, and the Owner is told."""
+
+    SIMULATION = "\n".join([
+        "Reading package lists...",
+        "Inst libuji1 [1.0-1] (1.0-2 Ubuntu:24.04/noble-updates [amd64])",
+        "Inst libuji2 [2.0-1] (2.0-1ubuntu0.1 Ubuntu:24.04/noble-security [amd64])",
+        "Conf libuji1 (1.0-2 Ubuntu:24.04/noble-updates [amd64])",
+    ])
+
+    def test_counting(self):
+        self.assertEqual(health.count_updates(self.SIMULATION), {"all": 2, "security": 1})
+        self.assertEqual(health.count_updates(""), {"all": 0, "security": 0})
+
+    def test_unreadable(self):
+        self.assertIsNone(health.updates(lambda *command: (100, "")))
+        self.assertEqual(health.updates(lambda *command: (0, self.SIMULATION))["security"], 1)
+
+    def test_the_owner_is_told(self):
+        tips = health.advice(MONDAY, {**GOOD, "updates": {"all": 5, "security": 2}})
+        self.assertTrue(any("2 pembaruan keamanan" in tip for tip in tips))
+        tips = health.advice(MONDAY, {**GOOD, "updates": {"all": 5, "security": 0}})
+        self.assertFalse(any("pembaruan keamanan" in tip for tip in tips))
