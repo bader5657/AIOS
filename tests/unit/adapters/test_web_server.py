@@ -563,6 +563,8 @@ class WebTablesTests(Base, unittest.TestCase):
         body = self.page(sid, "/analisa")
         self.assertIn("Rp300.000", body)
         self.assertIn('href="/analisa?l=d"', body)  # L1-a to L1-d at the top, one at a time
+        self.assertNotIn("L1-", body)  # the codes stay in the code (Owner 2026-12-22)
+        self.assertIn(">Harga dan uang</a>", body)
         self.assertNotIn("Belum ada pesanan penjualan", body)
         self.assertIn("Belum ada pesanan penjualan", self.page(sid, "/analisa?l=b"))
         self.assertIn('class="analisa"', body)  # side by side (Owner 2026-12-22)

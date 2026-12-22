@@ -13,7 +13,9 @@ dan keuangan dari mutasi bank (e-Statement yang sudah diimpor).
 - Tampilan menyamping (Owner 2026-12-22: "jangan ke bawah, menyamping seperti field"): kartu berdampingan,
   tabel per bulan mendatar (bulan sebagai kolom), dan bagian yang belum ada datanya dikumpulkan dalam satu kartu
   kecil ⏳ Belum terisi. Tombol **L1-a · L1-b · L1-c · L1-d** di atas (Owner: "tampil di atas dan tinggal klik"):
-  satu bagian ditampilkan sekali klik, L1-a lebih dulu; 📥 Unduh Excel tetap berisi semuanya. Di HP kartu tersusun satu kolom; tabel lebar digeser ke samping.
+  satu bagian ditampilkan sekali klik, L1-a lebih dulu; 📥 Unduh Excel tetap berisi semuanya. Kode L1-a–d hanya
+  untuk dokumen dan kode, tidak ditampilkan (Owner: "cukup untuk kode saja"): tombolnya bernama Pola, Pelanggan dan
+  pabrik, Perkiraan bulan depan, Harga dan uang. Di HP kartu tersusun satu kolom; tabel lebar digeser ke samping.
 - Hanya membaca. Tidak ada tabel baru (tanpa migrasi), tanpa setelan.
 
 | Kode | Isi | Sumber | Keadaan sekarang |

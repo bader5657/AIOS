@@ -430,7 +430,7 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 
 - Owner: menu samping dan ☰ Menu → **🔎 Analisa usaha** (`/analisa`) dan 📥 Unduh Excel. Pola PO, pelanggan,
   perkiraan bulan depan, harga bahan dan uang usaha; dihitung kode, bagian tanpa data kosong (`analisa_usaha.md`).
-  Admin dan Karyawan tidak melihatnya. Tombol L1-a–d di atas (satu bagian sekali klik); kartu menyamping; tabel per bulan mendatar; bagian kosong
+  Admin dan Karyawan tidak melihatnya. Tombol Pola · Pelanggan dan pabrik · Perkiraan bulan depan · Harga dan uang di atas (satu bagian sekali klik; kode L1-a–d tidak ditampilkan); kartu menyamping; tabel per bulan mendatar; bagian kosong
   dikumpulkan di ⏳ Belum terisi.
 
 ## 🎬 Video lewat 📎 (I6, 2026-12-22)

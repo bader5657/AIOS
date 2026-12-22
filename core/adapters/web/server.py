@@ -936,7 +936,7 @@ class WebServer:
         # Owner 2026-12-22: "L1-a dan seterusnya itu tampil di atas dan tinggal klik": one part at a time.
         shown = f"L1-{shown}" if f"L1-{shown}" in heads else "L1-a"
         content += '<nav class="tab">' + "".join(
-            f'<a href="{INSIGHT}?l={code[-1]}" class="{"on" if code == shown else ""}">{_e(code)} · {_e(head)}</a>'
+            f'<a href="{INSIGHT}?l={code[-1]}" class="{"on" if code == shown else ""}">{_e(head)}</a>'
             for code, head in heads.items()) + "</nav>"
         parts = [part for part in parts if part.code == shown]
         content += '<div class="analisa">'  # Owner 2026-12-22: side by side, not one long column.
@@ -944,8 +944,7 @@ class WebServer:
         for part in parts:
             if not part.rows:
                 continue
-            content += (f'<section class="bagian"><p class="cat">{_e(part.code)} · {_e(heads.get(part.code, ""))}'
-                        f"</p><h3>{_e(part.title)}</h3>")
+            content += (f'<section class="bagian"><h3>{_e(part.title)}</h3>')
             if part.columns[0] == "Bulan":
                 # A month table lies sideways, across the whole width: months are columns.
                 content = content[:content.rindex('<section class="bagian">')] + '<section class="bagian lebar">' + \
@@ -972,8 +971,8 @@ class WebServer:
                 reason = part.empty or "Belum ada data."
                 if reason not in reasons:
                     reasons.append(reason)
-            content += ('<section class="bagian"><p class="cat">Menunggu data</p><h3>⏳ Belum terisi</h3><ul>'
-                        + "".join(f"<li>{_e(part.code)} · {_e(part.title)}</li>" for part in waiting) + "</ul>"
+            content += ('<section class="bagian"><h3>⏳ Belum terisi</h3><ul>'
+                        + "".join(f"<li>{_e(part.title)}</li>" for part in waiting) + "</ul>"
                         + "".join(f'<p class="cat">{_e(reason)}</p>' for reason in reasons) + "</section>")
         content += "</div>"
         return self._layout(session, "Analisa usaha", content, INSIGHT)
@@ -984,7 +983,9 @@ class WebServer:
         except Exception:
             return Response(500, _document(TITLE, f'<div class="tengah">{FAILURE} <a href="{INSIGHT}">Kembali</a>'
                                                   "</div>"))
-        return _excel_file("aios-analisa", [(f"{part.code} {number}", part.columns, part.sheet)
+        # Sheet names: the part's title without its emoji or the characters Excel refuses (codes stay in the code).
+        name = lambda part: re.sub(r"[\\/?*\[\]:]", "", part.title.split(" ", 1)[-1]).strip()[:28]
+        return _excel_file("aios-analisa", [(f"{number} {name(part)}", part.columns, part.sheet)
                                             for number, part in enumerate(parts, 1) if part.sheet])
 
     async def _balance_page(self, session):
