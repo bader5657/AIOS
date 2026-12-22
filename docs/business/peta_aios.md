@@ -83,9 +83,9 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | I6 | Masukan | Memahami video | belum |
 | W1 | Antarmuka | Web: masuk, menu, tabel, isian, ubah dan hapus | selesai |
 | W2 | Antarmuka | Web: grafik, Excel, riwayat, tampilan HP | selesai |
-| W3 | Antarmuka | Web: akun Admin dan Karyawan (WD8) | ditunda |
+| W3 | Antarmuka | Web: akun Admin dan Karyawan (WD8; Owner 2026-12-22: jangan ditanyakan lagi sebelum Owner memintanya) | ditunda |
 | W4 | Antarmuka | Telegram untuk laporan | selesai |
-| W6 | Antarmuka | WhatsApp (bila dibutuhkan Owner) | nanti |
+| W6 | Antarmuka | WhatsApp (bila dibutuhkan Owner; Owner 2026-12-22: jangan ditanyakan sebelum Owner memintanya) | nanti |
 | W7 | Antarmuka | API: pintu untuk program lain (bila benar-benar dibutuhkan) | nanti |
 | W8 | Antarmuka | Mobile app (setelah v1 100%) | nanti |
 | S1 | Staf ahli | Pembuat Konten (Content Production System) | selesai |

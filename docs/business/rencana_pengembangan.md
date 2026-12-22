@@ -449,6 +449,8 @@ Masih terbuka untuk Owner: stok minus Inner EF Pelangi dan Inner EF Lea
 (`update stok`), N3 kop usaha (pilihan), uji tombol Ganti PO (menunggu PO
 baru).
 
+Keputusan Owner 2026-12-22: "Jangan tanyakan lagi untuk wd8 sebelum saya memintanya, juga wa": WD8 (akun Admin/Karyawan) dan WhatsApp tidak diusulkan atau ditanyakan sampai Owner sendiri memintanya.
+
 Keputusan Owner 2026-12-20: "1 dan 2 menunggu 90%". N3 kop usaha di nota PDF dan WD8 akun
 Admin/Karyawan dikerjakan setelah AIOS sekitar 90% selesai.
 
