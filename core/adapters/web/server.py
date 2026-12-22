@@ -10,6 +10,7 @@ It listens on a private address only; Traefik on the server adds HTTPS and forwa
 aios.<domain> here. Pages are rendered on the server: no JavaScript, nothing from other sites.
 """
 import asyncio
+import hashlib
 import html
 import re
 import time
@@ -1051,7 +1052,7 @@ class WebServer:
             content += '<p class="cat">Belum ada produk, atau gambar produk belum dipasang (migrasi 0040).</p>'
         return self._layout(session, "Katalog", content, CATALOG)
 
-    _cards = {}  # (product_id, name, size, price, photo size) -> JPEG bytes; the newest 60
+    _cards = {}  # (product_id, name, size, price, photo digest) -> JPEG bytes; the newest 60
 
     async def _catalog_cards(self):
         """[(item, card JPEG)] for every product with a photo."""
@@ -1061,7 +1062,9 @@ class WebServer:
         for item in items:
             if not item["photo"]:
                 continue
-            key = (item["product_id"], item["name"], item["size"], item["price"], len(item["photo"]))
+            # The photo's digest: a new photo of the same length still makes a new card.
+            key = (item["product_id"], item["name"], item["size"], item["price"],
+                   hashlib.sha256(item["photo"]).hexdigest())
             card = self._cards.get(key)
             if card is None:
                 try:

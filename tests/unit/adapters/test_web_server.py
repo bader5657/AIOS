@@ -612,6 +612,15 @@ class WebTablesTests(Base, unittest.TestCase):
         self.assertEqual((card.status, card.content_type), (200, "image/jpeg"))
         self.assertEqual(Image.open(BytesIO(card.body)).size, (1080, 1350))
         self.assertEqual(self.call("GET", "/katalog/kartu?p=p-9", cookie=sid).status, 404)
+        # A new photo of the very same length still makes a new card (not the cached one).
+        out = BytesIO()
+        Image.new("RGB", (400, 300), (40, 120, 200)).save(out, "JPEG")
+        other = out.getvalue()
+        longest = max(len(photo), len(other))
+        photo, other = photo + b"\0" * (longest - len(photo)), other + b"\0" * (longest - len(other))
+        first = self.call("GET", "/katalog/kartu?p=p-1", cookie=sid).body
+        photo = other
+        self.assertNotEqual(self.call("GET", "/katalog/kartu?p=p-1", cookie=sid).body, first)
         pdf = self.call("GET", "/katalog/pdf", cookie=sid)
         self.assertTrue(pdf.body.startswith(b"%PDF"))
         social = self.page(sid, "/katalog?l=sosmed")
