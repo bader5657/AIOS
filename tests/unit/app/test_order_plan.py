@@ -70,10 +70,13 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(command("Rencana  pesanan"), ("all",))
         self.assertEqual(command("rencana P-12"), ("order", "P-0012"))
         self.assertEqual(command("rencana p12"), ("order", "P-0012"))
-        self.assertEqual(command("rencana 1.500 Produk Uji A"), ("what_if", 1500, "Produk Uji A"))
-        self.assertEqual(command("rencana 500 pcs Produk Uji A"), ("what_if", 500, "Produk Uji A"))
-        self.assertEqual(command("Rencana Produk Uji A 500"), ("what_if", 500, "Produk Uji A"))
-        self.assertEqual(command("rencana Produk Uji A 1.200 pcs"), ("what_if", 1200, "Produk Uji A"))
+        self.assertEqual(command("rencana 1.500 Produk Uji A"), ("what_if", "1.500", "Produk Uji A"))
+        self.assertEqual(command("rencana 500 pcs Produk Uji A"), ("what_if", "500 pcs", "Produk Uji A"))
+        self.assertEqual(command("Rencana Produk Uji A 500"), ("what_if", "500", "Produk Uji A"))
+        self.assertEqual(command("rencana Produk Uji A 1.200 pcs"), ("what_if", "1.200 pcs", "Produk Uji A"))
+        self.assertEqual(command("Rencana 20kd inner ef batik"), ("what_if", "20kd", "inner ef batik"))
+        self.assertEqual(command("rencana inner ef batik 20 kodi"), ("what_if", "20 kodi", "inner ef batik"))
+        self.assertEqual(command("rencana 16 ikat isi 50 Produk Uji B"), ("what_if", "16 ikat isi 50", "Produk Uji B"))
         self.assertEqual(command("rencana ???"), ("invalid",))
         self.assertIsNone(command("rencana kampanye"))
         self.assertIsNone(command("buat kampanye"))
@@ -109,6 +112,9 @@ class PlanTests(unittest.TestCase):
                       answer)
         self.assertIn("Belum ada resep bahan", answer)
         self.assertIn("tidak ada di daftar produk", ask("rencana 10 Produk Lain"))
+        self.assertIn("pesanan baru 400 pcs Produk Uji A", ask("Rencana 20kd produk uji a"))  # 20 kodi
+        self.assertIn("pesanan baru 400 pcs (16 ikat) Produk Uji B", ask("rencana produk uji b 16 ikat"))  # isi 25
+        self.assertIn("Jumlah belum terbaca: isi ikat Produk Uji A belum dicatat", ask("rencana 3 ikat produk uji a"))
         self.assertIn("pesanan baru 30 pcs Produk Uji C", ask("rencana uji c 30"))  # part of the name
         self.assertIn("Ada 3 produk dengan nama \"produk uji\": Produk Uji A; Produk Uji B; Produk Uji C",
                       ask("rencana produk uji 30"))
