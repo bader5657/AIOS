@@ -8,6 +8,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Nota PDF letterhead N3 done (business name and address typed by the Owner on the server; no code change).
 - Decision Engine O10 (installed and tested by the Owner; menu symbol 📜; AIOS map at 90%; `docs/business/aturan_aios.md`, no migration, no flag): one rule book
   for what AIOS does on an AI's suggestion (look at once; a change only for the Owner with Jalankan first;
   never delete, unknown commands, or money and knowledge to an outside AI), used by the Specialist Router and

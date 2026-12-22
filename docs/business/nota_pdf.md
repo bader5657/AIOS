@@ -61,6 +61,8 @@ Tidak ada migrasi.
 | N3 | (dikerjakan 2026-12-22 setelah Peta AIOS 90%, Owner: "lanjut N3") Kotak N3a di bawah: backup `runtime.env`, Owner mengetik nama dan alamat usaha di server (tidak lewat chat), restart | `KOP OK` dan `active` |
 | N3b | Web 💬 Ketik: `nota pdf P-1` | Nama dan alamat usaha tercetak di atas NOTA |
 
+N3 selesai 2026-12-22: N3a `KOP OK` dan `active`; N3b lulus (Owner: "Ya", kop tercetak).
+
 N3a (sebagai `aiosadmin` di `aios-prod-01`; berhenti tanpa mengubah apa pun bila kop sudah pernah diisi):
 
 ```bash
