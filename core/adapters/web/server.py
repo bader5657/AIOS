@@ -130,6 +130,7 @@ button:hover{background:#d3dbe6}button.utama{background:#1f4f8a;color:#fff}butto
 .analisa .bagian{background:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.08);min-width:0}
 .analisa h3{margin:2px 0 8px;font-size:15px}.analisa .bagian>.cat{margin:4px 0}
 .analisa .kotak{max-height:300px;overflow:auto}
+.tab{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}.tab a{background:#fff;border-radius:999px;padding:8px 14px;box-shadow:0 1px 2px rgba(0,0,0,.08);color:#1c2430}.tab a.on{background:#172a45;color:#fff}
 .analisa .lebar{grid-column:1/-1}.analisa .lebar td,.analisa .lebar th{white-space:nowrap}
 .kartu a{background:#fff;border-radius:12px;padding:14px;box-shadow:0 1px 2px rgba(0,0,0,.08);color:#1c2430}
 .kartu b{display:block;font-size:22px;margin-top:4px}.kartu .cat{display:block}.kotak{background:#fff;border-radius:12px;padding:12px;
@@ -484,7 +485,7 @@ class WebServer:
                 if self.data is None or session.role != "owner":
                     return self._missing()
                 if path == INSIGHT:
-                    return Response(200, await self._insight_page(session))
+                    return Response(200, await self._insight_page(session, (query.get("l") or ["a"])[0]))
                 return await self._insight_excel()
             if path in (BALANCE, BALANCE + "/excel"):
                 if self.data is None or session.role != "owner":
@@ -921,7 +922,7 @@ class WebServer:
             content += f'<p class="cat">{FAILURE}</p>'
         return self._layout(session, "Riwayat", content, HISTORY)
 
-    async def _insight_page(self, session):
+    async def _insight_page(self, session, shown="a"):
         content = ('<h1>🔎 Analisa usaha</h1><p class="cat">Pola dari data yang sudah tersimpan (PO ke pabrik, pesanan, '
                    'catatan uang dan mutasi bank), dihitung kode AIOS di server ini; tidak ada data yang dikirim keluar. '
                    'Bagian tanpa data dibiarkan kosong.</p><div class="aksi"><a class="tombol" '
@@ -932,6 +933,12 @@ class WebServer:
             return self._layout(session, "Analisa usaha", content + f'<p class="cat">{FAILURE}</p>', INSIGHT)
         heads = {"L1-a": "Pola", "L1-b": "Pelanggan dan pabrik", "L1-c": "Perkiraan bulan depan",
                  "L1-d": "Harga dan uang"}
+        # Owner 2026-12-22: "L1-a dan seterusnya itu tampil di atas dan tinggal klik": one part at a time.
+        shown = f"L1-{shown}" if f"L1-{shown}" in heads else "L1-a"
+        content += '<nav class="tab">' + "".join(
+            f'<a href="{INSIGHT}?l={code[-1]}" class="{"on" if code == shown else ""}">{_e(code)} · {_e(head)}</a>'
+            for code, head in heads.items()) + "</nav>"
+        parts = [part for part in parts if part.code == shown]
         content += '<div class="analisa">'  # Owner 2026-12-22: side by side, not one long column.
         waiting = [part for part in parts if not part.rows]
         for part in parts:

@@ -8,7 +8,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
-- Business analysis L1 (installed; cards side by side, month tables across, empty parts in one card; `docs/business/analisa_usaha.md`, no migration, no flag): an Owner-only web
+- Business analysis L1 (installed; L1-a to L1-d buttons on top, cards side by side, month tables across, empty parts in one card; `docs/business/analisa_usaha.md`, no migration, no flag): an Owner-only web
   page 🔎 Analisa usaha with its Excel file: POs per month and per material, customers (regular / getting quiet)
   and factories, next month's estimate (average of three months), material price changes and business money per
   month. Computed by code from saved data; parts without data are shown empty with the reason.
