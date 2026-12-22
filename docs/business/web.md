@@ -426,6 +426,11 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   awal (kalender). Dikirim sebagai `buat dompet …` yang sama. Hanya Owner;
   Admin melihat "Hanya Owner yang membuat dompet." Tanpa migrasi.
 
+## 💬 Advisor lewat 💬 Ketik (O12, 2026-12-22)
+
+- Owner: kalimat umum (produktivitas, diskusi, topik lain) dijawab "💬 Advisor"; keputusan yang ditimbang
+  dijawab berurutan; bila cocok dengan 📚 Pengetahuan, sumbernya disebut di bawah jawaban (`advisor.md`).
+
 ## K5a: Penasihat keuangan lewat 💬 Ketik
 
 - Owner bertanya tentang uang usaha di 💬 Ketik (mis. "aman tidak bayar

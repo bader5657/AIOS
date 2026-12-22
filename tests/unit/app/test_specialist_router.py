@@ -4,6 +4,7 @@ from datetime import date
 import io
 import unittest
 
+from core.app import advisor
 from core.app.admin_brain import ModelChain
 from core.app.choice_memory import Found, apply_to_sentence, find_in_sentence
 from core.app.customer_registration import Actor
@@ -343,23 +344,54 @@ class OwnerDecision4ClaudeFirstLocalFallback(RouterTestCase):
 
 
 class OwnerDecision5BusinessOnly(RouterTestCase):
-    def test_a_general_question_gets_one_sentence(self):
+    def test_a_general_question_is_for_the_owner_only(self):
+        # Advisor O12 (2026-12-22): the Owner's general question is discussed; an Admin gets one sentence.
+        model = SequenceModel(answer("umum"), {"saran": "Mulai dari satu tugas penting setiap pagi."})
+        router, _ = self.router(None, model=model)
+        outcome, log = self.think(router, "bagaimana supaya saya lebih fokus")
+        self.assertEqual([reply.text for reply in outcome.replies],
+                         [advisor.LEAD + "Mulai dari satu tugas penting setiap pagi."])
+        self.assertTrue(model.instructions[1].endswith(advisor.GENERAL))
+        self.assertEqual(outcome.runs, ())
+        self.assertIn("agent=advisor", log)
         router, _ = self.router(answer("umum"))
-        outcome, log = self.think(router, "cuaca hari ini bagaimana")
-        self.assertEqual([reply.text for reply in outcome.replies], [GENERAL])
-        self.assertEqual(GENERAL.count(". "), 0)
+        outcome, log = self.think(router, "cuaca hari ini bagaimana", ADMIN_ACTOR)
+        self.assertEqual([reply.text for reply in outcome.replies], [advisor.ONLY_OWNER])
         self.assertEqual(outcome.runs, ())
         self.assertIn("agent=umum", log)
 
     def test_business_advice_is_answered(self):
         model = SequenceModel(answer("saran"), {"saran": "Contoh saran singkat."})
         router, _ = self.router(None, model=model)
-        outcome, log = self.think(router, "sebaiknya produk contoh dipromosikan bagaimana?")
+        outcome, log = self.think(router, "bagaimana produk contoh dipromosikan?")
         self.assertEqual([reply.text for reply in outcome.replies], [ADVICE_LEAD + "Contoh saran singkat."])
         self.assertEqual(outcome.runs, ())
         self.assertTrue(model.instructions[1].endswith(ADVICE_INSTRUCTIONS))
-        self.assertEqual(model.asked, ["sebaiknya produk contoh dipromosikan bagaimana?"] * 2)
+        self.assertEqual(model.asked, ["bagaimana produk contoh dipromosikan?"] * 2)
         self.assertIn("agent=penasihat", log)
+
+    def test_a_decision_is_weighed_in_order(self):
+        model = SequenceModel(answer("saran"), {"saran": "Pilihan: mesin atau karyawan."})
+        router, _ = self.router(None, model=model)
+        self.think(router, "sebaiknya saya beli mesin baru atau tambah karyawan?")
+        self.assertIn("Pemilik sedang menimbang keputusan", model.instructions[1])
+        self.assertIn("Langkah pertama", model.instructions[1])
+
+    def test_saved_knowledge_is_read_by_the_local_ai_only_and_named(self):
+        self.tx.knowledge_ready = lambda: True
+        self.tx.search_knowledge = lambda words, limit: [
+            {"number": 3, "title": "Fungsi manajemen", "position": 1,
+             "body": "Fungsi manajemen: perencanaan, pengorganisasian, pengarahan, pengawasan."}]
+        claude = SequenceModel(answer("umum"))
+        local = SequenceModel({"saran": "Mulai dari perencanaan mingguan (P-3)."})
+        router, _ = self.router(None, model=ModelChain(claude, local, keep_local=private_sentence))
+        outcome, log = self.think(router, "bagaimana mengatur waktu kerja dengan fungsi manajemen?")
+        self.assertEqual(len(claude.asked), 1)  # the routing only; the knowledge never goes to Claude
+        self.assertIn("(P-3 \"Fungsi manajemen\")", local.instructions[0])
+        self.assertEqual(outcome.replies[0].text,
+                         advisor.LEAD + "Mulai dari perencanaan mingguan (P-3)."
+                         + "\n\n📚 Dari Pengetahuan (dibaca AI di server ini): P-3 \"Fungsi manajemen\"")
+        self.assertIn("agent=advisor", log)
 
     def test_advice_is_kept_short_and_a_bad_answer_says_so(self):
         router, _ = self.router(None, model=SequenceModel(answer("saran"), {"saran": "x" * 5000}))

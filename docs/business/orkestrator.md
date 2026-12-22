@@ -113,7 +113,8 @@ pertanyaan umum tetap "belum tersedia".
   mengetiknya sendiri bila berhak.
 - Tidak yakin: paling banyak 4 tombol (3 pilihan + Batal). Pilihan yang mengubah data tetap ditampilkan
   dulu dengan Jalankan.
-- Pertanyaan umum: satu kalimat "belum tersedia".
+- Pertanyaan umum: sejak Advisor O12 (2026-12-22, `advisor.md`) dijawab untuk Owner sebagai teman
+  diskusi; Admin tetap mendapat satu kalimat "hanya untuk Owner".
 - Saran usaha: dijawab AI (Claude dulu, cadangan AI lokal; soal uang hanya AI lokal), singkat, dengan
   tanda "pendapat AI, tidak mengubah data". AI hanya diberi kalimatnya, tidak diberi isi database.
 - Catatan journal: `Specialist router: input=<teks|foto|mutasi> agent=<...>`, tanpa isi kalimat,
@@ -170,9 +171,10 @@ cd /opt/aios-src && sudo env PYTHONDONTWRITEBYTECODE=1 /opt/aios/runtime/venv/bi
 | U2 | Owner | stok bahan dan saldo dompet | jawaban gabungan `stok` + `dompet` (AI lokal, bisa beberapa menit) |
 | U3 | Owner | tanggal pesanan P-1 harusnya 3 Desember | Maksud Anda dengan Jalankan / Batal (lalu Batal) |
 | U4 | Owner | laporan bulan ini | 2–4 tombol tindakan laporan (penjualan, pembelian, dompet, catatan uang, pemakaian, ekspor) dengan Batal, atau langsung salah satunya |
-| U5 | Owner | cuaca hari ini bagaimana | satu kalimat "belum tersedia" |
+| U5 | Owner | bagaimana supaya saya lebih fokus dan tidak menunda pekerjaan | 💬 Advisor (O12) |
 | U6 | Owner | sebaiknya strategi promosi ... | 💡 Saran usaha |
 | U7 | Admin | piutang siapa saja | menjalankan `piutang` |
+| U12 | Admin | cuaca hari ini bagaimana | satu kalimat "Diskusi umum hanya untuk Owner" (O12) |
 | U8 | Admin | batalkan pesanan P-1 | Maksud Anda tanpa Jalankan |
 | U9 | orang lain | (tidak ditanya) | tidak dilayani Router |
 | U10 | Owner | bagaimana cara catat pelanggan baru | 📝 Caranya, tanpa tombol |

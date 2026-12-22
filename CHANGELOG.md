@@ -8,6 +8,10 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Advisor O12 (to be installed; `docs/business/advisor.md`, no migration, no flag): the Owner's general
+  questions are discussed instead of "not available yet", a decision being weighed is answered as choices,
+  gains, risks, advice and first step, and advice reads the matching 📚 Pengetahuan parts (local AI only),
+  naming them.
 - Link reader I5 (Owner test passed; only the knowledge and the link are kept, without sources' names, promotion or
   comments; `docs/business/baca_link.md`, no migration, flags `AIOS_LINK_ENABLED` and
   `AIOS_LINK_CLAUDE_ENABLED`): `baca <link>` reads a public web page or a YouTube video's text on the server,
