@@ -36,6 +36,7 @@ MAX_TEXT = 4000
 READ_SECONDS = 15
 UPLOAD_MAX = 20 * 1024 * 1024
 VIDEO_MAX = 150 * 1024 * 1024  # I6: a video file (its sound is heard on this server)
+PHOTO_MAX = 20 * 1024 * 1024  # AS5: the general catalog photo
 UPLOAD_SECONDS = 15 * 60  # a large video from a phone needs time to arrive
 VIDEO_NAMES = re.compile(r".+\.(?:mp4|mov|m4v|3gp|mkv|webm|avi)", re.IGNORECASE)
 SESSION_SECONDS = 12 * 3600
@@ -493,13 +494,16 @@ class WebServer:
                 if path == INSIGHT:
                     return Response(200, await self._insight_page(session, (query.get("l") or ["a"])[0]))
                 return await self._insight_excel()
-            if path in (CATALOG, CATALOG + "/pdf", CATALOG + "/kartu"):
+            if path in (CATALOG, CATALOG + "/pdf", CATALOG + "/kartu", CATALOG + "/sosmed"):
                 if self.data is None or session.role not in ("owner", "admin"):
                     return self._missing()
                 if path == CATALOG:
                     return Response(200, await self._catalog_page(session, (query.get("l") or ["web"])[0]))
                 if path == CATALOG + "/pdf":
                     return await self._catalog_pdf()
+                if path == CATALOG + "/sosmed":
+                    kind = "tegak" if (query.get("u") or [""])[0] == "tegak" else "persegi"
+                    return await self._catalog_card((query.get("p") or [""])[0], "unduh" in query, kind)
                 return await self._catalog_card((query.get("p") or [""])[0], "unduh" in query)
             if path in (BALANCE, BALANCE + "/excel"):
                 if self.data is None or session.role != "owner":
@@ -537,6 +541,9 @@ class WebServer:
             return await self._give_password(session, form)
         if path in (PEOPLE + "/tambah", PEOPLE + "/cabut") and session.role == "owner" and self.members is not None:
             return await (self._add_person if path.endswith("tambah") else self._revoke)(session, form)
+        if path == CATALOG + "/unggah" and session.role in ("owner", "admin") and self.data is not None:
+            # AS5: the general catalog photo, for every product without a photo of its own.
+            return await self._save_catalog_photo(session, files.get("berkas"))
         if path == CATALOG + "/draf" and session.role in ("owner", "admin"):
             # AS5: `katalog <produk>` goes into the 💬 Ketik box; the AI's lines come back there with ✅.
             name = " ".join(value(form, "produk").split())[:80]
@@ -1010,90 +1017,146 @@ class WebServer:
         content += "</div>"
         return self._layout(session, "Analisa usaha", content, INSIGHT)
 
-    async def _catalog_page(self, session, shown="web"):
-        """AS5 (Owner 2026-12-22): 🌐 Website (photo, name, size, price; images and a PDF to download) and
-        📱 Media sosial (size and supporting lines only, made in 💬 Ketik)."""
+    async def _catalog_page(self, session, shown="web", note=""):
+        """AS5 (Owner 2026-12-22): every finished product registered in 🏷️ Produk (a sheet has none for now),
+        automatically in the blue style: 🌐 Website (name, size, price; pictures and a PDF to download) and
+        📱 Media sosial (sizes only; lines by AI in 💬 Ketik if wanted). A product without its own photo uses the
+        general catalog photo."""
         shown = shown if shown in ("web", "sosmed") else "web"
         content = ('<h1>🗂️ Katalog produk</h1><nav class="tab">'
                    f'<a href="{CATALOG}?l=web" class="{"on" if shown == "web" else ""}">🌐 Website</a>'
                    f'<a href="{CATALOG}?l=sosmed" class="{"on" if shown == "sosmed" else ""}">📱 Media sosial</a>'
                    "</nav>")
+        if note:
+            content += f'<p class="cat">{_e(note)}</p>'
         try:
             items = await asyncio.to_thread(self.data.catalog)
+            general = await asyncio.to_thread(self.data.has_catalog_photo)
         except Exception:
             return self._layout(session, "Katalog", content + f'<p class="cat">{FAILURE}</p>', CATALOG)
+        content += ('<p class="cat">Semua produk jadi dari 🏷️ Produk masuk otomatis, dengan nama dan ukurannya; '
+                    "produk baru langsung ikut. Produk sheet tidak dibuatkan katalog untuk sementara. Produk tanpa "
+                    "foto sendiri memakai foto umum; foto sendiri dikirim lewat 🏷️ Produk → 🖼️ Gambar → ➕ Tambah."
+                    "</p>")
+        content += (f'<form class="unggah" method="post" action="{CATALOG}/unggah" enctype="multipart/form-data">'
+                    f'<input type="hidden" name="c" value="{session.csrf}"><label>📷 Foto umum katalog '
+                    f'({"sudah ada, kirim lagi untuk mengganti" if general else "belum ada"})'
+                    '<input type="file" name="berkas" accept="image/jpeg,image/png" required></label>'
+                    '<button type="submit">Kirim foto umum</button></form>')
         with_photo = [item for item in items if item["photo"]]
-        missing = [item["name"] for item in items if not item["photo"]]
         if shown == "web":
-            content += ('<p class="cat">Untuk website: foto, nama, ukuran, dan harga jual dari 🏷️ Produk. Gambar '
-                        'dibuat kode di server ini.</p>')
             if with_photo:
                 content += f'<div class="aksi"><a class="tombol" href="{CATALOG}/pdf">📥 Unduh PDF</a></div>'
             content += '<div class="katalog">' + "".join(
                 f'<figure class="kartu-produk"><img src="{CATALOG}/kartu?p={quote(item["product_id"])}" '
-                f'alt="{_e(item["name"])}" loading="lazy"><figcaption>{_e(item["name"])}<br>'
+                f'alt="{_e(item["name"])}" loading="lazy"><figcaption>{_e(item["name"])}'
+                f'{"" if item["own"] else " · foto umum"}<br>'
                 f'<a href="{CATALOG}/kartu?p={quote(item["product_id"])}&amp;unduh=1">📥 Unduh gambar</a>'
                 "</figcaption></figure>" for item in with_photo) + "</div>"
         else:
-            content += ('<p class="cat">Untuk posting: foto, ukuran P × L × T, dan keterangan pendukung; tanpa nama '
-                        'dan tanpa harga. Tekan tombol produk: AI mengusulkan keterangan di 💬 Ketik, lalu tekan ✅ '
-                        'atau ubah dulu. Hasilnya dua ukuran (persegi dan tegak), tersimpan di 🖼️ Gambar.</p>'
-                        '<div class="katalog">')
+            content += ('<p class="cat">Untuk posting: ukuran P x L x T, tanpa nama dan harga. Unduh langsung, atau '
+                        "tekan ✍️ agar AI menambah keterangan di 💬 Ketik.</p><div class=\"katalog\">")
             for item in with_photo:
-                content += (f'<section class="bagian"><h3>{_e(item["size"] or item["name"])}</h3>'
-                            f'<p class="cat">{_e(item["name"])}</p>'
-                            + self._button(session, CATALOG + "/draf", "📱 Buat katalog media sosial",
-                                           (("produk", item["name"]),), "kecil") + "</section>")
+                product = quote(item["product_id"])
+                content += (f'<figure class="kartu-produk"><img src="{CATALOG}/sosmed?p={product}" '
+                            f'alt="{_e(item["size"] or item["name"])}" loading="lazy"><figcaption>'
+                            f'{_e(item["name"])}{"" if item["own"] else " · foto umum"}<br>'
+                            f'<a href="{CATALOG}/sosmed?p={product}&amp;unduh=1">📥 Persegi</a> · '
+                            f'<a href="{CATALOG}/sosmed?p={product}&amp;u=tegak&amp;unduh=1">📥 Tegak</a>'
+                            + self._button(session, CATALOG + "/draf", "✍️ Tambah keterangan",
+                                           (("produk", item["name"]),), "kecil") + "</figcaption></figure>")
             content += "</div>"
+        missing = [item["name"] for item in items if not item["photo"]]
         if missing:
-            content += ('<p class="cat">Belum ada foto (kirim lewat 🏷️ Produk → 🖼️ Gambar → ➕ Tambah): '
+            content += ('<p class="cat">Belum bisa dibuat (kirim foto umum di atas atau foto produknya): '
                         + _e(", ".join(missing)) + "</p>")
         if not items:
-            content += '<p class="cat">Belum ada produk, atau gambar produk belum dipasang (migrasi 0040).</p>'
+            content += '<p class="cat">Belum ada produk jadi, atau gambar produk belum dipasang (migrasi 0040).</p>'
         return self._layout(session, "Katalog", content, CATALOG)
 
-    _cards = {}  # (product_id, name, size, price, photo digest) -> JPEG bytes; the newest 60
+    async def _save_catalog_photo(self, session, upload):
+        from core.adapters.image_render import open_cutout
+        data = upload[1] if upload else b""
+        if not data or len(data) > PHOTO_MAX:
+            note = "Foto belum dikirim atau terlalu besar."
+        else:
+            try:
+                await asyncio.to_thread(open_cutout, data)
+                await asyncio.to_thread(self.data.save_catalog_photo, data)
+                note = "✅ Foto umum katalog tersimpan; semua produk tanpa foto sendiri memakainya."
+            except ValueError:
+                note = "Berkas itu bukan foto JPG atau PNG."
+            except Exception:
+                note = FAILURE
+        return Response(200, await self._catalog_page(session, "web", note))
 
-    async def _catalog_cards(self):
-        """[(item, card JPEG)] for every product with a photo."""
-        from core.adapters.image_render import catalog_card
+    _cutouts = {}  # photo digest -> the product cut out (PNG bytes); the newest 20
+    _cards = {}  # (kind, product_id, name, size, price, photo digest) -> JPEG bytes; the newest 120
+
+    async def _cutout(self, photo):
+        """The product cut out of its photo (AS4 background remover, shared with the bot), or the photo whole
+        when the remover is not installed or finds nothing."""
+        from core.adapters.background_removal import shared
+        digest = hashlib.sha256(photo).hexdigest()
+        found = self._cutouts.get(digest)
+        if found is None:
+            remover = await asyncio.to_thread(shared)
+            found = photo
+            if remover is not None:
+                try:
+                    found = await asyncio.to_thread(remover.cutout, photo)
+                except ValueError:
+                    found = photo
+            self._cutouts[digest] = found
+            while len(self._cutouts) > 20:
+                self._cutouts.pop(next(iter(self._cutouts)))
+        return found
+
+    async def _catalog_pictures(self, kind, product_id=None):
+        """[(item, JPEG)] in the blue style; kind "web" (name, size, price), "persegi" or "tegak" (social media)."""
+        from core.adapters.image_render import catalog_social, catalog_web
         items = await asyncio.to_thread(self.data.catalog, True)
         found = []
         for item in items:
-            if not item["photo"]:
+            if not item["photo"] or (product_id is not None and item["product_id"] != product_id):
                 continue
-            # The photo's digest: a new photo of the same length still makes a new card.
-            key = (item["product_id"], item["name"], item["size"], item["price"],
+            # The photo's digest: a new photo of the same length still makes a new picture.
+            key = (kind, item["product_id"], item["name"], item["size"], item["price"],
                    hashlib.sha256(item["photo"]).hexdigest())
-            card = self._cards.get(key)
-            if card is None:
+            picture = self._cards.get(key)
+            if picture is None:
                 try:
-                    card = await asyncio.to_thread(catalog_card, item["photo"], item["name"], item["size"],
-                                                   item["price"])
+                    cutout = await self._cutout(item["photo"])
+                    if kind == "web":
+                        picture = await asyncio.to_thread(catalog_web, cutout, item["name"], item["size"],
+                                                          item["price"])
+                    else:
+                        made = await asyncio.to_thread(catalog_social, cutout, item["size"])
+                        picture = next(data for name, data, _ in made if name == kind)
                 except ValueError:
                     continue
-                self._cards[key] = card
-                while len(self._cards) > 60:
+                self._cards[key] = picture
+                while len(self._cards) > 120:
                     self._cards.pop(next(iter(self._cards)))
-            found.append((item, card))
+            found.append((item, picture))
         return found
 
-    async def _catalog_card(self, product_id, download):
+    async def _catalog_card(self, product_id, download, kind="web"):
         try:
-            card = next((card for item, card in await self._catalog_cards() if item["product_id"] == product_id),
-                        None)
+            picture = next((data for _, data in await self._catalog_pictures(kind, product_id)), None)
         except Exception:
-            card = None
-        if card is None:
+            picture = None
+        if picture is None:
             return self._missing()
-        headers = (("Content-Disposition", f"attachment; filename*=UTF-8''{quote('katalog-produk.jpg')}"),) \
+        filename = "katalog-produk.jpg" if kind == "web" else f"katalog-sosmed-{kind}.jpg"
+        headers = (("Content-Disposition", f"attachment; filename*=UTF-8''{quote(filename)}"),) \
             if download else ()
-        return Response(200, card, "image/jpeg", headers)
+        return Response(200, picture, "image/jpeg", headers)
 
     async def _catalog_pdf(self):
         from core.adapters.image_render import catalog_pdf
         try:
-            cards = [card for _, card in await self._catalog_cards()]
+            cards = [card for _, card in await self._catalog_pictures("web")]
             data = await asyncio.to_thread(catalog_pdf, cards, f"Katalog produk · {date.today():%d-%m-%Y}")
         except Exception:
             return Response(500, _document(TITLE, f'<div class="tengah">{FAILURE} <a href="{CATALOG}">Kembali</a>'

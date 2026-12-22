@@ -403,6 +403,9 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   - **📱 Media sosial**: tombol per produk mengisi `katalog <produk>` ke
     💬 Ketik; AI mengusulkan keterangan, ✅ membuat gambar persegi dan tegak
     (tanpa nama dan harga), tersimpan di 🖼️ Gambar.
+- Semua produk jadi masuk otomatis (sheet tidak, untuk sementara); 📷 Foto
+  umum katalog dipakai untuk produk tanpa foto sendiri; gambar langsung gaya
+  biru dengan garis ukuran.
 - Butuh migrasi 0044. Rincian: `aset_digital.md`.
 
 ## 🛠️ Teknis (CTO CT1, 2026-12-21)

@@ -155,6 +155,52 @@ def lines(size, ready, words, hidden=()):
     return found
 
 
+# Katalog AS5 (Owner 2026-12-22: "untuk foto tadi semua produk hampir sama. Nanti jika ada produk baru, saya bisa
+# menginputkan foto"): one general photo for every product that has no photo of its own; the newest file here.
+DEFAULT_FOLDER = ORIGINALS / "katalog-umum"
+PHOTO_SUFFIXES = (".jpg", ".png")
+
+
+# Owner 2026-12-22: "Tolong dibedakan antara produk jadi sama sheet. Untuk sheet tidak perlu dibuatkan katalog
+# untuk sementara." The product list has no kind, so a sheet is known by its name.
+SHEET = re.compile(r"\b(sheet|lembaran)\b", re.IGNORECASE)
+SHEET_SKIPPED = "Produk sheet tidak dibuatkan katalog untuk sementara (keputusan Owner); katalog hanya untuk produk jadi."
+
+
+def is_sheet(name):
+    """True for a product sold as sheets (its name says sheet or lembaran): no catalog for it for now."""
+    return bool(SHEET.search(str(name or "")))
+
+
+def default_photo(folder=None):
+    """The path of the general catalog photo (the newest one sent), or None."""
+    folder = Path(folder or DEFAULT_FOLDER)
+    try:
+        found = [path for path in folder.iterdir() if path.suffix in PHOTO_SUFFIXES and path.is_file()]
+    except OSError:
+        return None
+    return str(max(found, key=lambda path: (path.stat().st_mtime, path.name))) if found else None
+
+
+def own_photo(path, folder=None):
+    """path, unless it is a general catalog photo (kept as the source of a picture made with it): None then, so
+    a product never takes the general photo as its own and a new general photo reaches it."""
+    if not path:
+        return None
+    try:
+        if Path(path).resolve().parent == Path(folder or DEFAULT_FOLDER).resolve():
+            return None
+    except (OSError, ValueError):
+        return path
+    return path
+
+
+def save_default_photo(data, store=None, folder=None):
+    """Keeps a new general catalog photo (the earlier ones stay, never overwritten); its path."""
+    suffix = ".png" if data.startswith(b"\x89PNG") else ".jpg"
+    return (store or FileStore()).save(data, Path(folder or DEFAULT_FOLDER), suffix)
+
+
 class FileStore:
     """Files on disk under /opt/aios/data/documents/images; never overwritten."""
 
@@ -223,7 +269,12 @@ class ImageMaker:
                 close = get_close_matches(_key(name).casefold(), list(by_name), n=3, cutoff=0.6)
                 hint = (" Maksudnya: " + ", ".join(by_name[item][1] for item in close) + "?") if close else ""
                 return [Reply(actor.chat_id, f"Produk \"{name}\" tidak ada di daftar produk.{hint}")]
-            original = None if photo is not None else tx.latest_product_photo(product[0])
+            original = None if photo is not None else own_photo(tx.latest_product_photo(product[0]))
+        for_catalog = kind[0] in ("propose", "catalog") or (kind[0] == "make" and kind[2] == "katalog")
+        if for_catalog and is_sheet(product[1]):
+            return [Reply(actor.chat_id, SHEET_SKIPPED)]
+        if original is None and photo is None and for_catalog:
+            original = default_photo()  # AS5: the general catalog photo
         ready = (stock.get(product[0]) or 0) > 0
         if kind[0] == "propose":
             return [self._propose(actor, product, ready, original)]
@@ -326,9 +377,10 @@ class ImageMaker:
             if proposal is None:
                 return [Reply(actor.chat_id, CATALOG_GONE)]
             product = next((row for row in tx.products() if str(row[0]) == str(proposal[0])), None)
-            original = tx.latest_product_photo(product[0]) if product is not None else None
+            original = own_photo(tx.latest_product_photo(product[0])) if product is not None else None
         if product is None:
             return [Reply(actor.chat_id, "Produk ini sudah tidak ada di daftar produk.")]
+        original = original or default_photo()
         if original is None:
             return [Reply(actor.chat_id, NO_PHOTO)]
         return self._catalog(actor, product, list(proposal[1]), None, original)

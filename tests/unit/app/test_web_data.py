@@ -452,6 +452,7 @@ class CatalogDataTests(unittest.TestCase):
     def test_catalog(self):
         import tempfile
         from contextlib import contextmanager
+        from pathlib import Path
         from unittest import mock
         from core.app import product_images
 
@@ -460,7 +461,8 @@ class CatalogDataTests(unittest.TestCase):
                 return True
 
             def products(self):
-                return [("p-1", "Produk Uji A", "29x15,5x9,5", 2800), ("p-2", "Kotak Uji B", None, None)]
+                return [("p-1", "Produk Uji A", "29x15,5x9,5", 2800), ("p-2", "Kotak Uji B", None, None),
+                        ("p-3", "Sheet Uji EF 100x120", None, 9000)]
 
             def latest_product_photo(self, product_id):
                 return path if product_id == "p-1" else None
@@ -474,14 +476,24 @@ class CatalogDataTests(unittest.TestCase):
             def transactions():
                 yield Tx()
 
-            with mock.patch.object(product_images, "DOCUMENT_ROOT", __import__("pathlib").Path(root)):
+            general = Path(root) / "umum"
+            with mock.patch.object(product_images, "DOCUMENT_ROOT", Path(root)), \
+                    mock.patch.object(product_images, "DEFAULT_FOLDER", general):
                 plain = WebData(transactions).catalog()
                 photos = WebData(transactions).catalog(True)
+                self.assertFalse(WebData(transactions).has_catalog_photo())
+                WebData(transactions).save_catalog_photo(b"umum")
+                used = product_images.default_photo()
+                self.assertTrue(WebData(transactions).has_catalog_photo())
+                after = WebData(transactions).catalog(True)
         self.assertEqual(plain[0], {"product_id": "p-1", "name": "Produk Uji A", "size": "P 29 x L 15,5 x T 9,5 cm",
-                                    "price": "Rp 2.800", "photo": True})
+                                    "price": "Rp 2.800", "photo": True, "own": True})
         self.assertEqual((plain[1]["photo"], plain[1]["price"], plain[1]["size"]), (None, "", ""))
+        self.assertEqual([item["name"] for item in plain], ["Produk Uji A", "Kotak Uji B"])  # no sheet
         self.assertEqual(photos[0]["photo"], b"foto")
-
+        # Owner 2026-12-22: the general photo for every product without its own.
+        self.assertEqual([(item["photo"], item["own"]) for item in after], [(b"foto", True), (b"umum", False)])
+        self.assertTrue(used.startswith(str(general)))
 
 if __name__ == "__main__":
     unittest.main()

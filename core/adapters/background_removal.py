@@ -111,3 +111,15 @@ def configured(model=MODEL):
     session = onnxruntime.InferenceSession(str(model), options, providers=["CPUExecutionProvider"])
     print("Background removal: enabled", flush=True)
     return BackgroundRemover(session, numpy)
+
+
+_SHARED = []
+_SHARED_LOCK = threading.Lock()
+
+
+def shared():
+    """The one BackgroundRemover of this process (the model is loaded once for the bot and the web), or None."""
+    with _SHARED_LOCK:
+        if not _SHARED:
+            _SHARED.append(configured())
+        return _SHARED[0]

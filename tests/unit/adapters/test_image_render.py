@@ -129,6 +129,25 @@ class CatalogRenderTests(unittest.TestCase):
         top_left, bottom_right = lit.getpixel((60, 60)), lit.getpixel((340, 240))
         self.assertGreater(sum(top_left[:3]), sum(bottom_right[:3]))  # the key light from the top left
 
+    def test_website_and_social_pictures_for_every_product(self):
+        out = BytesIO()
+        Image.new("RGB", (500, 300), (190, 150, 100)).save(out, "JPEG")  # a photo without a cutout: used whole
+        card = Image.open(BytesIO(image_render.catalog_web(out.getvalue(), "Produk Uji A", "P 32 x L 19 x T 11 cm",
+                                                           "Rp 2.800")))
+        self.assertEqual(card.size, (1080, 1350))
+        self.assertTrue(all(abs(a - b) < 6 for a, b in zip(card.getpixel((540, 1345)), image_render.NAVY)))
+        plain = image_render.catalog_web(out.getvalue(), "Kotak Uji B", "", "")  # no size, no price
+        self.assertEqual(Image.open(BytesIO(plain)).size, (1080, 1350))
+        made = image_render.catalog_social(out.getvalue(), "P 32 x L 19 x T 11 cm")
+        self.assertEqual([(name, Image.open(BytesIO(data)).size) for name, data, _ in made],
+                         [("persegi", (1080, 1080)), ("tegak", (1080, 1920))])
+        with self.assertRaises(ValueError):
+            image_render.catalog_web(b"bukan foto", "x", "", "")
+        huge = BytesIO()
+        Image.new("L", (8000, 6000)).save(huge, "PNG")  # 48 megapixels: over the limit, refused before loading
+        with self.assertRaises(ValueError):
+            image_render.open_cutout(huge.getvalue())
+
     def test_front_view_skips_the_lid_that_sticks_out(self):
         # A box photographed straight from the front: the lid is wider than the body.
         mask = Image.new("L", (600, 300), 0)
