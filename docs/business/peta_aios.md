@@ -57,7 +57,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | A5 | Admin usaha | Stok barang jadi, produksi, beli jadi | selesai |
 | A6 | Admin usaha | Pesanan, nota penjualan, pembayaran, piutang | selesai |
 | A7 | Admin usaha | Laporan penjualan, pemakaian bahan, ekspor Excel, rekap pagi | selesai |
-| A8 | Admin usaha | Kop usaha di nota PDF (N3) | ditunda |
+| A8 | Admin usaha | Kop usaha di nota PDF (N3) | berjalan |
 | K1 | Keuangan | Dompet dan catatan uang | selesai |
 | K2 | Keuangan | Impor mutasi bank dari PDF | selesai |
 | K3 | Keuangan | Laporan keuangan, arus kas, laba rugi, neraca | selesai |
@@ -72,7 +72,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | O7 | Otak | Chief of Staff: Peta AIOS | selesai |
 | O8 | Otak | Chief of Staff: laporan mingguan ke Telegram | selesai |
 | O9 | Otak | Perencana (Planner) | selesai |
-| O10 | Otak | Decision Engine: aturan kapan AIOS bertindak sendiri dan kapan bertanya | berjalan |
+| O10 | Otak | Decision Engine: aturan kapan AIOS bertindak sendiri dan kapan bertanya | selesai |
 | O11 | Otak | Knowledge: pengetahuan usaha (cara kerja, aturan, dokumen) yang bisa ditanyakan | selesai |
 | O12 | Otak | Advisor: diskusi umum, strategi, produktivitas, evaluasi keputusan | selesai |
 | I1 | Masukan | Terima dan simpan semua jenis (teks, foto, suara, video, PDF, dokumen, spreadsheet, link) | selesai |

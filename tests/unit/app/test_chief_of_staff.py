@@ -55,7 +55,8 @@ class ChiefOfStaffTests(unittest.TestCase):
     def test_the_real_map_is_readable_and_keeps_the_owners_postponed_work(self):
         found = load()
         self.assertIsNotNone(found)
-        codes = {part.code for part in with_status(found, "ditunda")}
+        # The Owner's postponed work (N3 = A8, WD8 = W3) stays on the map until done; started at 90% (2026-12-22).
+        codes = {part.code for part in found.parts if part.status in ("ditunda", "berjalan", "selesai")}
         self.assertTrue({"A8", "W3"} <= codes)
         self.assertEqual(len({part.code for part in found.parts}), len(found.parts))
         self.assertEqual(found.total, len(found.parts) - len(with_status(found, "nanti")))

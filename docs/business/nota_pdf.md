@@ -58,4 +58,13 @@ Tidak ada migrasi.
 |---|---|---|
 | N1 | Ambil kode terbaru dan restart | `KODE OK`, `active` |
 | N2 | Telegram: `nota pdf P-1` | File `Nota-P-0001.pdf` untuk Irfan, Rp3.550.000, LUNAS, tanpa tempo |
-| N3 | (pilihan; ditunda Owner 2026-12-20 sampai AIOS sekitar 90%) Backup `runtime.env`, tambahkan `AIOS_BUSINESS_NAME` dan `AIOS_BUSINESS_ADDRESS` dengan `sudo tee -a`, restart, lalu ulangi N2 | Kop usaha tercetak |
+| N3 | (dikerjakan 2026-12-22 setelah Peta AIOS 90%, Owner: "lanjut N3") Kotak N3a di bawah: backup `runtime.env`, Owner mengetik nama dan alamat usaha di server (tidak lewat chat), restart | `KOP OK` dan `active` |
+| N3b | Web 💬 Ketik: `nota pdf P-1` | Nama dan alamat usaha tercetak di atas NOTA |
+
+N3a (sebagai `aiosadmin` di `aios-prod-01`; berhenti tanpa mengubah apa pun bila kop sudah pernah diisi):
+
+```bash
+F=/opt/aios/runtime/config/runtime.env && if sudo grep -q "^AIOS_BUSINESS_NAME=" "$F"; then echo "KOP SUDAH ADA"; else sudo cp -p "$F" "$F.bak-n3" && read -rp "Nama usaha: " N && read -rp "Alamat dan telepon: " A && printf 'AIOS_BUSINESS_NAME=%s\nAIOS_BUSINESS_ADDRESS=%s\n' "$N" "$A" | sudo tee -a "$F" >/dev/null && echo "KOP OK" && sudo systemctl restart aios && sleep 15 && systemctl is-active aios; fi
+```
+
+Ketik tanpa tanda kutip; paling banyak 80 huruf masing-masing.
