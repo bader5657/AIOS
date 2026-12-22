@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS, shown_actions
 from core.adapters.web import charts, forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
-from core.app import chief_of_staff, decision_engine, document_text, owner_directives, tech_status
+from core.app import chief_of_staff, decision_engine, document_text, video_reader, owner_directives, tech_status
 from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
 from core.app.xlsx import workbook
@@ -34,7 +34,9 @@ MAX_BODY = 256 * 1024
 MAX_TEXT = 4000
 READ_SECONDS = 15
 UPLOAD_MAX = 20 * 1024 * 1024
-UPLOAD_SECONDS = 180
+VIDEO_MAX = 150 * 1024 * 1024  # I6: a video file (its sound is heard on this server)
+UPLOAD_SECONDS = 15 * 60  # a large video from a phone needs time to arrive
+VIDEO_NAMES = re.compile(r".+\.(?:mp4|mov|m4v|3gp|mkv|webm|avi)", re.IGNORECASE)
 SESSION_SECONDS = 12 * 3600
 PAGE_PATH = re.compile(r"/m/([a-z_]{1,20})(?:/([a-z]{1,10}))?")  # aksi, kirim, tekan, isi, ubah, catat, ...
 FILE_PATH = re.compile(r"/berkas/([a-z_]{1,20})/([0-9]{1,9})")
@@ -50,6 +52,7 @@ UPLOAD_KINDS = ((b"\xff\xd8\xff", "image/jpeg", ".jpg"), (b"\x89PNG\r\n\x1a\n", 
 # I3: sound, for Perintah suara (🎤 Rekam suara records .webm on Android/PC and .m4a on iPhone).
 SOUND_KINDS = ((b"OggS", "audio/ogg", ".ogg"), (b"\x1a\x45\xdf\xa3", "audio/webm", ".webm"),
                (b"ID3", "audio/mpeg", ".mp3"), (b"\xff\xfb", "audio/mpeg", ".mp3"), (b"\xff\xf3", "audio/mpeg", ".mp3"))
+VIDEO_OFF = video_reader.OFF
 VOICE_OFF = "🎤 Perintah suara belum dinyalakan di server. Untuk sekarang ketik perintahnya."
 CAPTIONS = ("catat barang masuk", "catat po", "baca nota", "jual langsung", "bukti transfer", "pemasukan",
             "pengeluaran", "impor bank", "baca produk", "simpan pengetahuan")
@@ -57,7 +60,7 @@ PAGE_CAPTIONS = {"barang_masuk": "catat barang masuk", "po": "catat po", "pesana
                  "bayar": "bukti transfer", "uang": "impor bank", "produk": "baca produk",
                  "foto_produk": "baca produk", "gambar": "gambar ", "pengetahuan": "simpan pengetahuan"}
 BAD_UPLOAD = ("Berkas tidak bisa dibaca: kirim foto JPG atau PNG, PDF, Word (.docx), Excel (.xlsx), CSV, teks "
-              "(.txt), atau suara, paling besar 20 MB.")
+              "(.txt), atau suara, paling besar 20 MB; video .mp4, .mov, .webm, atau .mkv paling besar 150 MB.")
 UNREAD_UPLOAD = ("Berkas diterima tetapi tidak ada yang membacanya. Isi keterangan, mis. catat barang masuk, "
                  "baca nota, bukti transfer, impor bank, atau baca produk.")
 # Rencana Q1e: a file nobody read is kept a while and the page asks what it is, so it need not be sent again.
@@ -228,12 +231,37 @@ def _hidden(name, value):
 
 
 def _multipart(content_type, body):
-    """({field: [text]}, {field: (filename, bytes)}) of a multipart/form-data body."""
-    message = BytesParser(policy=policy.HTTP).parsebytes(
-        b"Content-Type: " + content_type.encode("latin-1") + b"\r\n\r\n" + body)
+    """({field: [text]}, {field: (filename, bytes)}) of a multipart/form-data body. The parts are found by their
+    boundary (one pass, one copy per part), so a large video (I6) is not read line by line; each part's own
+    headers are read as before."""
+    found = re.search(r'boundary="?([^";]+)"?', content_type or "", re.IGNORECASE)
     form, files = {}, {}
-    if not message.is_multipart():
+    if found is None:
         return form, files
+    delimiter = b"--" + found.group(1).strip().encode("latin-1")
+    position = body.find(delimiter)
+    while position >= 0:
+        start = position + len(delimiter)
+        if body[start:start + 2] == b"--":
+            break
+        end = body.find(b"\r\n" + delimiter, start)
+        if end < 0:
+            break
+        position = end + 2
+        head_end = body.find(b"\r\n\r\n", start, end)
+        if head_end < 0:
+            continue
+        head = BytesParser(policy=policy.HTTP).parsebytes(body[start:head_end].lstrip(b"\r\n") + b"\r\n\r\n")
+        name = head.get_param("name", header="content-disposition")
+        if not name:
+            continue
+        data = body[head_end + 4:end]
+        filename = head.get_param("filename", header="content-disposition")
+        if filename is not None:
+            files.setdefault(name, (str(filename), data))
+        else:
+            form.setdefault(name, []).append(data.decode("utf-8", "replace"))
+    return form, files
     for part in message.iter_parts():
         name = part.get_param("name", header="content-disposition")
         if not name:
@@ -244,6 +272,21 @@ def _multipart(content_type, body):
         else:
             form.setdefault(name, []).append(data.decode("utf-8", "replace"))
     return form, files
+
+
+def video_kind(name, data):
+    """(mime, suffix) of a video file by its name and first bytes, or None (I6). A 🎤 recording (suara.*) and an
+    .m4a sound stay sound."""
+    name = name or ""
+    if not VIDEO_NAMES.fullmatch(name) or name.lower().startswith("suara."):
+        return None
+    if data[4:8] == b"ftyp" and data[8:12] not in (b"M4A ", b"M4B "):
+        return ("video/quicktime", ".mov") if data[8:10] == b"qt" else ("video/mp4", ".mp4")
+    if data.startswith(b"\x1a\x45\xdf\xa3"):
+        return ("video/webm", ".webm")
+    if data[:4] == b"RIFF" and data[8:12] == b"AVI ":
+        return ("video/x-msvideo", ".avi")
+    return None
 
 
 def sound_kind(data):
@@ -363,7 +406,7 @@ class WebServer:
                 headers[name.strip().lower()] = value.strip()
         upload = urlsplit(parts[1]).path.endswith("/unggah")
         length = headers.get("content-length", "0")
-        if not length.isdigit() or int(length) > (UPLOAD_MAX + 64 * 1024 if upload else MAX_BODY):
+        if not length.isdigit() or int(length) > (VIDEO_MAX + 64 * 1024 if upload else MAX_BODY):
             raise ValueError("body")
         body = (await asyncio.wait_for(reader.readexactly(int(length)), UPLOAD_SECONDS if upload else READ_SECONDS)
                 if int(length) else b"")
@@ -543,10 +586,11 @@ class WebServer:
         """A photo or PDF from the page, handed to the bot's readers as if sent in the chat."""
         name, data = found if found is not None else ("", b"")
         kind = next(((mime, suffix) for magic, mime, suffix in UPLOAD_KINDS if data.startswith(magic)), None)
-        kind = kind or sound_kind(data)
+        kind = kind or video_kind(name, data) or sound_kind(data)
         if kind is None and data and len(data) <= UPLOAD_MAX:
             kind = DOCUMENT_TYPES.get(document_text.kind_of(name, data))
-        if not data or len(data) > UPLOAD_MAX or kind is None:
+        largest = VIDEO_MAX if kind is not None and kind[0].startswith("video/") else UPLOAD_MAX
+        if not data or len(data) > largest or kind is None:
             page.add("bot", BAD_UPLOAD)
             return
         name = re.sub(r"[^\w .()-]", "", name or "")[:80] or "berkas" + kind[1]
@@ -555,6 +599,9 @@ class WebServer:
             if not await self.answer_text(update, bot):
                 if kind[0].startswith("audio/"):
                     page.add("bot", VOICE_OFF)
+                    return
+                if kind[0].startswith("video/"):
+                    page.add("bot", VIDEO_OFF)
                     return
                 self._hold(page, name, data, kind[0], caption)
         except Exception:
@@ -1272,12 +1319,13 @@ class WebServer:
         caption = PAGE_CAPTIONS.get(key, "")
         parts.append(f'<form class="unggah" method="post" action="/m/{key}/unggah" enctype="multipart/form-data">'
                      f'{_hidden("c", session.csrf)}<input type="file" name="berkas" '
-                     f'accept="image/jpeg,image/png,application/pdf,.docx,.xlsx,.csv,.txt,audio/*" required>'
+                     f'accept="image/jpeg,image/png,application/pdf,.docx,.xlsx,.csv,.txt,audio/*,video/*" required>'
                      f'<input name="keterangan" list="keterangan" value="{_e(caption)}" '
                      f'placeholder="Keterangan, mis. catat barang masuk"><datalist id="keterangan">'
                      + "".join(f'<option value="{_e(option)}">' for option in CAPTIONS)
                      + '</datalist><button type="submit">📎 Kirim berkas</button></form>'
-                     '<p class="cat">Foto JPG/PNG, PDF, Word, Excel, CSV, teks, atau suara, paling besar 20 MB. Dibaca di '
+                     '<p class="cat">Foto JPG/PNG, PDF, Word, Excel, CSV, teks, atau suara, paling besar 20 MB; video sampai 150 MB '
+                     '(🎬 diringkas ke Pengetahuan). Dibaca di '
                      'server sendiri, '
                      'sama seperti dikirim lewat Telegram.'
                      + (' Foto tanpa keterangan: bot menebak jenisnya (surat jalan, nota, PO, bukti transfer) '

@@ -284,6 +284,27 @@ class WebServerTests(Base, unittest.TestCase):
         self.assertIn("script-src 'self'", policy)
         self.assertNotIn("unsafe-inline", policy)
 
+    def test_a_video_file_goes_to_the_video_reader(self):
+        # I6: a video (by name and first bytes) is a video, not a voice message; up to 150 MB.
+        sid, csrf = self.sign_in(OWNER)
+        self.assertIn("video/*", self.page(sid, "/m/chat"))
+        self.upload("/m/chat/unggah", csrf, sid, b"\x00\x00\x00\x18ftypisom" + b"0" * 50, "", "tutorial.mp4")
+        page = self.login.session(sid).state["pages"]["chat"]
+        self.assertEqual(page.entries[-2]["text"], "📎 🎬 tutorial.mp4")
+        self.assertIn("Memahami video belum dinyalakan", page.entries[-1]["text"])
+        self.assertIsNone(page.held)
+
+    def test_video_kinds_by_name_and_first_bytes(self):
+        from core.adapters.web.server import video_kind
+        mp4 = b"\x00\x00\x00\x18ftypisom"
+        self.assertEqual(video_kind("a.mp4", mp4), ("video/mp4", ".mp4"))
+        self.assertEqual(video_kind("a.MOV", b"\x00\x00\x00\x14ftypqt  "), ("video/quicktime", ".mov"))
+        self.assertEqual(video_kind("a.webm", b"\x1a\x45\xdf\xa3"), ("video/webm", ".webm"))
+        self.assertIsNone(video_kind("suara.webm", b"\x1a\x45\xdf\xa3"))  # 🎤 Rekam suara
+        self.assertIsNone(video_kind("suara.m4a", mp4))
+        self.assertIsNone(video_kind("memo.mp4", b"\x00\x00\x00\x18ftypM4A "))
+        self.assertIsNone(video_kind("a.mp4", b"MZ bukan video"))
+
     def test_sound_kinds_by_their_first_bytes(self):
         from core.adapters.web.server import sound_kind
         self.assertEqual(sound_kind(b"OggS\x00"), ("audio/ogg", ".ogg"))

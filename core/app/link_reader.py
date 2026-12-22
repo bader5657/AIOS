@@ -41,6 +41,7 @@ CLAUDE_CHARACTERS = 60_000
 LOCAL_CHARACTERS = 8_000
 SHOWN = 700
 TOO_SHORT = 200  # a title or a few words: shown as it is, not sent to an AI
+VIDEO_PARTS = 4  # I6: a long video's words are summarized in at most 4 pieces by the local AI
 
 # Hosts whose links lead to private files or chats, or to a login (limit 2).
 PRIVATE_HOSTS = (
@@ -163,7 +164,8 @@ def summary_of(found):
 def body_of(page, summary, writer, moment):
     """The text kept in 📚 Pengetahuan: the knowledge and the link only (Owner 2026-12-22: "pengetahuan dan
     linknya saja"); the page's own text, its names, promotion, comments and the warning are not kept."""
-    lines = [f"Link: {page.url}", f"Dibaca: {moment:%d-%m-%Y %H.%M} WIB"]
+    first = f"Berkas video: {page.title}" if page.kind == "video" else f"Link: {page.url}"
+    lines = [first, f"Dibaca: {moment:%d-%m-%Y %H.%M} WIB"]
     if summary is not None:
         _, text, points, _ = summary
         lines += [f"Diringkas oleh: {writer}", "", "Pengetahuan:", text]
@@ -234,11 +236,44 @@ class LinkReader:
         return [Reply(actor.chat_id, self._shown(page, summary, writer),
                       ((SAVE_BUTTON, f"ln:s:{key}"), (DROP_BUTTON, f"ln:x:{key}")))]
 
-    def _summarize(self, page):
+    def from_video(self, actor, name, text):
+        """🎬 Memahami video (I6): the heard words of a video file, summarized by the local AI only (the Owner's
+        own file: "Semua AI lokal saja"), then the same ✅ / 🗑️ as a link. Call `_refused` first."""
+        page = Page(f"video: {name}"[:120], name, text, "video")
+        local = tuple((writer, model) for writer, model in self._models if writer != "Claude")
+        summary, writer = (self._summarize_parts(page, local) if len(text) >= TOO_SHORT else (None, ""))
+        key = self._keep(_Pending(actor.user_id, page, summary, writer, self._now()))
+        return [Reply(actor.chat_id, self._shown(page, summary, writer),
+                      ((SAVE_BUTTON, f"ln:s:{key}"), (DROP_BUTTON, f"ln:x:{key}")))]
+
+    def _summarize_parts(self, page, models):
+        """A long video's words in up to VIDEO_PARTS pieces, each summarized, then joined (pure apart from the
+        models): title and warning from the first, summaries joined, points taken in turn."""
+        size = LOCAL_CHARACTERS
+        pieces = [page.text[start:start + size] for start in range(0, len(page.text), size)][:VIDEO_PARTS]
+        found = []
+        for number, piece in enumerate(pieces, 1):
+            part = Page(page.url, f"{page.title} (bagian {number} dari {len(pieces)})" if len(pieces) > 1
+                        else page.title, piece, "video")
+            summary, writer = self._summarize(part, models)
+            if summary is not None:
+                found.append((summary, writer))
+        if not found:
+            return None, ""
+        title = next((summary[0] for summary, _ in found if summary[0]), "")
+        text = " ".join(summary[1] for summary, _ in found)[:1500]
+        points = []
+        for row in itertools.zip_longest(*(summary[2] for summary, _ in found)):
+            points += [point for point in row if point and point not in points]
+        warning = next((summary[3] for summary, _ in found if summary[3]), "")
+        return (title, text, points[:10], warning), found[0][1]
+
+    def _summarize(self, page, models=None):
         """(summary, writer) from the first model that answers; (None, "") without one."""
-        for name, model in self._models:
+        kinds = {"youtube": "video YouTube", "video": "video (kata-kata yang diucapkan)"}
+        for name, model in (self._models if models is None else models):
             limit = LOCAL_CHARACTERS if name != "Claude" else CLAUDE_CHARACTERS
-            sentence = (f"Judul: {page.title}\nJenis: {'video YouTube' if page.kind == 'youtube' else 'halaman web'}"
+            sentence = (f"Judul: {page.title}\nJenis: {kinds.get(page.kind, 'halaman web')}"
                         f"\n<<<ISI>>>\n{page.text[:limit]}\n<<<SELESAI>>>")
             try:
                 return summary_of(model.answer(INSTRUCTIONS, sentence, SCHEMA)), name
@@ -255,7 +290,7 @@ class LinkReader:
             return key
 
     def _shown(self, page, summary, writer):
-        source = "🎬 Video YouTube" if page.kind == "youtube" else "🌐 Halaman web"
+        source = {"youtube": "🎬 Video YouTube", "video": "🎬 Berkas video"}.get(page.kind, "🌐 Halaman web")
         lines = [f"🔗 {source}: {page.title or page.url}"]
         if summary is None:
             lines += ["Isinya pendek, jadi ditampilkan apa adanya:" if len(page.text) < TOO_SHORT
@@ -272,6 +307,9 @@ class LinkReader:
                                                        if writer == "Claude" else " di server ini.")]
         if page.note:
             lines.append(f"Catatan: {page.note}")
+        if page.kind == "video" and len(page.text) > VIDEO_PARTS * LOCAL_CHARACTERS:
+            lines.append("Catatan: videonya panjang; yang diringkas sekitar "
+                         f"{VIDEO_PARTS * LOCAL_CHARACTERS // 1000} ribu huruf pertama dari ucapannya.")
         lines.append("Periksa dulu. ✅ menyimpan pengetahuan dan link-nya saja (tanpa nama narasumber, promosi, atau "
                      "komentar) ke 📚 Pengetahuan; 🗑️ bila tidak perlu.")
         return "\n".join(lines)
@@ -295,13 +333,15 @@ class LinkReader:
             return [Reply(actor.chat_id, "🗑️ Ringkasan link dibuang; tidak ada yang disimpan.")]
         page, summary = pending.page, pending.summary
         # The AI's topic title has no names; without it, the site's name rather than the page's own title.
-        title = ((summary[0] if summary else "") or f"Link dari {urlsplit(page.url).hostname}")[:TITLE_LIMIT]
+        fallback = (f"Video {page.title}" if page.kind == "video" else f"Link dari {urlsplit(page.url).hostname}")
+        title = ((summary[0] if summary else "") or fallback)[:TITLE_LIMIT]
         try:
             parts = document_text.parts_of(body_of(page, summary, pending.writer, pending.moment))
         except document_text.DocumentError as error:
             return [Reply(actor.chat_id, f"Tidak disimpan: {error}")]
         with self._transactions() as tx:
             number = tx.add_knowledge(title, "teks", page.url[:120], parts, operator_reference(actor.user_id))
-        return [Reply(actor.chat_id, f"📚 Disimpan ke Pengetahuan: P-{number} \"{title}\" (dari link, "
+        source = "dari video" if page.kind == "video" else "dari link"
+        return [Reply(actor.chat_id, f"📚 Disimpan ke Pengetahuan: P-{number} \"{title}\" ({source}, "
                                      f"{len(parts)} bagian).\nTanya isinya: tanya: <pertanyaan> atau ringkas "
                                      f"P-{number}.")]

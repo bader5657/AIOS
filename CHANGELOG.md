@@ -8,6 +8,10 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Video reader I6 (to be installed; `docs/business/baca_video.md`, no migration, flag AIOS_VIDEO_ENABLED): a video
+  file's spoken words are written on this server (Whisper) and summarized by the local AI only, then ✅ saved to
+  📚 Pengetahuan or 🗑️ dropped; in the background, one video at a time, up to 30 minutes / 150 MB. The web reads
+  multipart uploads by boundary (no line-by-line parse of large files).
 - Nota PDF letterhead N3 done (business name and address typed by the Owner on the server; no code change).
 - Decision Engine O10 (installed and tested by the Owner; menu symbol 📜; AIOS map at 90%; `docs/business/aturan_aios.md`, no migration, no flag): one rule book
   for what AIOS does on an AI's suggestion (look at once; a change only for the Owner with Jalankan first;
