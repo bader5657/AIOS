@@ -8,7 +8,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
-- Advisor O12 (to be installed; `docs/business/advisor.md`, no migration, no flag): the Owner's general
+- Advisor O12 (Owner test passed; the local AI now reads two shorter knowledge parts, to answer sooner; `docs/business/advisor.md`, no migration, no flag): the Owner's general
   questions are discussed instead of "not available yet", a decision being weighed is answered as choices,
   gains, risks, advice and first step, and advice reads the matching 📚 Pengetahuan parts (local AI only),
   naming them.

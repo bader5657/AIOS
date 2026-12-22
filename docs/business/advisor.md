@@ -9,10 +9,10 @@ bersama Penasihat usaha (R1e-2), Penasihat keuangan (K5), Arahan Owner (Ingatan 
 
 | Kalimat Owner | Sebelum | Sekarang |
 |---|---|---|
-| Diskusi umum, produktivitas, topik lain ("bagaimana supaya saya lebih fokus?") | "Pertanyaan umum belum tersedia" | 💬 Advisor menjawab sebagai teman diskusi (paling banyak 8 kalimat). Untuk kesehatan, hukum, pajak, atau investasi: gambaran umum, lalu disarankan bertanya ke ahlinya |
+| Diskusi umum, produktivitas, topik lain ("bagaimana supaya saya lebih fokus?") | "Pertanyaan umum belum tersedia" | 💬 Advisor menjawab sebagai teman diskusi (paling banyak 6 kalimat). Untuk kesehatan, hukum, pajak, atau investasi: gambaran umum, lalu disarankan bertanya ke ahlinya |
 | Strategi usaha ("strategi agar usaha berkembang tahun depan?") | 💡 Saran usaha | Tetap 💡 Saran usaha, kini juga memakai 📚 Pengetahuan yang cocok |
 | Menimbang keputusan ("sebaiknya beli mesin baru atau tambah karyawan?") | Saran bebas | Urutan tetap: **Pilihan, Kelebihan, Risiko, Saran, Langkah pertama** |
-| Pertanyaan yang cocok dengan isi 📚 Pengetahuan (artikel, jurnal, link yang disimpan) | Tidak dipakai | Bagian yang cocok (paling banyak 3) ikut dibaca, dan sumbernya disebut: "📚 Dari Pengetahuan: P-3 …" |
+| Pertanyaan yang cocok dengan isi 📚 Pengetahuan (artikel, jurnal, link yang disimpan) | Tidak dipakai | Bagian yang cocok (paling banyak 2, dipendekkan) ikut dibaca, dan sumbernya disebut: "📚 Dari Pengetahuan: P-3 …" |
 
 ## Aturan
 
@@ -32,7 +32,8 @@ Kode: `core/app/advisor.py`, `core/app/specialist_router.py`; uji server `script
 
 | Kode | Isi | Status |
 |---|---|---|
-| O12-a | Diskusi umum untuk Owner, keputusan berurutan, saran memakai 📚 Pengetahuan dengan sumber | dibuat, menunggu dipasang |
+| O12-a | Diskusi umum untuk Owner, keputusan berurutan, saran memakai 📚 Pengetahuan dengan sumber | selesai 2026-12-22 (PR #569 terpasang; uji Owner A2: ketiga kalimat sesuai, tetapi lebih dari 3 menit) |
+| O12-b | Lebih cepat: AI lokal membaca 2 bagian Pengetahuan terbaik (500 huruf masing-masing, sebelumnya 3 × 900) dan menjawab paling banyak 6 kalimat | dibuat, menunggu dipasang |
 
 ## Pasang (Owner, di `aios-prod-01` sebagai `aiosadmin`)
 
