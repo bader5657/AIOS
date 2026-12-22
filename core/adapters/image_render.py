@@ -47,14 +47,15 @@ def _bold(size):
     return _font(size)
 
 
-def _fit_text(draw, text, width, size):
+def _fit_text(draw, text, width, size, face=None):
     """The largest font no bigger than `size` that fits `width`, and the text cut when it never fits."""
+    face = face or _font
     while size > 22:
-        font = _font(size)
+        font = face(size)
         if draw.textlength(text, font=font) <= width:
             return font, text
         size -= 4
-    font = _font(22)
+    font = face(22)
     while text and draw.textlength(text + "…", font=font) > width:
         text = text[:-1]
     return font, text + "…"
@@ -185,10 +186,28 @@ def _corners(mask):
             (right, bottom(range(right - edge, right + 1))), (right, top(range(right - edge, right + 1))))
 
 
+def _front_view(mask):
+    """For a box photographed straight from the front: the body's bottom-left and bottom-right points (a lid that
+    sticks out is skipped) and the box's top, from its mask."""
+    width, height = mask.size
+    pixels = mask.load()
+    bottoms = {}
+    tops = []
+    for x in range(width):
+        found = [y for y in range(0, height, 2) if pixels[x, y] >= 128]
+        if found:
+            bottoms[x] = max(found)
+            tops.append(min(found))
+    base = max(bottoms.values())
+    body = [x for x, y in bottoms.items() if y >= base - height * 0.04]
+    return (min(body), base), (max(body), base), min(tops)
+
+
 def _measure(canvas, start, end, label, outward, colour, font, trim=(0, 0)):
-    """A dimension line with end ticks from start to end, shifted `outward` pixels (a direction), and its label
-    along it on the outer side. trim shortens it at its start and end (pixels), so two lines meeting at the box's
-    front corner stay apart (Owner 2026-12-22: "ini gandeng")."""
+    """A thin dimension line from start to end, shifted `outward` pixels (a direction), and its label beside it
+    on the outer side, both in `colour` with a soft shadow so they read on the blue background. trim shortens the
+    line at its start and end (pixels), so two lines meeting at the box's front corner stay apart (Owner
+    2026-12-22: "ini gandeng")."""
     (x1, y1), (x2, y2) = start, end
     length = math.hypot(x2 - x1, y2 - y1) or 1
     ux, uy = (x2 - x1) / length, (y2 - y1) / length
@@ -196,39 +215,28 @@ def _measure(canvas, start, end, label, outward, colour, font, trim=(0, 0)):
     x2, y2 = x2 - ux * trim[1], y2 - uy * trim[1]
     nx, ny = outward
     x1, y1, x2, y2 = x1 + nx, y1 + ny, x2 + nx, y2 + ny
+    probe = ImageDraw.Draw(canvas)
+    box = probe.textbbox((0, 0), label, font=font)
+    text_w, text_h = box[2] - box[0], box[3] - box[1]
+    side = math.hypot(nx, ny) or 1
+    # Out from the line far enough that the label does not touch it, and always inside the picture.
+    vx, vy = nx / side, ny / side
+    normal = abs(-uy * vx + ux * vy) or 1
+    away = (abs(-uy) * text_w / 2 + abs(ux) * text_h / 2) / normal + 18
+    mx, my = (x1 + x2) / 2 + vx * away, (y1 + y2) / 2 + vy * away
+    mx = min(max(mx, text_w / 2 + 16), canvas.width - text_w / 2 - 16)
+    my = min(max(my, text_h / 2 + 16), canvas.height - text_h / 2 - 16)
     # Drawn four times larger and made smaller: smooth edges.
     scale = 4
     layer = Image.new("RGBA", (canvas.width * scale, canvas.height * scale), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
-    s = lambda *values: [value * scale for value in values]
-    draw.line(s(x1, y1, x2, y2), fill=colour, width=5 * scale)
-    tx, ty = -(y2 - y1) / length * 13, (x2 - x1) / length * 13
-    for x, y in ((x1, y1), (x2, y2)):
-        draw.line(s(x - tx, y - ty, x + tx, y + ty), fill=colour, width=5 * scale)
-        draw.ellipse(s(x - 6, y - 6, x + 6, y + 6), fill=colour)
+    draw.line([value * scale for value in (x1, y1, x2, y2)], fill=colour, width=4 * scale)
     layer = layer.resize(canvas.size, Image.Resampling.LANCZOS)
+    ImageDraw.Draw(layer).text((mx - text_w / 2 - box[0], my - text_h / 2 - box[1]), label, font=font, fill=colour)
+    shade = Image.new("RGBA", canvas.size, (10, 30, 70, 0))
+    shade.putalpha(layer.getchannel("A").point(lambda value: value * 0.55))
+    canvas.alpha_composite(shade.filter(ImageFilter.GaussianBlur(4)), (2, 3))
     canvas.alpha_composite(layer)
-    # The size on a white pill with a thin blue edge, upright: easy to read on any photo.
-    probe = ImageDraw.Draw(canvas)
-    box = probe.textbbox((0, 0), label, font=font)
-    pad_x, pad_y = int(font.size * 0.55), int(font.size * 0.28)
-    pill_w, pill_h = box[2] - box[0] + 2 * pad_x, box[3] - box[1] + 2 * pad_y
-    side = math.hypot(nx, ny) or 1
-    # Out from the line far enough that no corner of the pill touches it, and always inside the picture.
-    ux, uy = (x2 - x1) / length, (y2 - y1) / length
-    vx, vy = nx / side, ny / side
-    normal = abs(-uy * vx + ux * vy) or 1
-    reach = (abs(-uy) * pill_w / 2 + abs(ux) * pill_h / 2)
-    away = reach / normal + 16
-    mx, my = (x1 + x2) / 2 + vx * away, (y1 + y2) / 2 + vy * away
-    mx = min(max(mx, pill_w / 2 + 12), canvas.width - pill_w / 2 - 12)
-    my = min(max(my, pill_h / 2 + 12), canvas.height - pill_h / 2 - 12)
-    pill = Image.new("RGBA", (pill_w * scale, pill_h * scale), (0, 0, 0, 0))
-    ImageDraw.Draw(pill).rounded_rectangle((0, 0, pill_w * scale - 1, pill_h * scale - 1), radius=pill_h * scale // 2,
-                                           fill=(255, 255, 255, 240), outline=BLUE, width=3 * scale)
-    pill = pill.resize((pill_w, pill_h), Image.Resampling.LANCZOS)
-    ImageDraw.Draw(pill).text((pad_x - box[0], pad_y - box[1]), label, font=font, fill=colour)
-    canvas.alpha_composite(pill, (int(mx - pill_w / 2), int(my - pill_h / 2)))
 
 
 def _sizes(first_line):
@@ -237,72 +245,152 @@ def _sizes(first_line):
     return tuple(f"{number} cm" for number in found.groups()) if found else None
 
 
+DEEP = (24, 70, 140)  # the darker blue of the background's lower corner
+LIGHT = (150, 197, 238)  # the lighter blue of the background
+
+
+def _backdrop(size):
+    """Light blue with a soft white glow where the product stands, and a darker blue band running diagonally
+    across the lower left corner."""
+    width, height = size
+    small = Image.new("RGB", (72, int(72 * height / width)))
+    centre_x, centre_y = 40, small.height * 0.5
+    reach = math.hypot(72, small.height)
+    pixels = []
+    for y in range(small.height):
+        for x in range(72):
+            glow = max(0.0, 1 - math.hypot(x - centre_x, y - centre_y) / (reach * 0.42)) ** 1.5
+            colour = [light + (255 - light) * glow * 0.85 for light in LIGHT]
+            pixels.append(tuple(int(value) for value in colour))
+    small.putdata(pixels)
+    picture = small.resize(size, Image.Resampling.BICUBIC).convert("RGBA")
+    # The diagonal band, drawn larger and made smaller for a smooth edge, darker toward the corner.
+    scale = 4
+    band = Image.new("L", (width * scale // 4, height * scale // 4), 0)
+    ImageDraw.Draw(band).polygon([(0, band.height * 0.4), (band.width * 0.62, band.height), (0, band.height)],
+                                 fill=255)
+    band = band.resize(size, Image.Resampling.LANCZOS)
+    deep = Image.new("RGBA", size, DEEP + (0,))
+    deep.putalpha(band.point(lambda value: int(value * 0.92)))
+    return Image.alpha_composite(picture, deep).convert("RGB")
+
+
+def _ribbon(canvas, text):
+    """A white ribbon in the top left corner with the text in dark blue."""
+    width = canvas.width
+    draw = ImageDraw.Draw(canvas)
+    font, text = _fit_text(draw, text.upper(), int(width * 0.6), max(34, width // 22), _bold)
+    box = draw.textbbox((0, 0), text, font=font)
+    high = box[3] - box[1] + int(width * 0.06)
+    long = box[2] - box[0] + int(width * 0.1)
+    scale = 4
+    shape = Image.new("RGBA", ((long + high) * scale, high * scale), (0, 0, 0, 0))
+    ImageDraw.Draw(shape).polygon([(0, 0), ((long + high * 0.55) * scale, 0), (long * scale, high * scale),
+                                   (0, high * scale)], fill=WHITE + (245,))
+    shape = shape.resize((long + high, high), Image.Resampling.LANCZOS)
+    shade = Image.new("RGBA", shape.size, (10, 30, 70, 0))
+    shade.putalpha(shape.getchannel("A").point(lambda value: value * 0.35))
+    top = int(width * 0.04)
+    canvas.alpha_composite(shade.filter(ImageFilter.GaussianBlur(6)), (4, top + 6))
+    canvas.alpha_composite(shape, (0, top))
+    ImageDraw.Draw(canvas).text((int(width * 0.05) - box[0], top + (high - (box[3] - box[1])) // 2 - box[1]), text,
+                                font=font, fill=NAVY)
+
+
+def _badges(canvas, notes, bottom):
+    """Round blue badges with a white ring in the bottom right corner, one per note, the text in white."""
+    width = canvas.width
+    radius = int(width * (0.075 if canvas.width == canvas.height else 0.09))
+    scale = 4
+    right = width - int(width * 0.05)
+    font_size = max(18, width // 54)
+    for index, note in enumerate(reversed(notes)):
+        centre_x = right - radius - index * (radius * 2 + int(width * 0.025))
+        centre_y = bottom - radius
+        badge = Image.new("RGBA", (radius * 2 * scale, radius * 2 * scale), (0, 0, 0, 0))
+        ImageDraw.Draw(badge).ellipse((0, 0, radius * 2 * scale - 1, radius * 2 * scale - 1), fill=WHITE + (255,))
+        ring = int(radius * 0.09) * scale
+        ImageDraw.Draw(badge).ellipse((ring, ring, radius * 2 * scale - ring, radius * 2 * scale - ring), fill=BLUE)
+        badge = badge.resize((radius * 2, radius * 2), Image.Resampling.LANCZOS)
+        shade = Image.new("RGBA", badge.size, (10, 30, 70, 0))
+        shade.putalpha(badge.getchannel("A").point(lambda value: value * 0.4))
+        canvas.alpha_composite(shade.filter(ImageFilter.GaussianBlur(5)), (centre_x - radius + 3, centre_y - radius + 5))
+        canvas.alpha_composite(badge, (centre_x - radius, centre_y - radius))
+        draw = ImageDraw.Draw(canvas)
+        words = note.upper().split()
+        rows, row = [], ""
+        font = _bold(font_size)
+        for word in words:
+            trial = f"{row} {word}".strip()
+            if row and draw.textlength(trial, font=font) > radius * 1.45:
+                rows.append(row)
+                row = word
+            else:
+                row = trial
+        rows.append(row)
+        rows = rows[:4]
+        step = font_size + 4
+        y = centre_y - step * len(rows) / 2
+        for text in rows:
+            text = text if draw.textlength(text, font=font) <= radius * 1.6 else text[:12]
+            draw.text((centre_x - draw.textlength(text, font=font) / 2, y), text, font=font, fill=WHITE)
+            y += step
+
+
 def catalog_scene(cutout, size, lines):
-    """AS5 social media, the elegant way (Owner 2026-12-22: "lebih menarik dan elegant terutama pencahayaan,
-    dan kombinasikan dengan warna biru"): the product alone (cutout: RGBA) under a studio light fading to soft
-    blue, brightened a little, a soft shadow under it, its length, width and height drawn along its edges in dark
-    blue as in the Owner's example, and the supporting lines on a dark blue band."""
+    """AS5 social media (Owner 2026-12-22: "lebih menarik dan elegant terutama pencahayaan, dan kombinasikan
+    dengan warna biru", then "mirip ini tapi ganti kombinasi biru" with a marketplace-style example): the product
+    alone (cutout: RGBA) on a light blue background with a soft white glow and a darker blue diagonal band, a
+    soft shadow under it, its length, width and height as thin white lines along its edges, the first note on a
+    white ribbon in the top left corner and the other notes as round blue badges in the bottom right corner. No
+    name, no price."""
     width, height = size
     lines = [str(line)[:MAX_LINE] for line in lines if str(line).strip()]
     sizes = _sizes(lines[0]) if lines else None
     notes = lines[1:] if sizes else lines
-    band = int(height * (0.2 if width == height else 0.16)) if notes else 0
-    canvas = _studio((width, height - band)).convert("RGBA")
+    canvas = _backdrop((width, height)).convert("RGBA")
     product = cutout.convert("RGBA")
     alpha = product.getchannel("A")
     product = ImageEnhance.Sharpness(ImageEnhance.Contrast(ImageEnhance.Brightness(
         product.convert("RGB")).enhance(1.07)).enhance(1.08)).enhance(1.25).convert("RGBA")
     product.putalpha(alpha)
-    room = (int(width * (0.6 if width == height else 0.7)), int((height - band) * (0.5 if width == height else 0.38)))
+    square = width == height
+    room = (int(width * (0.58 if square else 0.7)), int(height * (0.42 if square else 0.3)))
     product = ImageOps.contain(product, room, Image.Resampling.LANCZOS)
-    left = (width - product.width) // 2 - (int(width * 0.06) if sizes else 0)
-    top = int((height - band) * 0.47) - product.height // 2
+    left = (width - product.width) // 2 - (int(width * 0.04) if sizes else 0)
+    top = int(height * (0.5 if square else 0.46)) - product.height // 2
     shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).ellipse((left + product.width * 0.06, top + product.height * 0.9,
-                                    left + product.width * 0.98, top + product.height * 1.06),
-                                   fill=(20, 30, 50, 110))
-    canvas = Image.alpha_composite(canvas, shadow.filter(ImageFilter.GaussianBlur(28)))
+    ImageDraw.Draw(shadow).ellipse((left + product.width * 0.04, top + product.height * 0.88,
+                                    left + product.width * 1.0, top + product.height * 1.06),
+                                   fill=(10, 25, 60, 120))
+    canvas = Image.alpha_composite(canvas, shadow.filter(ImageFilter.GaussianBlur(26)))
     canvas.paste(product, (left, top), product)
     if sizes:
         mask = product.getchannel("A")
         (lx, ly), (fx, fy), (rx, ry), (tx, ty) = [(x + left, y + top) for x, y in _corners(mask)]
-        font = _bold(max(30, width // 30))
-        gap = 30
-        if min(fx - lx, rx - fx) > product.width * 0.18:  # an angle: two bottom edges meet at the front corner
-            apart = max(22, width // 40)
-            _measure(canvas, (lx, ly), (fx, fy), sizes[0], (0, gap), NAVY, font, trim=(0, apart))
-            _measure(canvas, (fx, fy), (rx, ry), sizes[1], (0, gap), NAVY, font, trim=(apart, 0))
-        else:  # straight from the front: the length under it, the width as a short slant at its corner
-            _measure(canvas, (lx, max(ly, fy)), (rx, max(ry, fy)), sizes[0], (0, gap), NAVY, font)
-            depth = product.height * 0.22
-            _measure(canvas, (rx + gap, ry), (rx + gap + depth, ry - depth), sizes[1], (gap * 0.7, gap * 0.7),
-                     NAVY, font)
-        _measure(canvas, (tx, ty), (rx, ry), sizes[2], (gap * 1.2, 0), NAVY, font)
-    canvas = canvas.convert("RGB")
-    if band:
-        picture = Image.new("RGB", (width, height), WHITE)
-        picture.paste(canvas, (0, 0))
-        draw = ImageDraw.Draw(picture)
-        # A white band under the light: the first note on a dark blue pill, the others in dark blue under it.
-        top = height - band
         font = _bold(max(30, width // 28))
-        first = notes[0]
-        font, first = _fit_text(draw, first, width - 200, font.size) if draw.textlength(first, font=font) > width - 200 \
-            else (font, first)
-        box = draw.textbbox((0, 0), first, font=font)
-        pill_w, pill_h = box[2] - box[0] + 80, box[3] - box[1] + 36
-        left_ = (width - pill_w) // 2
-        pill_top = top + int(band * 0.14)
-        draw.rounded_rectangle((left_, pill_top, left_ + pill_w, pill_top + pill_h), radius=pill_h // 2, fill=NAVY)
-        draw.text((left_ + 40 - box[0], pill_top + 18 - box[1]), first, font=font, fill=WHITE)
-        rest = " · ".join(notes[1:3])
-        if rest:
-            small, rest = _fit_text(draw, rest, width - 120, max(26, width // 36))
-            y = pill_top + pill_h + int(band * 0.1)
-            draw.text(((width - draw.textlength(rest, font=small)) / 2, y), rest, font=small, fill=NAVY)
-        draw.rectangle((0, height - 10, width, height), fill=BLUE)
-        return picture
-    return canvas
+        gap = 34
+        (bx1, base), (bx2, _), roof = _front_view(mask)
+        # From the front the whole bottom lies level; at an angle only the front corner is lowest.
+        if bx2 - bx1 < product.width * 0.6 and min(fx - lx, rx - fx) > product.width * 0.18:
+            # an angle: two bottom edges meet at the front corner
+            apart = max(22, width // 40)
+            _measure(canvas, (lx, ly), (fx, fy), sizes[0], (0, gap), WHITE, font, trim=(0, apart))
+            _measure(canvas, (fx, fy), (rx, ry), sizes[1], (0, gap), WHITE, font, trim=(apart, 0))
+            _measure(canvas, (tx, ty), (rx, ry), sizes[2], (gap, 0), WHITE, font)
+        else:  # straight from the front: the length under it, the height beside it, the width as a slant
+            bx1, bx2, base, roof = bx1 + left, bx2 + left, base + top, roof + top
+            _measure(canvas, (bx1, base), (bx2, base), sizes[0], (0, gap), WHITE, font)
+            _measure(canvas, (rx, roof), (rx, base), sizes[2], (gap, 0), WHITE, font)
+            depth = min(product.height * 0.3, width * 0.07)
+            start = (bx2 + gap, base + gap)
+            _measure(canvas, start, (start[0] + depth, start[1] - depth), sizes[1], (gap, gap), WHITE, font)
+    if notes:
+        _ribbon(canvas, notes[0])
+        if notes[1:]:
+            # Higher in the tall picture: Story and Reels put their buttons along the bottom.
+            _badges(canvas, notes[1:3], height - int(width * 0.05) if square else int(height * 0.84))
+    return canvas.convert("RGB")
 
 
 def make_catalog(cutout_data, lines):

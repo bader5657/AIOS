@@ -197,19 +197,25 @@ boleh tampil. Konten dan media sosial tetap tanpa nama dan tanpa harga.
   lokal; yang dibaca hanya "kardus", ukurannya, dan ready, sama dengan KT1)
   mengusulkan 3 keterangan singkat. Tombol ✅ Buat gambar dengan keterangan
   ini, atau salin baris `katalog <produk> keterangan: a; b; c`, ubah, kirim.
-- **Gambar media sosial** (Owner 2026-12-22, dari contoh kardus dengan garis
-  ukuran: "buat lebih menarik dan elegant terutama pencahayaan, dan
-  kombinasikan dengan warna biru"): produk dipotong dari latarnya (penghapus
-  latar AS4), diletakkan di bawah cahaya studio putih yang memudar ke biru
-  muda, sedikit diterangkan, diberi bayangan lembut. Garis ukuran biru tua
-  ditarik di sepanjang tepi kardus (panjang, lebar, tinggi) dengan angka di
-  label putih bergaris biru. Di bawahnya pita putih: keterangan pertama di
-  label biru tua, sisanya di bawahnya, dan garis biru di dasar. Dua ukuran
-  (persegi dan tegak), tersimpan sebagai G-n di 🖼️ Gambar (migrasi 0044).
-  Bila produk tidak bisa dipotong dari latarnya, gambar polos (foto, garis,
-  ukuran, keterangan) yang dipakai.
-- Agar garis ukuran pas: foto kardus dari sudut serong (seperti contoh
-  Owner), latar polos, seluruh kardus terlihat.
+- **Gambar media sosial** (Owner 2026-12-22: "buat lebih menarik dan elegant
+  terutama pencahayaan, dan kombinasikan dengan warna biru", lalu dari contoh
+  gambar toko online: "mirip ini tapi ganti kombinasi biru"; yang ditiru hanya
+  gayanya, tanpa logo atau merek orang lain): produk dipotong dari latarnya
+  (penghapus latar AS4), diletakkan di latar biru muda dengan cahaya putih
+  lembut di tengah dan bidang biru tua miring di sudut kiri bawah, sedikit
+  diterangkan, diberi bayangan lembut. Garis ukuran putih tipis ditarik di
+  sepanjang tepi kardus (panjang, lebar, tinggi) dengan angkanya. Keterangan
+  pertama di pita putih di kiri atas, keterangan lain di lencana bulat biru di
+  kanan bawah (di gambar tegak sedikit lebih tinggi agar tidak tertutup tombol
+  Story/Reels). Tanpa nama dan harga. Dua ukuran (persegi dan tegak),
+  tersimpan sebagai G-n di 🖼️ Gambar (migrasi 0044). Bila produk tidak bisa
+  dipotong dari latarnya, gambar polos (foto, garis, ukuran, keterangan) yang
+  dipakai.
+- Foto serong: garis panjang dan lebar mengikuti dua tepi bawah, terpisah
+  di sudut depan. Foto lurus dari depan: garis panjang di bawah badan kardus
+  (tutup yang menonjol tidak dihitung), tinggi di samping kanan, lebar
+  sebagai garis miring pendek di sampingnya.
+- Agar garis ukuran pas: latar polos dan seluruh kardus terlihat.
 - Ukuran dibaca dari kolom ukuran produk: "29x15,5x9,5" menjadi
   "P 29 x L 15,5 x T 9,5 cm"; ukuran yang bukan angka ditulis apa adanya.
 - Foto produk dikirim lewat 🏷️ Produk → 🖼️ Gambar → ➕ Tambah (pilih

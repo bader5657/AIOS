@@ -80,16 +80,32 @@ class CatalogRenderTests(unittest.TestCase):
         self.assertEqual([name for name, _, _ in made], ["persegi", "tegak"])
         square = Image.open(BytesIO(made[0][1]))
         self.assertEqual(square.size, (1080, 1080))
-        corner = square.getpixel((3, 3))
-        self.assertTrue(corner[2] > corner[0] + 15, corner)  # soft blue at the edge
-        self.assertTrue(all(abs(a - b) < 25 for a, b in zip(square.getpixel((5, 1075)), image_render.BLUE)))
-        self.assertEqual(square.getpixel((5, 1000)), (255, 255, 255))  # the white band for the notes
+        corner = square.getpixel((1075, 3))
+        self.assertTrue(corner[2] > corner[0] + 40, corner)  # light blue
+        self.assertTrue(all(abs(a - b) < 30 for a, b in zip(square.getpixel((5, 1075)), image_render.DEEP)))
+        self.assertTrue(min(square.getpixel((10, 80))) > 230)  # the white ribbon with the first note
         self.assertEqual(image_render._sizes("P 32 x L 19 x T 11 cm"), ("32 cm", "19 cm", "11 cm"))
         self.assertIsNone(image_render._sizes("A4 besar"))
         plain = image_render.make_catalog(out.getvalue(), ["A4 besar"])  # no sizes to draw, no notes
         self.assertEqual(Image.open(BytesIO(plain[1][1])).size, (1080, 1920))
         with self.assertRaises(ValueError):
             image_render.make_catalog(photo(), ["P 1 x L 2 x T 3 cm"])  # a JPEG has no cutout
+
+    def test_front_view_skips_the_lid_that_sticks_out(self):
+        # A box photographed straight from the front: the lid is wider than the body.
+        mask = Image.new("L", (600, 300), 0)
+        draw = ImageDraw.Draw(mask)
+        draw.rectangle((0, 0, 599, 80), fill=255)  # the lid
+        draw.rectangle((30, 80, 569, 299), fill=255)  # the body
+        (left, base), (right, _), roof = image_render._front_view(mask)
+        self.assertEqual((left, right, roof), (30, 569, 0))
+        self.assertGreaterEqual(base, 296)
+        cutout = Image.new("RGBA", mask.size, (170, 120, 70, 0))
+        cutout.putalpha(mask)
+        out = BytesIO()
+        cutout.save(out, "PNG")
+        made = image_render.make_catalog(out.getvalue(), ["P 32 x L 19 x T 11 cm", "Kokoh"])
+        self.assertEqual(Image.open(BytesIO(made[0][1])).size, (1080, 1080))
 
 
 if __name__ == "__main__":
