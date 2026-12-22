@@ -119,6 +119,7 @@ Status: usulan, belum ada kode. Mini App (W1, `mini_app.md`) ditunda.
 | 🏷️ Produk | Biaya per hari (HPP) | ada | ada | ada (M1b-2, tombol) |
 | 🏷️ Produk | 📣 Konten (KT1, Owner dan Admin) | cara buat konten (di web: isian) | tidak ditampilkan | tidak ditampilkan |
 | 🏷️ Produk | 🖼️ Gambar (AS1, Owner dan Admin) | cara buat gambar (di web: isian dengan foto) | tidak ditampilkan | tidak ditampilkan |
+| 🗂️ Katalog (web, AS5, Owner dan Admin) | 🌐 Website / 📱 Media sosial | kartu produk, 📥 Unduh gambar, 📥 Unduh PDF; `katalog <produk>` di 💬 Ketik lalu ✅ | tidak ditampilkan | tidak ditampilkan |
 | 🏷️ Produk | 🎨 Kampanye (CR1, Owner dan Admin) | cara buat rencana (di web: isian) | tidak ditampilkan | tidak ditampilkan |
 | 🛒 Pembelian | Barang masuk | ada | koreksi (ada) | ada (batal) |
 | 🛒 Pembelian | PO | ada | koreksi (ada) | ada (batal po) |

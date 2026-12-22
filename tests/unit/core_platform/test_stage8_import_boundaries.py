@@ -397,6 +397,8 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.content", "core.adapters.ollama_admin_brain"),
                 ("core.adapters.telegram.content", "core.adapters.postgres_goods_receipt"),
                 ("core.adapters.telegram.main", "core.adapters.telegram.product_images"),
+                # Katalog AS5: the social media catalog's lines are written by the content writers.
+                ("core.adapters.telegram.product_images", "core.adapters.telegram.content"),
                 ("core.adapters.telegram.main", "core.adapters.telegram.campaigns"),
                 ("core.adapters.telegram.campaigns", "core.adapters.postgres_goods_receipt"),
                 ("core.adapters.telegram.campaigns", "core.adapters.telegram.business_members"),

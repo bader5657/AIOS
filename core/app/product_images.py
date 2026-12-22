@@ -13,7 +13,15 @@ Shorts only, so every picture is made at once in two sizes; white and dark blue.
 - AS3, `gambar` lists the pictures made; `gambar G-3` sends one again. Kept by migration 0040.
 
 Owner and Admins only. Nothing leaves this server; no AI.
+
+Katalog AS5 (Owner 2026-12-22, docs/business/aset_digital.md), two kinds:
+- Social media: `katalog <produk>` asks the content writers (the best Claude model, else the local AI; they read
+  only "kardus" with its size and whether it is ready, as in KT1) for up to three short supporting lines; the
+  Owner keeps them with ✅ or sends `katalog <produk> keterangan: baris 1; baris 2; baris 3` after changing them.
+  The picture: the product's newest photo, under it the size as P × L × T and the lines; never a name or a price.
+- Website: core.app.web_data catalog (photo, name, size, price), shown and downloaded on the web page 🗂️ Katalog.
 """
+from collections import OrderedDict
 from difflib import get_close_matches
 from pathlib import Path
 import re
@@ -32,7 +40,7 @@ MAX_WORDS = 60
 LISTED = 10
 DEFAULT_STYLE = "label"
 
-MAKE = re.compile(r"(?:buat(?:kan)? )?gambar (?P<product>.+?)(?: (?P<style>polos|bingkai|label))?"
+MAKE = re.compile(r"(?:buat(?:kan)? )?gambar (?P<product>.+?)(?: (?P<style>polos|bingkai|label|katalog))?"
                   r"(?: (?P<white>latar putih|tanpa latar|hapus latar))?(?: tulisan:? ?(?P<words>.+))?",
                   re.IGNORECASE | re.DOTALL)
 LIST = ("gambar", "daftar gambar", "gambar produk")
@@ -58,6 +66,49 @@ DONE = ("🖼️ Gambar G-{number}: {public} · {style}. Dua ukuran: persegi (In
         "(Story, Reels, TikTok, YouTube Shorts). Unduh, lalu posting sendiri. Tanpa harga, tanpa nama produk.")
 
 
+CATALOG = re.compile(r"katalog (?P<product>.+?)(?: keterangan ?:? ?(?P<lines>.+))?", re.IGNORECASE | re.DOTALL)
+CATALOG_PRESS = re.compile(r"kk:(?P<number>[0-9]{1,7})")
+CATALOG_BUTTON = "✅ Buat gambar dengan keterangan ini"
+CATALOG_LINES = 3
+CATALOG_LINE = 40
+PROPOSALS = 50
+CATALOG_NOT_READY = "Katalog media sosial belum dipasang di server (migrasi 0044)."
+CATALOG_NO_AI = ("AI penulis belum tersedia. Tulis keterangannya sendiri: katalog <nama produk> keterangan: "
+                 "baris 1; baris 2; baris 3")
+CATALOG_FAILED = ("AI belum bisa mengusulkan keterangan sekarang. Coba lagi nanti, atau tulis sendiri: "
+                  "katalog <nama produk> keterangan: baris 1; baris 2; baris 3")
+CATALOG_GONE = "Usulan ini sudah kedaluwarsa. Minta lagi: katalog <nama produk>."
+CATALOG_SCHEMA = {"type": "object", "properties": {"keterangan": {"type": "array", "items": {"type": "string"}}},
+                  "required": ["keterangan"]}
+CATALOG_INSTRUCTIONS = (
+    "Kamu menulis keterangan singkat untuk gambar katalog media sosial usaha kecil di Indonesia yang membuat "
+    "kardus dan kemasan. Di gambar sudah ada foto dan ukuran kardusnya. Tulis 3 keterangan pendukung, "
+    "masing-masing paling banyak 35 huruf, bahasa Indonesia sederhana, mis. kegunaan, bahan kokoh, siap kirim, "
+    "bisa pesan ukuran lain. Pakai hanya FAKTA; JANGAN menulis harga, angka rupiah, nama produk, merek, nomor "
+    "telepon, rekening, alamat, atau tautan. Jawab hanya JSON: {\"keterangan\": [\"...\", \"...\", \"...\"]}"
+    "\n\nFAKTA:\n")
+
+
+def dimensions(size):
+    """A product's size as on the catalog: "29x15,5x9,5" -> "P 29 x L 15,5 x T 9,5 cm"; other text as it is."""
+    numbers = [number.replace(".", ",") for number in re.findall(r"[0-9]+(?:[.,][0-9]+)?", str(size or ""))]
+    if len(numbers) == 3 and re.fullmatch(r"[0-9.,\s×xX*cmCM]+", str(size).strip()):
+        return f"P {numbers[0]} x L {numbers[1]} x T {numbers[2]} cm"  # "×" is missing in the picture font
+    if len(numbers) == 2 and re.fullmatch(r"[0-9.,\s×xX*cmCM]+", str(size).strip()):
+        return f"P {numbers[0]} x L {numbers[1]} cm"
+    return " ".join(str(size or "").split())
+
+
+def catalog_lines(lines, hidden=()):
+    """The supporting lines kept: no price, phone, account or the product's name; at most three, short."""
+    found = []
+    for line in lines:
+        line = content._clean(" ".join(str(line).split()).strip(" -•;"), CATALOG_LINE + 20, hidden)
+        if line and len(line) <= CATALOG_LINE + 20 and line.casefold() not in {item.casefold() for item in found}:
+            found.append(line[:CATALOG_LINE])
+    return found[:CATALOG_LINES]
+
+
 def _key(text):
     return " ".join(str(text or "").split())
 
@@ -65,9 +116,16 @@ def _key(text):
 def command_kind(text, photo=False):
     """("make", product, style, words, white) | ("list",) | ("send", number) | ("how",) | None. With a photo only
     "make" (or "how" for a bare `gambar`) counts."""
-    key = _key(text)
+    key = _key(text) if not str(text or "").lower().lstrip().startswith("katalog") else str(text).strip()
     if not key:
         return None
+    catalog = CATALOG.fullmatch(key)
+    if catalog:
+        product = _key(catalog.group("product")).strip(" ,.:")
+        if catalog.group("lines") is not None:
+            parts = re.split(r"[;\n]", catalog.group("lines"))
+            return ("catalog", product, [part.strip() for part in parts if part.strip()]) if product else None
+        return ("propose", product) if product and not photo else None
     if key.casefold().rstrip("?.!") in LIST:
         return ("how",) if photo else ("list",)
     sent = SEND.fullmatch(key)
@@ -113,7 +171,7 @@ class FileStore:
 
 
 class ImageMaker:
-    def __init__(self, transactions, render, store=None, remove=None):
+    def __init__(self, transactions, render, store=None, remove=None, writers=(), catalog_render=None):
         """render(photo bytes, style, lines) -> [(size name, jpeg bytes, use)]: core.adapters.image_render.make_all
         (Pillow lives in the adapter). remove(photo bytes) -> photo bytes on white (AS4,
         core.adapters.background_removal), or None when not installed."""
@@ -121,6 +179,12 @@ class ImageMaker:
         self._render = render
         self._remove = remove
         self._store = store or FileStore()
+        # AS5: catalog_render(cutout PNG, lines) -> [(size name, jpeg, use)] (core.adapters.image_render
+        # make_catalog), used when the background remover can cut the product out (remove.cutout).
+        self._catalog_render = catalog_render
+        self._writers = tuple(writers)  # AS5: (name, model) pairs as content.ContentMaker has them
+        self._proposals = OrderedDict()  # number -> (product_id, lines); kept in memory only
+        self._proposed = 0
 
     def handle(self, actor, text, photo=None):
         """Replies and Documents for a typed line or a captioned photo (bytes); [] when not for this part."""
@@ -142,9 +206,12 @@ class ImageMaker:
                 if found is None:
                     return [Reply(actor.chat_id, f"Gambar G-{kind[1]} tidak ada.")]
                 return self._send(actor, found)
+            if (kind[0] in ("propose", "catalog") or (kind[0] == "make" and kind[2] == "katalog")) \
+                    and not tx.catalog_style_ready():
+                return [Reply(actor.chat_id, CATALOG_NOT_READY)]
             products = tx.products()
             stock = {row[0]: row[3] for row in tx.product_stock()} if tx.product_stock_ready() else {}
-            _, name, style, words, white = kind
+            name = kind[1]
             by_name = {_key(row[1]).casefold(): row for row in products}
             product = by_name.get(_key(name).casefold())
             if product is None:
@@ -152,13 +219,66 @@ class ImageMaker:
                 hint = (" Maksudnya: " + ", ".join(by_name[item][1] for item in close) + "?") if close else ""
                 return [Reply(actor.chat_id, f"Produk \"{name}\" tidak ada di daftar produk.{hint}")]
             original = None if photo is not None else tx.latest_product_photo(product[0])
+        ready = (stock.get(product[0]) or 0) > 0
+        if kind[0] == "propose":
+            return [self._propose(actor, product, ready, original)]
         if photo is None and original is None:
             return [Reply(actor.chat_id, NO_PHOTO)]
-        return self._make(actor, product, (stock.get(product[0]) or 0) > 0, style, words, photo, original,
-                          white=white)
+        if kind[0] == "catalog" or (kind[0] == "make" and kind[2] == "katalog"):
+            lines_ = kind[2] if kind[0] == "catalog" else re.split(r"[;\n]", kind[3] or "")
+            return self._catalog(actor, product, catalog_lines(lines_, (product[1],)), photo, original)
+        _, _, style, words, white = kind
+        return self._make(actor, product, ready, style, words, photo, original, white=white)
+
+    # Katalog media sosial AS5.
+
+    def _propose(self, actor, product, ready, original):
+        if original is None:
+            return Reply(actor.chat_id, NO_PHOTO)
+        if not self._writers:
+            return Reply(actor.chat_id, CATALOG_NO_AI)
+        request = content.facts(product, ready) + f"\n- Ukuran: {dimensions(product[2])}"
+        for writer, model in self._writers:
+            try:
+                answer = model.answer(CATALOG_INSTRUCTIONS, request, CATALOG_SCHEMA)
+            except Exception as error:
+                print(f"Images: catalog writer {writer} unavailable ({type(error).__name__})", flush=True)
+                continue
+            found = catalog_lines(answer.get("keterangan") if isinstance(answer, dict)
+                                  and isinstance(answer.get("keterangan"), list) else [], (product[1],))
+            if not found:
+                continue
+            self._proposed += 1
+            self._proposals[self._proposed] = (product[0], found)
+            while len(self._proposals) > PROPOSALS:
+                self._proposals.popitem(last=False)
+            print(f"Images: catalog lines written by {writer}", flush=True)
+            return Reply(actor.chat_id,
+                         f"📱 Usulan keterangan katalog ({dimensions(product[2]) or 'kardus'}), ditulis {writer}:\n"
+                         + "\n".join(f"- {line}" for line in found)
+                         + "\n\nSetuju: tekan tombol di bawah. Ingin mengubah: salin baris ini, ubah, lalu kirim:\n"
+                         + f"katalog {product[1]} keterangan: " + "; ".join(found),
+                         ((CATALOG_BUTTON, f"kk:{self._proposed}"),))
+        return Reply(actor.chat_id, CATALOG_FAILED)
+
+    def _catalog(self, actor, product, found, photo, original):
+        shown = [dimensions(product[2]) or "Kardus"] + found
+        made = None
+        cutout = getattr(self._remove, "cutout", None)
+        if self._catalog_render is not None and cutout is not None:
+            # Owner 2026-12-22: the product alone under a studio light with soft blue, its sizes along its edges.
+            try:
+                made = self._catalog_render(cutout(photo if photo is not None else self._store.read(original)),
+                                            shown)
+            except (ValueError, OSError):
+                made = None  # the plain catalog picture instead
+        return self._make(actor, product, False, "katalog", "", photo, original, shown=shown, made=made)
 
     def press(self, actor, data):
-        """AS2: 🖼️ Buat gambar under a content draft: its product's newest photo, with the draft's title."""
+        """AS2: 🖼️ Buat gambar under a content draft: its product's newest photo, with the draft's title.
+        AS5: ✅ under a catalog proposal: the catalog picture with the proposed lines."""
+        if CATALOG_PRESS.fullmatch(data or ""):
+            return self._press_catalog(actor, int(CATALOG_PRESS.fullmatch(data).group("number")))
         pressed = PRESS.fullmatch(data or "")
         if pressed is None:
             return []
@@ -183,6 +303,24 @@ class ImageMaker:
         return self._make(actor, product, (stock.get(product[0]) or 0) > 0, DEFAULT_STYLE,
                           title.group("title") if title else "", None, original, number)
 
+    def _press_catalog(self, actor, number):
+        if not _private(actor):
+            return [Reply(actor.chat_id, DENIED)]
+        proposal = self._proposals.get(number)
+        with self._transactions() as tx:
+            refused = self._refused(tx, actor)
+            if refused:
+                return [Reply(actor.chat_id, refused)]
+            if proposal is None:
+                return [Reply(actor.chat_id, CATALOG_GONE)]
+            product = next((row for row in tx.products() if str(row[0]) == str(proposal[0])), None)
+            original = tx.latest_product_photo(product[0]) if product is not None else None
+        if product is None:
+            return [Reply(actor.chat_id, "Produk ini sudah tidak ada di daftar produk.")]
+        if original is None:
+            return [Reply(actor.chat_id, NO_PHOTO)]
+        return self._catalog(actor, product, list(proposal[1]), None, original)
+
     @staticmethod
     def _refused(tx, actor):
         access = _access(tx, actor.user_id)
@@ -194,9 +332,10 @@ class ImageMaker:
             return NOT_READY
         return None
 
-    def _make(self, actor, product, ready, style, words, photo, original, draft=None, white=False):
+    def _make(self, actor, product, ready, style, words, photo, original, draft=None, white=False, shown=None,
+              made=None):
         source = photo if photo is not None else self._store.read(original)
-        shown = lines(product[2], ready, words, (product[1],))
+        shown = shown or lines(product[2], ready, words, (product[1],))
         note = ""
         try:
             if white and self._remove is not None:  # AS4: the original is still kept as it came
@@ -204,7 +343,7 @@ class ImageMaker:
                 note = " Latar dibuat putih."
             elif white:
                 note = " " + NO_REMOVER
-            made = self._render(source, style, shown)
+            made = made or self._render(source, style, shown)
         except ValueError:
             return [Reply(actor.chat_id, BAD_PHOTO)]
         if photo is not None:  # the original first, as it came

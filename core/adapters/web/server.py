@@ -100,6 +100,7 @@ STATUS_HEADINGS = (("berjalan", "🔨 Sedang dikerjakan"), ("berikutnya", "➡�
 CHARTS = "/grafik"  # Rencana W7: laporan bergrafik.
 INSIGHT = "/analisa"  # Rencana L1: Analisa usaha, patterns computed by code from saved data (Owner only).
 BALANCE = "/neraca"  # Rencana K2: harta, utang, modal hari ini (Owner only).
+CATALOG = "/katalog"  # Katalog AS5 (Owner and Admin): website cards with a PDF, and social media pictures.
 HISTORY = "/riwayat"  # Owner 2026-12-19: catatan 30 hari terakhir.
 MENU = "/menu"  # Rencana W9: the whole menu on one page, for phones.
 SAVED = "✅ Nama pengguna dan kata sandi tersimpan."
@@ -126,6 +127,10 @@ button:hover{background:#d3dbe6}button.utama{background:#1f4f8a;color:#fff}butto
 .kerja{background:#fff;border-radius:12px;padding:12px 12px 12px 34px;box-shadow:0 1px 2px rgba(0,0,0,.08);margin:0 0 16px}
 .kerja li{margin:6px 0}.kerja a{color:#1c2430}
 .kartu{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.katalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;align-items:start}
+.kartu-produk{margin:0;background:#fff;border:1px solid #dde;border-radius:8px;padding:8px;text-align:center}
+.kartu-produk img{width:100%;height:auto;display:block;border-radius:4px}
+.kartu-produk figcaption{font-size:.9em;margin-top:6px}
 .analisa{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;align-items:start;grid-auto-flow:dense}
 .analisa .bagian{background:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.08);min-width:0}
 .analisa h3{margin:2px 0 8px;font-size:15px}.analisa .bagian>.cat{margin:4px 0}
@@ -180,7 +185,7 @@ background:#fff;z-index:1;box-shadow:1px 0 0 #e7ebf0}.kotak th:first-child{backg
 """
 SECURITY_HEADERS = (
     ("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; "
-                                "form-action 'self'; "
+                                "form-action 'self'; img-src 'self'; "
                                 "frame-ancestors 'none'; base-uri 'none'"),
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "no-referrer"),
@@ -487,6 +492,14 @@ class WebServer:
                 if path == INSIGHT:
                     return Response(200, await self._insight_page(session, (query.get("l") or ["a"])[0]))
                 return await self._insight_excel()
+            if path in (CATALOG, CATALOG + "/pdf", CATALOG + "/kartu"):
+                if self.data is None or session.role not in ("owner", "admin"):
+                    return self._missing()
+                if path == CATALOG:
+                    return Response(200, await self._catalog_page(session, (query.get("l") or ["web"])[0]))
+                if path == CATALOG + "/pdf":
+                    return await self._catalog_pdf()
+                return await self._catalog_card((query.get("p") or [""])[0], "unduh" in query)
             if path in (BALANCE, BALANCE + "/excel"):
                 if self.data is None or session.role != "owner":
                     return self._missing()
@@ -523,6 +536,12 @@ class WebServer:
             return await self._give_password(session, form)
         if path in (PEOPLE + "/tambah", PEOPLE + "/cabut") and session.role == "owner" and self.members is not None:
             return await (self._add_person if path.endswith("tambah") else self._revoke)(session, form)
+        if path == CATALOG + "/draf" and session.role in ("owner", "admin"):
+            # AS5: `katalog <produk>` goes into the 💬 Ketik box; the AI's lines come back there with ✅.
+            name = " ".join(value(form, "produk").split())[:80]
+            if name:
+                session.state.setdefault("drafts", {})[CHAT] = f"katalog {name}"
+            return self._redirect(f"/m/{CHAT}#kotak")
         if path == INSIGHT + "/draf" and session.role == "owner":
             # L1-f: a draft PO from the estimate goes into the 💬 Ketik box only, to check, change and send.
             text = value(form, "teks").strip()[:MAX_TEXT]
@@ -724,6 +743,8 @@ class WebServer:
             if session.role == "owner":
                 links.append(f'<a href="{BALANCE}" class="{on(BALANCE)}">⚖️ Neraca</a>')
                 links.append(f'<a href="{INSIGHT}" class="{on(INSIGHT)}">🔎 Analisa usaha</a>')
+            if session.role in ("owner", "admin"):
+                links.append(f'<a href="{CATALOG}" class="{on(CATALOG)}">🗂️ Katalog</a>')
         for section, (label, _, keys) in self._sections(session):
             links.append(f'<div class="grp">{_e(label)}</div>')
             links += [f'<a href="/m/{key}" class="{on(key)}">{_e(OBJECTS[key][0])}</a>' for key in keys]
@@ -764,7 +785,8 @@ class WebServer:
             content += '<h2>Laporan</h2><div class="kartu">' + f'<a href="{CHARTS}">📊 Grafik</a>' + (
                 f'<a href="{HISTORY}">🕘 Riwayat</a>' if session.role != "karyawan" else "") + (
                 f'<a href="{BALANCE}">⚖️ Neraca</a><a href="{INSIGHT}">🔎 Analisa usaha</a>'
-                if session.role == "owner" else "") + "</div>"
+                if session.role == "owner" else "") + (
+                f'<a href="{CATALOG}">🗂️ Katalog</a>' if session.role in ("owner", "admin") else "") + "</div>"
         for _, (label, _, keys) in self._sections(session):
             content += f"<h2>{_e(label)}</h2>" + '<div class="kartu">' + "".join(
                 f'<a href="/m/{key}">{_e(OBJECTS[key][0])}</a>' for key in keys) + "</div>"
@@ -986,6 +1008,96 @@ class WebServer:
                         + "".join(f'<p class="cat">{_e(reason)}</p>' for reason in reasons) + "</section>")
         content += "</div>"
         return self._layout(session, "Analisa usaha", content, INSIGHT)
+
+    async def _catalog_page(self, session, shown="web"):
+        """AS5 (Owner 2026-12-22): 🌐 Website (photo, name, size, price; images and a PDF to download) and
+        📱 Media sosial (size and supporting lines only, made in 💬 Ketik)."""
+        shown = shown if shown in ("web", "sosmed") else "web"
+        content = ('<h1>🗂️ Katalog produk</h1><nav class="tab">'
+                   f'<a href="{CATALOG}?l=web" class="{"on" if shown == "web" else ""}">🌐 Website</a>'
+                   f'<a href="{CATALOG}?l=sosmed" class="{"on" if shown == "sosmed" else ""}">📱 Media sosial</a>'
+                   "</nav>")
+        try:
+            items = await asyncio.to_thread(self.data.catalog)
+        except Exception:
+            return self._layout(session, "Katalog", content + f'<p class="cat">{FAILURE}</p>', CATALOG)
+        with_photo = [item for item in items if item["photo"]]
+        missing = [item["name"] for item in items if not item["photo"]]
+        if shown == "web":
+            content += ('<p class="cat">Untuk website: foto, nama, ukuran, dan harga jual dari 🏷️ Produk. Gambar '
+                        'dibuat kode di server ini.</p>')
+            if with_photo:
+                content += f'<div class="aksi"><a class="tombol" href="{CATALOG}/pdf">📥 Unduh PDF</a></div>'
+            content += '<div class="katalog">' + "".join(
+                f'<figure class="kartu-produk"><img src="{CATALOG}/kartu?p={quote(item["product_id"])}" '
+                f'alt="{_e(item["name"])}" loading="lazy"><figcaption>{_e(item["name"])}<br>'
+                f'<a href="{CATALOG}/kartu?p={quote(item["product_id"])}&amp;unduh=1">📥 Unduh gambar</a>'
+                "</figcaption></figure>" for item in with_photo) + "</div>"
+        else:
+            content += ('<p class="cat">Untuk posting: foto, ukuran P × L × T, dan keterangan pendukung; tanpa nama '
+                        'dan tanpa harga. Tekan tombol produk: AI mengusulkan keterangan di 💬 Ketik, lalu tekan ✅ '
+                        'atau ubah dulu. Hasilnya dua ukuran (persegi dan tegak), tersimpan di 🖼️ Gambar.</p>'
+                        '<div class="katalog">')
+            for item in with_photo:
+                content += (f'<section class="bagian"><h3>{_e(item["size"] or item["name"])}</h3>'
+                            f'<p class="cat">{_e(item["name"])}</p>'
+                            + self._button(session, CATALOG + "/draf", "📱 Buat katalog media sosial",
+                                           (("produk", item["name"]),), "kecil") + "</section>")
+            content += "</div>"
+        if missing:
+            content += ('<p class="cat">Belum ada foto (kirim lewat 🏷️ Produk → 🖼️ Gambar → ➕ Tambah): '
+                        + _e(", ".join(missing)) + "</p>")
+        if not items:
+            content += '<p class="cat">Belum ada produk, atau gambar produk belum dipasang (migrasi 0040).</p>'
+        return self._layout(session, "Katalog", content, CATALOG)
+
+    _cards = {}  # (product_id, name, size, price, photo size) -> JPEG bytes; the newest 60
+
+    async def _catalog_cards(self):
+        """[(item, card JPEG)] for every product with a photo."""
+        from core.adapters.image_render import catalog_card
+        items = await asyncio.to_thread(self.data.catalog, True)
+        found = []
+        for item in items:
+            if not item["photo"]:
+                continue
+            key = (item["product_id"], item["name"], item["size"], item["price"], len(item["photo"]))
+            card = self._cards.get(key)
+            if card is None:
+                try:
+                    card = await asyncio.to_thread(catalog_card, item["photo"], item["name"], item["size"],
+                                                   item["price"])
+                except ValueError:
+                    continue
+                self._cards[key] = card
+                while len(self._cards) > 60:
+                    self._cards.pop(next(iter(self._cards)))
+            found.append((item, card))
+        return found
+
+    async def _catalog_card(self, product_id, download):
+        try:
+            card = next((card for item, card in await self._catalog_cards() if item["product_id"] == product_id),
+                        None)
+        except Exception:
+            card = None
+        if card is None:
+            return self._missing()
+        headers = (("Content-Disposition", f"attachment; filename*=UTF-8''{quote('katalog-produk.jpg')}"),) \
+            if download else ()
+        return Response(200, card, "image/jpeg", headers)
+
+    async def _catalog_pdf(self):
+        from core.adapters.image_render import catalog_pdf
+        try:
+            cards = [card for _, card in await self._catalog_cards()]
+            data = await asyncio.to_thread(catalog_pdf, cards, f"Katalog produk · {date.today():%d-%m-%Y}")
+        except Exception:
+            return Response(500, _document(TITLE, f'<div class="tengah">{FAILURE} <a href="{CATALOG}">Kembali</a>'
+                                                  "</div>"))
+        filename = f"katalog-produk-{date.today():%Y-%m-%d}.pdf"
+        return Response(200, data, "application/pdf",
+                        (("Content-Disposition", f"attachment; filename*=UTF-8''{quote(filename)}"),))
 
     async def _insight_excel(self):
         try:

@@ -7,13 +7,13 @@ caption `gambar <produk> …` (also uploaded on the web) is made into two pictur
 import asyncio
 import os
 
-from core.adapters.image_render import make_all
+from core.adapters.image_render import make_all, make_catalog
 from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.adapters.telegram.goods_receipt import _picture
 from core.app.business_members import Reply
 from core.app.customer_registration import Actor
 from core.app.goods_export import Document
-from core.app.product_images import PRESS, ImageMaker, command_kind
+from core.app.product_images import CATALOG_PRESS, PRESS, ImageMaker, command_kind
 
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
 MAKING = "⏳ Membuat gambar (beberapa detik)…"
@@ -25,8 +25,9 @@ def configured_product_images():
         return None
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
     from core.adapters.background_removal import configured
+    from core.adapters.telegram.content import content_models
     return ImageMaker(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
-                      make_all, remove=configured())
+                      make_all, remove=configured(), writers=content_models(), catalog_render=make_catalog)
 
 
 async def _send_all(bot, replies):
@@ -59,7 +60,9 @@ async def handle_product_images(update, maker):
         return True
     actor = Actor(user.id, chat.id, chat.type, user.is_bot)
     photo = None
-    if picture is not None and kind[0] == "make":
+    if kind[0] == "propose" and chat.type == "private":
+        await message.reply_text("⏳ AI sedang menulis usulan keterangan katalog…", parse_mode=None)
+    if picture is not None and kind[0] in ("make", "catalog"):
         if (getattr(picture, "file_size", None) or 0) > MAX_PHOTO_BYTES:
             await message.reply_text(TOO_LARGE, parse_mode=None)
             return True
@@ -82,7 +85,7 @@ async def handle_product_images_callback(update, maker):
     """AS2: 🖼️ Buat gambar under a content draft; False for any other button."""
     query = getattr(update, "callback_query", None)
     data = getattr(query, "data", None)
-    if type(data) is not str or PRESS.fullmatch(data) is None:
+    if type(data) is not str or (PRESS.fullmatch(data) is None and CATALOG_PRESS.fullmatch(data) is None):
         return False
     await query.answer()
     message, user = query.message, query.from_user

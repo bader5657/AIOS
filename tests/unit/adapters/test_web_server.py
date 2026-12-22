@@ -589,6 +589,43 @@ class WebTablesTests(Base, unittest.TestCase):
             self.assertEqual(self.call("GET", "/analisa", cookie=other).status, 404)
             self.assertEqual(self.call("GET", "/analisa/excel", cookie=other).status, 404)
 
+    def test_the_catalog_page_for_owner_and_admin(self):
+        # AS5 (Owner 2026-12-22): website cards with name, size and price; social media made in 💬 Ketik.
+        from io import BytesIO
+        from PIL import Image
+        out = BytesIO()
+        Image.new("RGB", (400, 300), (200, 120, 40)).save(out, "JPEG")
+        photo = out.getvalue()
+        items = [{"product_id": "p-1", "name": "Produk Uji A", "size": "P 29 x L 15,5 x T 9,5 cm",
+                  "price": "Rp 2.800", "photo": True},
+                 {"product_id": "p-2", "name": "Kotak Uji B", "size": "", "price": "", "photo": None}]
+        self.server.data.catalog = lambda with_photos=False: [
+            {**item, "photo": photo if with_photos and item["photo"] else item["photo"]} for item in items]
+        sid, csrf = self.sign_in(OWNER)
+        self.assertIn('href="/katalog"', self.page(sid, "/"))
+        body = self.page(sid, "/katalog")
+        self.assertIn('src="/katalog/kartu?p=p-1"', body)
+        self.assertIn('href="/katalog/pdf"', body)
+        self.assertIn("Belum ada foto", body)
+        self.assertIn("Kotak Uji B", body)
+        card = self.call("GET", "/katalog/kartu?p=p-1", cookie=sid)
+        self.assertEqual((card.status, card.content_type), (200, "image/jpeg"))
+        self.assertEqual(Image.open(BytesIO(card.body)).size, (1080, 1350))
+        self.assertEqual(self.call("GET", "/katalog/kartu?p=p-9", cookie=sid).status, 404)
+        pdf = self.call("GET", "/katalog/pdf", cookie=sid)
+        self.assertTrue(pdf.body.startswith(b"%PDF"))
+        social = self.page(sid, "/katalog?l=sosmed")
+        self.assertIn("P 29 x L 15,5 x T 9,5 cm", social)
+        self.assertNotIn("Rp 2.800", social)
+        found = self.call("POST", "/katalog/draf", cookie=sid, form={"c": csrf, "produk": quote("Produk Uji A")})
+        self.assertIn(found.status, (302, 303))
+        self.assertIn("katalog Produk Uji A", self.page(sid, "/m/chat"))
+        admin, _ = self.sign_in(ADMIN)
+        self.assertEqual(self.call("GET", "/katalog", cookie=admin).status, 200)
+        worker, _ = self.sign_in(WORKER)
+        self.assertEqual(self.call("GET", "/katalog", cookie=worker).status, 404)
+        self.assertEqual(self.call("GET", "/katalog/pdf", cookie=worker).status, 404)
+
     def test_the_debts_page_is_for_the_owner(self):
         sid, _ = self.sign_in(OWNER)
         for key in ("utang", "saran"):  # K6 utang, K5b saran bulanan

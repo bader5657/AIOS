@@ -395,6 +395,16 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - 🏠 Ringkasan (Owner): satu baris "AIOS xx% selesai (target 90%)", bisa
   diklik ke Peta AIOS.
 
+## 🗂️ Katalog (AS5, 2026-12-22)
+
+- Menu samping dan ☰ Menu → **🗂️ Katalog** (Owner dan Admin), dua tab:
+  - **🌐 Website**: kartu per produk (foto, nama, ukuran P x L x T, harga),
+    📥 Unduh gambar per kartu, dan 📥 Unduh PDF semua kartu.
+  - **📱 Media sosial**: tombol per produk mengisi `katalog <produk>` ke
+    💬 Ketik; AI mengusulkan keterangan, ✅ membuat gambar persegi dan tegak
+    (tanpa nama dan harga), tersimpan di 🖼️ Gambar.
+- Butuh migrasi 0044. Rincian: `aset_digital.md`.
+
 ## 🛠️ Teknis (CTO CT1, 2026-12-21)
 
 - Menu Akun → **🛠️ Teknis** (hanya Owner, hanya untuk dilihat): lampu

@@ -34,6 +34,9 @@ class Tx:
     def images_ready(self):
         return self.ready
 
+    def catalog_style_ready(self):
+        return self.state.get("catalog_ready", True)
+
     def products(self):
         return [PRODUCT, OTHER]
 
@@ -95,14 +98,14 @@ class Render:
         return [("persegi", b"sq", "Instagram/Facebook feed"), ("tegak", b"tl", "Story, Reels, TikTok, YouTube Shorts")]
 
 
-def maker(state=None, render=None, store=None, **kwargs):
+def maker(state=None, render=None, store=None, writers=(), **kwargs):
     state = state if state is not None else {"rows": [], "drafts": {}}
 
     @contextmanager
     def transactions():
         yield Tx(state, **kwargs)
 
-    return ImageMaker(transactions, render or Render(), store or Store()), state
+    return ImageMaker(transactions, render or Render(), store or Store(), writers=writers), state
 
 
 class CommandTests(unittest.TestCase):
@@ -237,6 +240,101 @@ class FileStoreTests(unittest.TestCase):
             path.write_bytes(b"x")
             with self.assertRaises(ValueError):
                 FileStore().read(str(path))
+
+
+
+class Writer:
+    def __init__(self, answer=None, fail=False):
+        self.answer_, self.fail, self.asked = answer, fail, []
+
+    def answer(self, instructions, request, schema):
+        self.asked.append(request)
+        if self.fail:
+            raise RuntimeError("down")
+        return self.answer_
+
+
+class CatalogTests(unittest.TestCase):
+    """AS5 (Owner 2026-12-22): the social media catalog shows the size and supporting lines, no name, no price."""
+
+    def with_photo(self, writers=()):
+        images, state = maker(writers=writers)
+        images.handle(OWNER, "gambar Produk Uji A", JPEG)
+        images._render.calls.clear()
+        return images, state
+
+    def test_commands_and_size(self):
+        self.assertEqual(command_kind("katalog Produk Uji A"), ("propose", "Produk Uji A"))
+        self.assertEqual(command_kind("katalog Produk Uji A keterangan: kokoh; siap kirim"),
+                         ("catalog", "Produk Uji A", ["kokoh", "siap kirim"]))
+        self.assertEqual(command_kind("Katalog Produk Uji A keterangan: kokoh", photo=True)[0], "catalog")
+        self.assertIsNone(command_kind("katalog Produk Uji A", photo=True))
+        self.assertEqual(product_images.dimensions("29x15,5x9,5"), "P 29 x L 15,5 x T 9,5 cm")
+        self.assertEqual(product_images.dimensions("29 x 15.5 x 9.5 cm"), "P 29 x L 15,5 x T 9,5 cm")
+        self.assertEqual(product_images.dimensions("20x30"), "P 20 x L 30 cm")
+        self.assertEqual(product_images.dimensions("A4 besar"), "A4 besar")
+        self.assertEqual(product_images.catalog_lines(
+            ["Kokoh", "Harga Rp 2.000", "Produk Uji A bagus", "kokoh", "Siap kirim", "Bisa pesan", "Lebih"],
+            ("produk uji a",)), ["Kokoh", "Siap kirim", "Bisa pesan"])
+
+    def test_the_ai_proposes_then_the_button_makes_the_picture(self):
+        writer = Writer({"keterangan": ["Kardus kokoh", "Harga Rp 2.000", "Siap kirim"]})
+        images, state = self.with_photo((("Claude", writer),))
+        reply = images.handle(OWNER, "katalog produk uji a")[0]
+        self.assertIn("- Kardus kokoh\n- Siap kirim", reply.text)
+        self.assertNotIn("Rp", reply.text)
+        self.assertIn("katalog Produk Uji A keterangan: Kardus kokoh; Siap kirim", reply.text)
+        self.assertIn("P 20 x L 20 x T 10 cm", writer.asked[0])
+        self.assertNotIn("Produk Uji A", writer.asked[0])
+        self.assertNotIn("2800", writer.asked[0])
+        label, data = reply.buttons[0]
+        self.assertEqual(label, product_images.CATALOG_BUTTON)
+        out = images.press(OWNER, data)
+        self.assertEqual(images._render.calls[-1][1:], ("katalog", ["P 20 x L 20 x T 10 cm", "Kardus kokoh",
+                                                                    "Siap kirim"]))
+        self.assertIn("G-2", out[0].text)
+        self.assertEqual(state["rows"][-1]["style"], "katalog")
+        self.assertEqual(images.press(OWNER, "kk:99")[0].text, product_images.CATALOG_GONE)
+
+    def test_the_owner_writes_the_lines(self):
+        images, state = self.with_photo()
+        images.handle(OWNER, "katalog Produk Uji A keterangan: Kokoh dan rapi; Siap kirim")
+        self.assertEqual(images._render.calls[-1][2], ["P 20 x L 20 x T 10 cm", "Kokoh dan rapi", "Siap kirim"])
+        images.handle(OWNER, "gambar Produk Uji A katalog tulisan: Kokoh")
+        self.assertEqual(images._render.calls[-1][1:], ("katalog", ["P 20 x L 20 x T 10 cm", "Kokoh"]))
+
+    def test_the_elegant_picture_when_the_product_can_be_cut_out(self):
+        class Remover:
+            def __call__(self, data):
+                return data
+
+            def cutout(self, data):
+                if data == b"rusak":
+                    raise ValueError("no product")
+                return b"png:" + data
+
+        made = []
+        images, state = maker()
+        images._remove = Remover()
+        images._catalog_render = lambda cut, shown: made.append((cut, shown)) or [
+            ("persegi", b"es", "Instagram/Facebook feed"), ("tegak", b"et", "Story, Reels, TikTok, YouTube Shorts")]
+        out = images.handle(OWNER, "katalog Produk Uji A keterangan: Kokoh", JPEG)
+        self.assertEqual(made, [(b"png:" + JPEG, ["P 20 x L 20 x T 10 cm", "Kokoh"])])
+        self.assertEqual(out[1].data, b"es")
+        self.assertEqual(images._render.calls, [])
+        images.handle(OWNER, "katalog Produk Uji A keterangan: Kokoh", b"rusak")
+        self.assertEqual(images._render.calls[-1][1], "katalog")  # the plain picture instead
+
+    def test_without_ai_photo_or_migration(self):
+        images, _ = self.with_photo()
+        self.assertEqual(images.handle(OWNER, "katalog Produk Uji A")[0].text, product_images.CATALOG_NO_AI)
+        failing, _ = self.with_photo((("AI lokal", Writer(fail=True)),))
+        self.assertEqual(failing.handle(OWNER, "katalog Produk Uji A")[0].text, product_images.CATALOG_FAILED)
+        empty, _ = maker(writers=(("Claude", Writer({"keterangan": ["x"]})),))
+        self.assertEqual(empty.handle(OWNER, "katalog Produk Uji A")[0].text, NO_PHOTO)
+        old, state = maker(state={"rows": [], "drafts": {}, "catalog_ready": False})
+        self.assertEqual(old.handle(OWNER, "katalog Produk Uji A")[0].text, product_images.CATALOG_NOT_READY)
+        self.assertEqual(old.handle(WORKER, "katalog Produk Uji A")[0].text, ONLY)
 
 
 if __name__ == "__main__":

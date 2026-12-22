@@ -1,7 +1,7 @@
 import unittest
 from io import BytesIO
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from core.adapters import image_render
 
@@ -42,6 +42,54 @@ class ImageRenderTests(unittest.TestCase):
     def test_long_words_do_not_fail(self):
         made = image_render.make_all(photo(), "bingkai", ["Kardus ukuran 20x20x10", "kata " * 40])
         self.assertEqual(len(made), 2)
+
+
+
+class CatalogRenderTests(unittest.TestCase):
+    """AS5: the social media catalog picture, the website card and the PDF."""
+
+    def test_catalog_style_puts_the_size_under_the_photo_on_white(self):
+        square = Image.open(BytesIO(image_render.make_all(
+            photo((800, 800)), "katalog", ["P 29 x L 15,5 x T 9,5 cm", "Kardus kokoh"])[0][1]))
+        self.assertTrue(all(value > 240 for value in square.getpixel((5, 5))))
+        self.assertTrue(all(abs(a - b) < 25 for a, b in zip(square.getpixel((540, 350)), (200, 120, 40))))
+        self.assertTrue(all(abs(a - b) < 25 for a, b in zip(square.getpixel((540, 1080 - 324 + 3)),
+                                                            image_render.NAVY)))
+
+    def test_card_and_pdf(self):
+        card = image_render.catalog_card(photo(), "Produk Uji A", "P 29 x L 15,5 x T 9,5 cm", "Rp 2.800")
+        picture = Image.open(BytesIO(card))
+        self.assertEqual((picture.format, picture.size), ("JPEG", (1080, 1350)))
+        self.assertTrue(all(abs(a - b) < 25 for a, b in zip(picture.getpixel((5, 1340)), image_render.NAVY)))
+        pdf = image_render.catalog_pdf([card] * 5, "Katalog produk")
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        import re
+        self.assertEqual(len(re.findall(rb"/Type\s*/Page\b", pdf)), 2)  # five cards, four to a page
+        with self.assertRaises(ValueError):
+            image_render.catalog_card(b"bukan foto", "x", "", "")
+
+
+    def test_elegant_catalog_from_a_cutout(self):
+        # Owner 2026-12-22: studio light with soft blue, sizes along the box, notes on a dark blue band.
+        cutout = Image.new("RGBA", (600, 400), (0, 0, 0, 0))
+        ImageDraw.Draw(cutout).polygon([(0, 60), (420, 0), (600, 120), (580, 330), (300, 400), (10, 300)],
+                                       fill=(170, 120, 70, 255))
+        out = BytesIO()
+        cutout.save(out, "PNG")
+        made = image_render.make_catalog(out.getvalue(), ["P 32 x L 19 x T 11 cm", "Kardus kokoh", "Siap kirim"])
+        self.assertEqual([name for name, _, _ in made], ["persegi", "tegak"])
+        square = Image.open(BytesIO(made[0][1]))
+        self.assertEqual(square.size, (1080, 1080))
+        corner = square.getpixel((3, 3))
+        self.assertTrue(corner[2] > corner[0] + 15, corner)  # soft blue at the edge
+        self.assertTrue(all(abs(a - b) < 25 for a, b in zip(square.getpixel((5, 1075)), image_render.BLUE)))
+        self.assertEqual(square.getpixel((5, 1000)), (255, 255, 255))  # the white band for the notes
+        self.assertEqual(image_render._sizes("P 32 x L 19 x T 11 cm"), ("32 cm", "19 cm", "11 cm"))
+        self.assertIsNone(image_render._sizes("A4 besar"))
+        plain = image_render.make_catalog(out.getvalue(), ["A4 besar"])  # no sizes to draw, no notes
+        self.assertEqual(Image.open(BytesIO(plain[1][1])).size, (1080, 1920))
+        with self.assertRaises(ValueError):
+            image_render.make_catalog(photo(), ["P 1 x L 2 x T 3 cm"])  # a JPEG has no cutout
 
 
 if __name__ == "__main__":

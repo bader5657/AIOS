@@ -304,6 +304,29 @@ class WebData:
         return Table("🕘 Riwayat", ("Tanggal", "Jenis", "Keterangan", "Nilai"), rows, numeric=(3,), note=note,
                      sheet=sheet)
 
+    def catalog(self, with_photos=False):
+        """Katalog AS5 (Owner and Admin): the active products as [dict(product_id, name, size, price, photo)],
+        by name; size as "P × L × T cm", price as "Rp 1.250" ("" when none); photo: the newest original photo's
+        bytes when with_photos (None when there is none), else True or None."""
+        from core.app import product_images
+        with self._transactions() as tx:
+            if not tx.images_ready():
+                return []
+            rows = [(row[0], row[1], row[2], row[3], tx.latest_product_photo(row[0])) for row in tx.products()]
+        store = product_images.FileStore()
+        found = []
+        for product_id, name, size, price, path in rows:
+            photo = True if path else None
+            if with_photos and path:
+                try:
+                    photo = store.read(path)
+                except (OSError, ValueError):
+                    photo = None
+            found.append({"product_id": str(product_id), "name": name,
+                          "size": product_images.dimensions(size),
+                          "price": f"Rp {int(price):,}".replace(",", ".") if price else "", "photo": photo})
+        return found
+
     def insight(self):
         """The Analisa page (rencana L1, Owner only): patterns of POs, sales and money computed by code
         (core/app/insight.py)."""
