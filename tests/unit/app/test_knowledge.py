@@ -15,8 +15,18 @@ TEXT = ("Kardus makanan cocok memakai gramatur K150 untuk dinding luar.\n"
 
 
 class Tx:
-    def __init__(self, state, ready=True):
-        self.state, self.ready = state, ready
+    def __init__(self, state, ready=True, summary_ready=True):
+        self.state, self.ready, self.summary_ready = state, ready, summary_ready
+
+    def knowledge_summary_ready(self):
+        return self.summary_ready
+
+    def knowledge_summary(self, number):
+        return self.state.setdefault("summaries", {}).get(number)
+
+    def set_knowledge_summary(self, number, summary):
+        self.state.setdefault("summaries", {})[number] = summary
+        return True
 
     def owner(self):
         return (42, True)
@@ -71,12 +81,12 @@ class Model:
         return self.answer
 
 
-def service(model=None, ready=True):
+def service(model=None, ready=True, summary_ready=True):
     state = {"docs": []}
 
     @contextmanager
     def transactions():
-        yield Tx(state, ready)
+        yield Tx(state, ready, summary_ready)
     return Knowledge(transactions, model, lambda data: ["isi pdf uji"]), state
 
 
@@ -138,10 +148,9 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(maker.handle(OWNER, "tanya: harga emas hari ini")[0].text, NO_MATCH)
 
     def test_asks_typed_without_the_colon(self):
-        for text in ("tanya : ringkas P-1", "Tanya, ringkas P-1", "tanya ringkas P-1", "ringkas P-1",
-                     "Ringkasan p-1", "tanya isi berkas terbaru"):
+        for text in ("tanya : ringkas P-1", "Tanya, ringkas P-1", "tanya ringkas P-1", "tanya isi berkas terbaru"):
             self.assertEqual(command_kind(text)[0], "ask", text)
-        self.assertEqual(command_kind("ringkas P-1"), ("ask", "ringkas P-1"))
+        self.assertEqual(command_kind("ringkas P-1"), ("summary", 1))
         for text in ("tanya penjualan bulan ini bagaimana", "ringkas penjualan", "tanya"):
             self.assertIsNone(command_kind(text), text)
 
@@ -167,6 +176,83 @@ class KnowledgeTests(unittest.TestCase):
             self.assertIn("Bagian yang paling cocok", answer)
             self.assertIn('P-1 "jurnal", bagian 1', answer)
         self.assertIn("tanya:", service()[0].handle(OWNER, "tanya:")[0].text)
+
+
+
+class Answers(Model):
+    """The local AI: a summary per call, numbered, so the order of the calls shows."""
+
+    def answer_local(self, instructions, sentence, schema):
+        self.asked.append((instructions, sentence))
+        if self.fail:
+            raise RuntimeError("down")
+        return {"ringkasan": f"ringkasan {len(self.asked)}"}
+
+
+class SummaryTests(unittest.TestCase):
+    def long_text(self, parts):
+        return "\n\n".join(f"Bagian uji {i}: " + "kata " * 400 for i in range(parts)).encode()
+
+    def test_groups(self):
+        self.assertEqual(knowledge.groups([]), [])
+        self.assertEqual(knowledge.groups(["a  b", "c"]), ["a b\n\nc"])
+        found = knowledge.groups([f"p{i} " + "x" * 3000 for i in range(13)])
+        self.assertEqual(len(found), 5)  # 13 parts, 3 per group (at most 6 groups)
+        self.assertTrue(all(len(group) <= knowledge.GROUP_CHARACTERS + 4 for group in found))
+        self.assertIn("p12", found[-1])
+
+    def test_a_word_file_is_wanted_when_saved_and_ringkas_answers_at_once_after(self):
+        model = Answers()
+        maker, state = service(model)
+        maker.save(OWNER, "jurnal.txt", self.long_text(12), "")
+        self.assertEqual(maker.summary_wanted(OWNER, number=1), 1)
+        self.assertEqual(maker.summary_wanted(OWNER, "ringkas P-1"), 1)
+        self.assertTrue(maker.start_summary())
+        self.assertFalse(maker.start_summary())  # one at a time
+        text = maker.summarize(OWNER, 1)[0].text
+        self.assertTrue(maker.start_summary())  # ended
+        maker._summarizing.release()
+        self.assertGreater(len(model.asked), 2)
+        self.assertEqual(model.asked[-1][0], knowledge.WHOLE_INSTRUCTIONS)
+        self.assertIn('📝 Ringkasan P-1 "jurnal" (seluruh isi', text)
+        self.assertIn(f"ringkasan {len(model.asked)}", text)
+        self.assertEqual(state["summaries"][1], f"ringkasan {len(model.asked)}")
+        asked = len(model.asked)
+        self.assertIsNone(maker.summary_wanted(OWNER, "ringkas P-1"))  # kept
+        self.assertEqual(maker.handle(OWNER, "ringkas P-1")[0].text, text)
+        self.assertEqual(len(model.asked), asked)
+        self.assertIn("📝 Ringkasan (AI lokal):", maker.handle(OWNER, "pengetahuan P-1")[0].text)
+
+    def test_a_short_document_is_one_call(self):
+        model = Answers()
+        maker, _ = service(model)
+        maker.save(OWNER, "jurnal.txt", TEXT, "")
+        maker.start_summary()
+        maker.summarize(OWNER, 1)
+        self.assertEqual(len(model.asked), 1)
+        self.assertIn("Kardus makanan", model.asked[0][1])
+
+    def test_not_wanted(self):
+        maker, _ = service(Answers())
+        maker.save(OWNER, "data.csv", "a,b\n1,2".encode(), "")
+        self.assertIsNone(maker.summary_wanted(OWNER, number=1))  # Excel and CSV only when asked
+        self.assertEqual(maker.summary_wanted(OWNER, "ringkas P-1"), 1)
+        self.assertIsNone(maker.summary_wanted(OWNER, "ringkas P-9"))
+        self.assertIsNone(maker.summary_wanted(ADMIN, "ringkas P-1"))
+        self.assertIsNone(maker.summary_wanted(OWNER, "tanya: gramatur"))
+        self.assertIsNone(service(Answers(), summary_ready=False)[0].summary_wanted(OWNER, "ringkas P-1"))
+        plain, _ = service()
+        plain.save(OWNER, "jurnal.txt", TEXT, "")
+        self.assertIsNone(plain.summary_wanted(OWNER, "ringkas P-1"))
+        self.assertIn("Kardus makanan", plain.handle(OWNER, "ringkas P-1")[0].text)  # the opening parts
+
+    def test_a_failing_ai_keeps_nothing(self):
+        maker, state = service(Answers(fail=True))
+        maker.save(OWNER, "jurnal.txt", TEXT, "")
+        maker.start_summary()
+        self.assertIn("belum berhasil", maker.summarize(OWNER, 1)[0].text)
+        self.assertNotIn(1, state.get("summaries", {}))
+        self.assertTrue(maker.start_summary())
 
 
 if __name__ == "__main__":

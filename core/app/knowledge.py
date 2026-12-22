@@ -5,8 +5,13 @@ The Owner keeps Word, Excel, CSV, PDF and text files (journals, reading, data) a
 search, migration 0042); only the local AI on this server writes the answer, from those parts alone, naming its
 sources (Owner 2026-12-21: "Semua AI lokal saja"). Without the local AI the matching parts are shown as they are.
 Owner only. A document is never rewritten; it can be hidden.
+
+Ringkasan DK4 (migration 0043): the local AI summarizes a whole document once, part group by part group and then
+the groups together, in the background after it is saved or on `ringkas P-n`; the summary is kept, so asking again
+answers at once.
 """
 import re
+import threading
 
 from core.app import document_text
 from core.app.business_members import DENIED, Reply, _private
@@ -53,6 +58,26 @@ INSTRUCTIONS = (
     "apa adanya. Bila kutipan tidak menjawab, katakan bahwa jawabannya belum ada di pengetahuan. Isi `sumber` "
     "dengan nomor kutipan yang dipakai. Bila Owner meminta isi atau ringkasan, ringkas poin penting dari "
     "kutipan. Paling banyak 8 kalimat.")
+SUMMARY_LIMIT = 3000
+GROUPS = 6  # local AI calls for the parts, then one to put them together
+GROUP_CHARACTERS = 6000
+GROUP_INSTRUCTIONS = (
+    "Kamu meringkas sebagian dokumen untuk pemilik usaha. Tulis poin penting potongan ini dalam bahasa Indonesia "
+    "yang sederhana, paling banyak 6 kalimat. Salin angka, nama, dan istilah apa adanya. Jangan menambah fakta "
+    "dari luar potongan. Jawab hanya JSON: {\"ringkasan\": \"...\"}")
+WHOLE_INSTRUCTIONS = (
+    "Kamu meringkas satu dokumen untuk pemilik usaha. Dari ringkasan bagian-bagiannya (berurutan), tulis "
+    "ringkasan seluruh dokumen dalam bahasa Indonesia yang sederhana: satu kalimat tentang isinya, lalu paling "
+    "banyak 8 poin penting, masing-masing diawali \"- \". Salin angka, nama, dan istilah apa adanya. Jangan "
+    "menambah fakta dari luar. Jawab hanya JSON: {\"ringkasan\": \"...\"}")
+SUMMARY_SCHEMA = {"type": "object", "properties": {"ringkasan": {"type": "string"}}, "required": ["ringkasan"]}
+SUMMARY_STARTED = ("📝 AI lokal sedang membuat ringkasan seluruh isi P-{number}. Ringkasan dikirim di sini bila "
+                   "selesai (bisa beberapa menit untuk berkas panjang), tidak perlu kirim ulang; sementara itu "
+                   "AIOS tetap bisa dipakai.")
+AUTO_KINDS = ("word", "pdf", "teks")  # summarized when saved; Excel and CSV only on `ringkas P-n`
+SUMMARY_BUSY = "📝 AI lokal masih membuat ringkasan lain. Coba lagi beberapa menit lagi: ringkas P-{number}."
+SUMMARY_FAILED = ("📝 Ringkasan P-{number} belum berhasil dibuat AI lokal. Coba lagi nanti: ringkas P-{number}; "
+                  "atau tanya bagian tertentu: tanya: <pertanyaan>.")
 SCHEMA = {"type": "object",
           "properties": {"jawaban": {"type": "string"},
                          "sumber": {"type": "array", "items": {"type": "integer"}}},
@@ -77,7 +102,7 @@ def command_kind(text):
                   or (re.match(r"tanya\s", text, re.IGNORECASE) and _about_files(found.group("question")))):
         return ("ask", " ".join(found.group("question").split())[:500])
     if SUMMARY.fullmatch(text):
-        return ("ask", " ".join(text.split())[:500])
+        return ("summary", int(NAMED.search(text).group("number")))
     return None
 
 
@@ -112,6 +137,22 @@ def _title(file_name, asked):
     return (name or "Dokumen tanpa nama")[:TITLE_LIMIT]
 
 
+def groups(bodies):
+    """The parts of a document put into at most GROUPS groups in order, each at most GROUP_CHARACTERS long
+    (a long part is cut so every part of a group is read)."""
+    bodies = [" ".join(body.split()) for body in bodies if body and body.strip()]
+    if not bodies:
+        return []
+    count = min(GROUPS, len(bodies), -(-sum(map(len, bodies)) // GROUP_CHARACTERS))
+    size = -(-len(bodies) // count)
+    found = []
+    for start in range(0, len(bodies), size):
+        chunk = bodies[start:start + size]
+        share = GROUP_CHARACTERS // len(chunk)
+        found.append("\n\n".join(body[:share] for body in chunk))
+    return found
+
+
 def _when(moment):
     return moment.strftime("%d-%m-%Y") if moment else "-"
 
@@ -136,6 +177,7 @@ class Knowledge:
         self._transactions = transactions
         self._model = model
         self._pdf_lines = pdf_lines
+        self._summarizing = threading.Lock()
 
     @property
     def has_model(self):
@@ -153,19 +195,23 @@ class Knowledge:
 
     def save(self, actor, file_name, data, caption):
         """Keep an uploaded file as knowledge; Replies."""
+        return self.save_numbered(actor, file_name, data, caption)[0]
+
+    def save_numbered(self, actor, file_name, data, caption):
+        """(Replies, the kept document's number or None)."""
         if not _private(actor):
-            return [Reply(actor.chat_id, DENIED)]
+            return [Reply(actor.chat_id, DENIED)], None
         with self._transactions() as tx:
             refused = self._refused(tx, actor)
         if refused:
-            return [Reply(actor.chat_id, refused)]
+            return [Reply(actor.chat_id, refused)], None
         kind = document_text.kind_of(file_name, data)
         if kind is None:
-            return [Reply(actor.chat_id, document_text.why_not(file_name, data))]
+            return [Reply(actor.chat_id, document_text.why_not(file_name, data))], None
         try:
             parts = document_text.parts_of(document_text.text_of(kind, data, self._pdf_lines))
         except document_text.DocumentError as error:
-            return [Reply(actor.chat_id, f"Berkas tidak disimpan: {error}")]
+            return [Reply(actor.chat_id, f"Berkas tidak disimpan: {error}")], None
         title = _title(file_name, is_save(caption) or "")
         name = (file_name or "").strip()[:120] or None
         with self._transactions() as tx:
@@ -174,7 +220,70 @@ class Knowledge:
         return [Reply(actor.chat_id,
                       f"📚 Disimpan ke Pengetahuan: P-{number} \"{title}\" ({document_text.KIND_LABELS[kind]}, "
                       f"{len(parts)} bagian, sekitar {max(1, size // 1800)} halaman).\n"
-                      "Tanya isinya: tanya: <pertanyaan>. Jawaban disusun AI lokal di server ini saja.")]
+                      "Tanya isinya: tanya: <pertanyaan>. Jawaban disusun AI lokal di server ini saja.")], number
+
+    # Ringkasan DK4.
+
+    def summary_wanted(self, actor, text=None, number=None):
+        """The number of a document whose summary the local AI should make now in the background: for
+        `ringkas P-n` (text) or a document just saved (number), when the Owner asks, the summary is not kept yet
+        (migration 0043 applied) and the local AI is on. None otherwise (then `handle` answers as usual)."""
+        if self._model is None or not _private(actor):
+            return None
+        if number is None:
+            kind = command_kind(text)
+            if kind is None or kind[0] != "summary":
+                return None
+            number = kind[1]
+        with self._transactions() as tx:
+            if self._refused(tx, actor) or not tx.knowledge_summary_ready():
+                return None
+            found = tx.knowledge_document(number)
+            if found is None or tx.knowledge_summary(number) is not None:
+                return None
+        if text is None and found["kind"] not in AUTO_KINDS:
+            return None
+        return number
+
+    def start_summary(self):
+        """True when no other summary is being made (then call `summarize`, which ends it)."""
+        return self._summarizing.acquire(blocking=False)
+
+    def summarize(self, actor, number):
+        """Make and keep the summary of one document (call after `start_summary` is True); Replies."""
+        try:
+            with self._transactions() as tx:
+                found = tx.knowledge_document(number)
+                bodies = [hit["body"] for hit in tx.knowledge_parts(number, 2000)] if found else []
+            parts = groups(bodies)
+            if not parts:
+                return [Reply(actor.chat_id, f"Pengetahuan P-{number} tidak ada.")]
+            try:
+                if len(parts) > 1:
+                    parts = [self._summary_of(GROUP_INSTRUCTIONS, f"Potongan {i} dari {len(parts)}:\n{part}")
+                             for i, part in enumerate(parts, 1)]
+                summary = self._summary_of(WHOLE_INSTRUCTIONS, "\n\n".join(
+                    f"Bagian {i}:\n{part}" for i, part in enumerate(parts, 1)) if len(parts) > 1 else parts[0])
+            except Exception:
+                return [Reply(actor.chat_id, SUMMARY_FAILED.format(number=number))]
+            with self._transactions() as tx:
+                tx.set_knowledge_summary(number, summary)
+            return [Reply(actor.chat_id, self._summary_reply(found, summary))]
+        finally:
+            self._summarizing.release()
+
+    def _summary_of(self, instructions, text):
+        found = self._model.answer_local(instructions, text, SUMMARY_SCHEMA)
+        summary = str(found["ringkasan"]).strip() if isinstance(found, dict) else ""
+        summary = "\n".join(" ".join(line.split()) for line in summary.splitlines() if line.strip())
+        if not summary:
+            raise ValueError("empty summary")
+        return summary[:SUMMARY_LIMIT]
+
+    @staticmethod
+    def _summary_reply(found, summary):
+        return (f"📝 Ringkasan P-{found['number']} \"{found['title']}\" (seluruh isi, dibuat AI lokal di server "
+                f"ini):\n{summary}\n\nPeriksa berkas aslinya bila penting. Tanya bagian tertentu: tanya: <pertanyaan>.")
 
     def handle(self, actor, text):
         kind = command_kind(text)
@@ -188,11 +297,16 @@ class Knowledge:
                 return [Reply(actor.chat_id, refused)]
             if kind[0] == "list":
                 return [Reply(actor.chat_id, self._list(tx.knowledge_documents(LISTED)))]
-            if kind[0] == "show":
+            if kind[0] in ("show", "summary"):
                 found = tx.knowledge_document(kind[1])
                 if found is None:
                     return [Reply(actor.chat_id, f"Pengetahuan P-{kind[1]} tidak ada.")]
-                return [Reply(actor.chat_id, self._shown(found))]
+                summary = tx.knowledge_summary(kind[1]) if tx.knowledge_summary_ready() else None
+                if kind[0] == "show":
+                    return [Reply(actor.chat_id, self._shown(found, summary))]
+                if summary is not None:
+                    return [Reply(actor.chat_id, self._summary_reply(found, summary))]
+                kind = ("ask", f"ringkas P-{kind[1]}")  # no kept summary (no local AI): its opening parts
             if kind[0] == "hide":
                 if not tx.hide_knowledge(kind[1], operator_reference(actor.user_id)):
                     return [Reply(actor.chat_id, f"Pengetahuan P-{kind[1]} tidak ada atau sudah disembunyikan.")]
@@ -253,10 +367,11 @@ class Knowledge:
         return "\n".join(lines)
 
     @staticmethod
-    def _shown(found):
+    def _shown(found, summary=None):
         body = found["first"]
         return (f"📚 P-{found['number']} \"{found['title']}\"\n"
                 f"Jenis: {document_text.KIND_LABELS.get(found['kind'], '')} · {found['parts']} bagian · "
                 f"disimpan {_when(found['created_at'])}"
                 + (f" · berkas {found['file_name']}" if found.get("file_name") else "")
+                + (f"\n\n📝 Ringkasan (AI lokal):\n{summary}" if summary else "")
                 + f"\n\nAwal isi:\n{body[:EXCERPT * 2]}{'…' if len(body) > EXCERPT * 2 else ''}")

@@ -415,6 +415,8 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
 - 💬 Ketik `tanya: <pertanyaan>`: AI lokal menjawab dari pengetahuan, dengan
   sumber. `sembunyikan pengetahuan P-n` menyembunyikan, tidak menghapus.
 - Butuh migrasi 0042 dan hak `knowledge_runtime_role.sql`.
+- 📝 Ringkasan (DK4, migrasi 0043): berkas Word/PDF/teks yang disimpan diringkas AI lokal di latar belakang
+  (halaman menunggu sendiri, tidak perlu kirim ulang); `ringkas P-n` menjawab seketika sesudahnya.
 - 🔗 Link web atau YouTube (I5, `baca_link.md`): ketik `baca <link>` di 💬 Ketik; ringkasan tampil dengan
   tombol ✅ Simpan ke Pengetahuan dan 🗑️ Buang. Link pribadi ditolak.
 

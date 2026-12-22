@@ -2,6 +2,7 @@ import asyncio
 import unittest
 from types import SimpleNamespace
 
+from core.adapters.telegram import knowledge as transport
 from core.adapters.telegram.knowledge import ASKING, READING, TOO_LARGE, handle_knowledge
 from core.app.business_members import Reply
 
@@ -40,12 +41,23 @@ class Message:
 
 
 class Service:
-    def __init__(self):
-        self.saved, self.handled = [], []
+    def __init__(self, wanted=None, free=True):
+        self.saved, self.handled, self.summarized = [], [], []
+        self.wanted, self.free = wanted, free
 
-    def save(self, actor, name, data, caption):
+    def save_numbered(self, actor, name, data, caption):
         self.saved.append((name, data, caption))
-        return [Reply(42, "📚 Disimpan ke Pengetahuan: P-1")]
+        return [Reply(42, "📚 Disimpan ke Pengetahuan: P-1")], 1
+
+    def summary_wanted(self, actor, text=None, number=None):
+        return self.wanted
+
+    def start_summary(self):
+        return self.free
+
+    def summarize(self, actor, number):
+        self.summarized.append(number)
+        return [Reply(42, f"📝 Ringkasan P-{number}")]
 
     def handle(self, actor, text):
         self.handled.append(text)
@@ -55,7 +67,11 @@ class Service:
 def run(message, service):
     update = SimpleNamespace(message=message, effective_user=SimpleNamespace(id=42, is_bot=False),
                              effective_chat=SimpleNamespace(id=42, type="private"))
-    return asyncio.run(handle_knowledge(update, service))
+    async def whole():
+        handled = await handle_knowledge(update, service)
+        await asyncio.gather(*list(transport._running))  # the background summaries
+        return handled
+    return asyncio.run(whole())
 
 
 class KnowledgeTransportTests(unittest.TestCase):
@@ -78,6 +94,25 @@ class KnowledgeTransportTests(unittest.TestCase):
         self.assertEqual((message.replies, service.handled), ([ASKING], ["tanya: gramatur kardus"]))
         self.assertFalse(run(Message(text="stok"), service))
         self.assertFalse(run(Message(caption="baca produk", document=File(b"x")), service))
+
+    def test_a_saved_word_file_is_summarized_in_the_background(self):
+        service = Service(wanted=1)
+        message = Message(caption="simpan pengetahuan", document=File(b"PK-data"))
+        self.assertTrue(run(message, service))
+        self.assertEqual(service.summarized, [1])
+        self.assertEqual(message.bot.sent, ["📚 Disimpan ke Pengetahuan: P-1", "📝 Ringkasan P-1"])
+        self.assertIn("ringkasan seluruh isi P-1", message.replies[-1])
+
+    def test_ringkas_starts_a_summary_or_says_busy(self):
+        service, message = Service(wanted=3), Message(text="ringkas P-3")
+        self.assertTrue(run(message, service))
+        self.assertEqual((service.summarized, service.handled), ([3], []))
+        busy = Message(text="ringkas P-3")
+        self.assertTrue(run(busy, Service(wanted=3, free=False)))
+        self.assertIn("masih membuat ringkasan lain", busy.replies[0])
+        kept = Service(wanted=None)
+        self.assertTrue(run(Message(text="ringkas P-3"), kept))
+        self.assertEqual(kept.handled, ["ringkas P-3"])
 
     def test_too_large_and_off(self):
         service, message = Service(), Message(caption="simpan pengetahuan", document=File(b"x", size=30 << 20))
