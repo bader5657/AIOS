@@ -8,6 +8,9 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Technical questions CT5 (to be installed; `docs/business/cto.md`, no migration, no flag): the Owner's questions
+  about the server in 💬 Ketik are answered by the local AI from the health check's summary, shown below the
+  answer. Nothing is changed and no command is written.
 - Security updates CT4 (installed, Owner test passed; `docs/business/cto.md`, no migration, no flag): the health check counts
   the server's pending package updates (security ones apart) from a simulation; 🛠️ Teknis and the Monday report
   show them, and the Owner installs them with the CT4-u box. Nothing is installed from AIOS.

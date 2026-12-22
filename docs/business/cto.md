@@ -99,10 +99,28 @@ ULANG SERVER`, minta panduan nyala ulang dulu (jangan langsung).
 **CT4-a** (pasang kodenya): kotak deploy biasa (`KODE OK`, `active`).
 **CT4-b** (uji): tunggu 10 menit, buka 🛠️ Teknis; baris **Pembaruan server**
 tampil (hijau atau kuning). Jawab ya/tidak.
+### CT5. Tanya teknis (Owner 2026-12-22: "lanjut CT5")
+
+Owner bertanya lewat 💬 Ketik dengan kalimat biasa tentang server, mis.
+"kenapa bot tadi lambat?", "backup semalam aman?", "disk server penuh
+tidak?". Dikenali dari kata teknis (server, bot, backup, disk, memori,
+database, web, error, nyala ulang, …) bersama kata tanya atau keluhan.
+
+- Jawaban ditulis **AI lokal** dari ringkasan pemeriksaan otomatis (tiap
+  10 menit), bahasa awam, paling banyak 5 kalimat; di bawahnya ringkasan
+  keadaan server (lampu per bagian) supaya Owner bisa mencocokkan.
+- Bila perlu tindakan di server, jawaban menyarankan meminta kotak panduan;
+  tidak pernah menulis perintah. Tidak ada yang diubah.
+- Bila AI lokal sibuk atau gagal, yang tampil ringkasan keadaannya saja.
+- Hanya Owner; pertanyaan Admin berjalan seperti biasa.
+
+**CT5-a** pasang: kotak deploy biasa (`KODE OK`, `active`).
+**CT5-b** uji: di 💬 Ketik tulis "backup semalam aman?"; jawaban diawali
+🛠️ Teknis lalu 📊 Keadaan server. Jawab ya/tidak.
+
 ## Usulan sesudahnya (belum dibuat)
 
-- **CT5. Tanya teknis**: lewat 💬 Ketik, mis. "kenapa bot tadi lambat?",
-  dijawab dari berkas ringkasan dalam bahasa awam.
+- Belum ada; usulan baru dicatat di sini.
 
 ## Aturan
 
@@ -125,4 +143,4 @@ tampil (hijau atau kuning). Jawab ya/tidak.
 | CT2 | Laporan teknis mingguan | selesai 2026-12-21 |
 | CT3 | Cek sesudah pasang, satu perintah | selesai 2026-12-21 |
 | CT4 | Pembaruan keamanan server (laporan + kotak CT4-u) | selesai 2026-12-22 (PR #582; KODE OK, active; uji CT4-b lulus: baris Pembaruan server kuning; CT4-u dijalankan Owner: pembaruan terpasang, server dinyalakan ulang, R1–R3 lulus) |
-| CT5 | Tanya teknis lewat 💬 Ketik | usulan |
+| CT5 | Tanya teknis lewat 💬 Ketik | dibuat 2026-12-22, menunggu dipasang (CT5-a, CT5-b) |

@@ -45,7 +45,8 @@ import secrets
 import threading
 import time
 
-from core.app import admin_brain, advisor, business_advisor, decision_engine, finance, finance_advice, owner_directives, sales
+from core.app import (admin_brain, advisor, business_advisor, decision_engine, finance, finance_advice,
+                      owner_directives, sales, tech_questions, tech_status)
 from core.app.business_members import Reply, _private
 from core.app.choice_memory import apply_to_sentence
 from core.app.goods_receipt import _access
@@ -526,6 +527,8 @@ class SpecialistRouter:
         if found:
             note = "🧠 Saya ingat: " + "; ".join(f"\"{item.read_text}\" = \"{item.chosen_text}\""
                                                for item in found) + "\n"
+        if tech_questions.is_question(sentence) and not is_howto(sentence) and not private and self.owner(actor):
+            return self._technical(actor, sentence, note)  # CT5: the server's own summary, read by the local AI
         if not self._thinking.acquire(blocking=False):
             return Outcome((Reply(actor.chat_id, BUSY),))
         try:
@@ -597,6 +600,30 @@ class SpecialistRouter:
             return self._ask(actor, options, note)
         record(TEKS, "tidak_paham")
         return Outcome((Reply(actor.chat_id, note + UNKNOWN),))
+
+    def _technical(self, actor, sentence, note):
+        """CT5 Tanya teknis: the local AI answers from the health check's summary; the summary is shown too.
+        Without a local AI, or when it fails, the summary alone."""
+        lines = tech_questions.facts(tech_status.load())
+        if not lines:
+            record(TEKS, "cto")
+            return Outcome((Reply(actor.chat_id, note + tech_questions.NO_SUMMARY),))
+        text = None
+        if hasattr(self._model, "answer_local") and self._thinking.acquire(blocking=False):
+            try:
+                answer = self._model_answer(advice_instructions(tech_questions.instructions(lines)), sentence,
+                                            ADVICE_SCHEMA, True)
+                text = answer.get("saran") if isinstance(answer, dict) else None
+            except Exception as error:
+                print(f"Specialist router: technical answer failed ({type(error).__name__})", flush=True)
+            finally:
+                self._thinking.release()
+        body = hide(text.strip()) if type(text) is str and text.strip() else ""
+        if len(body) > MAX_ADVICE:
+            body = body[:MAX_ADVICE - 1] + "…"
+        record(TEKS, "cto")
+        return Outcome((Reply(actor.chat_id, note + tech_questions.LEAD + body
+                              + (tech_questions.FACTS_LEAD if body else "") + "\n".join(lines)),))
 
     def _knowledge(self, sentence):
         """📚 Pengetahuan parts for an advice or general question (Advisor O12); only with a local AI to read them."""
