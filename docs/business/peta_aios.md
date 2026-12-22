@@ -71,7 +71,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | O6 | Otak | Pengarah: Kerja hari ini | selesai |
 | O7 | Otak | Chief of Staff: Peta AIOS | selesai |
 | O8 | Otak | Chief of Staff: laporan mingguan ke Telegram | selesai |
-| O9 | Otak | Perencana (Planner) | berjalan |
+| O9 | Otak | Perencana (Planner) | selesai |
 | O10 | Otak | Decision Engine: aturan kapan AIOS bertindak sendiri dan kapan bertanya | belum |
 | O11 | Otak | Knowledge: pengetahuan usaha (cara kerja, aturan, dokumen) yang bisa ditanyakan | selesai |
 | O12 | Otak | Advisor: diskusi umum, strategi, produktivitas, evaluasi keputusan | belum |
