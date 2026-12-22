@@ -139,6 +139,13 @@ OBJECTS = {
         "u": cmd("ubah pelanggan"),
         "h": cmd("hapus pelanggan"),
     }),
+    # Perencana O9 (docs/business/perencana.md): read only, computed from the records.
+    "rencana": ("🗺️ Rencana pesanan", {
+        "l": cmd("rencana"),
+        "t": info("Ketik: rencana 500 <nama produk> untuk melihat yang perlu disiapkan bila ada pesanan baru."),
+        "u": info("Rencana dihitung dari pesanan, stok, resep bahan, dan PO; ubah datanya di menunya masing-masing."),
+        "h": info("Rencana tidak disimpan, jadi tidak ada yang dihapus."),
+    }),
     "laporan_jual": ("📊 Laporan penjualan", {
         "l": cmd("laporan penjualan"),
         "t": info("Laporan dihitung dari pesanan: 🧾 Pesanan dan nota → ➕ Tambah."),
@@ -287,7 +294,7 @@ OBJECTS = {
 # key: (button label, title, object keys)
 SECTIONS = {
     "stok": ("📦 Stok", "📦 Stok", ("bahan", "barang", "produksi", "beli_jadi", "batas", "pemakaian")),
-    "jual": ("🧾 Penjualan", "🧾 Penjualan", ("pesanan", "bayar", "pelanggan", "laporan_jual")),
+    "jual": ("🧾 Penjualan", "🧾 Penjualan", ("pesanan", "bayar", "pelanggan", "rencana", "laporan_jual")),
     "produk": ("🏷️ Produk", "🏷️ Produk", ("produk", "foto_produk", "hpp", "konten", "gambar", "kampanye")),
     "beli": ("🛒 Pembelian", "🛒 Pembelian", ("barang_masuk", "po", "supplier", "harga")),
     "uang": ("💰 Keuangan", "💰 Keuangan", ("dompet", "uang", "utang", "saran")),
@@ -300,7 +307,7 @@ MAIN_ROWS = (("stok", "jual"), ("produk", "beli"), ("uang", "lain"))
 # M1b-5 (Owner 2026-12-20): Tambah, Ubah and Hapus of the five read-only menus (15 buttons) only said
 # where to go, so they are not shown. Their answers stay in OBJECTS, so an old button still answers, and
 # the typed commands are unchanged. Baca produk dari foto keeps Ubah and Hapus (Owner's choice).
-HIDDEN = frozenset([(key, action) for key in ("pemakaian", "laporan_jual", "harga", "ekspor", "status")
+HIDDEN = frozenset([(key, action) for key in ("pemakaian", "laporan_jual", "harga", "ekspor", "status", "rencana")
                     for action in ("t", "u", "h")] + [("saran", "u"), ("saran", "h"), ("konten", "u"), ("konten", "h"),
                                                       ("gambar", "u"), ("gambar", "h"), ("kampanye", "u"),
                                                       ("kampanye", "h")])

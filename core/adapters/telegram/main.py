@@ -57,6 +57,7 @@ from core.adapters.telegram.campaigns import configured_campaigns, handle_campai
 from core.adapters.telegram.knowledge import configured_knowledge, handle_knowledge
 from core.adapters.telegram.sheet_import import handle_sheet_import
 from core.adapters.telegram.voice import configured_voice, handle_voice
+from core.adapters.telegram.order_plan import configured_order_plan, handle_order_plan
 from core.adapters.telegram.content import configured_content, handle_content, handle_content_callback
 from core.adapters.telegram.product_images import (
     configured_product_images,
@@ -218,6 +219,9 @@ async def route_business(update, context):
     if await handle_purchase_report(update, getattr(context, "bot_data", {}).get("purchase_report")):
         return True
     if await handle_material_usage(update, getattr(context, "bot_data", {}).get("material_usage")):
+        return True
+    # Perencana (O9): rencana, rencana P-12, rencana 500 <produk>; read only.
+    if await handle_order_plan(update, getattr(context, "bot_data", {}).get("order_plan")):
         return True
     if await handle_purchase_order(update, getattr(context, "bot_data", {}).get("purchase_order"), reader, memory):
         return True
@@ -511,6 +515,7 @@ def main():
     app.bot_data["campaigns"] = configured_campaigns()
     app.bot_data["knowledge"] = configured_knowledge()
     app.bot_data["voice"] = configured_voice()
+    app.bot_data["order_plan"] = configured_order_plan()
     app.bot_data["material_usage"] = configured_material_usage()
     app.bot_data["goods_export"] = configured_goods_export()
     app.bot_data["price_history"] = configured_price_history()
@@ -611,6 +616,7 @@ def main():
     knowledge = app.bot_data["knowledge"]
     print("Knowledge: " + ("DISABLED" if knowledge is None else "enabled (local AI)" if knowledge.has_model
                            else "enabled (search only, no local AI)"), flush=True)
+    print("Order plan: " + ("enabled" if app.bot_data["order_plan"] is not None else "DISABLED"), flush=True)
     voice = app.bot_data["voice"]
     print("Voice commands: " + ("DISABLED" if voice is None else "enabled (local AI)" if voice.installed()
                                 else "enabled, model NOT downloaded"), flush=True)

@@ -32,7 +32,7 @@ pengaturan baru di `runtime.env`.
 | Bagian | Tombol → perintah yang dijalankan |
 |---|---|
 | 📦 Stok | Stok bahan `stok`, Stok barang jadi `stok barang`, Catat stok masuk `catat stok`, Update stok `update stok`, Catat produksi `produksi`, Catat beli jadi `beli jadi`, Pemakaian bahan `pemakaian` |
-| 🧾 Penjualan | Pesanan `pesanan`, Piutang `piutang`, Daftar pelanggan `pelanggan`, Tambah pelanggan `catat pelanggan`, Laporan penjualan `laporan penjualan` |
+| 🧾 Penjualan | Pesanan `pesanan`, Piutang `piutang`, Daftar pelanggan `pelanggan`, Tambah pelanggan `catat pelanggan`, 🗺️ Rencana pesanan `rencana` (O9, `perencana.md`), Laporan penjualan `laporan penjualan` |
 | 🏷️ Produk | Daftar dan tambah produk `produk`, Baca produk dari foto atau Excel/CSV (penjelasan saja; DK3), HPP `hpp` |
 | 🛒 Pembelian | Catat barang masuk `catat barang masuk`, Catat PO `catat po`, Sisa PO `sisa po`, Laporan pembelian `laporan pembelian`, Harga bahan `harga`, Daftar supplier `supplier` |
 | 💰 Keuangan | Saldo dompet `dompet`, Cara pakai keuangan `keuangan` |
