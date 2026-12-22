@@ -49,11 +49,17 @@ Kode: `core/app/link_reader.py`, `core/adapters/web_link.py` (hanya pustaka bawa
 | Kode | Isi | Status |
 |---|---|---|
 | I5-a | Baca link web dan YouTube, ringkas (Claude lalu AI lokal), periksa, simpan ke 📚 Pengetahuan | terpasang 2026-12-22 (PR #566; L1–L2 OK: `Link reader: enabled (Claude, AI lokal)`); uji Owner: ringkasan dengan ⚠️ peringatan promosi muncul |
-| I5-b | Owner: "pengetahuan dan linknya saja", narasumber tidak dicantumkan. Yang disimpan hanya ringkasan, poin pengetahuan, dan link; AI diminta tidak menyebut nama narasumber, penulis, perusahaan, produsen, merek, promosi, atau komentar; isi halaman dan peringatan tidak disimpan. Tanpa ringkasan AI, hanya link-nya yang disimpan | dibuat, menunggu dipasang |
+| I5-b | Owner: "pengetahuan dan linknya saja", narasumber tidak dicantumkan. Yang disimpan hanya ringkasan, poin pengetahuan, dan link; AI diminta tidak menyebut nama narasumber, penulis, perusahaan, produsen, merek, promosi, atau komentar; isi halaman dan peringatan tidak disimpan. Tanpa ringkasan AI, hanya link-nya yang disimpan | selesai 2026-12-22 (PR #567 terpasang; uji Owner: P-n berisi link, pengetahuan, dan poin, tanpa nama produsen) |
 
 Diuji di sini: tes unit (link ditolak/diterima, isi web sebagai data, Claude lalu AI lokal, simpan setelah ✅,
 pengalihan ke link pribadi ditolak, alamat dalam ditolak) dan pembacaan sungguhan satu halaman Wikipedia dan
 satu video YouTube (YouTube hanya memberi judul ke server ini).
+
+## Usulan (belum dibuat)
+
+- **I5-c Tempel transkrip di 💬 Ketik**: `simpan pengetahuan: <judul>` lalu teks transkrip YouTube, diringkas dan
+  disimpan seperti link. Dari uji Owner 2026-12-22: YouTube hanya memberi judul ke server AIOS. Owner: "biarkan
+  saya, yang penting sudah aktif dulu" (ditunda).
 
 ## Pasang (Owner, di `aios-prod-01` sebagai `aiosadmin`)
 
