@@ -667,7 +667,7 @@ class WebServer:
             links.append(f'<a href="{PEOPLE}" class="{on(PEOPLE)}">👥 Pengguna web</a>')
             links.append(f'<a href="{DIRECTIVES}" class="{on(DIRECTIVES)}">🧭 Arahan Owner</a>')
             links.append(f'<a href="{MAP}" class="{on(MAP)}">🗺️ Peta AIOS</a>')
-            links.append(f'<a href="{RULES}" class="{on(RULES)}">⚖️ Aturan AIOS</a>')
+            links.append(f'<a href="{RULES}" class="{on(RULES)}">📜 Aturan AIOS</a>')
             links.append(f'<a href="{TECH}" class="{on(TECH)}">🛠️ Teknis</a>')
         sign_out = (f'<form method="post" action="/keluar">{_hidden("c", session.csrf)}'
                     f'<button type="submit" class="kecil">Keluar</button></form>')
@@ -703,7 +703,7 @@ class WebServer:
         content += "<h2>Akun</h2>" + '<div class="kartu">' + f'<a href="{ACCOUNT}">🔑 Akun saya</a>'
         if session.role == "owner":
             content += (f'<a href="{PEOPLE}">👥 Pengguna web</a><a href="{DIRECTIVES}">🧭 Arahan Owner</a>'
-                        f'<a href="{MAP}">🗺️ Peta AIOS</a><a href="{RULES}">⚖️ Aturan AIOS</a>'
+                        f'<a href="{MAP}">🗺️ Peta AIOS</a><a href="{RULES}">📜 Aturan AIOS</a>'
                         f'<a href="{TECH}">🛠️ Teknis</a>')
         content += (f'</div><form method="post" action="/keluar" class="atas">{_hidden("c", session.csrf)}'
                     '<button type="submit">Keluar</button></form></div>')
@@ -729,7 +729,7 @@ class WebServer:
     def _rules_page(self, session):
         """Decision Engine (O10): the rule book and today's decisions; read only."""
         counts = decision_engine.today()
-        content = (f'<h1>⚖️ Aturan AIOS</h1><p class="cat">{_e(decision_engine.NOTE)}</p>'
+        content = (f'<h1>📜 Aturan AIOS</h1><p class="cat">{_e(decision_engine.NOTE)}</p>'
                    '<div class="kotak"><table><thead><tr><th>Tingkat</th><th>Isi</th><th>Hari ini</th></tr></thead>'
                    "<tbody>" + "".join(
                        f"<tr><td>{_e(title)}</td><td>{_e(text)}</td><td>{counts[level]}</td></tr>"
