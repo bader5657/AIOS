@@ -8,6 +8,10 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Knowledge summaries DK4 (to be installed; migration 0043, `docs/business/baca_dokumen.md`): a Word, PDF or text
+  file kept in 📚 Pengetahuan is summarized whole by the local AI in the background (part groups, then together);
+  the summary is kept, so `ringkas P-n` answers at once and `pengetahuan P-n` shows it. Excel/CSV and older files
+  on `ringkas P-n`. Nothing is sent to Claude.
 - Technical questions CT5 (installed, Owner test passed; `docs/business/cto.md`, no migration, no flag): the Owner's questions
   about the server in 💬 Ketik are answered by the local AI from the health check's summary, shown below the
   answer. Nothing is changed and no command is written.

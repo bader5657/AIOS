@@ -79,6 +79,23 @@ ada yang tersimpan sebelum **✅ Simpan**.
     sama seperti e-Statement PDF. Baris PEND (belum dibukukan) tidak ikut.
 - Tanggal Excel dan angka Excel dibaca apa adanya; rumus dibaca hasilnya.
 
+## Ringkasan seluruh isi (DK4, Owner 2026-12-22: "Untuk ct4 sampe i3-b saya ok")
+
+- Berkas Word, PDF, atau teks yang disimpan ke 📚 Pengetahuan langsung
+  diringkas **AI lokal** di latar belakang: "📝 AI lokal sedang membuat
+  ringkasan…", lalu ringkasannya dikirim ke percakapan yang sama bila selesai
+  (bisa beberapa menit). Selama itu AIOS tetap bisa dipakai.
+- Ringkasan membaca **seluruh berkas**, bukan hanya awalnya: bagian-bagiannya
+  diringkas per kelompok (paling banyak 6), lalu digabung menjadi satu
+  ringkasan (satu kalimat isi + paling banyak 8 poin).
+- Ringkasan disimpan bersama berkasnya. `ringkas P-1` sesudahnya menjawab
+  seketika; `pengetahuan P-1` menampilkannya juga.
+- Excel/CSV dan berkas lama (disimpan sebelum DK4) diringkas saat diminta:
+  `ringkas P-n`.
+- Satu ringkasan dibuat pada satu waktu; isi berkas tidak dikirim ke Claude.
+  Tanpa AI lokal, `ringkas P-n` menampilkan bagian awal berkas seperti
+  sebelumnya.
+
 ## Aturan
 
 - Tidak ada yang tersimpan tanpa perintah Owner (pilihan 📚 atau keterangan).
@@ -96,10 +113,43 @@ ada yang tersimpan sebelum **✅ Simpan**.
 | DK3 | Excel/CSV ke pencatatan: Produk, PO, Mutasi bank (pratinjau, ✅ Simpan; kode saja, tanpa AI) | selesai 2026-12-21 (PR #556; uji Owner: Excel dibaca dalam detik oleh kode, tidak ada yang tersimpan tanpa Simpan; Simpan dari Excel sungguhan menunggu ada berkas) |
 | DK3-b | Petunjuk AI pembaca foto produk dan nota tanpa nama contoh (uji Owner: foto PO dan foto surat jalan dikirim di halaman 🏷️ Produk, yang selalu membaca foto sebagai daftar produk; terbaca "Banci Batik dll", disalin dari contoh petunjuk). Foto yang bukan daftar produk sekarang dijawab "belum bisa dibaca" dengan arahan ke halaman 📝 PO, 🚚 Barang masuk, atau 🧾 Pesanan | terpasang 2026-12-21 (PR #557; KODE OK, active) |
 | DK3-c | Tabel tanpa kolom Ukuran/lembar ditolak sebagai daftar produk; baris Total/Jumlah tidak dianggap barang (uji Owner: Excel surat jalan di 🏷️ Produk menjadi 4 "produk", termasuk "Total"; tidak ada yang tersimpan) | selesai 2026-12-21 (PR #558; uji DK-n lulus: Excel surat jalan ditolak dengan arahan ke 🚚 Barang masuk) |
-| DK4 | Ringkasan isi Word oleh AI lokal | usulan |
+| DK4 | Ringkasan seluruh isi oleh AI lokal (otomatis untuk Word/PDF/teks, `ringkas P-n` untuk lainnya), disimpan | dibuat 2026-12-22 (migrasi 0043), menunggu dipasang (DK4-a sampai DK4-d) |
 
 ## Pemasangan
 
 Migrasi `0042_knowledge.up.sql`, hak `scripts/admin/knowledge_runtime_role.sql`,
 lalu mulai ulang. Catatan mulai menulis `Knowledge: enabled (local AI)` bila
 Otak Admin menyala, atau `enabled (search only, no local AI)`.
+
+### DK4 (migrasi 0043)
+
+Sebagai `aiosadmin` di `aios-prod-01`, satu kotak per langkah.
+
+**DK4-a** (cadangan dulu):
+
+```bash
+sudo systemctl start aios-backup.service && sleep 2 && sudo journalctl -u aios-backup.service -n 5 --no-pager | grep "BACKUP OK"; cd /opt/aios-src && echo "TITIK KEMBALI $(git rev-parse --short HEAD)"
+```
+
+Hasil: `BACKUP OK` dan `TITIK KEMBALI …`.
+
+**DK4-b** (kode, migrasi 0043 dan izin):
+
+```bash
+cd /opt/aios-src && git fetch origin main && git merge --ff-only origin/main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && echo "KODE OK" && docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < migrations/postgres/0043_knowledge_summary.up.sql && docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 < scripts/admin/knowledge_runtime_role.sql
+```
+
+Hasil: `KODE OK`, lalu `ALTER TABLE`, lalu `GRANT` empat kali.
+
+**DK4-c** (jalankan ulang):
+
+```bash
+sudo systemctl restart aios && sleep 15 && systemctl is-active aios && sudo journalctl -u aios -n 80 --no-pager | grep "Knowledge"
+```
+
+Hasil: `active` dan `Knowledge: enabled (local AI)`.
+
+**DK4-d** (uji): di 💬 Ketik tulis `ringkas P-1` (atau simpan berkas Word
+baru ke 📚 Pengetahuan). Muncul "📝 AI lokal sedang membuat ringkasan…", lalu
+beberapa menit kemudian "📝 Ringkasan P-1 … (seluruh isi …)". Tulis lagi
+`ringkas P-1`: jawabannya langsung keluar. Jawab ya/tidak.

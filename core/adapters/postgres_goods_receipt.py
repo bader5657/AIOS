@@ -221,13 +221,15 @@ class PostgresGoodsReceiptTransactions:
                                  WHERE a.attrelid = to_regclass('advice_reports') AND a.attnum > 0
                                    AND NOT a.attisdropped AND a.attname <> 'sent_at'
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
-                      -- Pengetahuan (0042): documents and parts are added once; a document is only hidden.
+                      -- Pengetahuan (0042): documents and parts are added once; a document is only hidden
+                      -- and, after 0043, its summary filled in.
                       OR COALESCE(has_table_privilege(current_user, to_regclass('knowledge_documents'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
                       OR EXISTS (SELECT 1 FROM pg_attribute a
                                  WHERE a.attrelid = to_regclass('knowledge_documents') AND a.attnum > 0
                                    AND NOT a.attisdropped
-                                   AND a.attname NOT IN ('hidden_at', 'hidden_by_actor_reference')
+                                   AND a.attname NOT IN ('hidden_at', 'hidden_by_actor_reference', 'summary',
+                                                         'summarized_at')
                                    AND has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE'))
                       OR COALESCE(has_table_privilege(current_user, to_regclass('knowledge_parts'),
                                                       'UPDATE,DELETE,TRUNCATE'), FALSE)
@@ -2256,6 +2258,26 @@ class _Transaction:
         return self.connection.execute(
             "UPDATE knowledge_documents SET hidden_at = clock_timestamp(), hidden_by_actor_reference = %s "
             "WHERE number = %s AND hidden_at IS NULL", (actor_reference, number)).rowcount == 1
+
+    def knowledge_summary_ready(self):
+        """Whether migration 0043 (ringkasan pengetahuan) is applied."""
+        return self.connection.execute(
+            """SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('knowledge_documents')
+                              AND attname = 'summary' AND NOT attisdropped)""").fetchone()[0]
+
+    def knowledge_summary(self, number):
+        """The kept summary of a shown document, or None (also before migration 0043)."""
+        if not self.knowledge_summary_ready():
+            return None
+        found = self.connection.execute(
+            "SELECT summary FROM knowledge_documents WHERE number = %s AND hidden_at IS NULL", (number,)).fetchone()
+        return found[0] if found else None
+
+    def set_knowledge_summary(self, number, summary):
+        """Keep a document's summary once; True when it was kept."""
+        return self.connection.execute(
+            "UPDATE knowledge_documents SET summary = %s, summarized_at = clock_timestamp() "
+            "WHERE number = %s AND summary IS NULL", (summary, number)).rowcount == 1
 
     # Kampanye (Creative Agent CR1, migration 0041, docs/business/creative_agent.md).
 

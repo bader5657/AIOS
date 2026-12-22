@@ -11,10 +11,11 @@ from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.adapters.telegram.monthly_advice import _Local, pieces
 from core.app.business_members import Reply
 from core.app.customer_registration import Actor
-from core.app.knowledge import Knowledge, command_kind, is_save
+from core.app.knowledge import SUMMARY_BUSY, SUMMARY_STARTED, Knowledge, command_kind, is_save
 
 MAX_BYTES = 20 * 1024 * 1024
 TOO_LARGE = "Berkas lebih dari 20 MB. Pecah dulu menjadi beberapa berkas."
+_running = set()  # the background summaries (DK4), so they are not dropped before they finish
 READING = "⏳ Membaca berkas dan menyimpannya ke 📚 Pengetahuan…"
 ASKING = "⏳ Mencari di 📚 Pengetahuan dan menyusun jawaban dengan AI lokal (bisa 1–3 menit)…"
 
@@ -79,16 +80,49 @@ async def handle_knowledge(update, service):
             file = await document.get_file()
             data = bytes(await file.download_as_bytearray())
             caption = getattr(source, "caption", None) if source is message else message.text
-            replies = await asyncio.to_thread(service.save, actor, getattr(document, "file_name", None), data,
-                                              caption)
+            replies, number = await asyncio.to_thread(
+                service.save_numbered, actor, getattr(document, "file_name", None), data, caption)
             del data
-        else:
-            if kind[0] == "ask" and kind[1] and chat.type == "private":
-                await message.reply_text(ASKING, parse_mode=None)
-            replies = await asyncio.to_thread(service.handle, actor, message.text)
+            if number is not None:
+                number = await asyncio.to_thread(service.summary_wanted, actor, None, number)
+            await _deliver(message.get_bot(), _split(replies))
+            if number is not None and service.start_summary():
+                await _summarize(message, actor, service, number)
+            return True
+        number = await asyncio.to_thread(service.summary_wanted, actor, message.text)
+        if number is not None:
+            if not service.start_summary():
+                await message.reply_text(SUMMARY_BUSY.format(number=number), parse_mode=None)
+                return True
+            await _summarize(message, actor, service, number)
+            return True
+        if kind[0] in ("ask", "summary") and kind[1] and chat.type == "private":
+            await message.reply_text(ASKING, parse_mode=None)
+        replies = await asyncio.to_thread(service.handle, actor, message.text)
     except Exception:
         # Never echo a file's content, a database address or the question's data.
         await message.reply_text(FAILURE, parse_mode=None)
         return True
     await _deliver(message.get_bot(), _split(replies))
     return True
+
+
+async def _summarize(message, actor, service, number):
+    """DK4: the local AI summarizes the whole document in the background; the bot answers other messages."""
+    await message.reply_text(SUMMARY_STARTED.format(number=number), parse_mode=None)
+    bot = message.get_bot()
+
+    async def write():
+        try:
+            replies = await asyncio.to_thread(service.summarize, actor, number)  # ends the summary
+            await _deliver(bot, _split(replies))
+        except Exception:
+            # Never echo the document's content.
+            try:
+                await bot.send_message(actor.chat_id, FAILURE, parse_mode=None)
+            except Exception:
+                pass
+
+    task = asyncio.create_task(write())
+    _running.add(task)
+    task.add_done_callback(_running.discard)
