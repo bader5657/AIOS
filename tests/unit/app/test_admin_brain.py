@@ -166,17 +166,26 @@ class AdminBrainTests(unittest.TestCase):
         (run, _), = brain.think(OWNER, "batalkan pesanan P-1").replies[0].buttons
         self.now[0] += 601
         self.assertEqual(brain.press(OWNER, run[1]).replies[0].text, STALE)
-        # An Admin demoted after the sentence: refused when pressing.
+        # The Owner no longer allowed when pressing: refused.
         brain, _ = self.brain({"perintah": "batal pesanan P-1"})
-        (run, _), = brain.think(ADMIN, "batalkan pesanan P-1").replies[0].buttons
+        (run, _), = brain.think(OWNER, "batalkan pesanan P-1").replies[0].buttons
         brain._transactions = self.demoted
-        self.assertEqual(brain.press(ADMIN, run[1]).replies[0].text, DENIED)
+        self.assertEqual(brain.press(OWNER, run[1]).replies[0].text, DENIED)
+
+    def test_an_admin_gets_no_jalankan_for_a_change(self):
+        # Decision Engine O10: a change on the AI's suggestion is for the Owner only.
+        brain, _ = self.brain({"perintah": "batal pesanan P-1"})
+        reply = brain.think(ADMIN, "batalkan pesanan P-1").replies[0]
+        self.assertEqual(reply.buttons, ())
+        self.assertIn("Tidak dijalankan lewat Otak", reply.text)
+        self.assertIn("batal pesanan P-1", reply.text)
 
     @staticmethod
     @contextmanager
     def demoted():
         tx = FakeTx()
         tx.active_member = lambda user_id: None
+        tx.owner = lambda: (99, True)  # someone else is the Owner now
         yield tx
 
     def test_pending_buttons_are_bounded(self):

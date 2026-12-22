@@ -45,7 +45,7 @@ import secrets
 import threading
 import time
 
-from core.app import admin_brain, advisor, business_advisor, finance, finance_advice, owner_directives, sales
+from core.app import admin_brain, advisor, business_advisor, decision_engine, finance, finance_advice, owner_directives, sales
 from core.app.business_members import Reply, _private
 from core.app.choice_memory import apply_to_sentence
 from core.app.goods_receipt import _access
@@ -93,6 +93,7 @@ UNKNOWN = ("🧠 Maaf, saya belum paham maksudnya. Saya baru mengerti urusan Adm
            "- \"piutang siapa saja?\"\n- \"stok bahan sekarang\"\n- \"saldo dompet\"\nAtau pakai perintah biasa.")
 STALE = "Tombol ini sudah tidak berlaku (lebih dari 10 menit atau sudah dipakai). Kirim kalimatnya lagi."
 CANCELLED = "Dibatalkan. Tidak ada yang diubah."
+REFUSED = "⚖️ Tidak dijalankan: {reason} (Aturan AIOS)."
 USERS = {"owner", "admin"}
 ONLY_USERS = "Specialist Router hanya untuk Owner dan Admin."
 ONLY_OWNER = "Mengubah data lewat Specialist Router hanya bisa oleh Owner."
@@ -361,6 +362,12 @@ def check(command):
     return (ADMIN, kind) if kind else None
 
 
+def _kind(command):
+    """'read', 'write' or None (unknown) for the Decision Engine."""
+    checked = check(command)
+    return checked[1] if checked else None
+
+
 def agent_for(text):
     """The agent a typed command belongs to (for the log): Keuangan or Admin usaha."""
     return KEUANGAN if finance.command_kind(text) is not None else ADMIN
@@ -625,7 +632,7 @@ class SpecialistRouter:
         """The model's answer; a sentence about money goes to the local model only (decision 4)."""
         started = self._clock()
         ask = self._model.answer
-        if private and hasattr(self._model, "answer_local"):
+        if decision_engine.local_only(private) and hasattr(self._model, "answer_local"):
             ask = self._model.answer_local
         answer = ask(instructions, sentence, schema)
         print(f"Specialist router: answered in {self._clock() - started:.0f} s", flush=True)
@@ -639,14 +646,21 @@ class SpecialistRouter:
     def _commands(self, actor, commands, note):
         checked = [(command,) + check(command) for command in commands]
         agents = tuple(dict.fromkeys(agent for _, agent, _ in checked))
+        # Decision Engine O10: the rule book decides, for every command the AI suggested.
+        owner = self.owner(actor)
+        levels = [decision_engine.judged(decision_engine.kind_of(command, _kind), owner) for command in commands]
         if len(checked) == 1:
             command, agent, kind = checked[0]
-            if kind == "read":
+            level, reason = levels[0]
+            if level == decision_engine.SENDIRI:
                 record(TEKS, agent)
                 return Outcome((Reply(actor.chat_id, f"{note}🧠 Saya jalankan: {hide(command)}"),),
                                runs=(command,), agents=(agent,))
-            return self._propose(actor, command, agent, note)
-        if all(kind == "read" for _, _, kind in checked):
+            if level == decision_engine.TANYA or reason == decision_engine.NOT_OWNER:
+                return self._propose(actor, command, agent, note)
+            record(TEKS, "ditolak")
+            return Outcome((Reply(actor.chat_id, note + REFUSED.format(reason=reason)),), agents=(agent,))
+        if all(level == decision_engine.SENDIRI for level, _ in levels):
             # Owner decision 1: two parts, one combined answer.
             record(TEKS, "+".join(agents))
             return Outcome((Reply(actor.chat_id, note + "🧠 Saya jalankan: " + " dan ".join(map(hide, commands))),),
@@ -711,9 +725,10 @@ class SpecialistRouter:
         if checked is None:
             return Outcome((Reply(actor.chat_id, STALE),))
         agent, kind = checked
-        if kind == "write" and role != "owner":
+        level, _ = decision_engine.judged(decision_engine.kind_of(command, _kind), role == "owner")
+        if level == decision_engine.TOLAK:
             return Outcome((Reply(actor.chat_id, ONLY_OWNER),))  # Owner decision 2
-        if mode == "pilih" and kind == "write":
+        if mode == "pilih" and level == decision_engine.TANYA:
             # A chosen change is still shown first with [Jalankan].
             return self._propose(actor, command, agent, "")
         record(TEKS, agent)

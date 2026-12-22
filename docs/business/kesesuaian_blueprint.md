@@ -41,7 +41,7 @@ dikerjakan.
 | AIOS Brain: Advisor | Penasihat usaha dan keuangan (dari data); 💬 Advisor O12: diskusi umum Owner, keputusan berurutan, memakai 📚 Pengetahuan (`advisor.md`) | ya |
 | AIOS Brain: Specialist Router | terpasang | ya |
 | AIOS Brain: AIOS Memory | Ingatan M2–M4 dan Arahan Owner | ya |
-| AIOS Brain: Decision Engine, Knowledge, Planner | Knowledge: 📚 Pengetahuan (DK2, 2026-12-21); Planner: 🗺️ Rencana pesanan (O9, `perencana.md`); Decision Engine belum | sebagian |
+| AIOS Brain: Decision Engine, Knowledge, Planner | Knowledge: 📚 Pengetahuan (DK2, 2026-12-21); Planner: 🗺️ Rencana pesanan (O9, `perencana.md`); Decision Engine: ⚖️ Aturan AIOS (O10, `aturan_aios.md`) | ya |
 | Initial Specialists: Admin, Finance | terpasang | ya |
 | Initial Specialists: Content | Pembuat Konten KT1–KT3 terpasang 2026-12-21 | ya |
 | Initial Specialists: Creative | Creative Agent CR1–CR3 terpasang 2026-12-21 | ya |

@@ -571,6 +571,19 @@ class WebTablesTests(Base, unittest.TestCase):
             self.assertNotIn("target 90%", self.page(other, "/"))
             self.assertEqual(self.call("GET", "/peta", cookie=other).status, 404)
 
+    def test_the_rules_page_is_for_the_owner(self):
+        # Decision Engine O10: the rule book and today's counts.
+        sid, _ = self.sign_in(OWNER)
+        self.assertIn('href="/aturan"', self.page(sid, "/"))
+        self.assertIn('href="/aturan"', self.page(sid, "/menu"))
+        body = self.page(sid, "/aturan")
+        for text in ("⚖️ Aturan AIOS", "🟢 Boleh sendiri", "🟡 Tanya dulu ke Owner", "🔴 Dilarang", "Hari ini"):
+            self.assertIn(text, body)
+        for role in (ADMIN, WORKER):
+            other, _ = self.sign_in(role)
+            self.assertNotIn('href="/aturan"', self.page(other, "/"))
+            self.assertEqual(self.call("GET", "/aturan", cookie=other).status, 404)
+
     def test_the_technical_page_is_for_the_owner_and_read_only(self):
         now = datetime.now(ZONE)
         summary = {"checked_at": now.isoformat(timespec="minutes"), "problems": {"disk": "Disk server hampir penuh."},
