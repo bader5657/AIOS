@@ -80,7 +80,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | I3 | Masukan | Perintah lewat suara (Voice): pesan suara dipahami seperti perintah ketik; satu arah, jawaban tetap tulisan | selesai |
 | I4 | Masukan | Memahami dokumen Word dan spreadsheet | selesai |
 | I5 | Masukan | Memahami link web dan YouTube | selesai |
-| I6 | Masukan | Memahami video | berjalan |
+| I6 | Masukan | Memahami video | selesai |
 | W1 | Antarmuka | Web: masuk, menu, tabel, isian, ubah dan hapus | selesai |
 | W2 | Antarmuka | Web: grafik, Excel, riwayat, tampilan HP | selesai |
 | W3 | Antarmuka | Web: akun Admin dan Karyawan (WD8; Owner 2026-12-22: jangan ditanyakan lagi sebelum Owner memintanya) | ditunda |

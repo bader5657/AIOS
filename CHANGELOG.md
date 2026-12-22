@@ -8,7 +8,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
-- Video reader I6 (to be installed; `docs/business/baca_video.md`, no migration, flag AIOS_VIDEO_ENABLED): a video
+- Video reader I6 (installed, on, Owner test passed; `docs/business/baca_video.md`, no migration, flag AIOS_VIDEO_ENABLED): a video
   file's spoken words are written on this server (Whisper) and summarized by the local AI only, then ✅ saved to
   📚 Pengetahuan or 🗑️ dropped; in the background, one video at a time, up to 30 minutes / 150 MB. The web reads
   multipart uploads by boundary (no line-by-line parse of large files).

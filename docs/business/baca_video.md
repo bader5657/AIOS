@@ -39,7 +39,7 @@ Perintah suara (`AIOS_VOICE_MODEL_DIR`), dan AI lokal (`AIOS_BRAIN_ENABLED=1`). 
 
 | Kode | Isi | Status |
 |---|---|---|
-| I6-a | Berkas video → suara ditulis di server → diringkas AI lokal → ✅ Simpan / 🗑️ Buang | dibuat, menunggu dipasang (V1–V3) |
+| I6-a | Berkas video → suara ditulis di server → diringkas AI lokal → ✅ Simpan / 🗑️ Buang | selesai 2026-12-22 (PR #575; V1–V2 `Video reader: enabled (AI lokal)`; V3 lulus: Owner "Ya sesuai, ringkasan video tersimpan") |
 
 ## Pasang (Owner, di `aios-prod-01` sebagai `aiosadmin`)
 
