@@ -498,6 +498,55 @@ def make_catalog(cutout_data, lines):
     return [(name, jpeg(catalog_scene(cutout, size, lines)), use) for name, size, use in SIZES]
 
 
+def open_cutout(data):
+    """The product photo as an RGBA picture: a cut-out PNG keeps its transparency, any other photo is used
+    whole (when the background remover is not installed). ValueError for a bad file."""
+    try:
+        Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+        picture = ImageOps.exif_transpose(Image.open(BytesIO(data)))
+        picture.load()
+    except (OSError, Image.DecompressionBombError) as error:
+        raise ValueError("not a picture") from error
+    picture = picture.convert("RGBA")
+    box = picture.getchannel("A").getbbox()
+    if box is None:
+        raise ValueError("empty")
+    return picture.crop(box)
+
+
+def catalog_web(cutout_data, name, size_text, price_text):
+    """Katalog AS5 for the website, automatically for every product (Owner 2026-12-22: "otomatis terkoneksi
+    dengan produk saya dengan contoh tadi"): the blue picture with the size lines (1080 square) and under it a
+    white band with the name, the size and the price; JPEG 1080x1350."""
+    cutout = open_cutout(cutout_data)
+    size_text = str(size_text or "")
+    scene = catalog_scene(cutout, (1080, 1080), [size_text] if _sizes(size_text) else [])
+    picture = Image.new("RGB", (1080, 1350), WHITE)
+    picture.paste(scene, (0, 0))
+    draw = ImageDraw.Draw(picture)
+    font, name = _fit_text(draw, str(name or "")[:MAX_LINE * 2], 1000, 54, _bold)
+    draw.text(((1080 - draw.textlength(name, font=font)) / 2, 1102), name, font=font, fill=NAVY)
+    small, size_text = _fit_text(draw, size_text, 1000, 38)
+    draw.text(((1080 - draw.textlength(size_text, font=small)) / 2, 1176), size_text, font=small, fill=NAVY)
+    if price_text:
+        price_font = _bold(44)
+        box = draw.textbbox((0, 0), price_text, font=price_font)
+        pill_w, pill_h = box[2] - box[0] + 80, box[3] - box[1] + 34
+        left = (1080 - pill_w) // 2
+        draw.rounded_rectangle((left, 1236, left + pill_w, 1236 + pill_h), radius=pill_h // 2, fill=BLUE)
+        draw.text((left + 40 - box[0], 1236 + 17 - box[1]), price_text, font=price_font, fill=WHITE)
+    draw.rectangle((0, 1340, 1080, 1350), fill=NAVY)
+    return jpeg(picture)
+
+
+def catalog_social(cutout_data, size_text, notes=()):
+    """[(size name, JPEG bytes, use)] of the blue social media picture for a product: its sizes and the notes,
+    never a name or a price."""
+    cutout = open_cutout(cutout_data)
+    lines = ([str(size_text)] if size_text else []) + [str(note) for note in notes]
+    return [(name, jpeg(catalog_scene(cutout, size, lines)), use) for name, size, use in SIZES]
+
+
 def catalog_card(photo_data, name, size_text, price_text):
     """AS5 website: one product card (JPEG bytes, 1080 × 1350): photo, name, size, price."""
     photo = open_photo(photo_data)

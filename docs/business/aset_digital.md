@@ -187,12 +187,29 @@ berupa gambar per produk dengan pilihan unduh PDF "seperti download Excel".
 Ini pengecualian yang diputuskan Owner untuk **website saja**: nama dan harga
 boleh tampil. Konten dan media sosial tetap tanpa nama dan tanpa harga.
 
+- **Otomatis untuk semua produk jadi** (Owner 2026-12-22, setelah uji AS5-d:
+  "setiap saya upload nama dan ukuran baru, beserta fotonya, nanti otomatis
+  masuk ke katalog ... langsung terintegrasi sama produk yang saya jual";
+  "sementara untuk foto tadi semua produk hampir sama"; "Untuk sheet tidak
+  perlu dibuatkan katalog untuk sementara"):
+  - Semua produk aktif di 🏷️ Produk masuk katalog dengan nama, ukuran, dan
+    harganya; produk baru langsung ikut. Produk yang namanya memuat kata
+    "sheet" atau "lembaran" tidak dibuatkan katalog (daftar produk belum punya
+    kolom jenis).
+  - **Foto umum katalog**: dikirim sekali di halaman 🗂️ Katalog, dipakai untuk
+    semua produk tanpa foto sendiri (disimpan di
+    `/opt/aios/data/documents/images/katalog-umum`, yang terbaru dipakai).
+    Foto sendiri tetap lewat 🏷️ Produk → 🖼️ Gambar → ➕ Tambah.
+  - Kartu website dan gambar media sosial langsung dibuat dalam gaya biru
+    dengan garis ukuran (produk dipotong dari latarnya bila penghapus latar
+    AS4 terpasang; bila tidak, foto dipakai utuh).
 - **Halaman web 🗂️ Katalog** (Owner dan Admin; menu samping dan ☰ Menu):
-  - **🌐 Website**: kartu per produk yang sudah punya foto (foto, nama,
-    ukuran P x L x T, harga jual dari 🏷️ Produk), 📥 Unduh gambar per kartu,
-    dan **📥 Unduh PDF** (semua kartu, empat per halaman A4).
-  - **📱 Media sosial**: tombol "📱 Buat katalog media sosial" per produk;
-    perintahnya masuk ke 💬 Ketik.
+  - **🌐 Website**: kartu biru per produk (gambar dengan garis ukuran, lalu
+    nama, ukuran P x L x T, harga jual dari 🏷️ Produk), 📥 Unduh gambar per
+    kartu, dan **📥 Unduh PDF** (semua kartu, empat per halaman A4).
+  - **📱 Media sosial**: gambar biru per produk tanpa nama dan harga, 📥 Persegi
+    dan 📥 Tegak; tombol "✍️ Tambah keterangan" memasukkan perintah ke 💬 Ketik
+    agar AI menambah keterangan.
 - **Perintah** `katalog <produk>`: AI (Claude terbaik, bila tidak menjawab AI
   lokal; yang dibaca hanya "kardus", ukurannya, dan ready, sama dengan KT1)
   mengusulkan 3 keterangan singkat. Tombol ✅ Buat gambar dengan keterangan

@@ -263,6 +263,45 @@ class CatalogTests(unittest.TestCase):
         images._render.calls.clear()
         return images, state
 
+    def test_no_catalog_for_a_sheet_and_the_general_photo(self):
+        # Owner 2026-12-22: a sheet has no catalog for now; a product without a photo uses the general photo.
+        from unittest import mock
+        sheet = ("p-3", "Sheet Uji EF 100x120", "100x120", 9000, "", None)
+        images, state = maker()
+        with mock.patch.object(Tx, "products", lambda self: [PRODUCT, OTHER, sheet]):
+            out = images.handle(OWNER, "katalog Sheet Uji EF 100x120 keterangan: Kokoh")
+        self.assertEqual(out[0].text, product_images.SHEET_SKIPPED)
+        self.assertTrue(product_images.is_sheet("lembaran karton uji"))
+        self.assertFalse(product_images.is_sheet("Produk Uji A"))
+        images._store.files["umum.jpg"] = JPEG
+        with mock.patch.object(product_images, "default_photo", lambda: "umum.jpg"):
+            out = images.handle(OWNER, "katalog Produk Uji A keterangan: Kokoh")
+        self.assertIn("G-1", out[0].text)
+        self.assertEqual(state["rows"][0]["original_path"], "umum.jpg")
+        with mock.patch.object(product_images, "default_photo", lambda: None):
+            self.assertEqual(images.handle(OWNER, "katalog Kotak Uji B keterangan: Kokoh")[0].text,
+                             product_images.NO_PHOTO)
+
+    def test_the_general_photo_files(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            self.assertIsNone(product_images.default_photo(root))
+
+            class Disk:
+                def save(self, data, folder, suffix):
+                    folder.mkdir(parents=True, exist_ok=True)
+                    path = folder / f"{len(list(folder.iterdir()))}{suffix}"
+                    path.write_bytes(data)
+                    return str(path)
+
+            product_images.save_default_photo(b"\x89PNGsatu", Disk(), root)
+            first = product_images.default_photo(root)
+            self.assertTrue(first.endswith(".png"))
+            import os
+            os.utime(first, (1, 1))
+            product_images.save_default_photo(JPEG, Disk(), root)
+            self.assertTrue(product_images.default_photo(root).endswith(".jpg"))  # the newest one
+
     def test_commands_and_size(self):
         self.assertEqual(command_kind("katalog Produk Uji A"), ("propose", "Produk Uji A"))
         self.assertEqual(command_kind("katalog Produk Uji A keterangan: kokoh; siap kirim"),

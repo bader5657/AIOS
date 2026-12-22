@@ -305,17 +305,22 @@ class WebData:
                      sheet=sheet)
 
     def catalog(self, with_photos=False):
-        """Katalog AS5 (Owner and Admin): the active products as [dict(product_id, name, size, price, photo)],
-        by name; size as "P × L × T cm", price as "Rp 1.250" ("" when none); photo: the newest original photo's
-        bytes when with_photos (None when there is none), else True or None."""
+        """Katalog AS5 (Owner and Admin): the active finished products (a sheet has no catalog for now) as
+        [dict(product_id, name, size, price, photo, own)], by name; size as "P x L x T cm", price as "Rp 1.250"
+        ("" when none); photo: the product's newest original photo, or else the general catalog photo (own False),
+        as bytes when with_photos (None when there is neither), else True or None. A new product is in it at
+        once."""
         from core.app import product_images
         with self._transactions() as tx:
             if not tx.images_ready():
                 return []
-            rows = [(row[0], row[1], row[2], row[3], tx.latest_product_photo(row[0])) for row in tx.products()]
+            rows = [(row[0], row[1], row[2], row[3], tx.latest_product_photo(row[0])) for row in tx.products()
+                    if not product_images.is_sheet(row[1])]
         store = product_images.FileStore()
+        general = product_images.default_photo()
         found = []
-        for product_id, name, size, price, path in rows:
+        for product_id, name, size, price, own in rows:
+            path = own or general
             photo = True if path else None
             if with_photos and path:
                 try:
@@ -324,8 +329,19 @@ class WebData:
                     photo = None
             found.append({"product_id": str(product_id), "name": name,
                           "size": product_images.dimensions(size),
-                          "price": f"Rp {int(price):,}".replace(",", ".") if price else "", "photo": photo})
+                          "price": f"Rp {int(price):,}".replace(",", ".") if price else "", "photo": photo,
+                          "own": bool(own)})
         return found
+
+    def has_catalog_photo(self):
+        """True when the general catalog photo (AS5) has been sent."""
+        from core.app import product_images
+        return product_images.default_photo() is not None
+
+    def save_catalog_photo(self, data):
+        """Keeps a new general catalog photo for every product without a photo of its own (AS5)."""
+        from core.app import product_images
+        product_images.save_default_photo(data)
 
     def insight(self):
         """The Analisa page (rencana L1, Owner only): patterns of POs, sales and money computed by code
