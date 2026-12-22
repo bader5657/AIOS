@@ -611,3 +611,62 @@ class OrderWithoutNumberTests(RouterTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TechnicalQuestionTests(RouterTestCase):
+    """CT5: the Owner's questions about the server are answered from the health check's summary."""
+
+    SUMMARY = {"checked_at": "2026-12-17T09:00+07:00", "problems": {}, "disk": 41, "memory": 50,
+               "backup": {"at": "2026-12-17T02:17+07:00", "ok": True}, "uptime_days": 2, "reboot": False,
+               "updates": {"all": 0, "security": 0}, "advice": ["Tidak ada yang perlu dilakukan."]}
+
+    def local(self, result):
+        model = FakeModel(result)
+        model.answer_local = model.answer
+        return model
+
+    def test_the_question_is_recognised(self):
+        from core.app import tech_questions
+        for sentence in ("kenapa bot tadi lambat?", "backup semalam aman", "disk server penuh tidak",
+                         "web kok lemot"):
+            self.assertTrue(tech_questions.is_question(sentence), sentence)
+        for sentence in ("bot catat uang masuk", "kenapa penjualan turun?", "stok bahan berapa"):
+            self.assertFalse(tech_questions.is_question(sentence), sentence)
+
+    def test_the_owner_gets_an_answer_and_the_summary(self):
+        from unittest import mock
+        from core.app import tech_status
+        model = self.local({"saran": "Server sehat; backup semalam berhasil."})
+        router, _ = self.router(None, model=model)
+        with mock.patch.object(tech_status, "load", return_value=self.SUMMARY):
+            outcome, log = self.think(router, "backup semalam aman?")
+        text = outcome.replies[0].text
+        self.assertTrue(text.startswith("🛠️ Teknis"))
+        self.assertIn("backup semalam berhasil", text)
+        self.assertIn("Keadaan server", text)
+        self.assertIn("Disk: 41% terpakai", text)
+        self.assertIn("agent=cto", log)
+
+    def test_without_a_summary(self):
+        from unittest import mock
+        from core.app import tech_questions, tech_status
+        router, _ = self.router(None, model=self.local({"saran": "x"}))
+        with mock.patch.object(tech_status, "load", return_value=None):
+            outcome, _ = self.think(router, "kenapa bot tadi lambat?")
+        self.assertEqual(outcome.replies[0].text, tech_questions.NO_SUMMARY)
+
+    def test_when_the_ai_fails_the_summary_is_shown(self):
+        from unittest import mock
+        from core.app import tech_status
+        router, _ = self.router(None, model=self.local(RuntimeError("down")))
+        with mock.patch.object(tech_status, "load", return_value=self.SUMMARY):
+            outcome, _ = self.think(router, "kenapa bot tadi lambat?")
+        self.assertIn("Disk: 41% terpakai", outcome.replies[0].text)
+
+    def test_an_admin_is_not_answered_from_the_summary(self):
+        from unittest import mock
+        from core.app import tech_status
+        router, _ = self.router(answer("tidak_jelas"))
+        with mock.patch.object(tech_status, "load", return_value=self.SUMMARY) as loaded:
+            self.think(router, "kenapa bot tadi lambat?", actor=ADMIN_ACTOR)
+        loaded.assert_not_called()

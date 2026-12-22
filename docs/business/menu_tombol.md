@@ -20,7 +20,7 @@ pengaturan baru di `runtime.env`.
 > Menu **🧭 Arahan Owner** (M4, khusus Owner, bagian Akun): aturan Owner yang dibaca agent (`arahan_owner.md`).
 > Menu **🗺️ Peta AIOS** (Chief of Staff CS1, khusus Owner, bagian Akun): persen selesai AIOS menuju 90% (`peta_aios.md`).
 > Menu **📜 Aturan AIOS** (Decision Engine O10, khusus Owner, bagian Akun): aturan usulan AI dan hitungan hari ini (`aturan_aios.md`).
-> Menu **🛠️ Teknis** (CTO CT1, khusus Owner, bagian Akun, web saja): kesehatan server, hanya dilihat (`cto.md`).
+> Menu **🛠️ Teknis** (CTO CT1, khusus Owner, bagian Akun, web saja): kesehatan server, hanya dilihat (`cto.md`). Tanya teknis lewat 💬 Ketik, mis. "backup semalam aman?" (CT5).
 
 ## Cara membuka
 
