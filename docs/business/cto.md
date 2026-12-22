@@ -143,4 +143,4 @@ database, web, error, nyala ulang, …) bersama kata tanya atau keluhan.
 | CT2 | Laporan teknis mingguan | selesai 2026-12-21 |
 | CT3 | Cek sesudah pasang, satu perintah | selesai 2026-12-21 |
 | CT4 | Pembaruan keamanan server (laporan + kotak CT4-u) | selesai 2026-12-22 (PR #582; KODE OK, active; uji CT4-b lulus: baris Pembaruan server kuning; CT4-u dijalankan Owner: pembaruan terpasang, server dinyalakan ulang, R1–R3 lulus) |
-| CT5 | Tanya teknis lewat 💬 Ketik | dibuat 2026-12-22, menunggu dipasang (CT5-a, CT5-b) |
+| CT5 | Tanya teknis lewat 💬 Ketik | selesai 2026-12-22 (PR #585; KODE OK, active; uji CT5-b lulus: jawaban 🛠️ Teknis muncul di Ketik) |
