@@ -43,7 +43,8 @@ Kode: `core/app/order_plan.py`, `core/adapters/telegram/order_plan.py`, adapter 
 |---|---|---|
 | O9-a | Rencana pesanan: barang jadi, bahan, beli, produksi dan kirim; per pesanan; bila ada pesanan baru | terpasang 2026-12-22 (PR #562; KODE OK, active); uji Owner: `rencana` menjawab "Semua pesanan sudah dikirim" |
 | O9-b | Jumlah boleh di belakang nama (Owner menulis "Rencana inner ef batik 500" dan mendapat petunjuk cara tulis); nama produk boleh sebagian | terpasang 2026-12-22 (PR #563) |
-| O9-c | Jumlah dengan satuan: "20kd", "20 kodi", "16 ikat", "16 ikat isi 50" (uji Owner: "Rencana 20kd inner ef batik" terbaca sebagai produk "kd inner ef batik") | dibuat, menunggu dipasang |
+| O9-c | Jumlah dengan satuan: "20kd", "20 kodi", "16 ikat", "16 ikat isi 50" (uji Owner: "Rencana 20kd inner ef batik" terbaca sebagai produk "kd inner ef batik") | terpasang 2026-12-22 (PR #564); uji Owner lulus: "Rencana inner ef batik 10 kodi" → 200 pcs, langkah tampil |
+| O9-d | Pesanan baru di `rencana 500 <produk>` belum punya nomor: langkah kirim sekarang "catat dulu: catat pesanan, lalu nota P-… kirim" (sebelumnya contoh "nota P-12 kirim" yang membingungkan) | dibuat, menunggu dipasang |
 
 ## Pasang (Owner, di `aios-prod-01` sebagai `aiosadmin`)
 

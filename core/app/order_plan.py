@@ -79,6 +79,7 @@ class Plan:
     no_recipe: list = field(default_factory=list)
     unknown_material: list = field(default_factory=list)
     codes: list = field(default_factory=list)  # order numbers, for the send step
+    new_order: bool = False  # a "rencana 500 <produk>" order that is not recorded yet
 
 
 def plan(title, demand, products, recipes, materials, coming, usual, orders=()):
@@ -117,9 +118,14 @@ def plan(title, demand, products, recipes, materials, coming, usual, orders=()):
 
 
 def _send(result):
-    code = result.codes[0] if result.codes else "P-12"
+    if result.new_order:
+        # Owner test 2026-12-22: the new order has no number yet, so it is recorded first.
+        return ("bila pesanan baru itu jadi, catat dulu: ketik catat pesanan (atau 🧾 Penjualan → 🧾 Pesanan → "
+                "➕ Tambah), lalu ketik nota P-… kirim dengan nomor pesanan yang muncul")
+    if not result.codes:
+        return "ketik nota P-… kirim dengan nomor pesanannya"
     more = " (dan begitu juga pesanan lainnya)" if len(result.codes) > 1 else ""
-    return f"ketik nota {code} kirim{more}"
+    return f"ketik nota {result.codes[0]} kirim{more}"
 
 
 def text(result):
@@ -255,6 +261,7 @@ class OrderPlan:
         result = plan(title, dict(demand), products, recipes, materials, coming, tx.usual_suppliers(),
                       orders.values())
         result.codes = [code.split(" ", 1)[0] for code in orders.values()]
+        result.new_order = found[0] == "what_if"
         if found[0] == "order":
             result.orders = []
         return text(result)

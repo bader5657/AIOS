@@ -113,6 +113,7 @@ class PlanTests(unittest.TestCase):
         self.assertIn("Belum ada resep bahan", answer)
         self.assertIn("tidak ada di daftar produk", ask("rencana 10 Produk Lain"))
         self.assertIn("pesanan baru 400 pcs Produk Uji A", ask("Rencana 20kd produk uji a"))  # 20 kodi
+        self.assertIn("bila pesanan baru itu jadi, catat dulu: ketik catat pesanan", ask("Rencana 20kd produk uji a"))
         self.assertIn("pesanan baru 400 pcs (16 ikat) Produk Uji B", ask("rencana produk uji b 16 ikat"))  # isi 25
         self.assertIn("Jumlah belum terbaca: isi ikat Produk Uji A belum dicatat", ask("rencana 3 ikat produk uji a"))
         self.assertIn("pesanan baru 30 pcs Produk Uji C", ask("rencana uji c 30"))  # part of the name
