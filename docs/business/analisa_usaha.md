@@ -34,8 +34,8 @@ laporan laba yang sudah ada (10c), dan butuh pesanan penjualan.
 |---|---|---|
 | L1-a–d | Halaman 🔎 Analisa usaha + Excel, dihitung kode | terpasang 2026-12-22 (PR #577; Owner: muncul) |
 | L1-a–d tampilan | Tombol L1-a–d di atas, kartu menyamping, tabel bulan mendatar, ⏳ Belum terisi | selesai 2026-12-22 (PR #578; KODE OK, active; uji A2 lulus: Owner "Ya sesuai") |
-| L1-e | 📈 Saran bulanan tanggal 1 ikut membaca pola ini (PO 3 bulan, bahan terbanyak, perkiraan, perubahan harga, pelanggan mulai jarang); hanya AI lokal yang membacanya | dibuat 2026-12-22 (Owner: "Usulan saya setujui"), menunggu dipasang (A1, A3) |
-| L1-f | 📝 Draf PO bulan depan di tombol Perkiraan bulan depan: per pabrik, dari perkiraan (dibulatkan ke atas per 100 lembar) dengan ukuran, pabrik dan harga dari PO terakhir; tombol ✏️ hanya mengisi form di 💬 Ketik | dibuat 2026-12-22, menunggu dipasang (A1, A3) |
+| L1-e | 📈 Saran bulanan tanggal 1 ikut membaca pola ini (PO 3 bulan, bahan terbanyak, perkiraan, perubahan harga, pelanggan mulai jarang); hanya AI lokal yang membacanya | dibuat 2026-12-22 (Owner: "Usulan saya setujui"), terpasang 2026-12-22 (PR #580); terlihat pertama di Saran bulanan 1 Januari |
+| L1-f | 📝 Draf PO bulan depan di tombol Perkiraan bulan depan: per pabrik, dari perkiraan (dibulatkan ke atas per 100 lembar) dengan ukuran, pabrik dan harga dari PO terakhir; tombol ✏️ hanya mengisi form di 💬 Ketik | selesai 2026-12-22 (PR #580; KODE OK, active; uji A3 lulus: "form PO muncul di Ketik") |
 
 ## Bertindak dengan izin (L1-f)
 
