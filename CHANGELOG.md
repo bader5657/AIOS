@@ -8,7 +8,8 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
-- Link reader I5 (to be installed; `docs/business/baca_link.md`, no migration, flags `AIOS_LINK_ENABLED` and
+- Link reader I5 (installed; only the knowledge and the link are kept, without sources' names, promotion or
+  comments; `docs/business/baca_link.md`, no migration, flags `AIOS_LINK_ENABLED` and
   `AIOS_LINK_CLAUDE_ENABLED`): `baca <link>` reads a public web page or a YouTube video's text on the server,
   Claude summarizes it (the page's text only, never business data) with the local AI as fallback, and the Owner
   keeps it in 📚 Pengetahuan with ✅. Private, keyed, IP and internal links are refused; page text is data.
