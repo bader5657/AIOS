@@ -16,6 +16,7 @@ MAX_FILES = 20
 # kind, ...); while it is the newest bot message the page reloads itself until the result is there.
 WAIT_MARK = "tidak perlu kirim ulang"
 WAIT_SECONDS = 12 * 60
+VIDEO_WAIT_SECONDS = 45 * 60  # I6: a video is heard and summarized on the CPU; it may take half an hour
 UPLOAD_MARK = "📎 "
 FIRST_ANSWER_SECONDS = 60
 
@@ -57,7 +58,8 @@ class Page:
             # Just sent: the reader may not have answered yet.
             return now - newest["at"] < FIRST_ANSWER_SECONDS
         last = next((entry for entry in reversed(self.entries) if entry["who"] == "bot"), None)
-        return last is not None and WAIT_MARK in last["text"] and now - last["at"] < WAIT_SECONDS
+        limit = VIDEO_WAIT_SECONDS if last is not None and last["text"].startswith("🎬 Video diterima") else WAIT_SECONDS
+        return last is not None and WAIT_MARK in last["text"] and now - last["at"] < limit
 
     def entry(self, entry_id):
         return next((entry for entry in self.entries if entry["id"] == entry_id), None)
@@ -140,7 +142,7 @@ class WebFile:
 class WebMessage:
     """A message on the page: what the person typed, or the bot's message a button sits on."""
 
-    caption = photo = document = voice = audio = reply_to_message = None
+    caption = photo = document = voice = audio = video = reply_to_message = None
     forward_origin = sender_chat = via_bot = None
 
     def __init__(self, bot, user, text, message_id=0, photo=None, document=None):
@@ -201,6 +203,12 @@ def uploaded(page, user_id, file, caption, real_bot):
     with its caption."""
     bot, user = WebBot(page, user_id, real_bot), WebUser(user_id)
     mime = file.mime_type or ""
+    if mime.startswith("video/"):
+        # I6: a video file, for 🎬 Memahami video.
+        entry = page.add("aku", f"{UPLOAD_MARK}🎬 {file.file_name}")
+        message = WebMessage(bot, user, None, entry["mid"])
+        message.video = file
+        return WebUpdate(user, message=message), bot
     if mime.startswith("audio/"):
         # I3: a recording from 🎤 Rekam suara (or a sound file) is a voice message, heard as a typed line.
         entry = page.add("aku", f"{UPLOAD_MARK}🎤 Pesan suara")

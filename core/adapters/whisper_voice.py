@@ -13,8 +13,9 @@ RATE = 16000
 DEFAULT_DIR = "/opt/aios/data/models/whisper-small"
 
 
-def decode(data):
-    """Mono 16 kHz float32 samples of a sound file; VoiceError when it is not sound or too long."""
+def decode(data, max_seconds=MAX_SECONDS, too_long=TOO_LONG):
+    """Mono 16 kHz float32 samples of a sound file (or a video's sound, I6); VoiceError when it is not sound or
+    longer than max_seconds."""
     try:
         import av
         import numpy
@@ -30,8 +31,8 @@ def decode(data):
                 for piece in resampler.resample(frame):
                     samples = piece.to_ndarray().reshape(-1)
                     count += len(samples)
-                    if count > MAX_SECONDS * RATE:
-                        raise VoiceError(TOO_LONG)
+                    if count > max_seconds * RATE:
+                        raise VoiceError(too_long)
                     parts.append(samples)
             for piece in resampler.resample(None):
                 parts.append(piece.to_ndarray().reshape(-1))
@@ -71,4 +72,14 @@ class WhisperEngine:
             return ""
         segments, _ = model.transcribe(samples, language="id", beam_size=5, vad_filter=True,
                                        initial_prompt=HINT, condition_on_previous_text=False)
+        return " ".join(segment.text.strip() for segment in segments)
+
+    def video(self, data, max_seconds, too_long):
+        """The spoken words of a video (I6): any language Whisper hears, no business hint, a lighter search
+        (beam 1) so a long video takes minutes, not hours."""
+        model = self._loaded()
+        samples = decode(data, max_seconds, too_long)
+        if len(samples) < RATE:
+            return ""
+        segments, _ = model.transcribe(samples, beam_size=1, vad_filter=True, condition_on_previous_text=False)
         return " ".join(segment.text.strip() for segment in segments)

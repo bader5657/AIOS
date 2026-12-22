@@ -57,6 +57,7 @@ from core.adapters.telegram.campaigns import configured_campaigns, handle_campai
 from core.adapters.telegram.knowledge import configured_knowledge, handle_knowledge
 from core.adapters.telegram.link_reader import configured_link_reader, handle_link, handle_link_callback
 from core.adapters.telegram.sheet_import import handle_sheet_import
+from core.adapters.telegram.video_reader import configured_video_reader, handle_video
 from core.adapters.telegram.voice import configured_voice, handle_voice
 from core.adapters.telegram.order_plan import configured_order_plan, handle_order_plan
 from core.adapters.telegram.content import configured_content, handle_content, handle_content_callback
@@ -273,6 +274,9 @@ async def route_photo(update, context):
 
 async def answer_message(update, context):
     """True when the menu, the business chain or the Otak answered a message (chat and web)."""
+    # Memahami video (I6): a video's words are heard and summarized here, for 📚 Pengetahuan.
+    if await handle_video(update, getattr(context, "bot_data", {}).get("video_reader")):
+        return True
     # Perintah suara (I3): a voice message is heard on this server, then answered as the same sentence typed.
     if await handle_voice(update, getattr(context, "bot_data", {}).get("voice"),
                           lambda spoken: answer_message(spoken, context)):
@@ -521,6 +525,7 @@ def main():
     app.bot_data["campaigns"] = configured_campaigns()
     app.bot_data["knowledge"] = configured_knowledge()
     app.bot_data["link_reader"] = configured_link_reader()
+    app.bot_data["video_reader"] = configured_video_reader(app.bot_data["link_reader"])
     app.bot_data["voice"] = configured_voice()
     app.bot_data["order_plan"] = configured_order_plan()
     app.bot_data["material_usage"] = configured_material_usage()
@@ -626,6 +631,9 @@ def main():
     links = app.bot_data["link_reader"]
     print("Link reader: " + ("DISABLED" if links is None else f"enabled ({', '.join(links.writers) or 'no AI'})"),
           flush=True)
+    video = app.bot_data["video_reader"]
+    print("Video reader: " + ("DISABLED" if video is None else "enabled (AI lokal)" if video.installed()
+                              else "enabled, model NOT downloaded"), flush=True)
     print("Order plan: " + ("enabled" if app.bot_data["order_plan"] is not None else "DISABLED"), flush=True)
     voice = app.bot_data["voice"]
     print("Voice commands: " + ("DISABLED" if voice is None else "enabled (local AI)" if voice.installed()

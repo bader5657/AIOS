@@ -426,6 +426,11 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   awal (kalender). Dikirim sebagai `buat dompet …` yang sama. Hanya Owner;
   Admin melihat "Hanya Owner yang membuat dompet." Tanpa migrasi.
 
+## 🎬 Video lewat 📎 (I6, 2026-12-22)
+
+- Owner: 📎 kirim berkas video (sampai 150 MB, 30 menit): ringkasan pengetahuannya muncul nanti dengan ✅ / 🗑️;
+  halaman dimuat ulang sendiri sampai 45 menit (`baca_video.md`).
+
 ## 📜 Aturan AIOS (O10, 2026-12-22)
 
 - Owner: menu Akun → 📜 Aturan AIOS (`/aturan`): tiga tingkat aturan usulan AI dan hitungan hari ini; hanya
