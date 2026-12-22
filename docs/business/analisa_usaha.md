@@ -33,7 +33,7 @@ laporan laba yang sudah ada (10c), dan butuh pesanan penjualan.
 | Langkah | Isi | Status |
 |---|---|---|
 | L1-a–d | Halaman 🔎 Analisa usaha + Excel, dihitung kode | terpasang 2026-12-22 (PR #577; Owner: muncul) |
-| L1-a–d tampilan | Tombol L1-a–d di atas, kartu menyamping, tabel bulan mendatar, ⏳ Belum terisi | dibuat 2026-12-22, menunggu dipasang (A1 lagi) |
+| L1-a–d tampilan | Tombol L1-a–d di atas, kartu menyamping, tabel bulan mendatar, ⏳ Belum terisi | selesai 2026-12-22 (PR #578; KODE OK, active; uji A2 lulus: Owner "Ya sesuai") |
 | L1-e (usulan) | AI lokal merangkum analisa ini dalam 🔮 Saran bulanan tanggal 1 | usulan, setelah L1-a–d dipakai |
 
 ## Pasang
