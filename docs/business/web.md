@@ -426,6 +426,12 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   awal (kalender). Dikirim sebagai `buat dompet …` yang sama. Hanya Owner;
   Admin melihat "Hanya Owner yang membuat dompet." Tanpa migrasi.
 
+## 🔎 Analisa usaha (L1, 2026-12-22)
+
+- Owner: menu samping dan ☰ Menu → **🔎 Analisa usaha** (`/analisa`) dan 📥 Unduh Excel. Pola PO, pelanggan,
+  perkiraan bulan depan, harga bahan dan uang usaha; dihitung kode, bagian tanpa data kosong (`analisa_usaha.md`).
+  Admin dan Karyawan tidak melihatnya.
+
 ## 🎬 Video lewat 📎 (I6, 2026-12-22)
 
 - Owner: 📎 kirim berkas video (sampai 150 MB, 30 menit): ringkasan pengetahuannya muncul nanti dengan ✅ / 🗑️;

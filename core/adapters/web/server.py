@@ -98,6 +98,7 @@ STATUS_HEADINGS = (("berjalan", "🔨 Sedang dikerjakan"), ("berikutnya", "➡�
                    ("belum", "📝 Belum dimulai"), ("selesai", "✅ Selesai"),
                    ("nanti", "🕓 Nanti: bila dibutuhkan atau setelah v1 100% (tidak dihitung)"))
 CHARTS = "/grafik"  # Rencana W7: laporan bergrafik.
+INSIGHT = "/analisa"  # Rencana L1: Analisa usaha, patterns computed by code from saved data (Owner only).
 BALANCE = "/neraca"  # Rencana K2: harta, utang, modal hari ini (Owner only).
 HISTORY = "/riwayat"  # Owner 2026-12-19: catatan 30 hari terakhir.
 MENU = "/menu"  # Rencana W9: the whole menu on one page, for phones.
@@ -474,6 +475,12 @@ class WebServer:
                 return Response(200, self._menu_page(session))
             if path == CHARTS + "/excel":
                 return await self._charts_excel(session)
+            if path in (INSIGHT, INSIGHT + "/excel"):
+                if self.data is None or session.role != "owner":
+                    return self._missing()
+                if path == INSIGHT:
+                    return Response(200, await self._insight_page(session))
+                return await self._insight_excel()
             if path in (BALANCE, BALANCE + "/excel"):
                 if self.data is None or session.role != "owner":
                     return self._missing()
@@ -704,6 +711,7 @@ class WebServer:
                 links.append(f'<a href="{HISTORY}" class="{on(HISTORY)}">🕘 Riwayat</a>')
             if session.role == "owner":
                 links.append(f'<a href="{BALANCE}" class="{on(BALANCE)}">⚖️ Neraca</a>')
+                links.append(f'<a href="{INSIGHT}" class="{on(INSIGHT)}">🔎 Analisa usaha</a>')
         for section, (label, _, keys) in self._sections(session):
             links.append(f'<div class="grp">{_e(label)}</div>')
             links += [f'<a href="/m/{key}" class="{on(key)}">{_e(OBJECTS[key][0])}</a>' for key in keys]
@@ -743,7 +751,8 @@ class WebServer:
         if self.data is not None:
             content += '<h2>Laporan</h2><div class="kartu">' + f'<a href="{CHARTS}">📊 Grafik</a>' + (
                 f'<a href="{HISTORY}">🕘 Riwayat</a>' if session.role != "karyawan" else "") + (
-                f'<a href="{BALANCE}">⚖️ Neraca</a>' if session.role == "owner" else "") + "</div>"
+                f'<a href="{BALANCE}">⚖️ Neraca</a><a href="{INSIGHT}">🔎 Analisa usaha</a>'
+                if session.role == "owner" else "") + "</div>"
         for _, (label, _, keys) in self._sections(session):
             content += f"<h2>{_e(label)}</h2>" + '<div class="kartu">' + "".join(
                 f'<a href="/m/{key}">{_e(OBJECTS[key][0])}</a>' for key in keys) + "</div>"
@@ -906,6 +915,45 @@ class WebServer:
         except Exception:
             content += f'<p class="cat">{FAILURE}</p>'
         return self._layout(session, "Riwayat", content, HISTORY)
+
+    async def _insight_page(self, session):
+        content = ('<h1>🔎 Analisa usaha</h1><p class="cat">Pola dari data yang sudah tersimpan (PO ke pabrik, pesanan, '
+                   'catatan uang dan mutasi bank), dihitung kode AIOS di server ini; tidak ada data yang dikirim keluar. '
+                   'Bagian tanpa data dibiarkan kosong.</p><div class="aksi"><a class="tombol" '
+                   f'href="{INSIGHT}/excel">📥 Unduh Excel</a></div>')
+        try:
+            parts = await asyncio.to_thread(self.data.insight)
+        except Exception:
+            return self._layout(session, "Analisa usaha", content + f'<p class="cat">{FAILURE}</p>', INSIGHT)
+        heads = {"L1-a": "Pola", "L1-b": "Pelanggan dan pabrik", "L1-c": "Perkiraan bulan depan",
+                 "L1-d": "Harga dan uang"}
+        shown = None
+        for part in parts:
+            if part.code != shown:
+                shown = part.code
+                content += f"<h2>{_e(part.code)} · {_e(heads.get(part.code, ''))}</h2>"
+            content += f"<h3>{_e(part.title)}</h3>"
+            if not part.rows:
+                content += f'<p class="cat">{_e(part.empty or "Belum ada data.")}</p>'
+                continue
+            css = lambda number: ' class="n"' if number in part.numeric else ""
+            content += ('<div class="kotak"><table><thead><tr>' + "".join(
+                f"<th{css(number)}>{_e(column)}</th>" for number, column in enumerate(part.columns))
+                + "</tr></thead><tbody>" + "".join(
+                "<tr>" + "".join(f"<td{css(number)}>{_e(cell)}</td>" for number, cell in enumerate(row)) + "</tr>"
+                for row in part.rows) + "</tbody></table></div>")
+            if part.note:
+                content += f'<p class="cat">{_e(part.note)}</p>'
+        return self._layout(session, "Analisa usaha", content, INSIGHT)
+
+    async def _insight_excel(self):
+        try:
+            parts = await asyncio.to_thread(self.data.insight)
+        except Exception:
+            return Response(500, _document(TITLE, f'<div class="tengah">{FAILURE} <a href="{INSIGHT}">Kembali</a>'
+                                                  "</div>"))
+        return _excel_file("aios-analisa", [(f"{part.code} {number}", part.columns, part.sheet)
+                                            for number, part in enumerate(parts, 1) if part.sheet])
 
     async def _balance_page(self, session):
         content = "<h1>⚖️ Neraca</h1>"
