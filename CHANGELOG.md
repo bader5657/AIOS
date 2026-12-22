@@ -8,7 +8,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
-- Business analysis L1-e and L1-f (to be installed; `docs/business/analisa_usaha.md`, no migration, no flag): the
+- Business analysis L1-e and L1-f (installed, Owner test passed; `docs/business/analisa_usaha.md`, no migration, no flag): the
   monthly advice also reads the patterns (local AI only); next month's draft PO per factory from the estimate, which
   only fills the chat box: a PO is saved when the Owner presses Simpan on the usual preview.
 - Business analysis L1 (installed, Owner test passed; L1-a to L1-d buttons on top, cards side by side, month tables across, empty parts in one card; `docs/business/analisa_usaha.md`, no migration, no flag): an Owner-only web
