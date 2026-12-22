@@ -314,8 +314,8 @@ class WebData:
         with self._transactions() as tx:
             if not tx.images_ready():
                 return []
-            rows = [(row[0], row[1], row[2], row[3], tx.latest_product_photo(row[0])) for row in tx.products()
-                    if not product_images.is_sheet(row[1])]
+            rows = [(row[0], row[1], row[2], row[3], product_images.own_photo(tx.latest_product_photo(row[0])))
+                    for row in tx.products() if not product_images.is_sheet(row[1])]
         store = product_images.FileStore()
         general = product_images.default_photo()
         found = []

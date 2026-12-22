@@ -483,6 +483,7 @@ class CatalogDataTests(unittest.TestCase):
                 photos = WebData(transactions).catalog(True)
                 self.assertFalse(WebData(transactions).has_catalog_photo())
                 WebData(transactions).save_catalog_photo(b"umum")
+                used = product_images.default_photo()
                 self.assertTrue(WebData(transactions).has_catalog_photo())
                 after = WebData(transactions).catalog(True)
         self.assertEqual(plain[0], {"product_id": "p-1", "name": "Produk Uji A", "size": "P 29 x L 15,5 x T 9,5 cm",
@@ -492,6 +493,7 @@ class CatalogDataTests(unittest.TestCase):
         self.assertEqual(photos[0]["photo"], b"foto")
         # Owner 2026-12-22: the general photo for every product without its own.
         self.assertEqual([(item["photo"], item["own"]) for item in after], [(b"foto", True), (b"umum", False)])
+        self.assertTrue(used.startswith(str(general)))
 
 if __name__ == "__main__":
     unittest.main()

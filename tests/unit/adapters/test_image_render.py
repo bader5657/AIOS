@@ -143,6 +143,10 @@ class CatalogRenderTests(unittest.TestCase):
                          [("persegi", (1080, 1080)), ("tegak", (1080, 1920))])
         with self.assertRaises(ValueError):
             image_render.catalog_web(b"bukan foto", "x", "", "")
+        huge = BytesIO()
+        Image.new("L", (8000, 6000)).save(huge, "PNG")  # 48 megapixels: over the limit, refused before loading
+        with self.assertRaises(ValueError):
+            image_render.open_cutout(huge.getvalue())
 
     def test_front_view_skips_the_lid_that_sticks_out(self):
         # A box photographed straight from the front: the lid is wider than the body.

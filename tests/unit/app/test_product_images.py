@@ -282,6 +282,15 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(images.handle(OWNER, "katalog Kotak Uji B keterangan: Kokoh")[0].text,
                              product_images.NO_PHOTO)
 
+    def test_the_general_photo_never_becomes_a_products_own(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as root:
+            general = Path(root) / "katalog-umum" / "a.jpg"
+            self.assertIsNone(product_images.own_photo(str(general), Path(root) / "katalog-umum"))
+            self.assertEqual(product_images.own_photo(f"{root}/b.jpg", Path(root) / "katalog-umum"), f"{root}/b.jpg")
+            self.assertIsNone(product_images.own_photo(None))
+
     def test_the_general_photo_files(self):
         import tempfile
         with tempfile.TemporaryDirectory() as root:

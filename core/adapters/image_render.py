@@ -503,7 +503,10 @@ def open_cutout(data):
     whole (when the background remover is not installed). ValueError for a bad file."""
     try:
         Image.MAX_IMAGE_PIXELS = MAX_PIXELS
-        picture = ImageOps.exif_transpose(Image.open(BytesIO(data)))
+        picture = Image.open(BytesIO(data))
+        if picture.width * picture.height > MAX_PIXELS:  # refused before its pixels are read
+            raise ValueError("too large")
+        picture = ImageOps.exif_transpose(picture)
         picture.load()
     except (OSError, Image.DecompressionBombError) as error:
         raise ValueError("not a picture") from error

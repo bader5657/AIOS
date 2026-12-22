@@ -182,6 +182,19 @@ def default_photo(folder=None):
     return str(max(found, key=lambda path: (path.stat().st_mtime, path.name))) if found else None
 
 
+def own_photo(path, folder=None):
+    """path, unless it is a general catalog photo (kept as the source of a picture made with it): None then, so
+    a product never takes the general photo as its own and a new general photo reaches it."""
+    if not path:
+        return None
+    try:
+        if Path(path).resolve().parent == Path(folder or DEFAULT_FOLDER).resolve():
+            return None
+    except (OSError, ValueError):
+        return path
+    return path
+
+
 def save_default_photo(data, store=None, folder=None):
     """Keeps a new general catalog photo (the earlier ones stay, never overwritten); its path."""
     suffix = ".png" if data.startswith(b"\x89PNG") else ".jpg"
@@ -256,7 +269,7 @@ class ImageMaker:
                 close = get_close_matches(_key(name).casefold(), list(by_name), n=3, cutoff=0.6)
                 hint = (" Maksudnya: " + ", ".join(by_name[item][1] for item in close) + "?") if close else ""
                 return [Reply(actor.chat_id, f"Produk \"{name}\" tidak ada di daftar produk.{hint}")]
-            original = None if photo is not None else tx.latest_product_photo(product[0])
+            original = None if photo is not None else own_photo(tx.latest_product_photo(product[0]))
         for_catalog = kind[0] in ("propose", "catalog") or (kind[0] == "make" and kind[2] == "katalog")
         if for_catalog and is_sheet(product[1]):
             return [Reply(actor.chat_id, SHEET_SKIPPED)]
@@ -364,7 +377,7 @@ class ImageMaker:
             if proposal is None:
                 return [Reply(actor.chat_id, CATALOG_GONE)]
             product = next((row for row in tx.products() if str(row[0]) == str(proposal[0])), None)
-            original = tx.latest_product_photo(product[0]) if product is not None else None
+            original = own_photo(tx.latest_product_photo(product[0])) if product is not None else None
         if product is None:
             return [Reply(actor.chat_id, "Produk ini sudah tidak ada di daftar produk.")]
         original = original or default_photo()
