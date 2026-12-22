@@ -36,7 +36,7 @@ pengaturan baru di `runtime.env`.
 | 🏷️ Produk | Daftar dan tambah produk `produk`, Baca produk dari foto atau Excel/CSV (penjelasan saja; DK3), HPP `hpp` |
 | 🛒 Pembelian | Catat barang masuk `catat barang masuk`, Catat PO `catat po`, Sisa PO `sisa po`, Laporan pembelian `laporan pembelian`, Harga bahan `harga`, Daftar supplier `supplier` |
 | 💰 Keuangan | Saldo dompet `dompet`, Cara pakai keuangan `keuangan` |
-| ⚙️ Lainnya | 📚 Pengetahuan `pengetahuan` (Owner; tanya `tanya: …`, simpan berkas `simpan pengetahuan`, DK2), Ekspor Excel `ekspor`, Status bot `status`, Ingatan ejaan dan nama `ingatan` (memori pilihan, M2) |
+| ⚙️ Lainnya | 📚 Pengetahuan `pengetahuan` (Owner; tanya `tanya: …`, simpan berkas `simpan pengetahuan`, DK2; link web/YouTube `baca <link>` lalu ✅, I5), Ekspor Excel `ekspor`, Status bot `status`, Ingatan ejaan dan nama `ingatan` (memori pilihan, M2) |
 
 Perintah suara (I3, `perintah_suara.md`): di web, tombol **🎤 Rekam suara** ada di bawah kotak ketik setiap
 halaman, bukan di menu. Kalimat yang terdengar berjalan persis seperti diketik.
