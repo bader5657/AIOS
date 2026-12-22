@@ -115,5 +115,5 @@ tampil (hijau atau kuning). Jawab ya/tidak.
 | CT1 | Halaman 🛠️ Teknis di web (baca-saja) | selesai 2026-12-21 |
 | CT2 | Laporan teknis mingguan | selesai 2026-12-21 |
 | CT3 | Cek sesudah pasang, satu perintah | selesai 2026-12-21 |
-| CT4 | Pembaruan keamanan server (laporan + kotak CT4-u) | dibuat 2026-12-22, menunggu dipasang (CT4-a, CT4-b) |
+| CT4 | Pembaruan keamanan server (laporan + kotak CT4-u) | selesai 2026-12-22 (PR #582; KODE OK, active; uji CT4-b lulus: baris Pembaruan server kuning, ada pembaruan keamanan) |
 | CT5 | Tanya teknis lewat 💬 Ketik | usulan |
