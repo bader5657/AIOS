@@ -34,7 +34,19 @@ laporan laba yang sudah ada (10c), dan butuh pesanan penjualan.
 |---|---|---|
 | L1-a–d | Halaman 🔎 Analisa usaha + Excel, dihitung kode | terpasang 2026-12-22 (PR #577; Owner: muncul) |
 | L1-a–d tampilan | Tombol L1-a–d di atas, kartu menyamping, tabel bulan mendatar, ⏳ Belum terisi | selesai 2026-12-22 (PR #578; KODE OK, active; uji A2 lulus: Owner "Ya sesuai") |
-| L1-e (usulan) | AI lokal merangkum analisa ini dalam 🔮 Saran bulanan tanggal 1 | usulan, setelah L1-a–d dipakai |
+| L1-e | 📈 Saran bulanan tanggal 1 ikut membaca pola ini (PO 3 bulan, bahan terbanyak, perkiraan, perubahan harga, pelanggan mulai jarang); hanya AI lokal yang membacanya | dibuat 2026-12-22 (Owner: "Usulan saya setujui"), menunggu dipasang (A1, A3) |
+| L1-f | 📝 Draf PO bulan depan di tombol Perkiraan bulan depan: per pabrik, dari perkiraan (dibulatkan ke atas per 100 lembar) dengan ukuran, pabrik dan harga dari PO terakhir; tombol ✏️ hanya mengisi form di 💬 Ketik | dibuat 2026-12-22, menunggu dipasang (A1, A3) |
+
+## Bertindak dengan izin (L1-f)
+
+AIOS **menyiapkan**, Owner **memutuskan**. Draf PO tidak pernah tersimpan sendiri:
+
+1. Tombol **✏️ Isi form PO … ke 💬 Ketik** hanya menaruh form PO di kotak ketik.
+2. Owner memeriksa dan mengubah jumlah atau harga bila perlu, lalu **Kirim**.
+3. Bot menampilkan pratinjau PO seperti biasa (dengan peringatan bila ada); PO baru tersimpan bila Owner menekan
+   **Simpan**. Tekan Batal atau abaikan bila tidak jadi.
+
+Ini sesuai 📜 Aturan AIOS: perubahan data menunggu Owner.
 
 ## Pasang
 
@@ -45,6 +57,10 @@ cd /opt/aios-src && git fetch origin main && git merge --ff-only origin/main && 
 ```
 
 Hasil: `KODE OK` dan `active`.
+
+**A3** (uji L1-e dan L1-f): buka 🔎 Analisa usaha → **Perkiraan bulan depan**. Kartu 📝 Draf PO bulan depan tampil;
+tekan ✏️ Isi form PO, form muncul di 💬 Ketik (belum dikirim). Jangan kirim bila tidak perlu PO. L1-e terlihat di
+📈 Saran bulanan tanggal 1 Januari (bagian "Pola usaha").
 
 **A2** (uji): buka web → **🔎 Analisa usaha**. Tabel PO per bulan dan bahan terisi; bagian penjualan dan
 pelanggan kosong dengan alasannya. Jawab ya/tidak saja, tanpa tangkapan layar berisi angka.

@@ -309,5 +309,91 @@ def build(tx, today):
             totals.append((start, tx.finance_usaha_totals(start, month_start(start, -1))))
     return [po_by_month(lines, today), top_materials(lines, today), sales_by_month(sales, today),
             customers(sales, today), factories(lines, today),
-            forecast_materials(lines, today), forecast_products(sales, today),
+            forecast_materials(lines, today), po_drafts(lines, today), forecast_products(sales, today),
             material_prices(lines), money_by_month(totals), spending(totals)]
+
+
+# L1-f Draf PO bulan depan (Owner 2026-12-22: "Usulan saya setujui"). AIOS only prepares the form text; it is put
+# in the chat box, the Owner may change it and sends it, and the PO is saved only when the Owner presses Simpan
+# on the usual preview (Aturan AIOS: a change waits for the Owner).
+
+DRAFT_ROUND = 100  # Sheets are rounded up to hundreds.
+
+
+def _sheets(value):
+    return max(DRAFT_ROUND, -(-int(round(value)) // DRAFT_ROUND) * DRAFT_ROUND)
+
+
+def po_drafts(lines, today):
+    """A Part listing next month's estimate per factory, with .drafts [(factory, PO form text)]. The size,
+    grammage, factory and price of each material come from its newest PO."""
+    part = forecast_materials(lines, today)
+    columns = ("Pabrik", "Barang", "Lembar", "Harga terakhir")
+    draft = Part("L1-c", "📝 Draf PO bulan depan", columns, [], numeric=(2, 3),
+                 empty=part.empty or "Belum ada perkiraan.", sheet=[])
+    draft.drafts = []
+    if not part.rows:
+        return draft
+    newest = {}
+    for line in sorted(lines, key=lambda line: line["day"]):
+        if all(line.get(field) for field in ("category", "width", "length", "grammage")):
+            newest[_key(line["material_name"])] = line
+    factories, names = {}, {}
+    for name, average, _ in part.sheet:
+        line = newest.get(_key(name))
+        if line is None:
+            continue
+        key = _key(line["supplier_name"])
+        names.setdefault(key, " ".join(line["supplier_name"].split()))
+        factories.setdefault(key, []).append((line, _sheets(average)))
+    for key, items in factories.items():
+        rows = []
+        for line, sheets in items:
+            item = f"{line['category']} {line['width']}x{line['length']} {line['grammage']}"
+            price = line.get("unit_price")
+            rows.append(f"{item}; {number(sheets)}" + (f"; {number(price)}" if price else ""))
+            draft.rows.append((names[key], item, number(sheets), rupiah(price) if price else "-"))
+            draft.sheet.append((names[key], item, sheets, price))
+        draft.drafts.append((names[key], "PO pembelian:\nSupplier: " + names[key]
+                             + "\nTanggal:\nNo. PO:\nDP diminta:\nBarang:\n" + "\n".join(rows)))
+    if not draft.drafts:
+        draft.empty = "PO terakhir bahan yang diperkirakan belum punya ukuran dan gramatur, jadi draf belum bisa dibuat."
+        return draft
+    draft.note = ("Jumlah = perkiraan dibulatkan ke atas per 100 lembar; ukuran, pabrik dan harga dari PO terakhir. "
+                  "Tombol ✏️ hanya mengisi form di 💬 Ketik: ubah bila perlu, kirim, lalu PO baru tersimpan bila "
+                  "Owner menekan Simpan.")
+    return draft
+
+
+# L1-e: the Saran bulanan (1st of the month) also reads these patterns; only the local AI sees them.
+
+def facts(tx, today):
+    """Short lines of the patterns for the monthly advice; [] when there is nothing to tell."""
+    lines = live_orders(tx.export_orders(None, None, PO_FETCH)) if tx.orders_ready() else []
+    sales = tx.sales_report_lines(date(2000, 1, 1), today + timedelta(days=1)) if tx.sales_ready() else []
+    found = []
+    months = po_by_month(lines, today)
+    if months.rows:
+        last = [row for row in months.sheet if row[0] != month_label(today)][-3:]
+        found.append("- PO ke pabrik 3 bulan terakhir: " + ", ".join(f"{label} {number(sheets)} lembar"
+                                                                       for label, _, sheets, _ in last))
+        if months.note:
+            found.append("- " + months.note.split(" Nilai")[0])
+    top = top_materials(lines, today)
+    if top.sheet:
+        found.append("- Bahan terbanyak 12 bulan: " + "; ".join(
+            f"{name} {number(total)} lembar (teramai {busiest})" for name, total, busiest, _ in top.sheet[:3]))
+    guess = forecast_materials(lines, today)
+    if guess.sheet:
+        found.append("- Perkiraan PO bulan depan (rata-rata 3 bulan): " + "; ".join(
+            f"{name} sekitar {number(average)} lembar" for name, average, _ in guess.sheet[:3]))
+    prices = material_prices(lines)
+    if prices.sheet:
+        found.append("- Perubahan harga bahan: " + "; ".join(
+            f"{name} {f'{change:+.1f}'.replace('.', ',')}% ({rupiah(first)} → {rupiah(last)})"
+            for name, first, _, last, _, change in prices.sheet[:3]))
+    people = customers(sales, today)
+    quiet = [row[0] for row in people.sheet if str(row[4]).startswith("⚠️")]
+    if quiet:
+        found.append(f"- Pelanggan mulai jarang pesan: {len(quiet)} (lihat 🔎 Analisa usaha)")
+    return ["Pola usaha (🔎 Analisa usaha, dihitung program):"] + found if found else []

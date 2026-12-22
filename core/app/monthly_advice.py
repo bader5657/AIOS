@@ -14,7 +14,7 @@ the report of last month now, when it is not there yet).
 from datetime import datetime, time, timedelta, timezone
 import threading
 
-from core.app import finance_advice
+from core.app import finance_advice, insight
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import _access, operator_reference
 from core.app.specialist_router import advice_instructions, hide_private
@@ -41,8 +41,8 @@ SCHEMA = {"type": "object", "properties": {"saran": {"type": "array", "items": {
           "required": ["saran"]}
 INSTRUCTIONS = (
     "Kamu penasihat keuangan untuk pemilik usaha kecil (pabrik dan toko kardus) di Indonesia. Di bawah ini DATA "
-    "keuangan usaha ini sampai bulan {month} yang baru selesai, dihitung oleh program dari catatan. Tulis 3 "
-    "sampai 5 saran untuk bulan depan, masing-masing 1 atau 2 kalimat, bahasa Indonesia sederhana, praktis, dan "
+    "keuangan dan pola pembelian usaha ini sampai bulan {month} yang baru selesai, dihitung oleh program dari "
+    "catatan. Tulis 3 sampai 5 saran untuk bulan depan, masing-masing 1 atau 2 kalimat, bahasa Indonesia sederhana, praktis, dan "
     "jujur bila ada risiko (mis. laba turun, biaya naik, saldo tidak cukup untuk angsuran, piutang lewat jatuh "
     "tempo, catatan belum dikategorikan). Ini hanya SARAN: jangan menulis seolah keputusan sudah diambil dan "
     "jangan menjanjikan hasil. Pakai hanya DATA di bawah; jangan mengarang angka, nama, atau data lain. Hanya "
@@ -115,6 +115,12 @@ class MonthlyAdvice:
         """(text, with_ai) of the report of `month`; (None, False) to try again later."""
         with self._transactions() as tx:
             facts = finance_advice.facts(tx, self._now().date(), month)
+            if facts:
+                # L1-e (Owner 2026-12-22): the patterns of 🔎 Analisa usaha, for the local AI only.
+                try:
+                    facts = facts + insight.facts(tx, self._now().date())
+                except Exception:
+                    pass  # the advice keeps the money facts
         name = finance_advice.month_name(month)
         advice = self._advice(name, facts)
         tries = self._tries.get(month, 0) + 1

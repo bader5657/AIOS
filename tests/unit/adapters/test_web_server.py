@@ -557,7 +557,7 @@ class WebTablesTests(Base, unittest.TestCase):
                  [("Mar 2026", "2", "1.500", "Rp300.000")], numeric=(1, 2, 3),
                  sheet=[("Mar 2026", 2, 1500, 300000)]),
             Part("L1-b", "👥 Pelanggan", ("Pelanggan",), [], empty="Belum ada pesanan penjualan di AIOS.")]
-        sid, _ = self.sign_in(OWNER)
+        sid, csrf = self.sign_in(OWNER)
         self.assertIn('href="/analisa"', self.page(sid, "/"))
         self.assertIn('href="/analisa"', self.page(sid, "/menu"))
         body = self.page(sid, "/analisa")
@@ -574,6 +574,15 @@ class WebTablesTests(Base, unittest.TestCase):
         found = self.call("GET", "/analisa/excel", cookie=sid)
         sheet = zipfile.ZipFile(io.BytesIO(found.body)).read("xl/worksheets/sheet1.xml").decode()
         self.assertIn("<v>300000</v>", sheet)
+        # L1-f: a draft PO only fills the 💬 Ketik box.
+        draft = Part("L1-c", "📝 Draf PO bulan depan", ("Pabrik",), [("Pabrik Uji",)])
+        draft.drafts = [("Pabrik Uji", "PO pembelian:\nSupplier: Pabrik Uji\nBarang:\nEF 1175x525 K125/M125; 700")]
+        self.server.data.insight = lambda: [draft]
+        self.assertIn("Isi form PO Pabrik Uji", self.page(sid, "/analisa?l=c"))
+        found = self.call("POST", "/analisa/draf", cookie=sid,
+                          form={"c": csrf, "teks": quote(draft.drafts[0][1])})
+        self.assertIn(found.status, (302, 303))
+        self.assertIn("Supplier: Pabrik Uji", self.page(sid, "/m/chat"))
         for role in (ADMIN, WORKER):
             other, _ = self.sign_in(role)
             self.assertNotIn('href="/analisa"', self.page(other, "/"))
