@@ -126,6 +126,11 @@ button:hover{background:#d3dbe6}button.utama{background:#1f4f8a;color:#fff}butto
 .kerja{background:#fff;border-radius:12px;padding:12px 12px 12px 34px;box-shadow:0 1px 2px rgba(0,0,0,.08);margin:0 0 16px}
 .kerja li{margin:6px 0}.kerja a{color:#1c2430}
 .kartu{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.analisa{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;align-items:start;grid-auto-flow:dense}
+.analisa .bagian{background:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.08);min-width:0}
+.analisa h3{margin:2px 0 8px;font-size:15px}.analisa .bagian>.cat{margin:4px 0}
+.analisa .kotak{max-height:300px;overflow:auto}
+.analisa .lebar{grid-column:1/-1}.analisa .lebar td,.analisa .lebar th{white-space:nowrap}
 .kartu a{background:#fff;border-radius:12px;padding:14px;box-shadow:0 1px 2px rgba(0,0,0,.08);color:#1c2430}
 .kartu b{display:block;font-size:22px;margin-top:4px}.kartu .cat{display:block}.kotak{background:#fff;border-radius:12px;padding:12px;
 box-shadow:0 1px 2px rgba(0,0,0,.08);overflow-x:auto}table{border-collapse:collapse;width:100%}
@@ -161,7 +166,7 @@ box-shadow:0 1px 3px rgba(0,0,0,.1)}.tengah button{background:#1f4f8a;color:#fff
 justify-content:space-around;padding:4px 2px calc(4px + env(safe-area-inset-bottom))}.bawah a{color:#d9e2ef;
 font-size:12px;text-align:center;padding:4px 6px;border-radius:8px;flex:1;line-height:1.25}.bawah a b{display:block;
 font-size:20px;font-weight:400}.bawah a.on{background:#25406a;color:#fff;text-decoration:none}.menu-hp .kartu a{display:block}
-@media (max-width:860px){.app{display:block}.side{display:none}.mob{display:block;background:#172a45;color:#fff;
+@media (max-width:860px){.analisa{grid-template-columns:minmax(0,1fr)}.app{display:block}.side{display:none}.mob{display:block;background:#172a45;color:#fff;
 padding:10px 14px}.mob summary{cursor:pointer;font-weight:700}.mob a{color:#d9e2ef;display:block;padding:5px 0}
 .isi{padding:14px 12px 90px}.kartu{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kartu a{padding:10px 12px}
 .kartu b{font-size:18px;overflow-wrap:anywhere}.cari{flex-wrap:wrap;align-items:center}.cari input{flex:1 1 100%;
@@ -927,23 +932,43 @@ class WebServer:
             return self._layout(session, "Analisa usaha", content + f'<p class="cat">{FAILURE}</p>', INSIGHT)
         heads = {"L1-a": "Pola", "L1-b": "Pelanggan dan pabrik", "L1-c": "Perkiraan bulan depan",
                  "L1-d": "Harga dan uang"}
-        shown = None
+        content += '<div class="analisa">'  # Owner 2026-12-22: side by side, not one long column.
+        waiting = [part for part in parts if not part.rows]
         for part in parts:
-            if part.code != shown:
-                shown = part.code
-                content += f"<h2>{_e(part.code)} · {_e(heads.get(part.code, ''))}</h2>"
-            content += f"<h3>{_e(part.title)}</h3>"
             if not part.rows:
-                content += f'<p class="cat">{_e(part.empty or "Belum ada data.")}</p>'
                 continue
-            css = lambda number: ' class="n"' if number in part.numeric else ""
-            content += ('<div class="kotak"><table><thead><tr>' + "".join(
-                f"<th{css(number)}>{_e(column)}</th>" for number, column in enumerate(part.columns))
-                + "</tr></thead><tbody>" + "".join(
-                "<tr>" + "".join(f"<td{css(number)}>{_e(cell)}</td>" for number, cell in enumerate(row)) + "</tr>"
-                for row in part.rows) + "</tbody></table></div>")
+            content += (f'<section class="bagian"><p class="cat">{_e(part.code)} · {_e(heads.get(part.code, ""))}'
+                        f"</p><h3>{_e(part.title)}</h3>")
+            if part.columns[0] == "Bulan":
+                # A month table lies sideways, across the whole width: months are columns.
+                content = content[:content.rindex('<section class="bagian">')] + '<section class="bagian lebar">' + \
+                    content[content.rindex('<section class="bagian">') + len('<section class="bagian">'):]
+                content += ('<div class="kotak"><table><thead><tr><th>Bulan</th>' + "".join(
+                    f'<th class="n">{_e(row[0])}</th>' for row in part.rows) + "</tr></thead><tbody>" + "".join(
+                    f"<tr><td>{_e(column)}</td>" + "".join(f'<td class="n">{_e(row[number])}</td>'
+                                                          for row in part.rows) + "</tr>"
+                    for number, column in enumerate(part.columns) if number) + "</tbody></table></div>")
+            else:
+                css = lambda number: ' class="n"' if number in part.numeric else ""
+                content += ('<div class="kotak"><table><thead><tr>' + "".join(
+                    f"<th{css(number)}>{_e(column)}</th>" for number, column in enumerate(part.columns))
+                    + "</tr></thead><tbody>" + "".join(
+                    "<tr>" + "".join(f"<td{css(number)}>{_e(cell)}</td>" for number, cell in enumerate(row))
+                    + "</tr>" for row in part.rows) + "</tbody></table></div>")
             if part.note:
                 content += f'<p class="cat">{_e(part.note)}</p>'
+            content += "</section>"
+        if waiting:
+            # Parts without data share one small card: what each waits for.
+            reasons = []
+            for part in waiting:
+                reason = part.empty or "Belum ada data."
+                if reason not in reasons:
+                    reasons.append(reason)
+            content += ('<section class="bagian"><p class="cat">Menunggu data</p><h3>⏳ Belum terisi</h3><ul>'
+                        + "".join(f"<li>{_e(part.code)} · {_e(part.title)}</li>" for part in waiting) + "</ul>"
+                        + "".join(f'<p class="cat">{_e(reason)}</p>' for reason in reasons) + "</section>")
+        content += "</div>"
         return self._layout(session, "Analisa usaha", content, INSIGHT)
 
     async def _insight_excel(self):

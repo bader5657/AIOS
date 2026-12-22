@@ -10,6 +10,9 @@ dan keuangan dari mutasi bank (e-Statement yang sudah diimpor).
 - Semua angka **dihitung kode AIOS** dari data yang sudah tersimpan. Tidak ada AI yang menebak angka, dan tidak
   ada data yang dikirim keluar server (tidak ke Claude).
 - Bagian tanpa data **dibiarkan kosong** dengan alasannya, dan terisi sendiri begitu datanya ada.
+- Tampilan menyamping (Owner 2026-12-22: "jangan ke bawah, menyamping seperti field"): kartu berdampingan,
+  tabel per bulan mendatar (bulan sebagai kolom), dan bagian yang belum ada datanya dikumpulkan dalam satu kartu
+  kecil ⏳ Belum terisi. Di HP kartu tersusun satu kolom; tabel lebar digeser ke samping.
 - Hanya membaca. Tidak ada tabel baru (tanpa migrasi), tanpa setelan.
 
 | Kode | Isi | Sumber | Keadaan sekarang |
@@ -26,7 +29,8 @@ laporan laba yang sudah ada (10c), dan butuh pesanan penjualan.
 
 | Langkah | Isi | Status |
 |---|---|---|
-| L1-a–d | Halaman 🔎 Analisa usaha + Excel, dihitung kode | dibuat 2026-12-22, menunggu dipasang (A1–A2) |
+| L1-a–d | Halaman 🔎 Analisa usaha + Excel, dihitung kode | terpasang 2026-12-22 (PR #577; Owner: muncul) |
+| L1-a–d tampilan | Kartu menyamping, tabel bulan mendatar, ⏳ Belum terisi | dibuat 2026-12-22, menunggu dipasang (A1 lagi) |
 | L1-e (usulan) | AI lokal merangkum analisa ini dalam 🔮 Saran bulanan tanggal 1 | usulan, setelah L1-a–d dipakai |
 
 ## Pasang

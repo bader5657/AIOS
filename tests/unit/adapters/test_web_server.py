@@ -563,6 +563,9 @@ class WebTablesTests(Base, unittest.TestCase):
         body = self.page(sid, "/analisa")
         self.assertIn("Rp300.000", body)
         self.assertIn("Belum ada pesanan penjualan", body)
+        self.assertIn('class="analisa"', body)  # side by side (Owner 2026-12-22)
+        self.assertIn('bagian lebar', body)  # a month table lies sideways
+        self.assertIn("⏳ Belum terisi", body)
         found = self.call("GET", "/analisa/excel", cookie=sid)
         sheet = zipfile.ZipFile(io.BytesIO(found.body)).read("xl/worksheets/sheet1.xml").decode()
         self.assertIn("<v>300000</v>", sheet)
