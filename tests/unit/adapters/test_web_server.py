@@ -562,7 +562,15 @@ class WebTablesTests(Base, unittest.TestCase):
         self.assertIn('href="/analisa"', self.page(sid, "/menu"))
         body = self.page(sid, "/analisa")
         self.assertIn("Rp300.000", body)
-        self.assertIn("Belum ada pesanan penjualan", body)
+        self.assertIn('href="/analisa?l=d"', body)  # L1-a to L1-d at the top, one at a time
+        self.assertNotIn("L1-", body)  # the codes stay in the code (Owner 2026-12-22)
+        self.assertIn(">Harga dan uang</a>", body)
+        self.assertNotIn("Belum ada pesanan penjualan", body)
+        self.assertIn("Belum ada pesanan penjualan", self.page(sid, "/analisa?l=b"))
+        self.assertIn('class="analisa"', body)  # side by side (Owner 2026-12-22)
+        self.assertIn('bagian lebar', body)  # a month table lies sideways
+        self.assertIn("⏳ Belum terisi", self.page(sid, "/analisa?l=b"))
+        self.assertIn("Rp300.000", self.page(sid, "/analisa?l=zz"))  # unknown: L1-a
         found = self.call("GET", "/analisa/excel", cookie=sid)
         sheet = zipfile.ZipFile(io.BytesIO(found.body)).read("xl/worksheets/sheet1.xml").decode()
         self.assertIn("<v>300000</v>", sheet)
