@@ -98,10 +98,14 @@ class ReaderTests(unittest.TestCase):
         doc = state["docs"][0]
         self.assertEqual((doc["kind"], doc["file_name"]), ("teks", "https://contoh.com/kardus"))
         body = "\n".join(doc["bodies"])
-        self.assertIn("Sumber: https://contoh.com/kardus", body)
+        self.assertIn("Link: https://contoh.com/kardus", body)
         self.assertIn("Diringkas oleh: Claude", body)
+        self.assertIn("Pengetahuan:\nKardus makanan sebaiknya memakai K150.", body)
         self.assertIn("- Gramatur K150 untuk kardus makanan.", body)
-        self.assertIn(PAGE.text, body)
+        # Knowledge and link only: not the page itself (names, promotion, comments) nor the warning.
+        self.assertNotIn("flute B", body)
+        self.assertNotIn("Peringatan", body)
+        self.assertIn("JANGAN menyebut nama narasumber", INSTRUCTIONS)
         self.assertEqual(made.press(OWNER, "ln:s:1")[0].text, GONE)  # once only
 
     def test_local_ai_when_claude_fails_and_drop(self):
@@ -118,7 +122,10 @@ class ReaderTests(unittest.TestCase):
         text = made.handle(OWNER, "baca https://contoh.com/kardus")[0].text
         self.assertIn("awal isinya apa adanya", text)
         made.press(OWNER, "ln:s:1")
-        self.assertEqual(state["docs"][0]["title"], "Memilih kardus makanan")
+        self.assertEqual(state["docs"][0]["title"], "Link dari contoh.com")
+        body = "\n".join(state["docs"][0]["bodies"])
+        self.assertIn("hanya link-nya yang disimpan", body)
+        self.assertNotIn("K150", body)
 
     def test_only_the_owner_in_private_and_after_migration(self):
         made, _, fetched = reader()
@@ -174,8 +181,8 @@ class PureTests(unittest.TestCase):
                     "Teks (subtitle) video tidak tersedia.")
         body = body_of(page, None, "", datetime(2026, 12, 22, 9, 5, tzinfo=WIB))
         self.assertIn("Dibaca: 22-12-2026 09.05 WIB", body)
-        self.assertIn("Catatan: Teks (subtitle) video tidak tersedia.", body)
-        self.assertIn("Isi video (teks):\nKeterangan video: uji", body)
+        self.assertIn("Link: https://youtu.be/abcdefghijk", body)
+        self.assertNotIn("Keterangan video", body)
 
 
 if __name__ == "__main__":

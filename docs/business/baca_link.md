@@ -9,7 +9,7 @@ Bagian Blueprint: Universal Ingestion (memahami link). Peta AIOS: **I5**. Tersam
 |---|---|
 | `baca https://contoh.com/artikel` (atau link saja) | AIOS membuka halaman itu, merangkumnya, lalu menampilkan ringkasan dengan tombol ✅ Simpan ke Pengetahuan dan 🗑️ Buang |
 | `tolong rangkum video ini https://youtu.be/…` | Sama, untuk video YouTube (Shorts juga) |
-| Tekan ✅ | Ringkasan, poin penting, sumber, dan isi halaman disimpan sebagai P-n di 📚 Pengetahuan |
+| Tekan ✅ | **Pengetahuannya dan link-nya saja** disimpan sebagai P-n di 📚 Pengetahuan (ringkasan dan poin penting, tanpa nama narasumber, penulis, produsen, merek, promosi, atau komentar; isi halaman sendiri tidak disimpan) |
 | `tanya: …` atau `ringkas P-n` | Bertanya dari isi yang sudah disimpan (AI lokal, seperti berkas lain) |
 
 Di web: 💬 Ketik, atau ⚙️ Lainnya → 📚 Pengetahuan → ➕ Tambah untuk petunjuknya.
@@ -48,7 +48,8 @@ Kode: `core/app/link_reader.py`, `core/adapters/web_link.py` (hanya pustaka bawa
 
 | Kode | Isi | Status |
 |---|---|---|
-| I5-a | Baca link web dan YouTube, ringkas (Claude lalu AI lokal), periksa, simpan ke 📚 Pengetahuan | dibuat, menunggu dipasang |
+| I5-a | Baca link web dan YouTube, ringkas (Claude lalu AI lokal), periksa, simpan ke 📚 Pengetahuan | terpasang 2026-12-22 (PR #566; L1–L2 OK: `Link reader: enabled (Claude, AI lokal)`); uji Owner: ringkasan dengan ⚠️ peringatan promosi muncul |
+| I5-b | Owner: "pengetahuan dan linknya saja", narasumber tidak dicantumkan. Yang disimpan hanya ringkasan, poin pengetahuan, dan link; AI diminta tidak menyebut nama narasumber, penulis, perusahaan, produsen, merek, promosi, atau komentar; isi halaman dan peringatan tidak disimpan. Tanpa ringkasan AI, hanya link-nya yang disimpan | dibuat, menunggu dipasang |
 
 Diuji di sini: tes unit (link ditolak/diterima, isi web sebagai data, Claude lalu AI lokal, simpan setelah ✅,
 pengalihan ke link pribadi ditolak, alamat dalam ditolak) dan pembacaan sungguhan satu halaman Wikipedia dan
