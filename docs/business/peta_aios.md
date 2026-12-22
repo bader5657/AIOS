@@ -74,7 +74,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | O9 | Otak | Perencana (Planner) | selesai |
 | O10 | Otak | Decision Engine: aturan kapan AIOS bertindak sendiri dan kapan bertanya | belum |
 | O11 | Otak | Knowledge: pengetahuan usaha (cara kerja, aturan, dokumen) yang bisa ditanyakan | selesai |
-| O12 | Otak | Advisor: diskusi umum, strategi, produktivitas, evaluasi keputusan | berjalan |
+| O12 | Otak | Advisor: diskusi umum, strategi, produktivitas, evaluasi keputusan | selesai |
 | I1 | Masukan | Terima dan simpan semua jenis (teks, foto, suara, video, PDF, dokumen, spreadsheet, link) | selesai |
 | I2 | Masukan | Memahami teks, foto, dan PDF | selesai |
 | I3 | Masukan | Perintah lewat suara (Voice): pesan suara dipahami seperti perintah ketik; satu arah, jawaban tetap tulisan | selesai |

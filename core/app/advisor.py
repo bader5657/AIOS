@@ -16,8 +16,10 @@ import re
 
 from core.app.knowledge import words_of
 
-SHOWN_PARTS = 3
-PART_CHARACTERS = 900
+# Owner test 2026-12-22: more than 3 minutes on this server's CPU; the local AI's time grows with what it reads,
+# so it gets the two best parts, shortened.
+SHOWN_PARTS = 2
+PART_CHARACTERS = 500
 LEAD = "💬 Advisor (pendapat AI, tidak mengubah data):\n"
 SOURCES = "\n\n📚 Dari Pengetahuan (dibaca AI di server ini): "
 ONLY_OWNER = ("🧠 Diskusi umum hanya untuk Owner. Untuk urusan usaha, tulis pertanyaannya, mis. \"stok bahan "
@@ -33,7 +35,7 @@ DECIDING = (
 GENERAL = (
     "Kamu Advisor pribadi pemilik usaha kecil (pabrik dan toko kardus) di Indonesia: teman diskusi tentang "
     "strategi, produktivitas, cara berpikir, kebiasaan kerja, dan topik umum bila ditanya. Jawab dengan bahasa "
-    "Indonesia sederhana, hangat, jujur, dan praktis; paling banyak 8 kalimat atau 6 butir. Jangan mengarang "
+    "Indonesia sederhana, hangat, jujur, dan praktis; paling banyak 6 kalimat atau 5 butir. Jangan mengarang "
     "fakta, angka, nama, atau data usaha ini; bila perlu data usaha, sarankan perintah yang bisa diketik (mis. "
     "laporan penjualan, piutang, stok). Untuk kesehatan, hukum, pajak, atau investasi: beri gambaran umum dan "
     "sarankan bertanya ke ahlinya. Bila tidak tahu, katakan tidak tahu. Jawab hanya JSON: {\"saran\": \"...\"}")
