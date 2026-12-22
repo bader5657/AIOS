@@ -87,6 +87,15 @@ sudo apt-get update && sudo env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpk
 Hasil: dua baris `active`, lalu `PEMBARUAN OK`. Bila muncul `PERLU NYALA
 ULANG SERVER`, minta panduan nyala ulang dulu (jangan langsung).
 
+**Nyala ulang server** (bila CT4-u menjawab `PERLU NYALA ULANG SERVER`; saat usaha sepi):
+
+1. **R1** cek semua akan menyala sendiri:
+   `systemctl is-enabled aios docker aios-health.timer && sudo docker ps --format '{{.Names}}' | xargs -r sudo docker inspect -f '{{.Name}} {{.HostConfig.RestartPolicy.Name}}'`
+   → tiga `enabled`, semua container `always` atau `unless-stopped` (bila tidak, berhenti dan minta panduan).
+2. **R2** `sudo reboot`, tunggu 3–5 menit, masuk lagi.
+3. **R3** `sleep 30; systemctl is-active aios docker && sudo docker ps --format '{{.Names}} {{.Status}}' && ([ -f /var/run/reboot-required ] && echo "MASIH PERLU NYALA ULANG" || echo "NYALA ULANG OK")`
+   → dua `active`, semua `Up`, `NYALA ULANG OK`.
+
 **CT4-a** (pasang kodenya): kotak deploy biasa (`KODE OK`, `active`).
 **CT4-b** (uji): tunggu 10 menit, buka 🛠️ Teknis; baris **Pembaruan server**
 tampil (hijau atau kuning). Jawab ya/tidak.
@@ -115,5 +124,5 @@ tampil (hijau atau kuning). Jawab ya/tidak.
 | CT1 | Halaman 🛠️ Teknis di web (baca-saja) | selesai 2026-12-21 |
 | CT2 | Laporan teknis mingguan | selesai 2026-12-21 |
 | CT3 | Cek sesudah pasang, satu perintah | selesai 2026-12-21 |
-| CT4 | Pembaruan keamanan server (laporan + kotak CT4-u) | selesai 2026-12-22 (PR #582; KODE OK, active; uji CT4-b lulus: baris Pembaruan server kuning, ada pembaruan keamanan) |
+| CT4 | Pembaruan keamanan server (laporan + kotak CT4-u) | selesai 2026-12-22 (PR #582; KODE OK, active; uji CT4-b lulus: baris Pembaruan server kuning; CT4-u dijalankan Owner: pembaruan terpasang, server dinyalakan ulang, R1–R3 lulus) |
 | CT5 | Tanya teknis lewat 💬 Ketik | usulan |
