@@ -7,7 +7,7 @@ caption `gambar <produk> …` (also uploaded on the web) is made into two pictur
 import asyncio
 import os
 
-from core.adapters.image_render import make_all, make_catalog
+from core.adapters.image_render import catalog_check, make_all, make_catalog
 from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.adapters.telegram.goods_receipt import _picture
 from core.app.business_members import Reply
@@ -27,7 +27,8 @@ def configured_product_images():
     from core.adapters.background_removal import configured
     from core.adapters.telegram.content import content_models
     return ImageMaker(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
-                      make_all, remove=configured(), writers=content_models(), catalog_render=make_catalog)
+                      make_all, remove=configured(), writers=content_models(), catalog_render=make_catalog,
+                      catalog_check=catalog_check)
 
 
 async def _send_all(bot, replies):

@@ -211,6 +211,11 @@ boleh tampil. Konten dan media sosial tetap tanpa nama dan tanpa harga.
   tersimpan sebagai G-n di 🖼️ Gambar (migrasi 0044). Bila produk tidak bisa
   dipotong dari latarnya, gambar polos (foto, garis, ukuran, keterangan) yang
   dipakai.
+- **Pemeriksaan sendiri** (Owner 2026-12-22: "mengoreksi gambar sendiri layak
+  atau tidak"): warna angka ukuran dipilih otomatis (biru tua di latar terang,
+  putih di latar gelap) agar kontrasnya cukup. Setiap foto produk diperiksa:
+  terlalu kecil, potongan kurang rapi, terlalu gelap, atau terlalu terang.
+  Bila ada, balasan memuat ⚠️ dan saran foto ulang; gambar tetap dibuat.
 - Foto serong: garis panjang dan lebar mengikuti dua tepi bawah, terpisah
   di sudut depan. Foto lurus dari depan: garis panjang di bawah badan kardus
   (tutup yang menonjol tidak dihitung), tinggi di samping kanan, lebar

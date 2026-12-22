@@ -316,12 +316,14 @@ class CatalogTests(unittest.TestCase):
         made = []
         images, state = maker()
         images._remove = Remover()
+        images._catalog_check = lambda cut: ["Foto produk kecil."]
         images._catalog_render = lambda cut, shown: made.append((cut, shown)) or [
             ("persegi", b"es", "Instagram/Facebook feed"), ("tegak", b"et", "Story, Reels, TikTok, YouTube Shorts")]
         out = images.handle(OWNER, "katalog Produk Uji A keterangan: Kokoh", JPEG)
         self.assertEqual(made, [(b"png:" + JPEG, ["P 20 x L 20 x T 10 cm", "Kokoh"])])
         self.assertEqual(out[1].data, b"es")
         self.assertEqual(images._render.calls, [])
+        self.assertIn("⚠️ Foto produk kecil.", out[0].text)
         images.handle(OWNER, "katalog Produk Uji A keterangan: Kokoh", b"rusak")
         self.assertEqual(images._render.calls[-1][1], "katalog")  # the plain picture instead
 

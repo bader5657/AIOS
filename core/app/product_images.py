@@ -78,6 +78,8 @@ CATALOG_NO_AI = ("AI penulis belum tersedia. Tulis keterangannya sendiri: katalo
 CATALOG_FAILED = ("AI belum bisa mengusulkan keterangan sekarang. Coba lagi nanti, atau tulis sendiri: "
                   "katalog <nama produk> keterangan: baris 1; baris 2; baris 3")
 CATALOG_GONE = "Usulan ini sudah kedaluwarsa. Minta lagi: katalog <nama produk>."
+PLAIN_CATALOG = "Produk tidak bisa dipotong dari latarnya, jadi dipakai gambar polos."
+CHECK_ADVICE = "Gambar tetap dibuat; sebaiknya foto ulang lalu kirim lagi sebelum diposting."
 CATALOG_SCHEMA = {"type": "object", "properties": {"keterangan": {"type": "array", "items": {"type": "string"}}},
                   "required": ["keterangan"]}
 CATALOG_INSTRUCTIONS = (
@@ -171,7 +173,8 @@ class FileStore:
 
 
 class ImageMaker:
-    def __init__(self, transactions, render, store=None, remove=None, writers=(), catalog_render=None):
+    def __init__(self, transactions, render, store=None, remove=None, writers=(), catalog_render=None,
+                 catalog_check=None):
         """render(photo bytes, style, lines) -> [(size name, jpeg bytes, use)]: core.adapters.image_render.make_all
         (Pillow lives in the adapter). remove(photo bytes) -> photo bytes on white (AS4,
         core.adapters.background_removal), or None when not installed."""
@@ -182,6 +185,8 @@ class ImageMaker:
         # AS5: catalog_render(cutout PNG, lines) -> [(size name, jpeg, use)] (core.adapters.image_render
         # make_catalog), used when the background remover can cut the product out (remove.cutout).
         self._catalog_render = catalog_render
+        # AS5: catalog_check(cutout PNG) -> [warning]: the picture checks itself before it is sent.
+        self._catalog_check = catalog_check
         self._writers = tuple(writers)  # AS5: (name, model) pairs as content.ContentMaker has them
         self._proposals = OrderedDict()  # number -> (product_id, lines); kept in memory only
         self._proposed = 0
@@ -264,15 +269,22 @@ class ImageMaker:
     def _catalog(self, actor, product, found, photo, original):
         shown = [dimensions(product[2]) or "Kardus"] + found
         made = None
+        warnings = []
         cutout = getattr(self._remove, "cutout", None)
         if self._catalog_render is not None and cutout is not None:
-            # Owner 2026-12-22: the product alone under a studio light with soft blue, its sizes along its edges.
+            # Owner 2026-12-22: the product alone on blue, its sizes along its edges.
             try:
-                made = self._catalog_render(cutout(photo if photo is not None else self._store.read(original)),
-                                            shown)
+                cut = cutout(photo if photo is not None else self._store.read(original))
+                made = self._catalog_render(cut, shown)
+                warnings = list(self._catalog_check(cut)) if self._catalog_check is not None else []
             except (ValueError, OSError):
                 made = None  # the plain catalog picture instead
-        return self._make(actor, product, False, "katalog", "", photo, original, shown=shown, made=made)
+                warnings = [PLAIN_CATALOG]
+        note = "".join(f"\n⚠️ {warning}" for warning in warnings)
+        if note:
+            note += "\n" + CHECK_ADVICE
+        return self._make(actor, product, False, "katalog", "", photo, original, shown=shown, made=made,
+                          extra=note)
 
     def press(self, actor, data):
         """AS2: 🖼️ Buat gambar under a content draft: its product's newest photo, with the draft's title.
@@ -333,7 +345,7 @@ class ImageMaker:
         return None
 
     def _make(self, actor, product, ready, style, words, photo, original, draft=None, white=False, shown=None,
-              made=None):
+              made=None, extra=""):
         source = photo if photo is not None else self._store.read(original)
         shown = shown or lines(product[2], ready, words, (product[1],))
         note = ""
@@ -354,7 +366,7 @@ class ImageMaker:
                                           paths["persegi"], paths["tegak"], draft,
                                           operator_reference(actor.user_id))
         print(f"Images: G-{number} made", flush=True)
-        caption = DONE.format(number=number, public=content.public_name(product[2]), style=style) + note
+        caption = DONE.format(number=number, public=content.public_name(product[2]), style=style) + note + extra
         return [Reply(actor.chat_id, caption)] + [
             Document(actor.chat_id, f"gambar-G{number}-{name}.jpg", data, f"G-{number} {name}: {use}")
             for name, data, use in made]

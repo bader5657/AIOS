@@ -91,6 +91,32 @@ class CatalogRenderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             image_render.make_catalog(photo(), ["P 1 x L 2 x T 3 cm"])  # a JPEG has no cutout
 
+    def test_self_check_of_the_cut_out_photo(self):
+        def png(picture):
+            out = BytesIO()
+            picture.save(out, "PNG")
+            return out.getvalue()
+
+        good = Image.new("RGBA", (900, 600), (190, 150, 100, 255))
+        self.assertEqual(image_render.catalog_check(png(good)), [])
+        small = Image.new("RGBA", (300, 200), (190, 150, 100, 255))
+        self.assertIn("kecil", image_render.catalog_check(png(small))[0])
+        ragged = Image.new("RGBA", (900, 600), (190, 150, 100, 0))
+        draw = ImageDraw.Draw(ragged)
+        draw.rectangle((0, 0, 899, 40), fill=(190, 150, 100, 255))
+        draw.rectangle((0, 560, 899, 599), fill=(190, 150, 100, 255))
+        self.assertTrue(any("kurang rapi" in warning for warning in image_render.catalog_check(png(ragged))))
+        dark = Image.new("RGBA", (900, 600), (15, 12, 10, 255))
+        self.assertTrue(any("gelap" in warning for warning in image_render.catalog_check(png(dark))))
+        self.assertEqual(image_render.catalog_check(b"rusak"), ["Foto tidak terbaca."])
+
+    def test_size_labels_pick_the_readable_colour(self):
+        light = Image.new("RGBA", (200, 200), (190, 220, 245, 255))
+        dark = Image.new("RGBA", (200, 200), image_render.DEEP + (255,))
+        self.assertEqual(image_render._readable(light, (0, 0, 200, 200)), image_render.NAVY)
+        self.assertEqual(image_render._readable(dark, (0, 0, 200, 200)), image_render.WHITE)
+        self.assertGreater(image_render.contrast(image_render.NAVY, (190, 220, 245)), 3)
+
     def test_front_view_skips_the_lid_that_sticks_out(self):
         # A box photographed straight from the front: the lid is wider than the body.
         mask = Image.new("L", (600, 300), 0)

@@ -218,6 +218,9 @@ def _measure(canvas, start, end, label, outward, colour, font, trim=(0, 0)):
     probe = ImageDraw.Draw(canvas)
     box = probe.textbbox((0, 0), label, font=font)
     text_w, text_h = box[2] - box[0], box[3] - box[1]
+    if colour is None:
+        colour = _readable(canvas, (min(x1, x2) - text_w, min(y1, y2) - text_h, max(x1, x2) + text_w,
+                                    max(y1, y2) + text_h))
     side = math.hypot(nx, ny) or 1
     # Out from the line far enough that the label does not touch it, and always inside the picture.
     vx, vy = nx / side, ny / side
@@ -233,10 +236,65 @@ def _measure(canvas, start, end, label, outward, colour, font, trim=(0, 0)):
     draw.line([value * scale for value in (x1, y1, x2, y2)], fill=colour, width=4 * scale)
     layer = layer.resize(canvas.size, Image.Resampling.LANCZOS)
     ImageDraw.Draw(layer).text((mx - text_w / 2 - box[0], my - text_h / 2 - box[1]), label, font=font, fill=colour)
-    shade = Image.new("RGBA", canvas.size, (10, 30, 70, 0))
-    shade.putalpha(layer.getchannel("A").point(lambda value: value * 0.55))
-    canvas.alpha_composite(shade.filter(ImageFilter.GaussianBlur(4)), (2, 3))
+    # A soft halo of the other colour keeps the line and the size readable on any part of the background.
+    halo_colour = (255, 255, 255) if colour == NAVY else (10, 30, 70)
+    shade = Image.new("RGBA", canvas.size, halo_colour + (0,))
+    shade.putalpha(layer.getchannel("A").filter(ImageFilter.MaxFilter(5)).point(lambda value: value * 0.6))
+    canvas.alpha_composite(shade.filter(ImageFilter.GaussianBlur(3)))
     canvas.alpha_composite(layer)
+
+
+def _luminance(colour):
+    def channel(value):
+        value /= 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+    red, green, blue = colour[:3]
+    return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+
+
+def contrast(first, second):
+    """The WCAG contrast ratio of two colours (1 to 21; 3 is the least for large text)."""
+    light, dark = sorted((_luminance(first), _luminance(second)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def _readable(canvas, area):
+    """WHITE or NAVY, whichever stands out more from the background in area (left, top, right, bottom)."""
+    left, top, right, bottom = [int(value) for value in area]
+    left, top = max(left, 0), max(top, 0)
+    right, bottom = min(max(right, left + 1), canvas.width), min(max(bottom, top + 1), canvas.height)
+    patch = canvas.crop((left, top, right, bottom)).convert("RGB").resize((1, 1), Image.Resampling.BOX)
+    background = patch.getpixel((0, 0))
+    return WHITE if contrast(WHITE, background) >= contrast(NAVY, background) else NAVY
+
+
+def catalog_check(cutout_data):
+    """AS5 self check (Owner 2026-12-22: "mengoreksi gambar sendiri layak atau tidak"): short Indonesian warnings
+    about the cut-out product photo, [] when it is fit to post."""
+    try:
+        cutout = Image.open(BytesIO(cutout_data))
+        cutout.load()
+    except (OSError, Image.DecompressionBombError):
+        return ["Foto tidak terbaca."]
+    warnings = []
+    alpha = cutout.getchannel("A") if "A" in cutout.getbands() else Image.new("L", cutout.size, 255)
+    box = alpha.point(lambda value: 255 if value >= 128 else 0).getbbox()
+    if box is None:
+        return ["Produk tidak ditemukan di foto."]
+    width, height = box[2] - box[0], box[3] - box[1]
+    if max(width, height) < 500:
+        warnings.append("Foto produk kecil, hasilnya bisa buram. Kirim foto yang lebih dekat atau lebih besar.")
+    solid = alpha.crop(box).point(lambda value: 255 if value >= 128 else 0)
+    filled = sum(solid.histogram()[255:]) / float(width * height)
+    if filled < 0.55:
+        warnings.append("Potongan produk kurang rapi. Foto ulang dengan latar polos, seluruh kardus terlihat.")
+    picture = cutout.convert("RGB").resize((64, 64))
+    light = sum(_luminance(picture.getpixel((x, y))) for x in range(64) for y in range(64)) / (64 * 64)
+    if light < 0.08:
+        warnings.append("Foto terlalu gelap. Foto ulang di tempat yang lebih terang.")
+    elif light > 0.85:
+        warnings.append("Foto terlalu terang. Hindari cahaya langsung yang menyilaukan.")
+    return warnings
 
 
 def _sizes(first_line):
@@ -303,7 +361,7 @@ def _badges(canvas, notes, bottom):
     radius = int(width * (0.075 if canvas.width == canvas.height else 0.09))
     scale = 4
     right = width - int(width * 0.05)
-    font_size = max(18, width // 54)
+    font_size = max(24, width // 42)
     for index, note in enumerate(reversed(notes)):
         centre_x = right - radius - index * (radius * 2 + int(width * 0.025))
         centre_y = bottom - radius
@@ -375,16 +433,16 @@ def catalog_scene(cutout, size, lines):
         if bx2 - bx1 < product.width * 0.6 and min(fx - lx, rx - fx) > product.width * 0.18:
             # an angle: two bottom edges meet at the front corner
             apart = max(22, width // 40)
-            _measure(canvas, (lx, ly), (fx, fy), sizes[0], (0, gap), WHITE, font, trim=(0, apart))
-            _measure(canvas, (fx, fy), (rx, ry), sizes[1], (0, gap), WHITE, font, trim=(apart, 0))
-            _measure(canvas, (tx, ty), (rx, ry), sizes[2], (gap, 0), WHITE, font)
+            _measure(canvas, (lx, ly), (fx, fy), sizes[0], (0, gap), None, font, trim=(0, apart))
+            _measure(canvas, (fx, fy), (rx, ry), sizes[1], (0, gap), None, font, trim=(apart, 0))
+            _measure(canvas, (tx, ty), (rx, ry), sizes[2], (gap, 0), None, font)
         else:  # straight from the front: the length under it, the height beside it, the width as a slant
             bx1, bx2, base, roof = bx1 + left, bx2 + left, base + top, roof + top
-            _measure(canvas, (bx1, base), (bx2, base), sizes[0], (0, gap), WHITE, font)
-            _measure(canvas, (rx, roof), (rx, base), sizes[2], (gap, 0), WHITE, font)
+            _measure(canvas, (bx1, base), (bx2, base), sizes[0], (0, gap), None, font)
+            _measure(canvas, (rx, roof), (rx, base), sizes[2], (gap, 0), None, font)
             depth = min(product.height * 0.3, width * 0.07)
             start = (bx2 + gap, base + gap)
-            _measure(canvas, start, (start[0] + depth, start[1] - depth), sizes[1], (gap, gap), WHITE, font)
+            _measure(canvas, start, (start[0] + depth, start[1] - depth), sizes[1], (gap, gap), None, font)
     if notes:
         _ribbon(canvas, notes[0])
         if notes[1:]:
