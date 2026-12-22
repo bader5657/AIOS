@@ -39,7 +39,7 @@ def _buttons(outcome):
 def cases(owner):
     """(code, who, sentence, check). `check(outcome, router)` returns None when right, else why.
     `owner` presses Batal on the Owner's pending change, so nothing is left waiting."""
-    from core.app import specialist_router as sr
+    from core.app import advisor, specialist_router as sr
 
     action_labels = set(sr.ACTIONS.values()) | {"❌ Batal"}
 
@@ -116,7 +116,9 @@ def cases(owner):
         ("U3", "owner", "tanggal pesanan P-1 harusnya 3 Desember", owner_change),
         ("U4", "owner", "laporan bulan ini",
          choices("laporan penjualan", "laporan pembelian", "dompet", "catatan uang", "pemakaian", "ekspor")),
-        ("U5", "owner", "cuaca hari ini bagaimana", single(sr.GENERAL)),
+        # Advisor O12: the Owner's general question is discussed; an Admin's gets one sentence.
+        ("U5", "owner", "bagaimana supaya saya lebih fokus dan tidak menunda pekerjaan", lead(advisor.LEAD)),
+        ("U12", "admin", "cuaca hari ini bagaimana", single(advisor.ONLY_OWNER)),
         ("U6", "owner", "sebaiknya strategi promosi toko kardus seperti apa agar pelanggan bertambah",
          lead(sr.ADVICE_LEAD)),
         ("U7", "admin", "piutang siapa saja", runs("piutang")),

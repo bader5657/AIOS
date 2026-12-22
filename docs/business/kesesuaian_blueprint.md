@@ -38,7 +38,7 @@ dikerjakan.
 | Future interfaces: WhatsApp jika diperlukan | dibuat bila Owner membutuhkan | belum |
 | Official Pipeline | Telegram Adapter → Universal Ingestion → Request Context → … → AIOS Core terpasang (Core Platform selesai); web memakai aturan yang sama | ya |
 | AIOS Brain: Chief of Staff | 🗺️ Peta AIOS dan laporan Senin | ya |
-| AIOS Brain: Advisor | Penasihat usaha dan keuangan (dari data); diskusi umum belum | ya, sebagian |
+| AIOS Brain: Advisor | Penasihat usaha dan keuangan (dari data); 💬 Advisor O12: diskusi umum Owner, keputusan berurutan, memakai 📚 Pengetahuan (`advisor.md`) | ya |
 | AIOS Brain: Specialist Router | terpasang | ya |
 | AIOS Brain: AIOS Memory | Ingatan M2–M4 dan Arahan Owner | ya |
 | AIOS Brain: Decision Engine, Knowledge, Planner | Knowledge: 📚 Pengetahuan (DK2, 2026-12-21); Planner: 🗺️ Rencana pesanan (O9, `perencana.md`); Decision Engine belum | sebagian |

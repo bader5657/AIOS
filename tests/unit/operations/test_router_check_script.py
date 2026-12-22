@@ -37,6 +37,7 @@ GOOD = {
     "stok bahan dan saldo dompet": [route(perintah=["stok", "dompet"])],
     "tanggal pesanan P-1 harusnya 3 Desember": [route(perintah=["ubah tanggal P-1 03-12-2026"])],
     "laporan bulan ini": [route("tidak_jelas", pilihan=["laporan penjualan", "laporan pembelian", "dompet"])],
+    "bagaimana supaya saya lebih fokus dan tidak menunda pekerjaan": [route("umum"), {"saran": "Contoh saran."}],
     "cuaca hari ini bagaimana": [route("umum")],
     "sebaiknya strategi promosi toko kardus seperti apa agar pelanggan bertambah":
         [route("saran"), {"saran": "Contoh saran."}],
@@ -76,13 +77,14 @@ class RouterCheckTests(unittest.TestCase):
         self.assertEqual(failed, 0, lines)
         self.assertEqual(lines[-1], "SEMUA OK")
         self.assertEqual({line.split()[0] for line in lines[:-1]},
-                         {"U1", "U2", "U3", "U4", "U5", "U6", "U7", "U8", "U9", "U10", "U11"})
+                         {"U1", "U2", "U3", "U4", "U5", "U6", "U7", "U8", "U9", "U10", "U11", "U12"})
         self.assertEqual(router._pending, {}, "the Jalankan of U3 is cancelled")  # nothing left waiting
 
     def test_a_wrong_answer_is_reported(self):
         answers = dict(GOOD, **{"stok bahan sekarang berapa": [route(perintah=["piutang"])],
                                 "pelanggan baru": [route("tidak_jelas", pilihan=["pesanan Contoh"])],
-                                "cuaca hari ini bagaimana": [RuntimeError("down")]})
+                                "bagaimana supaya saya lebih fokus dan tidak menunda pekerjaan":
+                                    [RuntimeError("down")]})
 
         class Failing(ScriptedModel):
             def answer(self, instructions, sentence, schema):

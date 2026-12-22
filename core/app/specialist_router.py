@@ -15,7 +15,9 @@ Owner decisions 2026-12-17 for R1b:
 5. Business only: a general question gets one sentence that it is not
    available yet. Business advice is answered now (Owner 2026-12-17, "2
    iya") by the same models; it is told only the sentence, never business
-   data, and it changes nothing.
+   data, and it changes nothing. Since the Advisor O12 (core.app.advisor,
+   2026-12-22) the Owner's general questions are answered too, and advice
+   reads matching 📚 Pengetahuan parts with the local AI only.
 6. No Chief of Staff.
 7. Router answers go to the Owner only; changed by the Owner 2026-12-17
    ("rubah menjadi admin dan owner"): the Router serves the Owner and Admins,
@@ -43,7 +45,7 @@ import secrets
 import threading
 import time
 
-from core.app import admin_brain, business_advisor, finance, finance_advice, owner_directives, sales
+from core.app import admin_brain, advisor, business_advisor, finance, finance_advice, owner_directives, sales
 from core.app.business_members import Reply, _private
 from core.app.choice_memory import apply_to_sentence
 from core.app.goods_receipt import _access
@@ -284,6 +286,9 @@ Contoh:
   {"bagian": "tidak_jelas", "perintah": [], "pilihan": ["catat pelanggan", "pelanggan", "ubah pelanggan"]}
 - "mau tambah pelanggan" -> {"bagian": "perintah", "perintah": ["catat pelanggan"], "pilihan": []}
 - "sebaiknya harga produk dinaikkan?" -> {"bagian": "saran", "perintah": [], "pilihan": []}
+- "strategi apa agar usaha kardus saya berkembang tahun depan?" -> {"bagian": "saran", "perintah": [], "pilihan": []}
+- "sebaiknya saya beli mesin baru atau tambah karyawan?" -> {"bagian": "saran", "perintah": [], "pilihan": []}
+- "bagaimana supaya saya lebih fokus dan tidak menunda pekerjaan?" -> {"bagian": "umum", "perintah": [], "pilihan": []}
 - "cuaca hari ini bagaimana?" -> {"bagian": "umum", "perintah": [], "pilihan": []}"""
 
 SCHEMA = {
@@ -309,8 +314,9 @@ def instructions(today):
         "- Bila kalimat bisa berarti beberapa perintah: bagian \"tidak_jelas\", isi pilihan paling banyak "
         "3 TINDAKAN dari daftar tindakan di bawah (tanpa nama pelanggan, dompet, atau data lain).\n"
         "- Bila kalimat menanyakan cara memakai bot: bagian \"cara\".\n"
-        "- Bila kalimat meminta saran atau pendapat tentang usaha: bagian \"saran\".\n"
-        "- Bila kalimat bukan urusan usaha: bagian \"umum\".\n"
+        "- Bila kalimat meminta saran, strategi, atau pendapat tentang usaha, termasuk menimbang keputusan usaha: "
+        "bagian \"saran\".\n"
+        "- Bila kalimat bukan urusan usaha (produktivitas pribadi, diskusi umum, topik lain): bagian \"umum\".\n"
         "Bila kalimat ingin MENGUBAH sebuah pesanan tetapi tidak menyebut nomornya, jawab dengan perintah "
         "melihat \"pesanan <nama pelanggan>\".\n\n"
         + admin_brain.CATALOG.replace("{year}", year)
@@ -522,16 +528,19 @@ class SpecialistRouter:
             else:
                 answer = self._model_answer(instructions(self._today()), sentence, SCHEMA, private)
                 part, commands, options, first = parse(answer)
-            facts, money = [], False
-            if part == "saran":
-                facts, money = self._facts(actor, sentence)
+            facts, money, hits = [], False, []
+            general = part == "umum" and self.owner(actor)  # Advisor O12: general talk is for the Owner
+            if part == "saran" or general:
+                facts, money = self._facts(actor, sentence) if part == "saran" else ([], False)
+                hits = self._knowledge(sentence)
                 if facts:
                     rules = finance_advice.INSTRUCTIONS if money else business_advisor.INSTRUCTIONS
-                    advice = self._model_answer(advice_instructions(rules + "\n".join(facts)), sentence,
-                                                ADVICE_SCHEMA, True)
+                    rules += "\n".join(facts)
                 else:
-                    advice = self._model_answer(advice_instructions(ADVICE_INSTRUCTIONS), sentence, ADVICE_SCHEMA,
-                                                private)
+                    rules = advisor.GENERAL if general else ADVICE_INSTRUCTIONS
+                # Records and 📚 Pengetahuan are read by the local AI only.
+                advice = self._model_answer(advice_instructions(advisor.instructions(rules, sentence, hits)),
+                                            sentence, ADVICE_SCHEMA, private or bool(facts) or bool(hits))
             if part == "cara":
                 steps = self._model_answer(howto_instructions(), sentence, HOWTO_SCHEMA, private)
         except Exception as error:
@@ -540,11 +549,12 @@ class SpecialistRouter:
             return Outcome((Reply(actor.chat_id, FAILED),))
         finally:
             self._thinking.release()
-        if part == "umum":
+        if part == "umum" and not general:
             record(TEKS, "umum")
-            return Outcome((Reply(actor.chat_id, GENERAL),))
-        if part in ("saran", "cara"):
+            return Outcome((Reply(actor.chat_id, advisor.ONLY_OWNER if self._model is not None else GENERAL),))
+        if part in ("saran", "cara", "umum"):
             answer, field, lead, agent = ((advice, "saran", ADVICE_LEAD, "penasihat") if part == "saran"
+                                          else (advice, "saran", advisor.LEAD, "advisor") if part == "umum"
                                           else (steps, "langkah", HOWTO_LEAD, "cara"))
             text = answer.get(field) if isinstance(answer, dict) else None
             if type(text) is not str or not text.strip():
@@ -560,6 +570,8 @@ class SpecialistRouter:
                 text = text[:MAX_ADVICE - 1] + "…"
             if facts:
                 text += FACTS_LEAD + hide_private("\n".join(facts))
+            if hits:
+                text += advisor.sources(hits)
             record(TEKS, agent)
             return Outcome((Reply(actor.chat_id, note + lead + text),))
         if part == "perintah" and commands:
@@ -578,6 +590,13 @@ class SpecialistRouter:
             return self._ask(actor, options, note)
         record(TEKS, "tidak_paham")
         return Outcome((Reply(actor.chat_id, note + UNKNOWN),))
+
+    def _knowledge(self, sentence):
+        """📚 Pengetahuan parts for an advice or general question (Advisor O12); only with a local AI to read them."""
+        if not hasattr(self._model, "answer_local"):
+            return []
+        with self._transactions() as tx:
+            return advisor.knowledge_for(tx, sentence)
 
     def _facts(self, actor, sentence):
         """(facts, money): facts from the records for an advice question about them; [] when the question is
