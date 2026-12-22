@@ -117,6 +117,18 @@ class CatalogRenderTests(unittest.TestCase):
         self.assertEqual(image_render._readable(dark, (0, 0, 200, 200)), image_render.WHITE)
         self.assertGreater(image_render.contrast(image_render.NAVY, (190, 220, 245)), 3)
 
+    def test_studio_light_evens_a_dark_photo_and_keeps_the_cutout(self):
+        dark = Image.new("RGBA", (400, 300), (0, 0, 0, 0))
+        ImageDraw.Draw(dark).rectangle((50, 50, 350, 250), fill=(70, 50, 30, 255))
+        lit = image_render.studio_light(dark)
+        self.assertEqual(lit.size, dark.size)
+        self.assertEqual(lit.getpixel((5, 5))[3], 0)  # still cut out
+        before, after = dark.getpixel((200, 150)), lit.getpixel((200, 150))
+        self.assertGreater(sum(after[:3]), sum(before[:3]))  # brighter
+        self.assertGreater(after[0], after[2])  # still brown, no tint
+        top_left, bottom_right = lit.getpixel((60, 60)), lit.getpixel((340, 240))
+        self.assertGreater(sum(top_left[:3]), sum(bottom_right[:3]))  # the key light from the top left
+
     def test_front_view_skips_the_lid_that_sticks_out(self):
         # A box photographed straight from the front: the lid is wider than the body.
         mask = Image.new("L", (600, 300), 0)

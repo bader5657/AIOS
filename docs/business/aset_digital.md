@@ -211,6 +211,12 @@ boleh tampil. Konten dan media sosial tetap tanpa nama dan tanpa harga.
   tersimpan sebagai G-n di 🖼️ Gambar (migrasi 0044). Bila produk tidak bisa
   dipotong dari latarnya, gambar polos (foto, garis, ukuran, keterangan) yang
   dipakai.
+- **Koreksi foto otomatis** (Owner 2026-12-22: "skill desain pencahayaan dan
+  foto produk"): terang dan kontras diratakan tanpa mengubah warna kardus,
+  cahaya utama dari kiri atas, tepi ditajamkan, pantulan tipis di lantai untuk
+  foto lurus dari depan. Aturannya tertulis di skill
+  `.claude/skills/foto-produk/SKILL.md` dan dipakai setiap kali gambar produk
+  dibuat atau dinilai.
 - **Pemeriksaan sendiri** (Owner 2026-12-22: "mengoreksi gambar sendiri layak
   atau tidak"): warna angka ukuran dipilih otomatis (biru tua di latar terang,
   putih di latar gelap) agar kontrasnya cukup. Setiap foto produk diperiksa:

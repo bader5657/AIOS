@@ -15,7 +15,7 @@ from io import BytesIO
 import math
 import re
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 SIZES = (("persegi", (1080, 1080), "Instagram/Facebook feed"),
          ("tegak", (1080, 1920), "Story, Reels, TikTok, YouTube Shorts"))
@@ -395,6 +395,38 @@ def _badges(canvas, notes, bottom):
             y += step
 
 
+def studio_light(cutout):
+    """AS5 product photo correction (skill .claude/skills/foto-produk): the cut-out product (RGBA) brought to an
+    even exposure and full tonal range, a soft key light from the top left with the far side a little darker,
+    and crisp edges; the colours stay true (no tint)."""
+    product = cutout.convert("RGBA")
+    alpha = product.getchannel("A")
+    picture = product.convert("RGB")
+    solid = alpha.point(lambda value: 255 if value >= 128 else 0)
+    # Full tonal range, measured on the product only (not its transparent surroundings).
+    stretched = ImageOps.autocontrast(picture, cutoff=1, mask=solid if solid.getbbox() else None, preserve_tone=True)
+    picture = Image.blend(picture, stretched, 0.5)  # half way: the colours stay as they are
+    # Even exposure: the product's average brightness toward a well lit middle.
+    grey = picture.convert("L")
+    stat = sum(value * count for value, count in enumerate(grey.histogram(mask=solid))) / max(
+        1, sum(grey.histogram(mask=solid)))
+    if stat:
+        picture = ImageEnhance.Brightness(picture).enhance(min(1.2, max(0.85, 140 / stat)))
+    # Key light from the top left: brighter there, a little darker toward the bottom right.
+    width, height = picture.size
+    small = Image.new("L", (32, 32))
+    small.putdata([int(128 + 40 * (1 - (x + y) / 62) ) for y in range(32) for x in range(32)])
+    light = small.resize(picture.size, Image.Resampling.BICUBIC)
+    lit = ImageChops.multiply(picture, Image.merge("RGB", (light, light, light)))
+    lit = ImageEnhance.Brightness(lit).enhance(255 / 128 * 0.92)
+    picture = Image.blend(picture, lit, 0.4)
+    picture = ImageEnhance.Contrast(picture).enhance(1.06)
+    picture = picture.filter(ImageFilter.UnsharpMask(radius=2, percent=70, threshold=3))
+    picture = picture.convert("RGBA")
+    picture.putalpha(alpha)
+    return picture
+
+
 def catalog_scene(cutout, size, lines):
     """AS5 social media (Owner 2026-12-22: "lebih menarik dan elegant terutama pencahayaan, dan kombinasikan
     dengan warna biru", then "mirip ini tapi ganti kombinasi biru" with a marketplace-style example): the product
@@ -407,11 +439,7 @@ def catalog_scene(cutout, size, lines):
     sizes = _sizes(lines[0]) if lines else None
     notes = lines[1:] if sizes else lines
     canvas = _backdrop((width, height)).convert("RGBA")
-    product = cutout.convert("RGBA")
-    alpha = product.getchannel("A")
-    product = ImageEnhance.Sharpness(ImageEnhance.Contrast(ImageEnhance.Brightness(
-        product.convert("RGB")).enhance(1.07)).enhance(1.08)).enhance(1.25).convert("RGBA")
-    product.putalpha(alpha)
+    product = studio_light(cutout)
     square = width == height
     room = (int(width * (0.58 if square else 0.7)), int(height * (0.42 if square else 0.3)))
     product = ImageOps.contain(product, room, Image.Resampling.LANCZOS)
@@ -422,15 +450,22 @@ def catalog_scene(cutout, size, lines):
                                     left + product.width * 1.0, top + product.height * 1.06),
                                    fill=(10, 25, 60, 120))
     canvas = Image.alpha_composite(canvas, shadow.filter(ImageFilter.GaussianBlur(26)))
+    mask = product.getchannel("A")
+    (lx, ly), (fx, fy), (rx, ry), (tx, ty) = [(x + left, y + top) for x, y in _corners(mask)]
+    (bx1, base), (bx2, _), roof = _front_view(mask)
+    # From the front the whole bottom lies level; at an angle only the front corner is lowest.
+    angled = bx2 - bx1 < product.width * 0.6 and min(fx - lx, rx - fx) > product.width * 0.18
+    if not angled:
+        # A faint reflection on the floor, fading out: the product stands on a glossy surface.
+        reflection = ImageOps.flip(product.crop((0, base - product.height // 4, product.width, base + 1)))
+        fade = Image.linear_gradient("L").resize(reflection.size).point(lambda value: max(0, 60 - value * 0.4))
+        reflection.putalpha(ImageChops.multiply(fade, reflection.getchannel("A")))
+        canvas.alpha_composite(reflection, (left, top + base + 1))
     canvas.paste(product, (left, top), product)
     if sizes:
-        mask = product.getchannel("A")
-        (lx, ly), (fx, fy), (rx, ry), (tx, ty) = [(x + left, y + top) for x, y in _corners(mask)]
         font = _bold(max(30, width // 28))
         gap = 34
-        (bx1, base), (bx2, _), roof = _front_view(mask)
-        # From the front the whole bottom lies level; at an angle only the front corner is lowest.
-        if bx2 - bx1 < product.width * 0.6 and min(fx - lx, rx - fx) > product.width * 0.18:
+        if angled:
             # an angle: two bottom edges meet at the front corner
             apart = max(22, width // 40)
             _measure(canvas, (lx, ly), (fx, fy), sizes[0], (0, gap), None, font, trim=(0, apart))
