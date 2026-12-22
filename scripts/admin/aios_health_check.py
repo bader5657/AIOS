@@ -352,6 +352,22 @@ def uptime_days(path="/proc/uptime"):
         return None
 
 
+def updates(runner=run):
+    """CT4 (Owner 2026-12-22: "Untuk ct4 sampe i3-b saya ok"): {"all": n, "security": n} of the Ubuntu packages
+    that can be updated now, from a simulation (nothing is installed or locked); None when unreadable.
+    The package lists are as fresh as the server's own daily apt update."""
+    code, out = runner("apt-get", "-s", "-o", "Debug::NoLocking=1", "dist-upgrade")
+    if code != 0:
+        return None
+    return count_updates(out)
+
+
+def count_updates(text):
+    """Count the "Inst" lines of an apt-get simulation; security ones come from a -security pocket. Pure."""
+    found = [line for line in text.splitlines() if line.startswith("Inst ")]
+    return {"all": len(found), "security": sum(1 for line in found if "-security" in line)}
+
+
 def restore_record(path=None):
     """The last restore test (written by aios_restore_test.sh), or None."""
     path = STATUS_DIR / "pemulihan.json" if path is None else path
@@ -382,6 +398,7 @@ def technical(now, found, env, runner=run, backup=latest_backup, disk=disk_used_
         "memory": memory_used_percent(),
         "uptime_days": uptime_days(),
         "reboot": REBOOT_FLAG.exists(),
+        "updates": updates(runner),
         "code": code_version(runner),
         "migrations": None if tables is None else {
             "latest": migrations[-1][0] if migrations else None,
@@ -419,6 +436,10 @@ def advice(now, summary, disk_before=None, backup_bad=False):
     errors = summary.get("errors")
     if errors and errors.get("count"):
         tips.append(f"Ada {errors['count']} kesalahan di catatan bot 24 jam terakhir; lihat 🛠️ Teknis di web.")
+    found = summary.get("updates") or {}
+    if found.get("security"):
+        tips.append(f"Ada {found['security']} pembaruan keamanan server; jalankan kotak CT4 di cto.md (pembaruan "
+                    "keamanan).")
     if summary.get("reboot"):
         tips.append("Server perlu dinyalakan ulang untuk menyelesaikan pembaruan; minta panduan.")
     return tips
@@ -476,6 +497,9 @@ def weekly(now, state, summary):
         lines.append(f"Memori terpakai: {summary['memory']}%")
     if summary.get("errors") is not None:
         lines.append(f"Kesalahan bot 24 jam terakhir: {summary['errors']['count']}")
+    if summary.get("updates") is not None:
+        lines.append(f"Pembaruan server: {summary['updates']['all']} paket, {summary['updates']['security']} "
+                     "di antaranya keamanan")
     tips = advice(now, summary, disk_before, backups < len(seen))
     lines.append("Saran:")
     lines += ["- " + tip for tip in tips] or ["- Tidak ada yang perlu dilakukan. 👍"]

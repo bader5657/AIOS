@@ -62,11 +62,36 @@ Sekarang setiap pemasangan memakai beberapa kotak dan Owner membaca hasil
 dengan `origin/main`, semua migrasi terpasang, hak akses peran database
 sesuai, layanan aktif, dan baris "enabled" saat bot mulai.
 
+### CT4. Pembaruan keamanan server (Owner 2026-12-22: "Untuk ct4 sampe i3-b saya ok")
+
+Pemeriksaan otomatis (CT1) juga menghitung paket Ubuntu yang bisa diperbarui
+dan berapa yang **pembaruan keamanan**, dengan simulasi saja (tidak memasang
+apa pun, tidak mengunci). Hasilnya:
+
+- 🛠️ Teknis di web: baris **Pembaruan server** (hijau bila tidak ada
+  pembaruan keamanan, kuning bila ada) dan baris Server bila perlu
+  dinyalakan ulang (sudah ada sejak CT1).
+- Laporan teknis Senin: "Pembaruan server: N paket, M di antaranya
+  keamanan", dan saran bila ada pembaruan keamanan.
+- Pemasangan **tetap oleh Owner** dengan kotak di bawah, saat usaha sepi.
+  Tidak ada tombol di web yang memasang atau menyalakan ulang.
+
+**CT4-u** (pasang pembaruan; sebagai `aiosadmin` di `aios-prod-01`, saat
+tidak ada yang sedang memakai AIOS). Pembaruan Docker bisa membuat database,
+n8n, dan web berhenti sebentar lalu menyala lagi sendiri.
+
+```bash
+sudo apt-get update && sudo env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confold upgrade && sleep 20 && systemctl is-active aios docker && ([ -f /var/run/reboot-required ] && echo "PERLU NYALA ULANG SERVER" || echo "PEMBARUAN OK")
+```
+
+Hasil: dua baris `active`, lalu `PEMBARUAN OK`. Bila muncul `PERLU NYALA
+ULANG SERVER`, minta panduan nyala ulang dulu (jangan langsung).
+
+**CT4-a** (pasang kodenya): kotak deploy biasa (`KODE OK`, `active`).
+**CT4-b** (uji): tunggu 10 menit, buka 🛠️ Teknis; baris **Pembaruan server**
+tampil (hijau atau kuning). Jawab ya/tidak.
 ## Usulan sesudahnya (belum dibuat)
 
-- **CT4. Pembaruan keamanan server**: hitung paket yang perlu diperbarui dan
-  apakah server perlu dinyalakan ulang; hanya laporan, pemasangan tetap oleh
-  Owner dengan panduan kotak.
 - **CT5. Tanya teknis**: lewat 💬 Ketik, mis. "kenapa bot tadi lambat?",
   dijawab dari berkas ringkasan dalam bahasa awam.
 
@@ -90,5 +115,5 @@ sesuai, layanan aktif, dan baris "enabled" saat bot mulai.
 | CT1 | Halaman 🛠️ Teknis di web (baca-saja) | selesai 2026-12-21 |
 | CT2 | Laporan teknis mingguan | selesai 2026-12-21 |
 | CT3 | Cek sesudah pasang, satu perintah | selesai 2026-12-21 |
-| CT4 | Pembaruan keamanan server (laporan) | usulan |
+| CT4 | Pembaruan keamanan server (laporan + kotak CT4-u) | dibuat 2026-12-22, menunggu dipasang (CT4-a, CT4-b) |
 | CT5 | Tanya teknis lewat 💬 Ketik | usulan |

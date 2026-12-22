@@ -88,6 +88,13 @@ def rows(data, now):
     up = "Tidak terbaca" if days is None else f"Menyala {days} hari"
     found.append(Row(YELLOW, "Server", up + "; perlu dinyalakan ulang untuk pembaruan") if data.get("reboot")
                  else Row(GREY if days is None else GREEN, "Server", up))
+    found_updates = data.get("updates")  # CT4: a report only; the Owner updates with the box in cto.md
+    found.append(Row(GREY, "Pembaruan server", "Tidak terbaca") if found_updates is None else
+                 Row(GREEN, "Pembaruan server", "Tidak ada pembaruan keamanan"
+                     + (f" ({found_updates['all']} pembaruan biasa)" if found_updates.get("all") else ""))
+                 if not found_updates.get("security") else
+                 Row(YELLOW, "Pembaruan server", f"{found_updates['security']} pembaruan keamanan dari "
+                     f"{found_updates['all']} paket; jalankan kotak CT4 (cto.md)"))
     code = data.get("code")
     made = _time((code or {}).get("at"))
     found.append(Row(GREY, "Versi kode", "Tidak terbaca") if not code else
