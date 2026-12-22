@@ -464,6 +464,7 @@ K5a (bertanya lewat 💬 Ketik) dan K5b (saran bulanan).
 
 **K5b: saran bulanan** (migrasi 0038):
 
+- Sejak L1-e (2026-12-22) saran bulanan juga membaca pola dari 🔎 Analisa usaha (PO, bahan, perkiraan, harga; `analisa_usaha.md`), tetap hanya oleh AI lokal.
 - Mulai tanggal 1 pukul 08.30 WIB, bot membuat **📈 Saran bulanan** untuk
   bulan yang baru selesai, sekali saja (`core/app/monthly_advice.py`):
   - angka dari `finance_advice.facts` untuk bulan itu (sama dengan K5a);

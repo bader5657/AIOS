@@ -523,6 +523,12 @@ class WebServer:
             return await self._give_password(session, form)
         if path in (PEOPLE + "/tambah", PEOPLE + "/cabut") and session.role == "owner" and self.members is not None:
             return await (self._add_person if path.endswith("tambah") else self._revoke)(session, form)
+        if path == INSIGHT + "/draf" and session.role == "owner":
+            # L1-f: a draft PO from the estimate goes into the 💬 Ketik box only, to check, change and send.
+            text = value(form, "teks").strip()[:MAX_TEXT]
+            if text:
+                session.state.setdefault("drafts", {})[CHAT] = text
+            return self._redirect(f"/m/{CHAT}#kotak")
         found = PAGE_PATH.fullmatch(path)
         if found is None or found.group(2) is None or not self._known(found.group(1), session):
             return self._missing()
@@ -963,6 +969,10 @@ class WebServer:
                     + "</tr>" for row in part.rows) + "</tbody></table></div>")
             if part.note:
                 content += f'<p class="cat">{_e(part.note)}</p>'
+            for factory, text in getattr(part, "drafts", ()):
+                # L1-f: only fills the 💬 Ketik box; the PO is saved when the Owner presses Simpan there.
+                content += self._button(session, INSIGHT + "/draf", f"✏️ Isi form PO {factory} ke 💬 Ketik",
+                                        (("teks", text),), "kecil")
             content += "</section>"
         if waiting:
             # Parts without data share one small card: what each waits for.
