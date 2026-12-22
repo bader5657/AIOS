@@ -55,6 +55,12 @@ Diuji di sini: tes unit (link ditolak/diterima, isi web sebagai data, Claude lal
 pengalihan ke link pribadi ditolak, alamat dalam ditolak) dan pembacaan sungguhan satu halaman Wikipedia dan
 satu video YouTube (YouTube hanya memberi judul ke server ini).
 
+## Usulan (belum dibuat)
+
+- **I5-c Tempel transkrip di 💬 Ketik**: `simpan pengetahuan: <judul>` lalu teks transkrip YouTube, diringkas dan
+  disimpan seperti link. Dari uji Owner 2026-12-22: YouTube hanya memberi judul ke server AIOS. Owner: "biarkan
+  saya, yang penting sudah aktif dulu" (ditunda).
+
 ## Pasang (Owner, di `aios-prod-01` sebagai `aiosadmin`)
 
 L1 (ambil kode dan jalankan ulang):
