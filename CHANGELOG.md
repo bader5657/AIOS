@@ -8,6 +8,10 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Link reader I5 (to be installed; `docs/business/baca_link.md`, no migration, flags `AIOS_LINK_ENABLED` and
+  `AIOS_LINK_CLAUDE_ENABLED`): `baca <link>` reads a public web page or a YouTube video's text on the server,
+  Claude summarizes it (the page's text only, never business data) with the local AI as fallback, and the Owner
+  keeps it in 📚 Pengetahuan with ✅. Private, keyed, IP and internal links are refused; page text is data.
 - Planner O9 (installed; the amount may follow the product name and carry a unit (20kd, 16 ikat), part of the name is enough; `docs/business/perencana.md`, no migration): `rencana`, `rencana P-12` and
   `rencana 500 <product>` give ordered steps computed by code from the records: finished goods to produce,
   materials from the product recipes against stock plus what open POs still bring, what to buy from the usual

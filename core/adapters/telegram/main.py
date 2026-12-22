@@ -55,6 +55,7 @@ from core.adapters.telegram.stock_minimums import configured_stock_minimums, han
 from core.adapters.telegram.finance import configured_finance, handle_finance, handle_finance_callback
 from core.adapters.telegram.campaigns import configured_campaigns, handle_campaign_callback, handle_campaigns
 from core.adapters.telegram.knowledge import configured_knowledge, handle_knowledge
+from core.adapters.telegram.link_reader import configured_link_reader, handle_link, handle_link_callback
 from core.adapters.telegram.sheet_import import handle_sheet_import
 from core.adapters.telegram.voice import configured_voice, handle_voice
 from core.adapters.telegram.order_plan import configured_order_plan, handle_order_plan
@@ -179,6 +180,9 @@ async def route_business(update, context):
     if await handle_product_images(update, getattr(context, "bot_data", {}).get("product_images")):
         return True
     if await handle_campaigns(update, getattr(context, "bot_data", {}).get("campaigns")):
+        return True
+    # Baca link (I5): baca <link> or a link alone; summarized, kept in Pengetahuan only after the Owner's ✅.
+    if await handle_link(update, getattr(context, "bot_data", {}).get("link_reader")):
         return True
     # Pengetahuan (I4): a file captioned simpan pengetahuan, tanya: ..., pengetahuan; before every file reader.
     if await handle_knowledge(update, getattr(context, "bot_data", {}).get("knowledge")):
@@ -376,6 +380,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await handle_photo_kind_callback(update, getattr(context, "bot_data", {}).get("photo_kind"),
                                         lambda photo_update: route_photo(photo_update, context)):
         return
+    if await handle_link_callback(update, getattr(context, "bot_data", {}).get("link_reader")):
+        return
     if await handle_content_callback(update, getattr(context, "bot_data", {}).get("content")):
         return
     if await handle_product_images_callback(update, getattr(context, "bot_data", {}).get("product_images")):
@@ -514,6 +520,7 @@ def main():
     app.bot_data["product_images"] = configured_product_images()
     app.bot_data["campaigns"] = configured_campaigns()
     app.bot_data["knowledge"] = configured_knowledge()
+    app.bot_data["link_reader"] = configured_link_reader()
     app.bot_data["voice"] = configured_voice()
     app.bot_data["order_plan"] = configured_order_plan()
     app.bot_data["material_usage"] = configured_material_usage()
@@ -616,6 +623,9 @@ def main():
     knowledge = app.bot_data["knowledge"]
     print("Knowledge: " + ("DISABLED" if knowledge is None else "enabled (local AI)" if knowledge.has_model
                            else "enabled (search only, no local AI)"), flush=True)
+    links = app.bot_data["link_reader"]
+    print("Link reader: " + ("DISABLED" if links is None else f"enabled ({', '.join(links.writers) or 'no AI'})"),
+          flush=True)
     print("Order plan: " + ("enabled" if app.bot_data["order_plan"] is not None else "DISABLED"), flush=True)
     voice = app.bot_data["voice"]
     print("Voice commands: " + ("DISABLED" if voice is None else "enabled (local AI)" if voice.installed()

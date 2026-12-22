@@ -79,7 +79,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | I2 | Masukan | Memahami teks, foto, dan PDF | selesai |
 | I3 | Masukan | Perintah lewat suara (Voice): pesan suara dipahami seperti perintah ketik; satu arah, jawaban tetap tulisan | selesai |
 | I4 | Masukan | Memahami dokumen Word dan spreadsheet | selesai |
-| I5 | Masukan | Memahami link web dan YouTube | belum |
+| I5 | Masukan | Memahami link web dan YouTube | berjalan |
 | I6 | Masukan | Memahami video | belum |
 | W1 | Antarmuka | Web: masuk, menu, tabel, isian, ubah dan hapus | selesai |
 | W2 | Antarmuka | Web: grafik, Excel, riwayat, tampilan HP | selesai |

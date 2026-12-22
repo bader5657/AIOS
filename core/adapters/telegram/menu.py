@@ -205,7 +205,8 @@ OBJECTS = {
         "l": cmd("pengetahuan"),
         "t": info("Kirim berkas Word, Excel, CSV, PDF, atau teks dengan keterangan simpan pengetahuan (boleh diberi "
                   "judul: simpan pengetahuan: Jurnal kemasan). Di web: ⚙️ Lainnya → 📚 Pengetahuan → 📎. "
-                  "Lalu tanya isinya: tanya: <pertanyaan>. Jawaban disusun AI lokal di server ini saja."),
+                  "Link web atau YouTube umum: ketik baca <link>, periksa ringkasannya, lalu tekan ✅ Simpan ke "
+                  "Pengetahuan. Lalu tanya isinya: tanya: <pertanyaan>. Jawaban disusun AI lokal di server ini."),
         "u": info("Berkas tidak diubah: simpan versi barunya, lalu sembunyikan yang lama: sembunyikan pengetahuan "
                   "P-3 (nomornya)."),
         "h": info("Ketik sembunyikan pengetahuan P-3 (nomornya): tidak dipakai lagi untuk menjawab, isinya tetap "
