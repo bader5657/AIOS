@@ -185,11 +185,15 @@ def _corners(mask):
             (right, bottom(range(right - edge, right + 1))), (right, top(range(right - edge, right + 1))))
 
 
-def _measure(canvas, start, end, label, outward, colour, font):
+def _measure(canvas, start, end, label, outward, colour, font, trim=(0, 0)):
     """A dimension line with end ticks from start to end, shifted `outward` pixels (a direction), and its label
-    along it on the outer side."""
+    along it on the outer side. trim shortens it at its start and end (pixels), so two lines meeting at the box's
+    front corner stay apart (Owner 2026-12-22: "ini gandeng")."""
     (x1, y1), (x2, y2) = start, end
     length = math.hypot(x2 - x1, y2 - y1) or 1
+    ux, uy = (x2 - x1) / length, (y2 - y1) / length
+    x1, y1 = x1 + ux * trim[0], y1 + uy * trim[0]
+    x2, y2 = x2 - ux * trim[1], y2 - uy * trim[1]
     nx, ny = outward
     x1, y1, x2, y2 = x1 + nx, y1 + ny, x2 + nx, y2 + ny
     # Drawn four times larger and made smaller: smooth edges.
@@ -265,8 +269,9 @@ def catalog_scene(cutout, size, lines):
         font = _bold(max(30, width // 30))
         gap = 30
         if min(fx - lx, rx - fx) > product.width * 0.18:  # an angle: two bottom edges meet at the front corner
-            _measure(canvas, (lx, ly), (fx, fy), sizes[0], (0, gap), NAVY, font)
-            _measure(canvas, (fx, fy), (rx, ry), sizes[1], (0, gap), NAVY, font)
+            apart = max(22, width // 40)
+            _measure(canvas, (lx, ly), (fx, fy), sizes[0], (0, gap), NAVY, font, trim=(0, apart))
+            _measure(canvas, (fx, fy), (rx, ry), sizes[1], (0, gap), NAVY, font, trim=(apart, 0))
         else:  # straight from the front: the length under it, the width as a short slant at its corner
             _measure(canvas, (lx, max(ly, fy)), (rx, max(ry, fy)), sizes[0], (0, gap), NAVY, font)
             depth = product.height * 0.22
