@@ -547,6 +547,31 @@ class WebTablesTests(Base, unittest.TestCase):
             self.assertEqual(self.call("GET", "/neraca", cookie=other).status, 404)
             self.assertEqual(self.call("GET", "/neraca/excel", cookie=other).status, 404)
 
+    def test_the_insight_page_is_for_the_owner(self):
+        # Rencana L1: Analisa usaha, computed by code; a part without data shows why it is empty.
+        import io
+        import zipfile
+        from core.app.insight import Part
+        self.server.data.insight = lambda: [
+            Part("L1-a", "📦 PO ke pabrik per bulan", ("Bulan", "PO", "Lembar", "Nilai"),
+                 [("Mar 2026", "2", "1.500", "Rp300.000")], numeric=(1, 2, 3),
+                 sheet=[("Mar 2026", 2, 1500, 300000)]),
+            Part("L1-b", "👥 Pelanggan", ("Pelanggan",), [], empty="Belum ada pesanan penjualan di AIOS.")]
+        sid, _ = self.sign_in(OWNER)
+        self.assertIn('href="/analisa"', self.page(sid, "/"))
+        self.assertIn('href="/analisa"', self.page(sid, "/menu"))
+        body = self.page(sid, "/analisa")
+        self.assertIn("Rp300.000", body)
+        self.assertIn("Belum ada pesanan penjualan", body)
+        found = self.call("GET", "/analisa/excel", cookie=sid)
+        sheet = zipfile.ZipFile(io.BytesIO(found.body)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn("<v>300000</v>", sheet)
+        for role in (ADMIN, WORKER):
+            other, _ = self.sign_in(role)
+            self.assertNotIn('href="/analisa"', self.page(other, "/"))
+            self.assertEqual(self.call("GET", "/analisa", cookie=other).status, 404)
+            self.assertEqual(self.call("GET", "/analisa/excel", cookie=other).status, 404)
+
     def test_the_debts_page_is_for_the_owner(self):
         sid, _ = self.sign_in(OWNER)
         for key in ("utang", "saran"):  # K6 utang, K5b saran bulanan

@@ -304,6 +304,13 @@ class WebData:
         return Table("🕘 Riwayat", ("Tanggal", "Jenis", "Keterangan", "Nilai"), rows, numeric=(3,), note=note,
                      sheet=sheet)
 
+    def insight(self):
+        """The Analisa page (rencana L1, Owner only): patterns of POs, sales and money computed by code
+        (core/app/insight.py)."""
+        from core.app import insight
+        with self._transactions() as tx:
+            return insight.build(tx, self._today())
+
     def balance_sheet(self):
         """The Neraca page (rencana K2, Owner only): harta, utang and modal of today, an estimate from the
         records (core/app/balance_sheet.py)."""

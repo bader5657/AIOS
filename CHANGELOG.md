@@ -8,6 +8,10 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Business analysis L1 (to be installed; `docs/business/analisa_usaha.md`, no migration, no flag): an Owner-only web
+  page 🔎 Analisa usaha with its Excel file: POs per month and per material, customers (regular / getting quiet)
+  and factories, next month's estimate (average of three months), material price changes and business money per
+  month. Computed by code from saved data; parts without data are shown empty with the reason.
 - Video reader I6 (installed, on, Owner test passed; `docs/business/baca_video.md`, no migration, flag AIOS_VIDEO_ENABLED): a video
   file's spoken words are written on this server (Whisper) and summarized by the local AI only, then ✅ saved to
   📚 Pengetahuan or 🗑️ dropped; in the background, one video at a time, up to 30 minutes / 150 MB. The web reads

@@ -59,6 +59,7 @@ dikerjakan.
 | Development Rules: uji melalui Telegram | uji sekarang lewat web (Telegram hanya laporan) | berbeda (ikut antarmuka) |
 | Development Rules: rahasia tidak di kode; tidak menambah fondasi tanpa kebutuhan | sesuai | ya |
 | Dependency Direction | dijaga tes batas impor | ya |
+| Intelligence (Roadmap): AIOS belajar dari data usaha | 🔎 Analisa usaha L1-a–d: pola, pelanggan, perkiraan, harga dan uang dihitung kode dari data tersimpan; AI tidak menebak angka (`analisa_usaha.md`) | ya, sebagian |
 | Long-Term Direction (konten otomatis, website, banyak bisnis, banyak specialist) | arah jangka panjang, bukan isi v1 | — |
 
 ## Riwayat

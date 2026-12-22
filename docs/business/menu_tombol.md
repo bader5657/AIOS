@@ -16,6 +16,7 @@ pengaturan baru di `runtime.env`.
 > "Biasanya" (R1e-1): supplier biasa di tabel Stok bahan menipis, cara bayar biasa di isian pembayaran.
 > Ringkasan dibuka dengan **📋 Kerja hari ini** (R1e-3): tagih, kirim, beli, beri kategori.
 > Menu **⚖️ Neraca** (K2, khusus Owner, bagian Laporan): harta, utang, modal hari ini.
+> Menu **🔎 Analisa usaha** (L1, khusus Owner, bagian Laporan): pola PO, pelanggan, perkiraan bulan depan, harga bahan dan uang usaha (`analisa_usaha.md`).
 > Menu **🧭 Arahan Owner** (M4, khusus Owner, bagian Akun): aturan Owner yang dibaca agent (`arahan_owner.md`).
 > Menu **🗺️ Peta AIOS** (Chief of Staff CS1, khusus Owner, bagian Akun): persen selesai AIOS menuju 90% (`peta_aios.md`).
 > Menu **📜 Aturan AIOS** (Decision Engine O10, khusus Owner, bagian Akun): aturan usulan AI dan hitungan hari ini (`aturan_aios.md`).
