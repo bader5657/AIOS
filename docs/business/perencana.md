@@ -10,7 +10,7 @@ pesanan, dari barang jadi sampai bahan yang harus dibeli.
 |---|---|
 | `rencana` | Rencana semua pesanan yang belum dikirim |
 | `rencana P-12` | Rencana satu pesanan |
-| `rencana 500 Produk Uji A` | Bila ada pesanan baru sebanyak itu, dihitung bersama pesanan yang belum dikirim |
+| `rencana 500 Produk Uji A` atau `rencana Produk Uji A 500` | Bila ada pesanan baru sebanyak itu, dihitung bersama pesanan yang belum dikirim. Nama produk boleh sebagian; bila cocok dengan beberapa produk, pilihannya ditampilkan |
 | Kalimat biasa, mis. "apa yang harus disiapkan untuk pesanan minggu ini?" | Otak memilih `rencana` |
 
 Di menu: 🧾 Penjualan → **🗺️ Rencana pesanan** → 📋 Lihat (web dan Telegram).
@@ -41,7 +41,8 @@ Kode: `core/app/order_plan.py`, `core/adapters/telegram/order_plan.py`, adapter 
 
 | Kode | Isi | Status |
 |---|---|---|
-| O9-a | Rencana pesanan: barang jadi, bahan, beli, produksi dan kirim; per pesanan; bila ada pesanan baru | dibuat, menunggu dipasang |
+| O9-a | Rencana pesanan: barang jadi, bahan, beli, produksi dan kirim; per pesanan; bila ada pesanan baru | terpasang 2026-12-22 (PR #562; KODE OK, active); uji Owner: `rencana` menjawab "Semua pesanan sudah dikirim" |
+| O9-b | Jumlah boleh di belakang nama (Owner menulis "Rencana inner ef batik 500" dan mendapat petunjuk cara tulis); nama produk boleh sebagian | dibuat, menunggu dipasang |
 
 ## Pasang (Owner, di `aios-prod-01` sebagai `aiosadmin`)
 

@@ -72,6 +72,8 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(command("rencana p12"), ("order", "P-0012"))
         self.assertEqual(command("rencana 1.500 Produk Uji A"), ("what_if", 1500, "Produk Uji A"))
         self.assertEqual(command("rencana 500 pcs Produk Uji A"), ("what_if", 500, "Produk Uji A"))
+        self.assertEqual(command("Rencana Produk Uji A 500"), ("what_if", 500, "Produk Uji A"))
+        self.assertEqual(command("rencana Produk Uji A 1.200 pcs"), ("what_if", 1200, "Produk Uji A"))
         self.assertEqual(command("rencana ???"), ("invalid",))
         self.assertIsNone(command("rencana kampanye"))
         self.assertIsNone(command("buat kampanye"))
@@ -107,6 +109,9 @@ class PlanTests(unittest.TestCase):
                       answer)
         self.assertIn("Belum ada resep bahan", answer)
         self.assertIn("tidak ada di daftar produk", ask("rencana 10 Produk Lain"))
+        self.assertIn("pesanan baru 30 pcs Produk Uji C", ask("rencana uji c 30"))  # part of the name
+        self.assertIn("Ada 3 produk dengan nama \"produk uji\": Produk Uji A; Produk Uji B; Produk Uji C",
+                      ask("rencana produk uji 30"))
 
     def test_nothing_left_access_and_help(self):
         self.assertEqual(ask("rencana", tx=FakeTx(lines=[])), NOTHING)
