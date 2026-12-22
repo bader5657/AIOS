@@ -20,27 +20,31 @@ from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import _access
 from core.app.goods_receipt_form import quantity_text
 from core.app.order_receipts import TOLERANCE
-from core.app.product_units import pieces_text
+from core.app.product_units import UNITS, UnitError, parse_amount, pieces_text
 
 DECIDERS = {"owner", "admin"}
 ONLY_DECIDERS = "Rencana pesanan hanya untuk Owner dan Admin."
 NOT_READY = "Rencana pesanan perlu fitur penjualan dan stok barang jadi yang sudah dipasang."
 HOW = ("Tulis: rencana (semua pesanan yang belum dikirim), rencana P-12 (satu pesanan), atau "
-       "rencana 500 Produk Uji A atau rencana Produk Uji A 500 (bila ada pesanan baru, dihitung bersama pesanan "
-       "yang belum dikirim; nama produk boleh sebagian).")
+       "rencana 500 Produk Uji A, rencana Produk Uji A 20 kodi, atau rencana 16 ikat Produk Uji A (bila ada "
+       "pesanan baru, dihitung bersama pesanan yang belum dikirim; nama produk boleh sebagian).")
 NOTHING = "🗺️ Semua pesanan sudah dikirim. Tidak ada yang perlu disiapkan. 👍"
 MAX_ORDERS = 8
 MAX_ROWS = 15
 
 _COMMAND = re.compile(r"rencana(?: pesanan)?(?: (?P<rest>.+))?", re.IGNORECASE)
 _ORDER = re.compile(r"p-?\s*0*(?P<number>[0-9]{1,6})", re.IGNORECASE)
-# The number first ("rencana 500 Produk Uji A") or last ("rencana Produk Uji A 500", Owner 2026-12-22).
-_WHAT_IF = (re.compile(r"(?P<qty>[0-9][0-9.]*)\s*(?:pcs\s+)?(?P<name>[^\d].*)", re.IGNORECASE),
-            re.compile(r"(?P<name>[^\d].*?)\s+(?P<qty>[0-9][0-9.]*)(?:\s*pcs)?", re.IGNORECASE))
+# The amount first ("rencana 500 Produk Uji A") or last ("rencana Produk Uji A 500"), with or without a unit the
+# orders use: "20kd", "20 kodi", "16 ikat", "16 ikat isi 50" (Owner 2026-12-22: "Rencana 20kd inner ef batik").
+_UNIT = "|".join(sorted(UNITS, key=len, reverse=True))
+_AMOUNT = rf"[0-9][0-9.,]*(?:\s*(?:{_UNIT})\b)?(?:\s+isi\s+[0-9][0-9.]*)?"
+_WHAT_IF = (re.compile(rf"(?P<qty>{_AMOUNT})\s*(?P<name>[^\d\s].*)", re.IGNORECASE),
+            re.compile(rf"(?P<name>[^\d].*?)\s+(?P<qty>{_AMOUNT})", re.IGNORECASE))
 
 
 def command(text):
-    """('all',) | ('order', 'P-0012') | ('what_if', pieces, name) | ('invalid',) | None (other text)."""
+    """('all',) | ('order', 'P-0012') | ('what_if', amount text, name) | ('invalid',) | None (other text).
+    The amount is read with the product's own ikat size once the product is known."""
     if type(text) is not str:
         return None
     plain = " ".join(text.split())
@@ -57,9 +61,7 @@ def command(text):
         what_if = pattern.fullmatch(rest)
         if what_if is None:
             continue
-        digits = what_if.group("qty").replace(".", "")
-        if digits.isdigit() and 0 < int(digits) <= 10_000_000:
-            return ("what_if", int(digits), what_if.group("name").strip())
+        return ("what_if", " ".join(what_if.group("qty").split()), what_if.group("name").strip())
     return ("invalid",)
 
 
@@ -217,7 +219,7 @@ class OrderPlan:
                 return f"🗺️ Pesanan {chosen} tidak ada atau semua barangnya sudah dikirim."
             title = f"🗺️ Rencana pesanan {chosen} (stok dihitung seluruhnya untuk pesanan ini)"
         elif found[0] == "what_if":
-            _, pieces, name = found
+            _, amount, name = found
             product = next((pid for pid, row in products.items() if _key(row[0]) == _key(name)), None)
             if product is None:
                 # Part of the name is enough when it fits one product only.
@@ -228,9 +230,13 @@ class OrderPlan:
                 elif fits:
                     names = sorted(products[pid][0] for pid in fits)
                     return (f"🗺️ Ada {len(fits)} produk dengan nama \"{name}\": " + "; ".join(names[:10])
-                            + f". Tulis nama lengkapnya, mis. rencana {pieces} {names[0]}.")
+                            + f". Tulis nama lengkapnya, mis. rencana {amount} {names[0]}.")
             if product is None:
                 return f"🗺️ Produk \"{name}\" tidak ada di daftar produk. Cek namanya di 🏷️ Produk."
+            try:
+                pieces = parse_amount(amount, products[product][2], products[product][0])[0]
+            except UnitError as error:
+                return f"🗺️ Jumlah belum terbaca: {error}."
             demand[product] += pieces
             title = (f"🗺️ Rencana bila ada pesanan baru {pieces_text(pieces, products[product][2])} "
                      f"{products[product][0]} (dihitung bersama pesanan yang belum dikirim)")

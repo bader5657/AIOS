@@ -8,7 +8,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
-- Planner O9 (installed; the number may also follow the product name and part of the name is enough; `docs/business/perencana.md`, no migration): `rencana`, `rencana P-12` and
+- Planner O9 (installed; the amount may follow the product name and carry a unit (20kd, 16 ikat), part of the name is enough; `docs/business/perencana.md`, no migration): `rencana`, `rencana P-12` and
   `rencana 500 <product>` give ordered steps computed by code from the records: finished goods to produce,
   materials from the product recipes against stock plus what open POs still bring, what to buy from the usual
   supplier, then production and sending. Read only; Owner and Admin; menu 🧾 Penjualan → 🗺️ Rencana pesanan.
