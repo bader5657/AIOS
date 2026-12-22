@@ -57,7 +57,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | A5 | Admin usaha | Stok barang jadi, produksi, beli jadi | selesai |
 | A6 | Admin usaha | Pesanan, nota penjualan, pembayaran, piutang | selesai |
 | A7 | Admin usaha | Laporan penjualan, pemakaian bahan, ekspor Excel, rekap pagi | selesai |
-| A8 | Admin usaha | Kop usaha di nota PDF (N3) | berjalan |
+| A8 | Admin usaha | Kop usaha di nota PDF (N3) | selesai |
 | K1 | Keuangan | Dompet dan catatan uang | selesai |
 | K2 | Keuangan | Impor mutasi bank dari PDF | selesai |
 | K3 | Keuangan | Laporan keuangan, arus kas, laba rugi, neraca | selesai |
@@ -83,9 +83,9 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | I6 | Masukan | Memahami video | belum |
 | W1 | Antarmuka | Web: masuk, menu, tabel, isian, ubah dan hapus | selesai |
 | W2 | Antarmuka | Web: grafik, Excel, riwayat, tampilan HP | selesai |
-| W3 | Antarmuka | Web: akun Admin dan Karyawan (WD8) | ditunda |
+| W3 | Antarmuka | Web: akun Admin dan Karyawan (WD8; Owner 2026-12-22: jangan ditanyakan lagi sebelum Owner memintanya) | ditunda |
 | W4 | Antarmuka | Telegram untuk laporan | selesai |
-| W6 | Antarmuka | WhatsApp (bila dibutuhkan Owner) | nanti |
+| W6 | Antarmuka | WhatsApp (bila dibutuhkan Owner; Owner 2026-12-22: jangan ditanyakan sebelum Owner memintanya) | nanti |
 | W7 | Antarmuka | API: pintu untuk program lain (bila benar-benar dibutuhkan) | nanti |
 | W8 | Antarmuka | Mobile app (setelah v1 100%) | nanti |
 | S1 | Staf ahli | Pembuat Konten (Content Production System) | selesai |
