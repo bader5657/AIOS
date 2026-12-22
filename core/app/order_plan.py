@@ -26,14 +26,17 @@ DECIDERS = {"owner", "admin"}
 ONLY_DECIDERS = "Rencana pesanan hanya untuk Owner dan Admin."
 NOT_READY = "Rencana pesanan perlu fitur penjualan dan stok barang jadi yang sudah dipasang."
 HOW = ("Tulis: rencana (semua pesanan yang belum dikirim), rencana P-12 (satu pesanan), atau "
-       "rencana 500 Produk Uji A (bila ada pesanan baru, dihitung bersama pesanan yang belum dikirim).")
+       "rencana 500 Produk Uji A atau rencana Produk Uji A 500 (bila ada pesanan baru, dihitung bersama pesanan "
+       "yang belum dikirim; nama produk boleh sebagian).")
 NOTHING = "🗺️ Semua pesanan sudah dikirim. Tidak ada yang perlu disiapkan. 👍"
 MAX_ORDERS = 8
 MAX_ROWS = 15
 
 _COMMAND = re.compile(r"rencana(?: pesanan)?(?: (?P<rest>.+))?", re.IGNORECASE)
 _ORDER = re.compile(r"p-?\s*0*(?P<number>[0-9]{1,6})", re.IGNORECASE)
-_WHAT_IF = re.compile(r"(?P<qty>[0-9][0-9.]*)\s*(?:pcs\s+)?(?P<name>[^\d].*)", re.IGNORECASE)
+# The number first ("rencana 500 Produk Uji A") or last ("rencana Produk Uji A 500", Owner 2026-12-22).
+_WHAT_IF = (re.compile(r"(?P<qty>[0-9][0-9.]*)\s*(?:pcs\s+)?(?P<name>[^\d].*)", re.IGNORECASE),
+            re.compile(r"(?P<name>[^\d].*?)\s+(?P<qty>[0-9][0-9.]*)(?:\s*pcs)?", re.IGNORECASE))
 
 
 def command(text):
@@ -50,8 +53,10 @@ def command(text):
     order = _ORDER.fullmatch(rest)
     if order is not None:
         return ("order", f"P-{int(order.group('number')):04d}")
-    what_if = _WHAT_IF.fullmatch(rest)
-    if what_if is not None:
+    for pattern in _WHAT_IF:
+        what_if = pattern.fullmatch(rest)
+        if what_if is None:
+            continue
         digits = what_if.group("qty").replace(".", "")
         if digits.isdigit() and 0 < int(digits) <= 10_000_000:
             return ("what_if", int(digits), what_if.group("name").strip())
@@ -214,6 +219,16 @@ class OrderPlan:
         elif found[0] == "what_if":
             _, pieces, name = found
             product = next((pid for pid, row in products.items() if _key(row[0]) == _key(name)), None)
+            if product is None:
+                # Part of the name is enough when it fits one product only.
+                words = _key(name).split()
+                fits = [pid for pid, row in products.items() if all(word in _key(row[0]) for word in words)]
+                if len(fits) == 1:
+                    product = fits[0]
+                elif fits:
+                    names = sorted(products[pid][0] for pid in fits)
+                    return (f"🗺️ Ada {len(fits)} produk dengan nama \"{name}\": " + "; ".join(names[:10])
+                            + f". Tulis nama lengkapnya, mis. rencana {pieces} {names[0]}.")
             if product is None:
                 return f"🗺️ Produk \"{name}\" tidak ada di daftar produk. Cek namanya di 🏷️ Produk."
             demand[product] += pieces
