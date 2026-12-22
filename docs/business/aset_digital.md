@@ -4,7 +4,7 @@ Status: **AS1–AS3 terpasang** 2026-12-21 (PR #545; KODE OK, active); uji AS1-d
 lulus (dua gambar muncul, tanpa nama produk dan harga). **AS4 terpasang**
 2026-12-21 (PR #546; paket dan file AI terpasang, `Background removal:
 enabled`); uji AS4-e lulus (latar jadi putih, produk utuh). **AS1–AS4 selesai.**
-Sisa: AS5 katalog (usulan). Berikutnya menurut Blueprint: Creative Agent
+AS5 katalog dibuat 2026-12-22 (dua jenis: website dan media sosial), menunggu dipasang. Berikutnya menurut Blueprint: Creative Agent
 (`creative_agent.md`).
 Owner 2026-12-21: "susun rancangan Digital Asset Generator", lalu jawaban di
 bawah (Keputusan Owner).
@@ -174,11 +174,97 @@ AS4-e (uji): web → 🏷️ Produk → 🖼️ Gambar → ➕ Tambah, unggah fo
 belakang **Putih**, Kirim. Cukup jawab: latarnya jadi putih dan produknya utuh,
 ya atau tidak.
 
-## Usulan berikutnya
+## AS5 Katalog produk (dibuat 2026-12-22)
 
-- **AS5 (usulan, perlu persetujuan). Katalog produk** satu gambar atau PDF berisi beberapa produk (foto,
-  nama, ukuran, ready), **tanpa harga**, untuk dikirim ke pembeli atau
-  diposting sebagai carousel.
+Owner 2026-12-22 (disetujui bersama CT4 sampai I3-b): katalog dibedakan dua.
+"Untuk yang di web itu boleh dikasih nama, ukuran, dan harga. Nah, untuk yang
+di sosmed menginformasikan ukurannya saja, lalu keterangan-keterangan yang
+mendukung foto tersebut." Ukuran ditulis panjang, lebar, tinggi sesuai produk
+(mis. 29 x 15,5 x 9,5 cm). Owner memilih: media sosial satu produk per gambar
+(carousel); keterangan diusulkan AI lalu diubah atau disetujui Owner; website
+berupa gambar per produk dengan pilihan unduh PDF "seperti download Excel".
+
+Ini pengecualian yang diputuskan Owner untuk **website saja**: nama dan harga
+boleh tampil. Konten dan media sosial tetap tanpa nama dan tanpa harga.
+
+- **Halaman web 🗂️ Katalog** (Owner dan Admin; menu samping dan ☰ Menu):
+  - **🌐 Website**: kartu per produk yang sudah punya foto (foto, nama,
+    ukuran P x L x T, harga jual dari 🏷️ Produk), 📥 Unduh gambar per kartu,
+    dan **📥 Unduh PDF** (semua kartu, empat per halaman A4).
+  - **📱 Media sosial**: tombol "📱 Buat katalog media sosial" per produk;
+    perintahnya masuk ke 💬 Ketik.
+- **Perintah** `katalog <produk>`: AI (Claude terbaik, bila tidak menjawab AI
+  lokal; yang dibaca hanya "kardus", ukurannya, dan ready, sama dengan KT1)
+  mengusulkan 3 keterangan singkat. Tombol ✅ Buat gambar dengan keterangan
+  ini, atau salin baris `katalog <produk> keterangan: a; b; c`, ubah, kirim.
+- **Gambar media sosial** (Owner 2026-12-22: "buat lebih menarik dan elegant
+  terutama pencahayaan, dan kombinasikan dengan warna biru", lalu dari contoh
+  gambar toko online: "mirip ini tapi ganti kombinasi biru"; yang ditiru hanya
+  gayanya, tanpa logo atau merek orang lain): produk dipotong dari latarnya
+  (penghapus latar AS4), diletakkan di latar biru muda dengan cahaya putih
+  lembut di tengah dan bidang biru tua miring di sudut kiri bawah, sedikit
+  diterangkan, diberi bayangan lembut. Garis ukuran putih tipis ditarik di
+  sepanjang tepi kardus (panjang, lebar, tinggi) dengan angkanya. Keterangan
+  pertama di pita putih di kiri atas, keterangan lain di lencana bulat biru di
+  kanan bawah (di gambar tegak sedikit lebih tinggi agar tidak tertutup tombol
+  Story/Reels). Tanpa nama dan harga. Dua ukuran (persegi dan tegak),
+  tersimpan sebagai G-n di 🖼️ Gambar (migrasi 0044). Bila produk tidak bisa
+  dipotong dari latarnya, gambar polos (foto, garis, ukuran, keterangan) yang
+  dipakai.
+- **Koreksi foto otomatis** (Owner 2026-12-22: "skill desain pencahayaan dan
+  foto produk"): terang dan kontras diratakan tanpa mengubah warna kardus,
+  cahaya utama dari kiri atas, tepi ditajamkan, pantulan tipis di lantai untuk
+  foto lurus dari depan. Aturannya tertulis di skill
+  `.claude/skills/foto-produk/SKILL.md` dan dipakai setiap kali gambar produk
+  dibuat atau dinilai.
+- **Pemeriksaan sendiri** (Owner 2026-12-22: "mengoreksi gambar sendiri layak
+  atau tidak"): warna angka ukuran dipilih otomatis (biru tua di latar terang,
+  putih di latar gelap) agar kontrasnya cukup. Setiap foto produk diperiksa:
+  terlalu kecil, potongan kurang rapi, terlalu gelap, atau terlalu terang.
+  Bila ada, balasan memuat ⚠️ dan saran foto ulang; gambar tetap dibuat.
+- Foto serong: garis panjang dan lebar mengikuti dua tepi bawah, terpisah
+  di sudut depan. Foto lurus dari depan: garis panjang di bawah badan kardus
+  (tutup yang menonjol tidak dihitung), tinggi di samping kanan, lebar
+  sebagai garis miring pendek di sampingnya.
+- Agar garis ukuran pas: latar polos dan seluruh kardus terlihat.
+- Ukuran dibaca dari kolom ukuran produk: "29x15,5x9,5" menjadi
+  "P 29 x L 15,5 x T 9,5 cm"; ukuran yang bukan angka ditulis apa adanya.
+- Foto produk dikirim lewat 🏷️ Produk → 🖼️ Gambar → ➕ Tambah (pilih
+  produknya). Produk tanpa foto disebut di halaman Katalog.
+- Gambar dan PDF dibuat kode di server ini; foto tidak dikirim ke AI.
+
+### Pemasangan AS5 (sebagai `aiosadmin` di `aios-prod-01`)
+
+**AS5-a** (cadangan dulu):
+
+```bash
+sudo systemctl start aios-backup.service && sleep 2 && sudo journalctl -u aios-backup.service -n 5 --no-pager | grep "BACKUP OK"; cd /opt/aios-src && echo "TITIK KEMBALI $(git rev-parse --short HEAD)"
+```
+
+Hasil: `BACKUP OK` dan `TITIK KEMBALI …`.
+
+**AS5-b** (kode dan migrasi 0044):
+
+```bash
+cd /opt/aios-src && git fetch origin main && git merge --ff-only origin/main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && echo "KODE OK" && docker exec -i aios-postgres psql -U aios -d aios -v ON_ERROR_STOP=1 --single-transaction < migrations/postgres/0044_catalog_style.up.sql
+```
+
+Hasil: `KODE OK`, lalu `ALTER TABLE` dua kali.
+
+**AS5-c** (jalankan ulang):
+
+```bash
+sudo systemctl restart aios && sleep 15 && systemctl is-active aios && sudo journalctl -u aios -n 80 --no-pager | grep "Product images"
+```
+
+Hasil: `active` dan `Product images: enabled`.
+
+**AS5-d** (uji): web → 🗂️ Katalog. Tab 🌐 Website menampilkan kartu produk
+yang sudah punya foto dan tombol 📥 Unduh PDF. Tab 📱 Media sosial → tombol
+salah satu produk → di 💬 Ketik tekan Kirim → usulan keterangan → ✅. Jawab
+ya/tidak.
+
+## Usulan berikutnya
 - Gambar buatan AI (bukan dari foto) dan ide desain kampanye: **Creative
   Agent**, prioritas nomor 4.
 
@@ -206,4 +292,4 @@ ya atau tidak.
 | AS2 | Tombol 🖼️ Buat gambar di bawah draf konten (**dibuat**) | tidak |
 | AS3 | Tabel gambar, `gambar G-n` unduh lagi (**dibuat**) | ikut AS1 |
 | AS4 | Hapus latar belakang: pilihan Latar putih, AI kecil di server (**dibuat**) | tidak; paket baru dan file model di server |
-| AS5 | Katalog produk tanpa harga (usulan) | tidak |
+| AS5 | Katalog: 🌐 website (nama, ukuran, harga; gambar dan PDF) dan 📱 media sosial (ukuran dan keterangan usulan AI) (**dibuat**) | 0044 (gaya katalog) |

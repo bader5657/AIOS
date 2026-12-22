@@ -8,6 +8,10 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Product catalog AS5 (to be installed; migration 0044, `docs/business/aset_digital.md`): the web page 🗂️ Katalog
+  (Owner and Admin) shows a website card per product (photo, name, size, price) with a PDF to download, and makes
+  social media pictures (photo, size P x L x T and supporting lines proposed by the content writers, no name or
+  price) through `katalog <produk>` in 💬 Ketik. Web pages may now show their own images (img-src 'self').
 - Knowledge summaries DK4 (installed, Owner test passed; migration 0043, `docs/business/baca_dokumen.md`): a Word, PDF or text
   file kept in 📚 Pengetahuan is summarized whole by the local AI in the background (part groups, then together);
   the summary is kept, so `ringkas P-n` answers at once and `pengetahuan P-n` shows it. Excel/CSV and older files

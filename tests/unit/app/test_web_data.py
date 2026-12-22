@@ -445,5 +445,43 @@ class WebChartTests(unittest.TestCase):
         self.assertNotIn("<svg", drawn)
 
 
+
+class CatalogDataTests(unittest.TestCase):
+    """AS5: the products for the catalog, with the newest photo, size as P × L × T and the price."""
+
+    def test_catalog(self):
+        import tempfile
+        from contextlib import contextmanager
+        from unittest import mock
+        from core.app import product_images
+
+        class Tx:
+            def images_ready(self):
+                return True
+
+            def products(self):
+                return [("p-1", "Produk Uji A", "29x15,5x9,5", 2800), ("p-2", "Kotak Uji B", None, None)]
+
+            def latest_product_photo(self, product_id):
+                return path if product_id == "p-1" else None
+
+        with tempfile.TemporaryDirectory() as root:
+            path = f"{root}/foto.jpg"
+            with open(path, "wb") as file:
+                file.write(b"foto")
+
+            @contextmanager
+            def transactions():
+                yield Tx()
+
+            with mock.patch.object(product_images, "DOCUMENT_ROOT", __import__("pathlib").Path(root)):
+                plain = WebData(transactions).catalog()
+                photos = WebData(transactions).catalog(True)
+        self.assertEqual(plain[0], {"product_id": "p-1", "name": "Produk Uji A", "size": "P 29 x L 15,5 x T 9,5 cm",
+                                    "price": "Rp 2.800", "photo": True})
+        self.assertEqual((plain[1]["photo"], plain[1]["price"], plain[1]["size"]), (None, "", ""))
+        self.assertEqual(photos[0]["photo"], b"foto")
+
+
 if __name__ == "__main__":
     unittest.main()

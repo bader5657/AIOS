@@ -53,6 +53,24 @@ class BackgroundRemover:
         mask = Image.fromarray((found * 255).clip(0, 255).astype(np.uint8), "L")
         return mask.resize(picture.size, Image.Resampling.LANCZOS)
 
+    def cutout(self, data):
+        """AS5: PNG bytes of the product alone on a transparent background, trimmed to it; ValueError for a bad
+        photo or when no product is found."""
+        try:
+            Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+            picture = ImageOps.exif_transpose(Image.open(BytesIO(data))).convert("RGB")
+        except Exception as error:  # Pillow raises many kinds for a bad file
+            raise ValueError("bad photo") from error
+        mask = self.mask(picture)
+        box = mask.point(lambda value: 255 if value >= CUT * 255 else 0).getbbox()
+        if box is None:
+            raise ValueError("no product found")
+        product = picture.convert("RGBA")
+        product.putalpha(mask)
+        out = BytesIO()
+        product.crop(box).save(out, "PNG")
+        return out.getvalue()
+
     def __call__(self, data):
         try:
             Image.MAX_IMAGE_PIXELS = MAX_PIXELS

@@ -49,6 +49,16 @@ class BackgroundRemoverTests(unittest.TestCase):
         middle = out.getpixel((out.width // 2, out.height // 2))
         self.assertTrue(all(abs(a - b) < 20 for a, b in zip(middle, (180, 130, 70))), middle)
 
+    def test_cutout_is_the_product_on_transparent(self):
+        # AS5: the elegant catalog picture puts the product alone on its own studio background.
+        out = Image.open(BytesIO(BackgroundRemover(Session(), numpy).cutout(photo())))
+        self.assertEqual(out.mode, "RGBA")
+        self.assertTrue(190 <= out.width <= 210 and 190 <= out.height <= 210, out.size)
+        middle = out.getpixel((out.width // 2, out.height // 2))
+        self.assertEqual(middle[3], 255)
+        with self.assertRaises(ValueError):
+            BackgroundRemover(Session(), numpy).cutout(b"bukan foto")
+
     def test_bad_photo(self):
         with self.assertRaises(ValueError):
             BackgroundRemover(Session(), numpy)(b"bukan foto")

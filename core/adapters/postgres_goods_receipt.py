@@ -2368,6 +2368,13 @@ class _Transaction:
         """Whether migration 0040 (gambar produk) is applied."""
         return self.connection.execute("SELECT to_regclass('product_images') IS NOT NULL").fetchone()[0]
 
+    def catalog_style_ready(self):
+        """Whether migration 0044 (style katalog) is applied."""
+        return self.connection.execute(
+            """SELECT COALESCE(bool_or(pg_get_constraintdef(oid) LIKE '%katalog%'), FALSE) FROM pg_constraint
+               WHERE conrelid = to_regclass('product_images') AND conname = 'product_images_style_check'"""
+        ).fetchone()[0]
+
     _IMAGES = """SELECT number, product_id, product_name, style, words, original_path, square_path, tall_path,
                         draft_number, created_at FROM product_images"""
 
