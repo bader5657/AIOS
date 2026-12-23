@@ -846,6 +846,45 @@ class WebTablesTests(Base, unittest.TestCase):
                                               "gaya": "resmi", "catatan": "promo%20akhir%20tahun"}, sid)
         self.assertEqual(self.typed[-1], "buat konten Produk Uji A untuk instagram resmi catatan: promo akhir tahun")
 
+    def test_dictation_fills_a_field_and_runs_nothing(self):
+        """I3-b: 🎤 beside a form field; the heard words come back as JSON, nothing is typed or saved."""
+        import json
+        from types import SimpleNamespace
+        from core.app.web_data import WebData as Data
+        heard = []
+        self.server.dictate = lambda user_id, data: (heard.append((user_id, data[:4])) or ("promo akhir tahun", None))
+        sid, csrf = self.sign_in(OWNER)
+        self.server.data = SimpleNamespace(table=lambda key: None, role=lambda user_id: "owner",
+                                           form_text=Data.form_text,
+                                           form_options=lambda key: {"products": ["Produk Uji A"]})
+        self.assertIn('src="/dikte.js"', self.page(sid, "/m/konten?isi=1"))
+        self.assertNotIn('src="/dikte.js"', self.page(sid, "/m/konten"))
+        script = self.call("GET", "/dikte.js")
+        self.assertEqual(script.status, 200)
+        self.assertIn(b"/dikte", script.body)
+
+        def send(session, token, data=b"OggS" + b"0" * 50):
+            boundary = "batasuji"
+            parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="c"\r\n\r\n{token}\r\n'.encode(),
+                     (f'--{boundary}\r\nContent-Disposition: form-data; name="berkas"; filename="suara.ogg"\r\n'
+                      f'Content-Type: audio/ogg\r\n\r\n').encode() + data + b"\r\n", f"--{boundary}--\r\n".encode()]
+            headers = {"cookie": f"{COOKIE}={session}", "content-type": f"multipart/form-data; boundary={boundary}"}
+            return asyncio.run(self.server.respond("POST", "/dikte", headers, b"".join(parts)))
+
+        before = list(self.typed)
+        answer = send(sid, csrf)
+        self.assertEqual(json.loads(answer.body), {"teks": "promo akhir tahun"})
+        self.assertEqual(heard, [(OWNER, b"OggS")])
+        self.assertEqual(self.typed, before)
+        self.assertEqual(send(sid, "salah").status, 403)
+        self.assertIn("pesan", json.loads(send(sid, csrf, b"bukan suara").body))
+        worker, worker_csrf = self.sign_in(WORKER)
+        self.assertIn("Owner dan Admin", json.loads(send(worker, worker_csrf).body)["pesan"])
+        self.assertEqual(len(heard), 1)
+        self.server.dictate = None
+        self.assertIn("belum dinyalakan", json.loads(send(sid, csrf).body)["pesan"])
+        self.assertNotIn('src="/dikte.js"', self.page(sid, "/m/konten?isi=1"))
+
     def test_a_tables_row_buttons_type_their_line(self):
         from types import SimpleNamespace
         from core.app.web_data import Table

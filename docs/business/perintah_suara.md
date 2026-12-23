@@ -42,6 +42,26 @@ Kode: `core/app/voice.py` (siapa boleh, antre, merapikan kalimat), `core/adapter
 | Kode | Isi | Status |
 |---|---|---|
 | I3-a | Perintah suara: web 🎤 Rekam suara, berkas suara, pesan suara Telegram; Whisper lokal | selesai 2026-12-22 (PR #560; V1–V4 BACKUP OK, KODE OK, PAKET OK, model OK, active, Voice commands enabled; uji V5 lulus: «sisa po» terdengar dan dijawab) |
+| I3-b | 🎤 di samping kolom tulisan isian berkolom: suara hanya mengisi kolom | dibuat 2026-12-23 (disetujui dalam daftar U1), menunggu dipasang (tanpa migrasi, tanpa paket baru) |
+
+## I3-b: isi kolom dengan suara (dibuat 2026-12-23)
+
+Disetujui Owner dalam daftar U1 2026-12-22 ("Untuk ct4 sampe i3-b saya ok").
+
+- Di web, isian berkolom (➕ Tambah di 💸 Catat uang, 📣 Konten, 🎨 Kampanye, 🖼️ Gambar, ✏️ Ubah formulir,
+  🧭 Arahan Owner → 🗣️ Gaya bahasa usaha) punya tombol kecil **🎤** di samping setiap kolom tulisan.
+- Tekan 🎤, bicara, tekan ⏹️ (paling lama 1 menit). Kata yang terdengar **ditambahkan ke kolom itu saja**,
+  lalu bisa dibetulkan dengan ketik. Tidak ada perintah yang dijalankan dan tidak ada yang tersimpan sampai
+  tombol isian (💾 Kirim, 💾 Simpan) ditekan.
+- Kolom angka (jumlah, harga) tidak diberi 🎤, supaya angka tidak salah dengar; ketik saja.
+- Aturan sama dengan I3-a: hanya Owner dan Admin, didengar Whisper di server sendiri, rekaman tidak disimpan,
+  tidak dikirim ke AI luar. Tombol hanya muncul bila Perintah suara menyala (`AIOS_VOICE_ENABLED=1`).
+
+Kode: `core/adapters/web/server.py` (`/dikte`, `/dikte.js`), `core/adapters/telegram/voice.py`
+(`dictation`, pemeriksaan yang sama dengan pesan suara).
+
+Pasang: cukup kotak kode biasa (KODE OK, active). Uji I3-b-1: 📣 Konten → ➕ Tambah → tekan 🎤 di samping
+Catatan → ucapkan "promo akhir tahun" → ⏹️. Cukup jawab: kata itu masuk ke kolom Catatan, ya atau tidak.
 
 ## Pasang (Owner, di `aios-prod-01` sebagai `aiosadmin`)
 
@@ -87,5 +107,4 @@ lalu `sudo systemctl restart aios`.
 
 ## Usulan berikutnya (perlu persetujuan)
 
-- **I3-b**: tombol 🎤 juga di dalam isian berkolom (mis. mengisi keterangan dengan suara).
 - Model lebih besar (`medium`) bila banyak kata salah dengar; lebih lambat dan memakai ±1,5 GB memori.
