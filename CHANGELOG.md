@@ -8,6 +8,11 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Picture for a draft KT4-d (to be installed, no migration; `docs/business/pembuat_konten.md`): a photo sent with
+  `gambar D-n` makes the picture for content draft D-n (and is kept as the product's photo); 🖼️ under a draft
+  without a product photo now says so; the draft footer mentions 📤 Kirim ke Buffer.
+- Content table on the web: a Gambar column (the picture 📤 sends) and, right of Dipakai, 📄 Buka and
+  📤 Kirim ke Buffer per draft (typed as `kirim konten D-3 ke buffer`, also in the chat).
 - AIOS Media plan (docs only, `docs/business/media_youtube.md`): the Owner's YouTube project outside the business
   (2 long-video channels, education and stories, Indonesian; long videos cut into clips for other networks) is
   recorded as a plan MD1–MD7, not yet approved to build.

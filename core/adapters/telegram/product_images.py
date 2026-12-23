@@ -63,7 +63,7 @@ async def handle_product_images(update, maker):
     photo = None
     if kind[0] == "propose" and chat.type == "private":
         await message.reply_text("⏳ AI sedang menulis usulan keterangan katalog…", parse_mode=None)
-    if picture is not None and kind[0] in ("make", "catalog"):
+    if picture is not None and kind[0] in ("make", "catalog", "draft"):  # KT4-d: `gambar D-3` with its photo
         if (getattr(picture, "file_size", None) or 0) > MAX_PHOTO_BYTES:
             await message.reply_text(TOO_LARGE, parse_mode=None)
             return True

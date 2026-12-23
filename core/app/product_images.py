@@ -46,6 +46,7 @@ MAKE = re.compile(r"(?:buat(?:kan)? )?gambar (?P<product>.+?)(?: (?P<style>polos
 LIST = ("gambar", "daftar gambar", "gambar produk")
 SEND = re.compile(r"gambar g-? ?(?P<number>[0-9]{1,7})", re.IGNORECASE)
 PRESS = re.compile(r"gb:d:(?P<number>[0-9]{1,7})")
+DRAFT = re.compile(r"(?:buat(?:kan)? )?gambar d-? ?(?P<number>[0-9]{1,7})", re.IGNORECASE)
 TITLE = re.compile(r"🎯 Judul:\n(?P<title>[^\n]+)")
 BUTTON = "🖼️ Buat gambar"
 USES = {"persegi": "Instagram/Facebook feed", "tegak": "Story, Reels, TikTok, YouTube Shorts"}
@@ -60,6 +61,9 @@ HOW = ("Cara membuat gambar produk: kirim foto produk dengan keterangan gambar <
 NO_REMOVER = "Hapus latar belum dipasang di server, jadi latar foto tetap seperti aslinya."
 NO_PHOTO = ("Belum ada foto untuk produk ini. Kirim fotonya dulu dengan keterangan gambar <nama produk>, atau di "
             "web: 🖼️ Gambar → ➕ Tambah.")
+DRAFT_NO_PHOTO = ("Produk draf D-{number} belum punya foto. Kirim fotonya dengan keterangan gambar D-{number} "
+                  "(di web: 📎 Kirim berkas di halaman ini, isi keterangan gambar D-{number}). Gambarnya langsung "
+                  "dibuat untuk draf ini, lalu tekan 📤 Kirim ke Buffer di bawah draf.")
 BAD_PHOTO = "Foto tidak bisa dibaca. Kirim foto JPG atau PNG."
 NONE_YET = "Belum ada gambar produk. " + HOW
 DONE = ("🖼️ Gambar G-{number}: {public} · {style}. Dua ukuran: persegi (Instagram/Facebook feed) dan tegak "
@@ -116,8 +120,8 @@ def _key(text):
 
 
 def command_kind(text, photo=False):
-    """("make", product, style, words, white) | ("list",) | ("send", number) | ("how",) | None. With a photo only
-    "make" (or "how" for a bare `gambar`) counts."""
+    """("make", product, style, words, white) | ("draft", number) | ("list",) | ("send", number) | ("how",) |
+    None. With a photo only "make", "draft" (or "how" for a bare `gambar`) counts."""
     key = _key(text) if not str(text or "").lower().lstrip().startswith("katalog") else str(text).strip()
     if not key:
         return None
@@ -130,6 +134,9 @@ def command_kind(text, photo=False):
         return ("propose", product) if product and not photo else None
     if key.casefold().rstrip("?.!") in LIST:
         return ("how",) if photo else ("list",)
+    draft = DRAFT.fullmatch(key)
+    if draft:  # `gambar D-3`: the picture for a content draft, from the photo sent with it or its product's
+        return ("draft", int(draft.group("number")))
     sent = SEND.fullmatch(key)
     if sent and not photo:
         return ("send", int(sent.group("number")))
@@ -244,6 +251,8 @@ class ImageMaker:
             return []
         if not _private(actor):
             return [Reply(actor.chat_id, DENIED)]
+        if kind[0] == "draft":
+            return self._for_draft(actor, kind[1], photo)
         with self._transactions() as tx:
             refused = self._refused(tx, actor)
             if refused:
@@ -347,7 +356,11 @@ class ImageMaker:
             return []
         if not _private(actor):
             return [Reply(actor.chat_id, DENIED)]
-        number = int(pressed.group("number"))
+        return self._for_draft(actor, int(pressed.group("number")))
+
+    def _for_draft(self, actor, number, photo=None):
+        """The picture for draft D-n: from `photo` when one came with `gambar D-n` (kept as the product's own
+        photo), else from the product's newest photo; the picture is tied to the draft for 📤 Kirim ke Buffer."""
         with self._transactions() as tx:
             refused = self._refused(tx, actor)
             if refused:
@@ -359,12 +372,12 @@ class ImageMaker:
             if product is None:
                 return [Reply(actor.chat_id, "Produk draf ini sudah tidak ada di daftar produk.")]
             stock = {row[0]: row[3] for row in tx.product_stock()} if tx.product_stock_ready() else {}
-            original = tx.latest_product_photo(product[0])
-        if original is None:
-            return [Reply(actor.chat_id, NO_PHOTO)]
+            original = None if photo is not None else tx.latest_product_photo(product[0])
+        if photo is None and original is None:
+            return [Reply(actor.chat_id, DRAFT_NO_PHOTO.format(number=number))]
         title = TITLE.search(draft["draft"])
         return self._make(actor, product, (stock.get(product[0]) or 0) > 0, DEFAULT_STYLE,
-                          title.group("title") if title else "", None, original, number)
+                          title.group("title") if title else "", photo, original, number)
 
     def _press_catalog(self, actor, number):
         if not _private(actor):

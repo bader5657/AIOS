@@ -497,3 +497,41 @@ class CatalogDataTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ContentTableTests(unittest.TestCase):
+    """Owner 2026-12-23: the content table shows whether a draft has a picture, and 📤 next to Dipakai."""
+
+    def test_picture_column_and_buttons(self):
+        made = datetime(2026, 12, 23, tzinfo=timezone.utc)
+
+        class Tx:
+            def content_ready(self):
+                return True
+
+            def images_ready(self):
+                return True
+
+            def content_drafts(self, limit):
+                base = {"created_at": made, "written_by": "claude", "draft": "📣 x\n1️⃣ Teks pendek: uji"}
+                return [dict(base, number=3, product_id="p-1", product_name="Produk Uji A", channel="facebook",
+                             used_at=None),
+                        dict(base, number=2, product_id="p-2", product_name="Kotak Uji B", channel="instagram",
+                             used_at=made),
+                        dict(base, number=1, product_id="p-3", product_name="Kotak Uji C", channel="youtube",
+                             used_at=None)]
+
+            def product_images(self, limit):
+                return [{"number": 4, "product_id": "p-1", "draft_number": None}]
+
+        @contextmanager
+        def transactions():
+            yield Tx()
+
+        table = WebData(transactions, posting=True).table("konten")
+        self.assertEqual(table.columns[-2:], ("Gambar", "Dipakai"))
+        self.assertEqual([row[-2] for row in table.rows], ["ada (G-4)", "belum", "belum"])
+        self.assertIn(("📤 Kirim ke Buffer", "kirim konten D-3 ke buffer"), table.actions[0])
+        self.assertEqual(table.actions[1], (("📄 Buka", "konten D-2"),))  # used: no 📤
+        self.assertEqual(table.actions[2], (("📄 Buka", "konten D-1"),))  # YouTube: Buffer does not take it
+        self.assertEqual(WebData(transactions).table("konten").actions[0], (("📄 Buka", "konten D-3"),))

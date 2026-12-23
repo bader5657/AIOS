@@ -220,10 +220,21 @@ class WhiteBackgroundTests(unittest.TestCase):
 
 
 class PressTests(unittest.TestCase):
+    def test_a_photo_sent_for_a_draft_makes_its_picture(self):
+        state = {"rows": [], "drafts": {3: {"product_id": "p-1", "draft": "teks"}}}
+        images, _ = maker(state)
+        self.assertEqual(command_kind("gambar D-3", True), ("draft", 3))
+        self.assertEqual(command_kind("Gambar d3"), ("draft", 3))
+        out = images.handle(OWNER, "gambar D-3", JPEG)
+        self.assertEqual(len(out), 3)
+        self.assertEqual(state["rows"][0]["draft_number"], 3)
+        self.assertIn("tidak ada", images.handle(OWNER, "gambar D-9", JPEG)[0].text)
+        self.assertEqual(len(images.handle(OWNER, "gambar D-3")), 3)  # from the photo kept just now
+
     def test_button_uses_draft_title_and_product(self):
         state = {"rows": [], "drafts": {3: {"product_id": "p-1", "draft": "🎯 Judul:\nKardus kuat siap kirim\n\nlain"}}}
         images, _ = maker(state)
-        self.assertEqual(images.press(OWNER, "gb:d:3")[0].text, NO_PHOTO)
+        self.assertIn("gambar D-3", images.press(OWNER, "gb:d:3")[0].text)
         images.handle(OWNER, "gambar Produk Uji A", JPEG)
         out = images.press(OWNER, "gb:d:3")
         self.assertEqual(len(out), 3)

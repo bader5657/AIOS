@@ -27,7 +27,8 @@ def configured_web_data():
         return None
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
     from core.app.web_data import WebData
-    return WebData(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")))
+    return WebData(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
+                   posting=bool(os.environ.get("AIOS_BUFFER_API_KEY")))
 
 
 def configured_reports_only():

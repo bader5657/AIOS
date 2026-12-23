@@ -1269,7 +1269,7 @@ class WebServer:
         elif key in FORM_KEYS and query.get("isi") and self.data is not None:
             content += await self._entry_form(session, key)
         elif table is not None:
-            content += self._table(table, (query.get("cari") or [""])[0], f"/m/{key}")
+            content += self._table(table, (query.get("cari") or [""])[0], f"/m/{key}", session)
         elif not page.entries and key != CHAT and OBJECTS[key][1]["l"][0] == "cmd":
             async with session.state.setdefault("lock", asyncio.Lock()):
                 if not page.entries:
@@ -1290,14 +1290,21 @@ class WebServer:
         return (_swipe(table) + f'<div class="kotak"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody>'
                 f'</table></div>{note}')
 
-    def _table(self, table, search, base):
+    def _table(self, table, search, base, session=None):
         if table.note and not table.columns:
             return f'<p class="cat">{_e(table.note)}</p>'
-        rows = [table.rows[index] for index in _matching(table, search)]
+        shown = _matching(table, search)
+        rows = [table.rows[index] for index in shown]
         css = lambda number: ' class="n"' if number in table.numeric else ""
+        actions = table.actions if table.actions is not None and session is not None else None
         head = "".join(f"<th{css(number)}>{_e(column)}</th>" for number, column in enumerate(table.columns))
-        body = "".join("<tr>" + "".join(f"<td{css(number)}>{_e(cell)}</td>" for number, cell in enumerate(row))
-                       + "</tr>" for row in rows)
+        head += "<th>Tombol</th>" if actions is not None else ""
+        # Owner 2026-12-23: a row's buttons (e.g. 📤 Kirim ke Buffer) right of its last column; each types its line.
+        buttons = lambda index: ("<td>" + "".join(
+            self._button(session, f"{base}/kirim", label, (("teks", line),), "kecil")
+            for label, line in actions[index]) + "</td>") if actions is not None else ""
+        body = "".join("<tr>" + "".join(f"<td{css(number)}>{_e(cell)}</td>" for number, cell in
+                                        enumerate(table.rows[index])) + buttons(index) + "</tr>" for index in shown)
         if not rows:
             body = f'<tr><td colspan="{len(table.columns)}">Tidak ada data.</td></tr>'
         excel = f"{base}/excel" + (f"?cari={quote(search.strip())}" if search.strip() else "")

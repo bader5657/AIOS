@@ -58,7 +58,7 @@ def configured_poster():
                         configured(os.environ))
 
 
-async def handle_content(update, maker):
+async def handle_content(update, maker, poster=None):
     message = getattr(update, "message", None)
     kind = command_kind(getattr(message, "text", None)) if message is not None else None
     if kind is None:
@@ -72,6 +72,17 @@ async def handle_content(update, maker):
         await message.reply_text("Akses ditolak.", parse_mode=None)
         return True
     actor = Actor(user.id, chat.id, chat.type, user.is_bot)
+    if kind[0] == "post":  # KT4: `kirim konten D-3 ke buffer`, the same as pressing 📤 (the web table's button)
+        if poster is None:
+            await message.reply_text(NO_BUFFER, parse_mode=None)
+            return True
+        try:
+            replies = await asyncio.to_thread(poster.press, actor, f"kt:b:{kind[1]}")
+        except Exception:
+            await message.reply_text(FAILURE, parse_mode=None)
+            return True
+        await _deliver(message.get_bot(), replies)
+        return True
     if kind[0] == "make" and chat.type == "private":
         await message.reply_text(MAKING, parse_mode=None)
     try:

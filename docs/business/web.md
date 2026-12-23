@@ -516,6 +516,8 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   kolom cari dan 📥 Unduh Excel; ketik `konten D-3` di kotak bawah untuk isi
   lengkap dan tombol ✅ Tandai sudah dipakai (KT4: juga 📤 Kirim ke Buffer bila
   kunci Buffer terpasang; `pembuat_konten.md`).
+  2026-12-23: tabel itu juga punya kolom Gambar (ada G-n / belum) dan kolom
+  Tombol di kanan Dipakai: 📄 Buka dan 📤 Kirim ke Buffer per baris.
 
 ## AS1–AS3: 🖼️ Gambar
 

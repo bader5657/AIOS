@@ -36,6 +36,7 @@ MAKE = re.compile(
     r"buat(?:kan)?(?: draf)? konten (?P<product>.+?) untuk (?P<channel>" + "|".join(CHANNELS) + r")"
     r"(?: (?P<style>santai|resmi))?(?: catatan:? ?(?P<note>.+))?", re.IGNORECASE | re.DOTALL)
 LIST = ("konten", "draf konten", "daftar konten")
+POST = re.compile(r"kirim (?:konten |draf )?d-? ?(?P<number>[0-9]{1,7})(?: ke)? buffer", re.IGNORECASE)  # KT4
 SHOW = re.compile(r"konten d-? ?(?P<number>[0-9]{1,7})", re.IGNORECASE)
 # KT3: mark a draft used, and find drafts by a word.
 USE = re.compile(r"(?:pakai konten|tandai konten|konten dipakai|sudah dipakai) d-? ?(?P<number>[0-9]{1,7})",
@@ -61,7 +62,8 @@ HOW = ("Cara membuat draf konten: buat konten <nama produk> untuk <instagram, fa
        "[santai atau resmi] [catatan: ...]\nContoh: buat konten Inner EF Pelangi untuk instagram santai catatan: "
        "promo akhir tahun\nDi web: 🏷️ Produk → 📣 Konten → ➕ Tambah.")
 NONE_YET = "Belum ada draf konten. " + HOW
-FOOTER = "Salin lalu posting sendiri; AIOS tidak memposting apa pun. Draf ini tanpa harga."
+FOOTER = ("Salin lalu posting sendiri, atau tekan 📤 Kirim ke Buffer bila tombolnya ada (teks panjang, tagar, dan "
+          "gambar draf ini ikut). Draf ini tanpa harga.")
 
 SCHEMA = {"type": "object", "properties": {
     "judul": {"type": "string"}, "pendek": {"type": "string"}, "panjang": {"type": "string"},
@@ -95,12 +97,15 @@ def _key(text):
 
 def command_kind(text):
     """("make", product, channel, style, note) | ("list",) | ("show", number) | ("use", number)
-    | ("search", words) | ("how",) | None."""
+    | ("post", number) (KT4, answered by core.app.social_posting) | ("search", words) | ("how",) | None."""
     key = _key(text)
     if not key:
         return None
     if key.casefold().rstrip("?.!") in LIST:
         return ("list",)
+    posted = POST.fullmatch(key)
+    if posted:
+        return ("post", int(posted.group("number")))
     asked = SHOW.fullmatch(key)
     if asked:
         return ("show", int(asked.group("number")))
@@ -252,6 +257,8 @@ class ContentMaker:
                 return [Reply(actor.chat_id, NOT_READY)]
             if kind[0] == "how":
                 return [Reply(actor.chat_id, HOW)]
+            if kind[0] == "post":  # the adapter hands this to the poster; here only when Buffer is not set up
+                return [Reply(actor.chat_id, "Sambungan Buffer belum aktif di server (kunci Buffer belum dipasang).")]
             if kind[0] == "list":
                 return [Reply(actor.chat_id, self._list(tx.content_drafts(LISTED)))]
             if kind[0] == "show":
