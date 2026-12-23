@@ -272,6 +272,14 @@ dalam satu posting. Gambarnya:
 Tanpa gambar, Facebook dikirim sebagai tulisan saja; Instagram dan TikTok
 meminta gambar dulu.
 
+Tabel 📣 Konten (Owner 2026-12-23: "tombol kirim ke buffer itu taruh sebelah
+kanan dari kolom sudah dipakai ... tambahkan kolom juga gambar"): kolom
+**Gambar** (`ada (G-4)` atau `belum`, gambar yang ikut terkirim) sebelum
+**Dipakai**, lalu kolom **Tombol**: 📄 Buka (isi lengkap dengan ✅ dan 🖼️) dan,
+bila Buffer tersambung, draf belum dipakai, dan salurannya Instagram, Facebook
+atau TikTok, **📤 Kirim ke Buffer**. Tombol itu mengetik `kirim konten D-3 ke
+buffer`, sama dengan menekan 📤 di bawah draf.
+
 ### Pemasangan KT4 (sebagai `aiosadmin` di `aios-prod-01`)
 
 **KT4-a** (kode; tanpa migrasi):

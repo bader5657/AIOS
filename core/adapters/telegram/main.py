@@ -176,7 +176,8 @@ async def route_business(update, context):
     if await handle_choice_memory(update, memory):
         return True
     # Pembuat Konten (KT1): buat konten ... untuk ..., konten, konten D-n.
-    if await handle_content(update, getattr(context, "bot_data", {}).get("content")):
+    if await handle_content(update, getattr(context, "bot_data", {}).get("content"),
+                            getattr(context, "bot_data", {}).get("social_posting")):
         return True
     # Gambar produk (AS1–AS3): a photo captioned gambar <produk>, gambar, gambar G-n.
     if await handle_product_images(update, getattr(context, "bot_data", {}).get("product_images")):

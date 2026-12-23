@@ -200,7 +200,7 @@ def classify(command):
     if picture is not None:
         return "write" if picture[0] in ("make", "draft") else "read" if picture[0] in ("list", "send") else None
     found = content.command_kind(command)
-    if found is not None and found[0] == "use":
+    if found is not None and found[0] in ("use", "post"):
         return "write"
     if found not in (None, ("how",)):
         return "read"

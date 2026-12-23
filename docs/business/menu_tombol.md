@@ -393,6 +393,8 @@ TikTok yang belum dipakai juga punya tombol **📤 Kirim ke Buffer** (data tombo
 `kt:b:<nomor>`; rincian di `pembuat_konten.md`).
 KT4-d: produk draf belum punya foto → kirim fotonya dengan keterangan
 `gambar D-3`; gambarnya dibuat untuk draf itu dan ikut terkirim lewat 📤.
+Tabel 📣 Konten di web: kolom Gambar, lalu Dipakai, lalu tombol 📄 Buka dan
+📤 Kirim ke Buffer per baris (mengetik `kirim konten D-3 ke buffer`).
 
 ### AS1–AS3: 🖼️ Gambar (2026-12-21)
 

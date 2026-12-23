@@ -846,6 +846,20 @@ class WebTablesTests(Base, unittest.TestCase):
                                               "gaya": "resmi", "catatan": "promo%20akhir%20tahun"}, sid)
         self.assertEqual(self.typed[-1], "buat konten Produk Uji A untuk instagram resmi catatan: promo akhir tahun")
 
+    def test_a_tables_row_buttons_type_their_line(self):
+        from types import SimpleNamespace
+        from core.app.web_data import Table
+        sid, csrf = self.sign_in(OWNER)
+        table = Table("Draf konten", ("No", "Dipakai"), [("D-3", "belum")],
+                      actions=[(("📤 Kirim ke Buffer", "kirim konten D-3 ke buffer"),)])
+        self.server.data = SimpleNamespace(table=lambda key: table, role=lambda user_id: "owner")
+        page = self.page(sid, "/m/konten")
+        self.assertIn("<th>Tombol</th>", page)
+        self.assertIn('action="/m/konten/kirim"', page)
+        self.assertIn("📤 Kirim ke Buffer", page)
+        self.call("POST", "/m/konten/kirim", {"c": csrf, "teks": "kirim%20konten%20D-3%20ke%20buffer"}, sid)
+        self.assertEqual(self.typed[-1], "kirim konten D-3 ke buffer")
+
     def test_the_picture_form_sends_the_photo_with_the_chats_caption(self):
         from types import SimpleNamespace
         from core.app.web_data import WebData as Data

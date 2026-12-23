@@ -264,3 +264,10 @@ class WebFormTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PostCommandTests(unittest.TestCase):
+    def test_the_typed_post_line(self):
+        self.assertEqual(command_kind("kirim konten D-3 ke buffer"), ("post", 3))
+        self.assertEqual(command_kind("Kirim D3 buffer"), ("post", 3))
+        self.assertEqual(command_kind("konten D-3"), ("show", 3))
