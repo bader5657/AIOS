@@ -68,7 +68,7 @@ depan supaya konten tidak berulang.
   Generator**, prioritas Blueprint nomor 3.
 - Ide desain dan kampanye: **Creative Agent**, prioritas nomor 4.
 - **KT4 posting otomatis** (disetujui dalam daftar U1 2026-12-22, pilihan
-  Buffer; **dibuat 2026-12-23**, lihat "KT4 posting lewat Buffer" di bawah).
+  Buffer; **selesai 2026-12-23**, lihat "KT4 posting lewat Buffer" di bawah).
   Catatan awal: Upload otomatis ke
   Instagram, Facebook, TikTok, dan YouTube **hanya bisa lewat API resmi
   masing-masing** (Meta Graph API untuk Instagram dan Facebook, TikTok Content
@@ -221,7 +221,10 @@ muncul, ya atau tidak, dan apakah ada harga di dalamnya.
 | KT2 | Ide konten mingguan di rekap pagi Senin | tidak |
 | KT3 | Simpanan draf, cari, tandai "sudah dipakai" | ikut KT1 |
 
-## KT4 posting lewat Buffer (dibuat 2026-12-23)
+## KT4 posting lewat Buffer (selesai 2026-12-23)
+
+Terpasang 2026-12-23 (PR #593 dan #595); uji KT4-c lulus (Owner: "Ya, sudah
+masuk antrean Buffer").
 
 Disetujui Owner dalam daftar U1 ("Untuk ct4 sampe i3-b saya ok"; pilihan Buffer).
 

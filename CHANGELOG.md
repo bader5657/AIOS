@@ -8,7 +8,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
-- Picture for a draft KT4-d (to be installed, no migration; `docs/business/pembuat_konten.md`): a photo sent with
+- Picture for a draft KT4-d (installed 2026-12-23, PR #595, no migration; `docs/business/pembuat_konten.md`): a photo sent with
   `gambar D-n` makes the picture for content draft D-n (and is kept as the product's photo); 🖼️ under a draft
   without a product photo now says so; the draft footer mentions 📤 Kirim ke Buffer.
 - Content table on the web: a Gambar column (the picture 📤 sends) and, right of Dipakai, 📄 Buka and
@@ -16,7 +16,7 @@ Added (2026-12-16 to 2026-12-22)
 - AIOS Media plan (docs only, `docs/business/media_youtube.md`): the Owner's YouTube project outside the business
   (2 long-video channels, education and stories, Indonesian; long videos cut into clips for other networks) is
   recorded as a plan MD1–MD7, not yet approved to build.
-- Automatic posting KT4 (to be installed, no migration; `docs/business/pembuat_konten.md`): with a Buffer key on the
+- Automatic posting KT4 (installed 2026-12-23, PR #593, test passed, no migration; `docs/business/pembuat_konten.md`): with a Buffer key on the
   server, Instagram, Facebook and TikTok drafts get 📤 Kirim ke Buffer, which puts the draft's text and picture in
   the Buffer queue of the connected accounts and marks the draft used.
 - Business voice CR5 (installed 2026-12-23, PR #592, no migration; `docs/business/creative_agent.md`): the Owner sets a greeting,
