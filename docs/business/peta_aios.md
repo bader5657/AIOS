@@ -88,7 +88,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | W6 | Antarmuka | WhatsApp (bila dibutuhkan Owner; Owner 2026-12-22: jangan ditanyakan sebelum Owner memintanya) | nanti |
 | W7 | Antarmuka | API: pintu untuk program lain (bila benar-benar dibutuhkan) | nanti |
 | W8 | Antarmuka | Mobile app (setelah v1 100%) | nanti |
-| S1 | Staf ahli | Pembuat Konten (Content Production System) | selesai |
+| S1 | Staf ahli | Pembuat Konten (Content Production System); KT4 kirim ke antrean Buffer selesai 2026-12-23 | selesai |
 | S2 | Staf ahli | Digital Asset Generator | selesai |
 | S3 | Staf ahli | Creative Agent | selesai |
 | S4 | Staf ahli | CTO (`cto.md`): CT1 halaman 🛠️ Teknis, CT2 laporan Senin, CT3 cek sesudah pasang | selesai |
