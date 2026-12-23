@@ -8,6 +8,9 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- Business voice CR5 (to be installed, no migration; `docs/business/creative_agent.md`): the Owner sets a greeting,
+  slogan, writing traits, fixed hashtags and words to avoid on 🧭 Arahan Owner; content drafts and campaign plans
+  follow it, and the fixed hashtags are always put in drafts. CR4 (AI scene pictures) postponed by the Owner.
 - Catalog AS5 follow-up (installed 2026-12-22, PR #590, no migration): every finished product in 🏷️ Produk is in the catalog at
   once (sheets are left out for now); a general catalog photo sent on the 🗂️ Katalog page is used for products
   without their own photo; website cards and social media pictures are made automatically in the blue style.

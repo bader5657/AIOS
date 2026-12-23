@@ -2,7 +2,8 @@
 
 Status: **CR1–CR3 terpasang 2026-12-21** (PR #548; KODE OK, active); uji CR1-d
 lulus (rencana muncul, draf jadi, tanpa harga). **CR1–CR3 selesai.** CR4 gambar
-suasana buatan AI dan CR5 gaya bahasa usaha tetap usulan. Owner 2026-12-21: CR1–CR3 "Setuju dibuat", daftar momen
+suasana buatan AI **ditunda** (Owner 2026-12-23: "Dicatat dulu, kita kerjakan di lain waktu"). CR5 gaya bahasa
+usaha dibuat 2026-12-23 (lihat "CR5" di bawah), menunggu dipasang. Owner 2026-12-21: CR1–CR3 "Setuju dibuat", daftar momen
 "Sudah cocok".
 Dasar: Digital Asset Generator AS1–AS4 selesai 2026-12-21; urutan berikutnya
 menurut Blueprint.
@@ -59,7 +60,9 @@ Senin pagi, ide konten KT2 diganti oleh baris rencana CR1 minggu itu bila ada
 - **CR4. Gambar suasana buatan AI** (mis. kardus di meja pengemasan toko
   online) dari foto produk. Pilihan: layanan gambar luar (foto keluar server,
   berbayar per gambar) atau AI gambar di server (berat, lambat tanpa kartu
-  grafis). Keputusan Owner.
+  grafis). Keputusan Owner. **Ditunda** 2026-12-23 (Owner: "Dicatat dulu,
+  kita kerjakan di lain waktu"); pilihan layanan dan biaya dibahas saat
+  dikerjakan.
 - **CR5. Gaya bahasa usaha** yang tetap (sapaan, slogan) disimpan di 🧭 Arahan
   Owner dan dipakai KT1 dan CR1.
 
@@ -169,5 +172,36 @@ harga.
 | CR1 | 🎨 Kampanye: rencana sebulan atau seminggu, tombol 📣 dan 🖼️ per butir, disimpan (**dibuat**) | 0041 |
 | CR2 | `ide video <produk>` (naskah adegan) (**dibuat**) | tidak (disimpan sebagai draf konten) |
 | CR3 | Senin pagi memakai butir rencana minggu itu (**dibuat**) | tidak |
-| CR4 | Gambar suasana buatan AI (usulan) | belum ditentukan |
-| CR5 | Gaya bahasa usaha di Arahan Owner (usulan) | tidak |
+| CR4 | Gambar suasana buatan AI (**ditunda**, Owner 2026-12-23) | belum ditentukan |
+| CR5 | Gaya bahasa usaha di 🧭 Arahan Owner (**dibuat** 2026-12-23) | tidak |
+
+## CR5 Gaya bahasa usaha (dibuat 2026-12-23)
+
+Disetujui dalam daftar U1 ("Untuk ct4 sampe i3-b saya ok").
+
+- Web → **🧭 Arahan Owner** (khusus Owner) → bagian **🗣️ Gaya bahasa usaha**:
+  sapaan untuk pembeli (mis. Kak), slogan usaha, ciri gaya tulisan, tagar
+  tetap, dan kata yang tidak dipakai. Semua boleh kosong; mengosongkan semua
+  lalu 💾 Simpan menghapusnya.
+- Dipakai AI setiap menulis draf konten (KT1, 📣 Konten, juga Senin pagi) dan
+  rencana kampanye (CR1, 🎨 Kampanye). Tagar tetap selalu ditaruh di depan
+  tagar draf oleh kode, walaupun AI lupa.
+- Tidak boleh memuat nomor panjang (telepon, rekening), tautan, atau harga:
+  bila ada, tidak disimpan dan muncul peringatan.
+- Disimpan di berkas kecil `/opt/aios/data/settings/gaya_bahasa.json` (tanpa
+  migrasi). Aturan kode yang membuang harga, telepon, rekening, dan nama
+  produk dari draf tetap berjalan.
+
+### Pemasangan CR5 (sebagai `aiosadmin` di `aios-prod-01`)
+
+**CR5-a** (kode dan jalankan ulang; tanpa migrasi):
+
+```
+cd /opt/aios-src && git fetch origin main && git merge --ff-only origin/main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && echo "KODE OK" && sudo systemctl restart aios && sleep 15 && systemctl is-active aios
+```
+
+Hasil yang diharapkan: `KODE OK` lalu `active`.
+
+**CR5-b** (uji): web → 🧭 Arahan Owner → isi sapaan dan satu tagar tetap →
+💾 Simpan. Muncul "✅ Gaya bahasa usaha tersimpan". Lalu 📣 Konten → buat satu
+draf: tagar tetap ada di bagian #️⃣ Tagar.

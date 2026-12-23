@@ -36,6 +36,13 @@ saran usaha; `cara` = jawaban "bagaimana cara ...".
 | A7 | Angka uang usaha hanya dibaca AI di server ini. | penasihat |
 | A8 | Sebut risiko dengan jujur, lalu satu langkah yang bisa dikerjakan hari ini. | penasihat |
 
+## Gaya bahasa usaha (CR5)
+
+Di halaman yang sama ada bagian **🗣️ Gaya bahasa usaha** yang diisi Owner
+langsung di web (bukan lewat PR): sapaan, slogan, ciri tulisan, tagar tetap,
+kata yang tidak dipakai. Hanya dibaca penulis konten (📣 Konten, 🎨 Kampanye).
+Rincian: `creative_agent.md`, "CR5".
+
 ## Siapa yang membaca
 
 | Agent | Arahan yang dibaca |

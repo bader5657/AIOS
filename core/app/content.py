@@ -16,7 +16,7 @@ Commands, Owner and Admins: `buat konten <produk> untuk <instagram|facebook|tikt
 from difflib import get_close_matches
 import re
 
-from core.app import owner_directives
+from core.app import business_voice, owner_directives
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import _access, operator_reference
 
@@ -193,7 +193,8 @@ def draft_text(channel, answer, hidden=()):
         parts.append(f"1️⃣ Teks pendek:\n{short}")
     if long:
         parts.append(f"2️⃣ Teks panjang:\n{long}")
-    tags = _tags(answer.get("tagar"), hidden)
+    found = answer.get("tagar") if isinstance(answer.get("tagar"), list) else []
+    tags = _tags(business_voice.fixed_tags() + found, hidden)  # CR5: the fixed tags first, through the same guards
     if tags:
         parts.append("#️⃣ Tagar:\n" + " ".join(tags))
     script = _clean(answer.get("naskah"), hidden=hidden)
@@ -303,7 +304,7 @@ class ContentMaker:
         quantity = stock.get(product[0])
         ready = quantity is not None and quantity > 0
         video = CHANNEL_KEYS[channel] in VIDEO
-        instructions = owner_directives.block("konten") + INSTRUCTIONS.format(
+        instructions = owner_directives.block("konten") + business_voice.block() + INSTRUCTIONS.format(
             style=style, channel=SHORTS if channel == "YouTube" else channel, script=SCRIPT if video else NO_SCRIPT)
         request = facts(product, ready) + (f"\n- Catatan Owner: {note}" if note else "")
         for writer, model in self._models:
