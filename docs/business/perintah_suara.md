@@ -42,9 +42,9 @@ Kode: `core/app/voice.py` (siapa boleh, antre, merapikan kalimat), `core/adapter
 | Kode | Isi | Status |
 |---|---|---|
 | I3-a | Perintah suara: web 🎤 Rekam suara, berkas suara, pesan suara Telegram; Whisper lokal | selesai 2026-12-22 (PR #560; V1–V4 BACKUP OK, KODE OK, PAKET OK, model OK, active, Voice commands enabled; uji V5 lulus: «sisa po» terdengar dan dijawab) |
-| I3-b | 🎤 di samping kolom tulisan isian berkolom: suara hanya mengisi kolom | dibuat 2026-12-23 (disetujui dalam daftar U1), menunggu dipasang (tanpa migrasi, tanpa paket baru) |
+| I3-b | 🎤 di samping kolom tulisan isian berkolom: suara hanya mengisi kolom | selesai 2026-12-23 (PR #597; KODE OK, active; uji I3-b-1 lulus: "promo akhir tahun" masuk ke kolom Catatan) |
 
-## I3-b: isi kolom dengan suara (dibuat 2026-12-23)
+## I3-b: isi kolom dengan suara (selesai 2026-12-23)
 
 Disetujui Owner dalam daftar U1 2026-12-22 ("Untuk ct4 sampe i3-b saya ok").
 
