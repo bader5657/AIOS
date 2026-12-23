@@ -53,7 +53,9 @@ Disetujui Owner dalam daftar U1 2026-12-22 ("Untuk ct4 sampe i3-b saya ok").
 - Tekan 🎤, bicara, tekan ⏹️ (paling lama 1 menit). Kata yang terdengar **ditambahkan ke kolom itu saja**,
   lalu bisa dibetulkan dengan ketik. Tidak ada perintah yang dijalankan dan tidak ada yang tersimpan sampai
   tombol isian (💾 Kirim, 💾 Simpan) ditekan.
-- Kolom angka (jumlah, harga) tidak diberi 🎤, supaya angka tidak salah dengar; ketik saja.
+- Kolom angka (jumlah, harga) tidak diberi 🎤, supaya angka tidak salah dengar; ketik saja. Di ✏️ Ubah
+  (isian dari bot) hanya kolom kata yang diberi 🎤: nama, catatan, keterangan, alamat, pelanggan, supplier.
+- 🎤 hanya muncul bila model suara sudah terpasang di server.
 - Aturan sama dengan I3-a: hanya Owner dan Admin, didengar Whisper di server sendiri, rekaman tidak disimpan,
   tidak dikirim ke AI luar. Tombol hanya muncul bila Perintah suara menyala (`AIOS_VOICE_ENABLED=1`).
 

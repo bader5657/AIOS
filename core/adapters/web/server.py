@@ -359,7 +359,8 @@ var picked='form[action$="/catat"],form[action$="/ubah"],form[action$="/gaya"],f
 var fields=document.querySelectorAll(picked.split(',').map(function(f){
 return f+' input:not([type]),'+f+' input[type=text],'+f+' textarea';}).join(','));
 Array.prototype.forEach.call(fields,function(field){
-var mode=field.getAttribute('inputmode');if(mode==='numeric'||mode==='decimal'||field.readOnly)return;
+var mode=field.getAttribute('inputmode');
+if(mode==='numeric'||mode==='decimal'||field.readOnly||field.hasAttribute('data-angka'))return;
 var form=field.form,token=form&&form.querySelector('input[name=c]');if(!token)return;
 var button=document.createElement('button'),note=document.createElement('span'),rec=null,timer=null;
 button.type='button';button.className='dikte';button.textContent='🎤';button.title='Isi dengan suara';
@@ -389,6 +390,17 @@ timer=setInterval(function(){if(Date.now()-started>=60000&&rec)rec.stop();},500)
 });
 })();
 """
+
+
+# I3-b: in a ✏️ Ubah form (any form the bot wrote) only fields named for words get a 🎤; the rest (amounts under a
+# product's name, prices, sizes) are typed, so a misheard number never lands in them.
+SPOKEN_WORDS = ("nama", "catatan", "keterangan", "alamat", "tulisan", "pelanggan", "supplier", "pemasok",
+                "judul", "pesan", "alasan", "kota")  # not "produk"/"bahan": Update stok names fields after them
+
+
+def _spoken_field(name):
+    """True when a form field's name says it holds words (I3-b)."""
+    return any(word in SPOKEN_WORDS for word in re.findall(r"[a-z]+", str(name).casefold()))
 
 
 def _choices(mime):
@@ -1334,14 +1346,14 @@ class WebServer:
             content += await self._record_form(session, key)
         elif key in FORM_KEYS and query.get("isi") and self.data is not None:
             content += await self._entry_form(session, key)
-        if (parsed is not None or query.get("isi")) and self.dictate is not None and session.role in ("owner", "admin"):
-            content += DICTATE_PART  # I3-b: 🎤 beside the written fields of the form above
         elif table is not None:
             content += self._table(table, (query.get("cari") or [""])[0], f"/m/{key}", session)
         elif not page.entries and key != CHAT and OBJECTS[key][1]["l"][0] == "cmd":
             async with session.state.setdefault("lock", asyncio.Lock()):
                 if not page.entries:
                     await self._typed(session, page, OBJECTS[key][1]["l"][1])
+        if (parsed is not None or query.get("isi")) and self.dictate is not None and session.role in ("owner", "admin"):
+            content += DICTATE_PART  # I3-b: 🎤 beside the written fields of the form above
         content += self._conversation(session, key, page, table is None)
         if page.waiting():
             content += f'<p class="baik">{WAITING}</p>'
@@ -1613,7 +1625,8 @@ class WebServer:
             if item[0] == "field":
                 note = forms.FIELD_NOTES.get(item[1].casefold()) if product else None
                 fields += (f'<div><label for="f{number}">{_e(item[1])}</label><input id="f{number}" '
-                           f'name="f{number}" value="{_e(item[2])}">'
+                           f'name="f{number}" value="{_e(item[2])}"'
+                           + ("" if _spoken_field(item[1]) else " data-angka") + ">"
                            + (f'<span class="cat">{_e(note)}</span>' if note else "") + "</div>")
                 continue
             if fields:
@@ -1624,7 +1637,8 @@ class WebServer:
             elif item[0] == "section":
                 width = forms.columns(item)
                 label = item[1].casefold()
-                head = "".join(f"<th>{_e(name)}</th>" for name in forms.header(item))
+                names_of = list(forms.header(item))
+                head = "".join(f"<th>{_e(name)}</th>" for name in names_of)
                 examples = forms.EXAMPLES.get(label, ()) if product else ()
                 list_id, names = choices.get(label, ("", ())) if product else ("", ())
                 if names and list_id not in datalists:
@@ -1636,6 +1650,7 @@ class WebServer:
                     body += "<tr>" + "".join(
                         f'<td><input name="s{number}_{row}_{col}" '
                         f'value="{_e(cells[col] if col < len(cells) else "")}"'
+                        + ("" if col < len(names_of) and _spoken_field(names_of[col]) else " data-angka")
                         + (f' list="{list_id}"' if col == 0 and names else "")
                         + (f' placeholder="{_e(examples[col])}"' if col < len(examples) else "")
                         + "></td>" for col in range(width)) + "</tr>"

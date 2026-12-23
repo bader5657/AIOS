@@ -193,6 +193,7 @@ class WebServerTests(Base, unittest.TestCase):
         entry = re.search(r'href="/m/produksi\?ubah=(\d+)#isian"', self.page(sid, "/m/produksi")).group(1)
         form = self.page(sid, f"/m/produksi?ubah={entry}")
         self.assertIn('<label for="f0">Produk Uji A</label>', form)
+        self.assertIn('name="f0" value="" data-angka>', form)  # I3-b: an amount under a product's name: no 🎤
         self.call("POST", "/m/produksi/ubah", {"c": csrf, "m": entry, "f0": "84"}, sid)
         self.assertEqual(self.typed[-1], "Produksi:\nProduk Uji A: 84")
         self.call("POST", "/m/produksi/ubah", {"c": csrf, "m": "999", "f0": "84"}, sid)
@@ -213,6 +214,8 @@ class WebServerTests(Base, unittest.TestCase):
         # Without the lists the form still works, only without choices.
         bare = self.server._edit_form(SimpleNamespace(csrf="c" * 32), "produk", 1, forms.parse(text))
         self.assertNotIn("datalist", bare)
+        self.assertRegex(html, r'<label for="f\d">Nama</label><input id="f\d" name="f\d" value="Produk Uji A">')
+        self.assertRegex(html, r'<label for="f\d">Harga jual</label><input [^>]*data-angka>')
         self.assertIn("1 lembar jadi N pcs", bare)
         # Other forms keep their plain boxes.
         other = self.server._edit_form(SimpleNamespace(csrf="c" * 32), "barang", 1,
@@ -884,6 +887,12 @@ class WebTablesTests(Base, unittest.TestCase):
         self.server.dictate = None
         self.assertIn("belum dinyalakan", json.loads(send(sid, csrf).body)["pesan"])
         self.assertNotIn('src="/dikte.js"', self.page(sid, "/m/konten?isi=1"))
+        from core.app.web_data import Table  # Codex P2: the form page never also shows the table
+        self.server.data.table = lambda key: Table("Draf konten", ("No",), [("D-9",)])
+        for dictate in (None, lambda user_id, data: ("x", None)):
+            self.server.dictate = dictate
+            self.assertNotIn("D-9", self.page(sid, "/m/konten?isi=1"))
+        self.assertIn("D-9", self.page(sid, "/m/konten"))
 
     def test_a_tables_row_buttons_type_their_line(self):
         from types import SimpleNamespace

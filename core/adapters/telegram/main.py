@@ -483,7 +483,8 @@ async def start_web(app):
 
     server = WebServer(login, answer_text, answer_press, app.bot, configured_web_data(),
                        app.bot_data.get("business_members"), voice=app.bot_data.get("voice") is not None,
-                       dictate=dictation(app.bot_data["voice"]) if app.bot_data.get("voice") is not None else None)
+                       dictate=dictation(app.bot_data["voice"]) if app.bot_data.get("voice") is not None
+                       and app.bot_data["voice"].installed() else None)  # I3-b: no 🎤 without the model
     host, port = web_address()
     try:
         await server.start(host, port)
