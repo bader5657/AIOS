@@ -198,7 +198,7 @@ def classify(command):
         return "read"
     picture = product_images.command_kind(command)
     if picture is not None:
-        return "write" if picture[0] == "make" else "read" if picture[0] in ("list", "send") else None
+        return "write" if picture[0] in ("make", "draft") else "read" if picture[0] in ("list", "send") else None
     found = content.command_kind(command)
     if found is not None and found[0] == "use":
         return "write"

@@ -391,6 +391,8 @@ KT3 (2026-12-21): di bawah setiap draf ada tombol **✅ Tandai sudah dipakai**
 KT4 (2026-12-23): bila kunci Buffer terpasang, draf Instagram, Facebook, dan
 TikTok yang belum dipakai juga punya tombol **📤 Kirim ke Buffer** (data tombol
 `kt:b:<nomor>`; rincian di `pembuat_konten.md`).
+KT4-d: produk draf belum punya foto → kirim fotonya dengan keterangan
+`gambar D-3`; gambarnya dibuat untuk draf itu dan ikut terkirim lewat 📤.
 
 ### AS1–AS3: 🖼️ Gambar (2026-12-21)
 

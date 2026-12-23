@@ -61,7 +61,8 @@ HOW = ("Cara membuat draf konten: buat konten <nama produk> untuk <instagram, fa
        "[santai atau resmi] [catatan: ...]\nContoh: buat konten Inner EF Pelangi untuk instagram santai catatan: "
        "promo akhir tahun\nDi web: 🏷️ Produk → 📣 Konten → ➕ Tambah.")
 NONE_YET = "Belum ada draf konten. " + HOW
-FOOTER = "Salin lalu posting sendiri; AIOS tidak memposting apa pun. Draf ini tanpa harga."
+FOOTER = ("Salin lalu posting sendiri, atau tekan 📤 Kirim ke Buffer bila tombolnya ada (teks panjang, tagar, dan "
+          "gambar draf ini ikut). Draf ini tanpa harga.")
 
 SCHEMA = {"type": "object", "properties": {
     "judul": {"type": "string"}, "pendek": {"type": "string"}, "panjang": {"type": "string"},

@@ -255,6 +255,23 @@ Cara kerja:
 4. Buka pengaturan API Buffer (Settings → API), tab Personal, buat kunci baru
    (+ New Key). **Jangan kirim kunci itu ke chat atau difoto.**
 
+### Gambar dan draf sekaligus (KT4-d, 2026-12-23)
+
+Owner 2026-12-23: "bagaimana caranya jika draft itu saya tambahkan gambar dan
+bisa dikirim sekaligus ke buffer". Satu tekanan 📤 mengirim teks panjang,
+tagar, dan gambar draf (persegi untuk Instagram/Facebook, tegak untuk TikTok)
+dalam satu posting. Gambarnya:
+
+1. Tekan 🖼️ Buat gambar di bawah draf (memakai foto terakhir produknya).
+2. Bila produknya belum punya foto: kirim fotonya dengan keterangan
+   `gambar D-3` (nomor draf), di web lewat 📎 Kirim berkas di halaman
+   📣 Konten. Foto disimpan sebagai foto produk, gambarnya langsung dibuat
+   untuk draf itu.
+3. Tekan 📤 Kirim ke Buffer.
+
+Tanpa gambar, Facebook dikirim sebagai tulisan saja; Instagram dan TikTok
+meminta gambar dulu.
+
 ### Pemasangan KT4 (sebagai `aiosadmin` di `aios-prod-01`)
 
 **KT4-a** (kode; tanpa migrasi):
