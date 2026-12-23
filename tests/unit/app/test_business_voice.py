@@ -17,7 +17,7 @@ class BusinessVoiceTests(unittest.TestCase):
     def test_nothing_set_adds_nothing(self):
         self.assertEqual(business_voice.load(self.path), {})
         self.assertEqual(business_voice.block(self.path), "")
-        self.assertEqual(business_voice.with_tags("#a #b", self.path), "#a #b")
+        self.assertEqual(business_voice.fixed_tags(self.path), [])
 
     def test_saved_style_reaches_the_instructions(self):
         self.assertIsNone(business_voice.save({"sapaan": " Kak ", "slogan": "Kemasan Uji Kuat",
@@ -27,13 +27,14 @@ class BusinessVoiceTests(unittest.TestCase):
         text = business_voice.block(self.path)
         for part in ('"Kak"', "Kemasan Uji Kuat", "#kardusuji #KemasanUji", "termurah"):
             self.assertIn(part, text)
-        self.assertEqual(business_voice.with_tags("#kardus #kardusuji", self.path), "#kardusuji #KemasanUji #kardus")
+        self.assertEqual(business_voice.fixed_tags(self.path), ["#kardusuji", "#KemasanUji"])
         self.assertIsNone(business_voice.save({}, self.path))  # all empty clears it
         self.assertEqual(business_voice.block(self.path), "")
 
     def test_no_numbers_links_or_prices(self):
         for field, text in (("slogan", "WA 0812-0000-0000"), ("ciri", "lihat https://contoh.uji"),
-                            ("slogan", "mulai Rp 2.800"), ("hindari", "50rb")):
+                            ("slogan", "mulai Rp 2.800"), ("hindari", "50rb"),
+                            ("slogan", "ikuti instagram.com/tokouji"), ("ciri", "kunjungi tokouji.id")):
             self.assertIn("Tidak disimpan", business_voice.save({field: text}, self.path))
         self.assertFalse(self.path.exists())
         self.assertIsNone(business_voice.save({"slogan": "Kotak 20x20 siap kirim"}, self.path))
@@ -42,6 +43,10 @@ class BusinessVoiceTests(unittest.TestCase):
         business_voice.save({"tagar": "#kardusuji"}, self.path)
         with mock.patch.object(business_voice, "PATH", self.path):
             body = content.draft_text("Instagram", {"pendek": "Kardus kuat siap kirim.", "tagar": ["#kardus"]})
+            self.assertIn("#kardusuji #kardus", body)
+            business_voice.save({"tagar": "#ProdukUjiA #kardusuji"}, self.path)
+            body = content.draft_text("Instagram", {"pendek": "Kardus kuat.", "tagar": ["#kardus"]}, ("Produk Uji A",))
+        self.assertNotIn("ProdukUjiA", body)  # a fixed tag with a product name is cut like the AI's own
         self.assertIn("#kardusuji #kardus", body)
 
 

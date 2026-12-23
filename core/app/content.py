@@ -193,9 +193,10 @@ def draft_text(channel, answer, hidden=()):
         parts.append(f"1️⃣ Teks pendek:\n{short}")
     if long:
         parts.append(f"2️⃣ Teks panjang:\n{long}")
-    tags = business_voice.with_tags(" ".join(_tags(answer.get("tagar"), hidden)))  # CR5: the fixed tags first
+    found = answer.get("tagar") if isinstance(answer.get("tagar"), list) else []
+    tags = _tags(business_voice.fixed_tags() + found, hidden)  # CR5: the fixed tags first, through the same guards
     if tags:
-        parts.append("#️⃣ Tagar:\n" + tags)
+        parts.append("#️⃣ Tagar:\n" + " ".join(tags))
     script = _clean(answer.get("naskah"), hidden=hidden)
     if video and script:
         parts.append(f"🎬 Naskah video:\n{script}")

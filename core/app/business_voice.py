@@ -16,7 +16,8 @@ FIELDS = (("sapaan", "Sapaan untuk pembeli", "mis. Kak", 30),
           ("hindari", "Kata yang tidak dipakai", "mis. termurah, gratis ongkir", 200))
 LIMITS = {key: limit for key, _, _, limit in FIELDS}
 # Never in the style: a long number (phone, account), a link, a price.
-FORBIDDEN = re.compile(r"\d[\d .-]{5,}\d|https?://|www\.|\brp\.?\s*\d|\d+\s*(rb|ribu|jt|juta)\b", re.IGNORECASE)
+FORBIDDEN = re.compile(r"\d[\d .-]{5,}\d|https?://|www\.|\b[a-z0-9-]+\.[a-z]{2,}(?:/|\b)|\brp\.?\s*\d"
+                       r"|\d+\s*(rb|ribu|jt|juta)\b", re.IGNORECASE)
 REFUSED = ("Tidak disimpan: {label} memuat nomor panjang, tautan, atau harga. Gaya bahasa tidak boleh memuat "
            "nomor telepon, rekening, tautan, atau harga.")
 LEAD = "GAYA BAHASA USAHA (dari Owner, ikuti):\n"
@@ -84,9 +85,6 @@ def block(path=None):
     return LEAD + "\n".join(lines) + "\n\n" if lines else ""
 
 
-def with_tags(tags, path=None):
-    """The draft's hashtags with the Owner's fixed ones first (no repeats), so they are there even when the AI
-    forgot them."""
-    fixed = load(path).get("tagar", "").split()
-    found = [tag for tag in str(tags or "").split() if tag]
-    return " ".join(dict.fromkeys(fixed + found))
+def fixed_tags(path=None):
+    """The Owner's fixed hashtags, put first in a draft's hashtags (the draft's own filters still apply)."""
+    return load(path).get("tagar", "").split()
