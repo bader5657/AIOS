@@ -60,7 +60,8 @@ from core.adapters.telegram.sheet_import import handle_sheet_import
 from core.adapters.telegram.video_reader import configured_video_reader, handle_video
 from core.adapters.telegram.voice import configured_voice, handle_voice
 from core.adapters.telegram.order_plan import configured_order_plan, handle_order_plan
-from core.adapters.telegram.content import configured_content, handle_content, handle_content_callback
+from core.adapters.telegram.content import (configured_content, configured_poster, handle_content,
+                                            handle_content_callback)
 from core.adapters.telegram.product_images import (
     configured_product_images,
     handle_product_images,
@@ -386,7 +387,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await handle_link_callback(update, getattr(context, "bot_data", {}).get("link_reader")):
         return
-    if await handle_content_callback(update, getattr(context, "bot_data", {}).get("content")):
+    if await handle_content_callback(update, getattr(context, "bot_data", {}).get("content"),
+                                     getattr(context, "bot_data", {}).get("social_posting")):
         return
     if await handle_product_images_callback(update, getattr(context, "bot_data", {}).get("product_images")):
         return
@@ -521,6 +523,7 @@ def main():
     app.bot_data["finance_import"] = configured_finance_import()
     app.bot_data["monthly_advice"] = configured_monthly_advice()
     app.bot_data["content"] = configured_content()
+    app.bot_data["social_posting"] = configured_poster()
     app.bot_data["product_images"] = configured_product_images()
     app.bot_data["campaigns"] = configured_campaigns()
     app.bot_data["knowledge"] = configured_knowledge()
@@ -624,6 +627,7 @@ def main():
     content = app.bot_data["content"]
     print("Content maker: " + ("DISABLED" if content is None
                                else f"enabled ({', '.join(content.writers) or 'no AI'})"), flush=True)
+    print("Buffer posting: " + ("enabled" if app.bot_data.get("social_posting") else "DISABLED"), flush=True)
     print("Campaigns: " + ("enabled" if app.bot_data["campaigns"] is not None else "DISABLED"), flush=True)
     knowledge = app.bot_data["knowledge"]
     print("Knowledge: " + ("DISABLED" if knowledge is None else "enabled (local AI)" if knowledge.has_model

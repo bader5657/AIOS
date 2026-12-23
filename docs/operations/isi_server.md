@@ -18,6 +18,7 @@ ada di satu tempat. Tidak ada password, token, ID Telegram, atau isi
 | AI baca foto | container Docker `aios-ollama`, hanya `127.0.0.1:11434`, model `qwen2.5vl:7b` (cadangan); Otak Admin usaha memakai model `qwen3.5:4b` di container yang sama |
 | AI baca foto cepat | Hostinger AI Router (`router.hostinger.com`), model `claude-haiku-5.5`, kunci `AIOS_AI_ROUTER_API_KEY` di `runtime.env`; kredit diisi di hPanel. Tidak dipakai bila ada kunci Anthropic |
 | Claude (Otak dan baca foto) | API Anthropic, model `claude-haiku-5-5`, kunci `AIOS_ANTHROPIC_API_KEY` di `runtime.env` (sejak 2026-12-11); kredit diisi di Claude Console (platform.claude.com); pustaka `anthropic` di venv dari `requirements.txt` |
+| Buffer (KT4, opsional) | API Buffer (`api.buffer.com`), kunci `AIOS_BUFFER_API_KEY` di `runtime.env` (diketik Owner); journal `Buffer posting: enabled`; rincian `docs/business/pembuat_konten.md` |
 | Bot | `aios.service` (systemd) |
 
 ## Fitur dan pengaturannya
