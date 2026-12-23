@@ -92,6 +92,7 @@ AIOS menjawab dengan tulisan seperti biasa. Karena itu antarmuka Voice dan
 | S2 | Staf ahli | Digital Asset Generator | selesai |
 | S3 | Staf ahli | Creative Agent | selesai |
 | S4 | Staf ahli | CTO (`cto.md`): CT1 halaman 🛠️ Teknis, CT2 laporan Senin, CT3 cek sesudah pasang | selesai |
+| S5 | Staf ahli | AIOS Media: 2 kanal YouTube di luar usaha, video panjang dipotong ke media sosial lain (`media_youtube.md`) | nanti |
 | L1 | Intelligence | Lapisan Intelligence: 🔎 Analisa usaha L1-a–d (`analisa_usaha.md`; Owner 2026-12-22: "dibuatkan saja dulu"; L1-a–f) | selesai |
 | X1 | Integrasi luar | Layanan luar yang dipakai: Telegram, Claude, AI Router | selesai |
 | X2 | Integrasi luar | Bank, marketplace, Google (bila dibutuhkan) | nanti |

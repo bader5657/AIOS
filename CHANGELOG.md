@@ -8,6 +8,9 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
+- AIOS Media plan (docs only, `docs/business/media_youtube.md`): the Owner's YouTube project outside the business
+  (2 long-video channels, education and stories, Indonesian; long videos cut into clips for other networks) is
+  recorded as a plan MD1–MD7, not yet approved to build.
 - Automatic posting KT4 (to be installed, no migration; `docs/business/pembuat_konten.md`): with a Buffer key on the
   server, Instagram, Facebook and TikTok drafts get 📤 Kirim ke Buffer, which puts the draft's text and picture in
   the Buffer queue of the connected accounts and marks the draft used.
