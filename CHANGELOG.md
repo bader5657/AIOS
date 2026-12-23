@@ -8,7 +8,7 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
-- Fill a form field by voice I3-b (to be installed, no migration; `docs/business/perintah_suara.md`): a small 🎤
+- Fill a form field by voice I3-b (installed 2026-12-23, PR #597, test passed, no migration; `docs/business/perintah_suara.md`): a small 🎤
   beside each written field of the web's forms; the heard words only fill that field (Owner and Admin, local
   Whisper, nothing runs or is saved until the form's button). Number fields get none.
 - Picture for a draft KT4-d (installed 2026-12-23, PR #595, no migration; `docs/business/pembuat_konten.md`): a photo sent with
