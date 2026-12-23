@@ -79,13 +79,18 @@ class BufferPublisher:
         return body.get("data") or {}
 
     def channels(self, service):
-        """(organization id, [(channel id, name)]) for one network."""
+        """[(organization id, [(channel id, name)])] for one network, over every organization of the account."""
         organizations = (self._graphql(ORGANIZATIONS).get("account") or {}).get("organizations") or []
         if not organizations:
             raise BufferUnavailable("akun Buffer belum punya organisasi")
-        org = organizations[0]["id"]
-        found = self._graphql(CHANNELS.format(org=literal(org))).get("channels") or []
-        return org, [(row["id"], row.get("name") or service) for row in found if row.get("service") == service]
+        found = []
+        for organization in organizations:
+            org = organization["id"]
+            rows = self._graphql(CHANNELS.format(org=literal(org))).get("channels") or []
+            chosen = [(row["id"], row.get("name") or service) for row in rows if row.get("service") == service]
+            if chosen:
+                found.append((org, chosen))
+        return found
 
     def _upload(self, org, picture, filename):
         try:
@@ -104,28 +109,59 @@ class BufferPublisher:
         return asset["id"]
 
     def post(self, service, text, picture=None, filename="gambar.jpg"):
-        """Puts the text (and picture) in the queue of every connected channel of that network; their names."""
+        """Puts the text (and picture) in the queue of every connected account of that network.
+
+        Returns (names queued, problem or None): once one account has the post, a later refusal is reported
+        instead of raised, so a second press does not queue it twice there."""
         if service not in LIMITS:
             raise BufferUnavailable("jaringan ini belum bisa lewat Buffer")
-        org, channels = self.channels(service)
-        if not channels:
+        groups = self.channels(service)
+        if not groups:
             raise BufferUnavailable(f"belum ada akun {service} yang tersambung di Buffer")
         if picture is None and service in NEEDS_PICTURE:
             raise BufferUnavailable("perlu gambar")
-        asset = self._upload(org, picture, filename) if picture is not None else None
+        caption = fit(text, LIMITS[service])
         posted = []
-        for channel_id, name in channels:
-            entry = {"text": text[:LIMITS[service]], "channelId": channel_id, "schedulingType": "automatic",
-                     "mode": "addToQueue"}
-            if asset:
-                entry["assets"] = [{"image": {"id": asset}}]
-            if service in METADATA:
-                entry["metadata"] = METADATA[service]
-            answer = self._graphql(CREATE.format(entry=literal(entry))).get("createPost") or {}
-            if not answer.get("post"):
-                raise BufferUnavailable(f"Buffer menolak: {str(answer.get('message') or 'tanpa alasan')[:200]}")
-            posted.append(name)
-        return posted
+        try:
+            for org, channels in groups:
+                asset = self._upload(org, picture, filename) if picture is not None else None  # per organization
+                for channel_id, name in channels:
+                    entry = {"text": caption, "channelId": channel_id, "schedulingType": "automatic",
+                             "mode": "addToQueue"}
+                    if asset:
+                        entry["assets"] = [{"image": {"id": asset}}]
+                    if service in METADATA:
+                        entry["metadata"] = METADATA[service]
+                    answer = self._graphql(CREATE.format(entry=literal(entry))).get("createPost") or {}
+                    if not answer.get("post"):
+                        reason = str(answer.get("message") or "tanpa alasan")[:200]
+                        raise BufferUnavailable(f"Buffer menolak untuk {name}: {reason}")
+                    posted.append(name)
+        except BufferUnavailable as error:
+            if not posted:
+                raise
+            return posted, str(error)
+        return posted, None
+
+
+def fit(text, limit):
+    """The caption within the network's limit, cut at a boundary: hashtags dropped from the end first, then the
+    text shortened to its last whole sentence (or word)."""
+    if len(text) <= limit:
+        return text
+    body, _, tags = text.rpartition("\n\n") if "\n\n#" in text else (text, "", "")
+    words = tags.split()
+    while words and len(body) + 2 + len(" ".join(words)) > limit:
+        words.pop()
+    if words:
+        return body + "\n\n" + " ".join(words)
+    if len(body) <= limit:
+        return body
+    cut = body[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "), cut.rfind("\n"))
+    if end > limit // 3:
+        return cut[:end + 1].rstrip()
+    return cut.rsplit(" ", 1)[0].rstrip()
 
 
 def configured(environ):

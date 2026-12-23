@@ -7,7 +7,7 @@ from datetime import datetime
 
 import httpx
 
-from core.adapters.buffer import BufferPublisher, BufferUnavailable, literal
+from core.adapters.buffer import BufferPublisher, BufferUnavailable, fit, literal
 from core.app import content, social_posting
 from core.app.customer_registration import Actor
 
@@ -52,14 +52,14 @@ class Tx:
 
 
 class Publisher:
-    def __init__(self, error=None):
-        self.calls, self.error = [], error
+    def __init__(self, error=None, problem=None):
+        self.calls, self.error, self.problem = [], error, problem
 
     def post(self, service, text, picture, filename):
         if self.error:
             raise self.error
         self.calls.append((service, text, picture, filename))
-        return ["Akun Uji"]
+        return ["Akun Uji"], self.problem
 
 
 def poster(drafts, pictures=(), publisher=None):
@@ -118,6 +118,10 @@ class SocialPostingTests(unittest.TestCase):
         self.assertIsNone(state["drafts"][0]["used_at"])
         maker, _ = poster([row()], [PICTURE], Publisher(RuntimeError("rahasia")))
         self.assertNotIn("rahasia", maker.press(OWNER, "kt:b:1")[0].text)
+        maker, state = poster([row()], [PICTURE], Publisher(problem="Buffer menolak untuk Akun Dua: x"))
+        text = maker.press(OWNER, "kt:b:1")[0].text
+        self.assertTrue(text.startswith("📤") and "Akun Dua" in text)  # one account took it: no second send
+        self.assertIsNotNone(state["drafts"][0]["used_at"])
         maker, _ = poster([row()], [PICTURE], None)
         self.assertEqual(maker.press(OWNER, "kt:b:1")[0].text, social_posting.NO_BUFFER)
 
@@ -140,7 +144,7 @@ class BufferClientTests(unittest.TestCase):
             return httpx.Response(200, json={"data": {"createPost": {"post": {"id": "p1"}}}})
 
         client = BufferPublisher("kunci-uji", httpx.Client(transport=httpx.MockTransport(answer)))
-        self.assertEqual(client.post("instagram", 'Kardus "uji"', b"gambar", "g.jpg"), ["Akun Uji"])
+        self.assertEqual(client.post("instagram", 'Kardus "uji"', b"gambar", "g.jpg"), (["Akun Uji"], None))
         self.assertEqual(seen[0].headers["authorization"], "Bearer kunci-uji")
         upload = next(item for item in seen if item.url.host == "uploads.buffer.com")
         self.assertEqual(upload.headers["upload-length"], "6")
@@ -168,6 +172,38 @@ class BufferClientTests(unittest.TestCase):
         with self.assertRaisesRegex(BufferUnavailable, "belum ada akun tiktok"):
             client.post("tiktok", "teks", b"x")
         self.assertEqual(literal({"a": [True, "x"], "mode": "addToQueue"}), '{ a: [true, "x"], mode: addToQueue }')
+
+    def test_every_organization_and_a_refusal_after_one_account(self):
+        created = []
+
+        def answer(request):
+            if request.url.host == "uploads.buffer.com":
+                return httpx.Response(201, json={"id": "aset"})
+            query = json.loads(request.content)["query"]
+            if "organizations" in query:
+                return httpx.Response(200, json={"data": {"account": {"organizations": [{"id": "o1"}, {"id": "o2"}]}}})
+            if "channels" in query:
+                name = "Satu" if '"o1"' in query else "Dua"
+                return httpx.Response(200, json={"data": {"channels": [{"id": name, "name": name,
+                                                                         "service": "facebook"}]}})
+            created.append(query)
+            ok = len(created) == 1
+            return httpx.Response(200, json={"data": {"createPost": {"post": {"id": "p"}} if ok
+                                                      else {"message": "akun terputus"}}})
+
+        client = BufferPublisher("kunci-uji", httpx.Client(transport=httpx.MockTransport(answer)))
+        posted, problem = client.post("facebook", "teks")
+        self.assertEqual(posted, ["Satu"])
+        self.assertIn("Dua", problem)
+        self.assertEqual(len(created), 2)
+
+    def test_captions_are_cut_at_a_boundary(self):
+        self.assertEqual(fit("pendek", 100), "pendek")
+        text = "Kalimat satu. Kalimat dua.\n\n#a #bb #ccc"
+        self.assertEqual(fit(text, 33), "Kalimat satu. Kalimat dua.\n\n#a")
+        self.assertEqual(fit(text, 26), "Kalimat satu. Kalimat dua.")
+        self.assertEqual(fit("Kalimat satu. Kalimat dua panjang", 25), "Kalimat satu.")
+        self.assertTrue(len(fit("kata " * 1000, 2200)) <= 2200)
 
 
 if __name__ == "__main__":

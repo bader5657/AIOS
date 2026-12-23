@@ -43,7 +43,8 @@ def picture_for(row, pictures):
 
 
 class SocialPoster:
-    """`publisher`: has post(service, text, picture, filename) -> account names; raises with a safe message.
+    """`publisher`: has post(service, text, picture, filename) -> (account names, problem or None); raises
+    (with a safe message) only when no account took the post.
     `read`: reads a stored picture file (bytes)."""
 
     def __init__(self, transactions, publisher, read=None):
@@ -92,7 +93,7 @@ class SocialPoster:
         if picture is None and channel in ("instagram", "tiktok"):
             return [Reply(actor.chat_id, NEED_PICTURE.format(channel=LABELS[channel], number=number))]
         try:
-            accounts = self._publisher.post(channel, text, picture, filename)
+            accounts, problem = self._publisher.post(channel, text, picture, filename)
         except Exception as error:  # the publisher's own errors carry a safe message (`shown`)
             reason = str(error) if getattr(error, "shown", False) else "Buffer tidak menjawab"
             return [Reply(actor.chat_id, FAILED.format(reason=reason, number=number))]
@@ -102,4 +103,6 @@ class SocialPoster:
         return [Reply(actor.chat_id,
                       f"📤 Draf D-{number}{with_picture} masuk antrean Buffer untuk {LABELS[channel]}: "
                       f"{', '.join(accounts)}. Buffer memposting sesuai jadwal antreannya; ubah atau hapus di "
-                      "Buffer bila perlu. Draf ditandai sudah dipakai.")]
+                      "Buffer bila perlu. Draf ditandai sudah dipakai."
+                      + (f"\n⚠️ Akun lain belum masuk ({problem}); kirim ke akun itu langsung dari Buffer."
+                         if problem else ""))]
