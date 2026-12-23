@@ -4,7 +4,7 @@ Status: **AS1–AS3 terpasang** 2026-12-21 (PR #545; KODE OK, active); uji AS1-d
 lulus (dua gambar muncul, tanpa nama produk dan harga). **AS4 terpasang**
 2026-12-21 (PR #546; paket dan file AI terpasang, `Background removal:
 enabled`); uji AS4-e lulus (latar jadi putih, produk utuh). **AS1–AS4 selesai.**
-AS5 katalog dibuat 2026-12-22 (dua jenis: website dan media sosial), menunggu dipasang. Berikutnya menurut Blueprint: Creative Agent
+AS5 katalog selesai 2026-12-22 (dua jenis: website dan media sosial; otomatis untuk semua produk jadi, sheet tidak; PR #589 dan #590, uji AS5-d lulus). Berikutnya menurut Blueprint: Creative Agent
 (`creative_agent.md`).
 Owner 2026-12-21: "susun rancangan Digital Asset Generator", lalu jawaban di
 bawah (Keputusan Owner).
@@ -174,7 +174,7 @@ AS4-e (uji): web → 🏷️ Produk → 🖼️ Gambar → ➕ Tambah, unggah fo
 belakang **Putih**, Kirim. Cukup jawab: latarnya jadi putih dan produknya utuh,
 ya atau tidak.
 
-## AS5 Katalog produk (dibuat 2026-12-22)
+## AS5 Katalog produk (selesai 2026-12-22)
 
 Owner 2026-12-22 (disetujui bersama CT4 sampai I3-b): katalog dibedakan dua.
 "Untuk yang di web itu boleh dikasih nama, ukuran, dan harga. Nah, untuk yang
@@ -309,4 +309,4 @@ ya/tidak.
 | AS2 | Tombol 🖼️ Buat gambar di bawah draf konten (**dibuat**) | tidak |
 | AS3 | Tabel gambar, `gambar G-n` unduh lagi (**dibuat**) | ikut AS1 |
 | AS4 | Hapus latar belakang: pilihan Latar putih, AI kecil di server (**dibuat**) | tidak; paket baru dan file model di server |
-| AS5 | Katalog: 🌐 website (nama, ukuran, harga; gambar dan PDF) dan 📱 media sosial (ukuran dan keterangan usulan AI) (**dibuat**) | 0044 (gaya katalog) |
+| AS5 | Katalog: 🌐 website (nama, ukuran, harga; gambar dan PDF) dan 📱 media sosial (ukuran dan keterangan usulan AI); otomatis untuk semua produk jadi (**selesai**) | 0044 (gaya katalog) |

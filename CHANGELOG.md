@@ -8,10 +8,10 @@ change needs the Owner's approval, Governance Decision 005). Newest first. Plan 
 
 Added (2026-12-16 to 2026-12-22)
 
-- Catalog AS5 follow-up (to be installed, no migration): every finished product in 🏷️ Produk is in the catalog at
+- Catalog AS5 follow-up (installed 2026-12-22, PR #590, no migration): every finished product in 🏷️ Produk is in the catalog at
   once (sheets are left out for now); a general catalog photo sent on the 🗂️ Katalog page is used for products
   without their own photo; website cards and social media pictures are made automatically in the blue style.
-- Product catalog AS5 (to be installed; migration 0044, `docs/business/aset_digital.md`): the web page 🗂️ Katalog
+- Product catalog AS5 (installed 2026-12-22, PR #589; migration 0044, `docs/business/aset_digital.md`): the web page 🗂️ Katalog
   (Owner and Admin) shows a website card per product (photo, name, size, price) with a PDF to download, and makes
   social media pictures (photo, size P x L x T and supporting lines proposed by the content writers, no name or
   price) through `katalog <produk>` in 💬 Ketik. Web pages may now show their own images (img-src 'self').
