@@ -514,7 +514,8 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   Migrasi 0039. Rincian di `pembuat_konten.md`.
 - KT3 (2026-12-21): 📋 Lihat di 📣 Konten berupa tabel 200 draf terbaru dengan
   kolom cari dan 📥 Unduh Excel; ketik `konten D-3` di kotak bawah untuk isi
-  lengkap dan tombol ✅ Tandai sudah dipakai.
+  lengkap dan tombol ✅ Tandai sudah dipakai (KT4: juga 📤 Kirim ke Buffer bila
+  kunci Buffer terpasang; `pembuat_konten.md`).
 
 ## AS1–AS3: 🖼️ Gambar
 

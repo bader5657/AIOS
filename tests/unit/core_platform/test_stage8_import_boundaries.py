@@ -396,6 +396,8 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 ("core.adapters.telegram.content", "core.adapters.claude"),
                 ("core.adapters.telegram.content", "core.adapters.ollama_admin_brain"),
                 ("core.adapters.telegram.content", "core.adapters.postgres_goods_receipt"),
+                ("core.adapters.telegram.content", "core.app.social_posting"),
+                ("core.adapters.telegram.content", "core.adapters.buffer"),
                 ("core.adapters.telegram.main", "core.adapters.telegram.product_images"),
                 # Katalog AS5: the social media catalog's lines are written by the content writers.
                 ("core.adapters.telegram.product_images", "core.adapters.telegram.content"),
@@ -721,6 +723,7 @@ class Stage8ImportBoundaryTests(unittest.TestCase):
                 "core/adapters/ai_router_goods_reader.py",
                 "core/adapters/ollama_goods_reader.py",
                 "core/adapters/ollama_admin_brain.py",
+                "core/adapters/buffer.py",
                 "core/brain/providers/ollama.py",
                 "core/brain/staging_composition.py",
             },

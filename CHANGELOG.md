@@ -11,7 +11,10 @@ Added (2026-12-16 to 2026-12-22)
 - AIOS Media plan (docs only, `docs/business/media_youtube.md`): the Owner's YouTube project outside the business
   (2 long-video channels, education and stories, Indonesian; long videos cut into clips for other networks) is
   recorded as a plan MD1–MD7, not yet approved to build.
-- Business voice CR5 (to be installed, no migration; `docs/business/creative_agent.md`): the Owner sets a greeting,
+- Automatic posting KT4 (to be installed, no migration; `docs/business/pembuat_konten.md`): with a Buffer key on the
+  server, Instagram, Facebook and TikTok drafts get 📤 Kirim ke Buffer, which puts the draft's text and picture in
+  the Buffer queue of the connected accounts and marks the draft used.
+- Business voice CR5 (installed 2026-12-23, PR #592, no migration; `docs/business/creative_agent.md`): the Owner sets a greeting,
   slogan, writing traits, fixed hashtags and words to avoid on 🧭 Arahan Owner; content drafts and campaign plans
   follow it, and the fixed hashtags are always put in drafts. CR4 (AI scene pictures) postponed by the Owner.
 - Catalog AS5 follow-up (installed 2026-12-22, PR #590, no migration): every finished product in 🏷️ Produk is in the catalog at

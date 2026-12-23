@@ -3,7 +3,7 @@
 Status: **CR1–CR3 terpasang 2026-12-21** (PR #548; KODE OK, active); uji CR1-d
 lulus (rencana muncul, draf jadi, tanpa harga). **CR1–CR3 selesai.** CR4 gambar
 suasana buatan AI **ditunda** (Owner 2026-12-23: "Dicatat dulu, kita kerjakan di lain waktu"). CR5 gaya bahasa
-usaha dibuat 2026-12-23 (lihat "CR5" di bawah), menunggu dipasang. Owner 2026-12-21: CR1–CR3 "Setuju dibuat", daftar momen
+usaha selesai 2026-12-23 (PR #592, uji CR5-b lulus: tagar tetap muncul di draf). Owner 2026-12-21: CR1–CR3 "Setuju dibuat", daftar momen
 "Sudah cocok".
 Dasar: Digital Asset Generator AS1–AS4 selesai 2026-12-21; urutan berikutnya
 menurut Blueprint.
@@ -71,7 +71,8 @@ Senin pagi, ide konten KT2 diganti oleh baris rencana CR1 minggu itu bila ada
 - Hanya Owner dan Admin. Rencana tidak mengubah data usaha.
 - Tanpa harga, nomor telepon, rekening, alamat, atau nama produk.
 - AI hanya menerima: kardus + ukuran, "ready", tema/momen, catatan Owner.
-- AIOS tidak memposting apa pun (KT4 posting otomatis tetap usulan).
+- Rencana kampanye sendiri tidak memposting apa pun; draf dari rencana bisa
+  dikirim ke antrean Buffer lewat 📤 (KT4, `pembuat_konten.md`).
 
 ## Pertanyaan untuk Owner (dijawab 2026-12-21)
 
@@ -173,9 +174,9 @@ harga.
 | CR2 | `ide video <produk>` (naskah adegan) (**dibuat**) | tidak (disimpan sebagai draf konten) |
 | CR3 | Senin pagi memakai butir rencana minggu itu (**dibuat**) | tidak |
 | CR4 | Gambar suasana buatan AI (**ditunda**, Owner 2026-12-23) | belum ditentukan |
-| CR5 | Gaya bahasa usaha di 🧭 Arahan Owner (**dibuat** 2026-12-23) | tidak |
+| CR5 | Gaya bahasa usaha di 🧭 Arahan Owner (**selesai** 2026-12-23) | tidak |
 
-## CR5 Gaya bahasa usaha (dibuat 2026-12-23)
+## CR5 Gaya bahasa usaha (selesai 2026-12-23)
 
 Disetujui dalam daftar U1 ("Untuk ct4 sampe i3-b saya ok").
 
