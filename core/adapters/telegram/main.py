@@ -58,7 +58,7 @@ from core.adapters.telegram.knowledge import configured_knowledge, handle_knowle
 from core.adapters.telegram.link_reader import configured_link_reader, handle_link, handle_link_callback
 from core.adapters.telegram.sheet_import import handle_sheet_import
 from core.adapters.telegram.video_reader import configured_video_reader, handle_video
-from core.adapters.telegram.voice import configured_voice, handle_voice
+from core.adapters.telegram.voice import configured_voice, dictation, handle_voice
 from core.adapters.telegram.order_plan import configured_order_plan, handle_order_plan
 from core.adapters.telegram.content import (configured_content, configured_poster, handle_content,
                                             handle_content_callback)
@@ -482,7 +482,9 @@ async def start_web(app):
         return True
 
     server = WebServer(login, answer_text, answer_press, app.bot, configured_web_data(),
-                       app.bot_data.get("business_members"), voice=app.bot_data.get("voice") is not None)
+                       app.bot_data.get("business_members"), voice=app.bot_data.get("voice") is not None,
+                       dictate=dictation(app.bot_data["voice"]) if app.bot_data.get("voice") is not None
+                       and app.bot_data["voice"].installed() else None)  # I3-b: no 🎤 without the model
     host, port = web_address()
     try:
         await server.start(host, port)

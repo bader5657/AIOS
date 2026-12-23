@@ -78,6 +78,10 @@ Owner 2026-12-18: "Aplikasi web penuh" (bukan percakapan seperti chat).
   **🎤 Rekam suara**: ucapkan satu perintah, AIOS menulis `🎤 Terdengar: «…»`
   lalu menjawab seperti perintah itu diketik. Berkas suara lewat 📎 juga
   diterima. Didengar di server sendiri (`perintah_suara.md`).
+  I3-b (2026-12-23): di isian berkolom ada **🎤** kecil di samping setiap kolom
+  tulisan (catatan, keterangan, nama, tulisan tambahan, gaya bahasa); tekan,
+  bicara, tekan ⏹️, kata yang terdengar masuk ke kolom itu saja. Tidak ada yang
+  terkirim atau tersimpan sampai tombol isian (💾) ditekan. Kolom angka tanpa 🎤.
 - Tidak ada migrasi dan tidak ada setelan baru; cukup ambil kode dan restart.
 
 Tahap berikutnya: isian berkolom untuk pesanan, pembayaran, produk, dan

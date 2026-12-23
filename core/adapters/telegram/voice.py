@@ -26,6 +26,23 @@ def configured_voice():
     return voice
 
 
+def dictation(voice):
+    """I3-b: the web's 🎤 next to a form field. `listen(user_id, sound)` -> (text, None) or (None, the answer);
+    the heard words only fill the field (nothing runs or is saved until the person presses the form's button)."""
+    def listen(user_id, data):
+        if (len(data) if data else 0) > MAX_BYTES:
+            return None, TOO_LARGE
+        refusal = voice.allowed(Actor(user_id, user_id, "private", False))
+        if refusal is not None:
+            return None, refusal
+        try:
+            text = voice.hear(data)
+        except VoiceError as error:
+            return None, str(error)
+        return (text, None) if text else (None, NOTHING)
+    return listen
+
+
 def sound_of(message):
     """The voice note, audio file, or sound document of a message, or None."""
     for name in ("voice", "audio"):

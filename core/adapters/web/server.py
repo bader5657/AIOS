@@ -12,6 +12,7 @@ aios.<domain> here. Pages are rendered on the server: no JavaScript, nothing fro
 import asyncio
 import hashlib
 import html
+import json
 import re
 import time
 from datetime import date, datetime
@@ -150,7 +151,7 @@ padding:7px 9px;border:1px solid #c6cfdb;border-radius:8px;background:#fff}td in
 .m{background:#fff;border-radius:10px;padding:9px 12px;margin:8px 0;white-space:pre-wrap;word-wrap:break-word;
 box-shadow:0 1px 2px rgba(0,0,0,.07)}.aku{background:#dfeaff;margin-left:12%}.row{display:flex;gap:6px;
 margin-top:6px;flex-wrap:wrap}.row form{margin:0}.kirim{display:flex;gap:8px;margin-top:10px}.unggah{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}.kirim textarea{flex:1;
-min-height:90px}.cat{color:#5b677a;font-size:13px;margin:6px 0}.kecil{font-size:13px;padding:5px 9px}
+min-height:90px}.cat{color:#5b677a;font-size:13px;margin:6px 0}.kecil{font-size:13px;padding:5px 9px}.dikte{font-size:15px;padding:4px 8px;margin:4px 0 0 4px}
 .tengah form{text-align:left}.tengah label,.isian label{display:block;margin:10px 0 4px;font-size:13px;color:#5b677a}
 .tengah input,.isian input{width:100%}.isian{max-width:420px;background:#fff;border-radius:12px;padding:16px;
 box-shadow:0 1px 2px rgba(0,0,0,.08)}.isian button{margin-top:14px}.salah{background:#fdecec;color:#8a1f1f;
@@ -349,6 +350,59 @@ say('🔴 Merekam… '+n+' detik (paling lama 2 menit)');if(n>=115&&rec)rec.stop
 """
 
 
+DICTATE = "/dikte"
+DICTATE_PART = '<script src="/dikte.js" defer></script>'
+# I3-b: a 🎤 beside each written field of a form; the words heard fill the field, nothing is sent with them.
+DICTATOR = """(function(){
+if(!window.MediaRecorder||!navigator.mediaDevices||!window.fetch||!window.FormData)return;
+var picked='form[action$="/catat"],form[action$="/ubah"],form[action$="/gaya"],form[data-dikte]';
+var fields=document.querySelectorAll(picked.split(',').map(function(f){
+return f+' input:not([type]),'+f+' input[type=text],'+f+' textarea';}).join(','));
+Array.prototype.forEach.call(fields,function(field){
+var mode=field.getAttribute('inputmode');
+if(mode==='numeric'||mode==='decimal'||field.readOnly||field.hasAttribute('data-angka'))return;
+var form=field.form,token=form&&form.querySelector('input[name=c]');if(!token)return;
+var button=document.createElement('button'),note=document.createElement('span'),rec=null,timer=null;
+button.type='button';button.className='dikte';button.textContent='🎤';button.title='Isi dengan suara';
+note.className='cat';field.parentNode.insertBefore(button,field.nextSibling);
+button.parentNode.insertBefore(note,button.nextSibling);
+function say(t){note.textContent=t?' '+t:'';}
+function put(text){var room=field.maxLength>0?field.maxLength:100000;
+var joined=(field.value&&field.value.trim()?field.value.trim()+' ':'')+text;field.value=joined.slice(0,room);
+field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();}
+function send(blob){var type=blob.type||'',ext=type.indexOf('mp4')>=0?'m4a':type.indexOf('ogg')>=0?'ogg':'webm';
+var data=new FormData();data.append('c',token.value);data.append('berkas',blob,'suara.'+ext);
+say('⏳ mendengarkan…');button.disabled=true;
+fetch('/dikte',{method:'POST',body:data,credentials:'same-origin'}).then(function(r){return r.json();})
+.then(function(j){button.disabled=false;if(j.teks){put(j.teks);say('');}else say(j.pesan||'Gagal. Coba lagi.');})
+.catch(function(){button.disabled=false;say('Gagal mengirim. Coba lagi.');});}
+button.addEventListener('click',function(){
+if(rec){rec.stop();return;}
+navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+var parts=[],r=new MediaRecorder(stream),started=Date.now();rec=r;
+r.ondataavailable=function(e){if(e.data&&e.data.size)parts.push(e.data);};
+r.onstop=function(){stream.getTracks().forEach(function(t){t.stop();});clearInterval(timer);rec=null;
+button.textContent='🎤';var blob=new Blob(parts,{type:r.mimeType||''});
+if(blob.size)send(blob);else say('Tidak ada suara terekam.');};
+r.start();button.textContent='⏹️';say('🔴 bicara, lalu tekan ⏹️');
+timer=setInterval(function(){if(Date.now()-started>=60000&&rec)rec.stop();},500);
+}).catch(function(){say('Mikrofon belum diizinkan di browser.');});});
+});
+})();
+"""
+
+
+# I3-b: in a ✏️ Ubah form (any form the bot wrote) only fields named for words get a 🎤; the rest (amounts under a
+# product's name, prices, sizes) are typed, so a misheard number never lands in them.
+SPOKEN_WORDS = ("nama", "catatan", "keterangan", "alamat", "tulisan", "pelanggan", "supplier", "pemasok",
+                "judul", "pesan", "alasan", "kota")  # not "produk"/"bahan": Update stok names fields after them
+
+
+def _spoken_field(name):
+    """True when a form field's name says it holds words (I3-b)."""
+    return any(word in SPOKEN_WORDS for word in re.findall(r"[a-z]+", str(name).casefold()))
+
+
 def _choices(mime):
     """What a kept file may be, by its kind: a PDF, an Excel/CSV table, a Word/text file, or a picture."""
     if mime == "application/pdf":
@@ -369,10 +423,12 @@ class WebServer:
     """`answer_text(update, bot)` and `answer_press(update, bot)` are main's chains; True when answered.
     `data` (core.app.web_data.WebData) fills the tables; without it the pages show the chat's answers."""
 
-    def __init__(self, login, answer_text, answer_press, real_bot=None, data=None, members=None, voice=False):
+    def __init__(self, login, answer_text, answer_press, real_bot=None, data=None, members=None, voice=False,
+                 dictate=None):
         self.login, self.answer_text, self.answer_press = login, answer_text, answer_press
         self.real_bot, self.data, self.members = real_bot, data, members
         self.voice = voice  # I3: show 🎤 Rekam suara (Perintah suara is on).
+        self.dictate = dictate  # I3-b: (user_id, sound) -> (text, None) | (None, answer); 🎤 beside form fields
         self._server = None
 
     async def start(self, host, port):
@@ -419,7 +475,7 @@ class WebServer:
             if ":" in line:
                 name, value = line.split(":", 1)
                 headers[name.strip().lower()] = value.strip()
-        upload = urlsplit(parts[1]).path.endswith("/unggah")
+        upload = urlsplit(parts[1]).path.endswith("/unggah") or urlsplit(parts[1]).path == DICTATE
         length = headers.get("content-length", "0")
         if not length.isdigit() or int(length) > (VIDEO_MAX + 64 * 1024 if upload else MAX_BODY):
             raise ValueError("body")
@@ -451,6 +507,8 @@ class WebServer:
             return Response(200, STYLE.encode(), "text/css; charset=utf-8")
         if path == "/rekam.js" and method == "GET":
             return Response(200, RECORDER.encode(), "text/javascript; charset=utf-8")
+        if path == "/dikte.js" and method == "GET":
+            return Response(200, DICTATOR.encode(), "text/javascript; charset=utf-8")
         if path == "/masuk":
             if method == "GET":
                 token = value(query, "t")
@@ -533,6 +591,8 @@ class WebServer:
         if value(form, "c") != session.csrf:
             return Response(403, _document(TITLE, '<div class="tengah">Halaman kedaluwarsa. '
                                                   '<a href="/">Buka lagi</a></div>'))
+        if path == DICTATE:
+            return await self._dictated(session, files)
         if path == "/keluar":
             await asyncio.to_thread(self.login.end, session.sid)
             return self._redirect("/", (("Set-Cookie", f"{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; "
@@ -635,6 +695,23 @@ class WebServer:
             await self.answer_press(update, bot)
         except Exception:
             page.add("bot", FAILURE)
+
+    async def _dictated(self, session, files):
+        """I3-b: the words heard in a 🎤 recording made beside a form field, as JSON {"teks"} or {"pesan"}."""
+        answer = lambda **fields: Response(200, json.dumps(fields, ensure_ascii=False).encode(),
+                                           "application/json; charset=utf-8")
+        if self.dictate is None:
+            return answer(pesan=VOICE_OFF)
+        if session.role not in ("owner", "admin"):
+            return answer(pesan="🎤 Isi dengan suara hanya untuk Owner dan Admin.")
+        _, data = files.get("berkas") or ("", b"")
+        if not data or sound_kind(data) is None:
+            return answer(pesan="🎤 Suara tidak terbaca. Rekam lagi.")
+        try:
+            text, refusal = await asyncio.to_thread(self.dictate, session.user_id, data)
+        except Exception:
+            return answer(pesan=FAILURE)
+        return answer(pesan=refusal) if refusal is not None else answer(teks=text)
 
     async def _upload(self, session, page, found, caption):
         """A photo or PDF from the page, handed to the bot's readers as if sent in the chat."""
@@ -841,7 +918,8 @@ class WebServer:
                     + "".join(f'<label>{_e(label)}<input name="{key}" maxlength="{limit}" '
                               f'value="{_e(style.get(key, ""))}" placeholder="{_e(hint)}"></label>'
                               for key, label, hint, limit in business_voice.FIELDS)
-                    + '<button type="submit">💾 Simpan gaya bahasa</button></form>')
+                    + '<button type="submit">💾 Simpan gaya bahasa</button></form>'
+                    + (DICTATE_PART if self.dictate is not None else ""))
         return self._layout(session, "Arahan Owner", content, DIRECTIVES)
 
     def _rules_page(self, session):
@@ -1274,6 +1352,8 @@ class WebServer:
             async with session.state.setdefault("lock", asyncio.Lock()):
                 if not page.entries:
                     await self._typed(session, page, OBJECTS[key][1]["l"][1])
+        if (parsed is not None or query.get("isi")) and self.dictate is not None and session.role in ("owner", "admin"):
+            content += DICTATE_PART  # I3-b: 🎤 beside the written fields of the form above
         content += self._conversation(session, key, page, table is None)
         if page.waiting():
             content += f'<p class="baik">{WAITING}</p>'
@@ -1477,7 +1557,7 @@ class WebServer:
                 return '<p class="cat">Hanya Owner dan Admin yang membuat gambar produk.</p>'
             if not options["products"]:
                 return '<p class="cat">Belum ada produk. Tambah dulu di 🏷️ Produk.</p>'
-            return (f'<form method="post" action="/m/{key}/unggah" enctype="multipart/form-data">'
+            return (f'<form method="post" action="/m/{key}/unggah" enctype="multipart/form-data" data-dikte>'
                     f'{_hidden("c", session.csrf)}<div class="kolom">'
                     + label("berkas", "Foto produk (JPG/PNG, paling besar 20 MB)")
                     + '<input id="berkas" type="file" name="berkas" accept="image/jpeg,image/png" required></div>'
@@ -1519,7 +1599,7 @@ class WebServer:
                     + label("catatan", "Catatan (boleh kosong, mis. promo akhir tahun, untuk reseller)")
                     + '<input id="catatan" name="catatan" maxlength="300"></div>' + end
                     + '<p class="cat">AI menulis 3 draf: teks pendek, teks panjang, dan tagar. Tanpa harga. '
-                      'Salin lalu posting sendiri; AIOS tidak memposting apa pun.</p>')
+                      'Salin lalu posting sendiri, atau tekan 📤 Kirim ke Buffer di bawah draf bila tombolnya ada.</p>')
         wallets = [(name, name) for name in options["wallets"]]
         if not wallets:
             return '<p class="cat">Belum ada dompet. Buat dulu di 👛 Dompet.</p>'
@@ -1545,7 +1625,8 @@ class WebServer:
             if item[0] == "field":
                 note = forms.FIELD_NOTES.get(item[1].casefold()) if product else None
                 fields += (f'<div><label for="f{number}">{_e(item[1])}</label><input id="f{number}" '
-                           f'name="f{number}" value="{_e(item[2])}">'
+                           f'name="f{number}" value="{_e(item[2])}"'
+                           + ("" if _spoken_field(item[1]) else " data-angka") + ">"
                            + (f'<span class="cat">{_e(note)}</span>' if note else "") + "</div>")
                 continue
             if fields:
@@ -1556,7 +1637,8 @@ class WebServer:
             elif item[0] == "section":
                 width = forms.columns(item)
                 label = item[1].casefold()
-                head = "".join(f"<th>{_e(name)}</th>" for name in forms.header(item))
+                names_of = list(forms.header(item))
+                head = "".join(f"<th>{_e(name)}</th>" for name in names_of)
                 examples = forms.EXAMPLES.get(label, ()) if product else ()
                 list_id, names = choices.get(label, ("", ())) if product else ("", ())
                 if names and list_id not in datalists:
@@ -1568,6 +1650,7 @@ class WebServer:
                     body += "<tr>" + "".join(
                         f'<td><input name="s{number}_{row}_{col}" '
                         f'value="{_e(cells[col] if col < len(cells) else "")}"'
+                        + ("" if col < len(names_of) and _spoken_field(names_of[col]) else " data-angka")
                         + (f' list="{list_id}"' if col == 0 and names else "")
                         + (f' placeholder="{_e(examples[col])}"' if col < len(examples) else "")
                         + "></td>" for col in range(width)) + "</tr>"

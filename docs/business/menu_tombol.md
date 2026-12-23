@@ -42,6 +42,9 @@ pengaturan baru di `runtime.env`.
 
 Perintah suara (I3, `perintah_suara.md`): di web, tombol **🎤 Rekam suara** ada di bawah kotak ketik setiap
 halaman, bukan di menu. Kalimat yang terdengar berjalan persis seperti diketik.
+I3-b: di isian berkolom (➕ Tambah, ✏️ Ubah, 🗣️ Gaya bahasa usaha, 🖼️ Gambar) ada tombol kecil **🎤** di
+samping setiap kolom tulisan (bukan kolom angka). Kata yang terdengar hanya mengisi kolom itu; simpan tetap
+dengan tombol isian.
 
 ## Aturan
 
