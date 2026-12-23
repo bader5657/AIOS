@@ -167,10 +167,19 @@ def shown(row):
 IMAGE_BUTTON = "🖼️ Buat gambar"  # AS2 (docs/business/aset_digital.md), answered by core.app.product_images
 
 
-def _buttons(row):
-    """✅ Tandai sudah dipakai (KT3) until it is; 🖼️ Buat gambar from the draft's product (AS2)."""
+# KT4 (docs/business/pembuat_konten.md), answered by core.app.social_posting; Buffer takes these networks.
+POST_BUTTON = "📤 Kirim ke Buffer"
+SENDABLE = ("instagram", "facebook", "tiktok")
+
+
+def _buttons(row, posting=False):
+    """✅ Tandai sudah dipakai (KT3) until it is; 🖼️ Buat gambar from the draft's product (AS2); 📤 Kirim ke
+    Buffer (KT4) when Buffer is connected, the draft is not used yet and Buffer takes its network."""
     image = (IMAGE_BUTTON, f"gb:d:{row['number']}")
-    return (image,) if row.get("used_at") else ((USE_BUTTON, f"kt:p:{row['number']}"), image)
+    if row.get("used_at"):
+        return (image,)
+    post = ((POST_BUTTON, f"kt:b:{row['number']}"),) if posting and row.get("channel") in SENDABLE else ()
+    return ((USE_BUTTON, f"kt:p:{row['number']}"), image) + post
 
 
 def public_name(size):
@@ -218,9 +227,10 @@ def facts(product, ready):
 class ContentMaker:
     """`models`: (name, model) pairs tried in order; each model has answer(instructions, sentence, schema)."""
 
-    def __init__(self, transactions, models=()):
+    def __init__(self, transactions, models=(), posting=False):
         self._transactions = transactions
         self._models = tuple(models)
+        self._posting = posting  # KT4: Buffer is connected, so drafts get 📤 Kirim ke Buffer
 
     @property
     def writers(self):
@@ -248,7 +258,7 @@ class ContentMaker:
                 found = tx.content_draft(kind[1])
                 if found is None:
                     return [Reply(actor.chat_id, f"Draf D-{kind[1]} tidak ada.")]
-                return [Reply(actor.chat_id, shown(found), _buttons(found))]
+                return [Reply(actor.chat_id, shown(found), _buttons(found, self._posting))]
             if kind[0] == "use":
                 return [Reply(actor.chat_id, self._use(tx, actor, kind[1]))]
             if kind[0] == "search":
@@ -258,7 +268,7 @@ class ContentMaker:
         found = self._make(actor, kind[1:], products, stock)
         if isinstance(found, str):
             return [Reply(actor.chat_id, found)]
-        return [Reply(actor.chat_id, shown(found), _buttons(found))]
+        return [Reply(actor.chat_id, shown(found), _buttons(found, self._posting))]
 
     def press(self, actor, data):
         """The ✅ Tandai sudah dipakai button: the same as `pakai konten D-n`."""

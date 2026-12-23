@@ -11,6 +11,7 @@ from core.adapters.telegram.business_members import FAILURE, _deliver
 from core.adapters.telegram.monthly_advice import pieces
 from core.app.business_members import Reply
 from core.app.content import PRESS, ContentMaker, command_kind
+from core.app.social_posting import NO_BUFFER, PRESS as POST_PRESS, SocialPoster
 from core.app.customer_registration import Actor
 
 MAKING = "⏳ Menulis draf konten dengan AI (bisa 1–3 menit)…"
@@ -44,7 +45,17 @@ def configured_content():
         return None
     from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
     return ContentMaker(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
-                        content_models())
+                        content_models(), posting=bool(os.environ.get("AIOS_BUFFER_API_KEY")))
+
+
+def configured_poster():
+    """KT4: the 📤 Kirim ke Buffer button's handler, when AIOS_BUFFER_API_KEY is set (and barang masuk is on)."""
+    if os.environ.get("AIOS_GOODS_RECEIPT_ENABLED") != "1" or not os.environ.get("AIOS_BUFFER_API_KEY"):
+        return None
+    from core.adapters.buffer import configured
+    from core.adapters.postgres_goods_receipt import PostgresGoodsReceiptTransactions
+    return SocialPoster(PostgresGoodsReceiptTransactions(os.environ.get("AIOS_GOODS_RECEIPT_DATABASE_URL")),
+                        configured(os.environ))
 
 
 async def handle_content(update, maker):
@@ -82,20 +93,23 @@ def _split(replies):
     return out
 
 
-async def handle_content_callback(update, maker):
-    """KT3: the ✅ Tandai sudah dipakai button; False for any other button."""
+async def handle_content_callback(update, maker, poster=None):
+    """KT3: the ✅ Tandai sudah dipakai button; KT4: 📤 Kirim ke Buffer; False for any other button."""
     query = getattr(update, "callback_query", None)
     data = getattr(query, "data", None)
-    if type(data) is not str or PRESS.fullmatch(data) is None:
+    if type(data) is not str or (PRESS.fullmatch(data) is None and POST_PRESS.fullmatch(data) is None):
         return False
+    posting = POST_PRESS.fullmatch(data) is not None
+    if posting:
+        maker = poster
     await query.answer()
     message, user = query.message, query.from_user
     chat = getattr(message, "chat", None)
     bot = query.get_bot()
     if maker is None or user is None or chat is None:
         if chat is not None:
-            await bot.send_message(chat.id, "Pembuat Konten belum aktif." if maker is None else "Akses ditolak.",
-                                   parse_mode=None)
+            idle = NO_BUFFER if posting else "Pembuat Konten belum aktif."
+            await bot.send_message(chat.id, idle if maker is None else "Akses ditolak.", parse_mode=None)
         return True
     actor = Actor(user.id, chat.id, chat.type, user.is_bot)
     try:
@@ -104,6 +118,8 @@ async def handle_content_callback(update, maker):
         await bot.send_message(chat.id, FAILURE, parse_mode=None)
         return True  # the button stays, so it can be pressed again
     await _deliver(bot, replies)
+    if posting and not any(reply.text.startswith("📤") for reply in replies):
+        return True  # not sent: the buttons stay, so it can be pressed again
     try:
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:

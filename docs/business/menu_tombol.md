@@ -388,6 +388,9 @@ Ubah dan Hapus tidak ditampilkan: draf disimpan sebagai riwayat. Ditaruh di
 🏷️ Produk supaya menu utama tetap enam tombol. Rincian di `pembuat_konten.md`.
 KT3 (2026-12-21): di bawah setiap draf ada tombol **✅ Tandai sudah dipakai**
 (data tombol `kt:p:<nomor>`); ketik `pakai konten D-3` atau `cari konten <kata>`.
+KT4 (2026-12-23): bila kunci Buffer terpasang, draf Instagram, Facebook, dan
+TikTok yang belum dipakai juga punya tombol **📤 Kirim ke Buffer** (data tombol
+`kt:b:<nomor>`; rincian di `pembuat_konten.md`).
 
 ### AS1–AS3: 🖼️ Gambar (2026-12-21)
 

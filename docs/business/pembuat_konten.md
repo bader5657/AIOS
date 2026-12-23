@@ -67,7 +67,9 @@ depan supaya konten tidak berulang.
 - Mengolah foto produk (hapus latar, bingkai, teks di gambar): **Digital Asset
   Generator**, prioritas Blueprint nomor 3.
 - Ide desain dan kampanye: **Creative Agent**, prioritas nomor 4.
-- **KT4 (usulan, belum disetujui): posting otomatis.** Upload otomatis ke
+- **KT4 posting otomatis** (disetujui dalam daftar U1 2026-12-22, pilihan
+  Buffer; **dibuat 2026-12-23**, lihat "KT4 posting lewat Buffer" di bawah).
+  Catatan awal: Upload otomatis ke
   Instagram, Facebook, TikTok, dan YouTube **hanya bisa lewat API resmi
   masing-masing** (Meta Graph API untuk Instagram dan Facebook, TikTok Content
   Posting API, YouTube Data API). Syaratnya: akun bisnis/kreator, aplikasi
@@ -218,3 +220,63 @@ muncul, ya atau tidak, dan apakah ada harga di dalamnya.
 | KT1 | Isian 📣 Konten di web, draf dari data, juga lewat 💬 Ketik | ya: tabel draf konten |
 | KT2 | Ide konten mingguan di rekap pagi Senin | tidak |
 | KT3 | Simpanan draf, cari, tandai "sudah dipakai" | ikut KT1 |
+
+## KT4 posting lewat Buffer (dibuat 2026-12-23)
+
+Disetujui Owner dalam daftar U1 ("Untuk ct4 sampe i3-b saya ok"; pilihan Buffer).
+
+Cara kerja:
+
+- Di bawah setiap draf Instagram, Facebook, atau TikTok yang belum dipakai ada
+  tombol **📤 Kirim ke Buffer** (Owner dan Admin; di web dan Telegram). Tombol
+  hanya muncul bila kunci Buffer sudah dipasang di server.
+- Yang dikirim: teks panjang draf (atau teks pendek) dan tagarnya, dengan
+  gambar dari 🖼️ Gambar (gambar yang dibuat dari draf itu, kalau tidak ada,
+  gambar terbaru produknya). Instagram dan Facebook memakai gambar persegi;
+  TikTok memakai gambar tegak. Draf sudah tanpa harga, telepon, rekening, dan
+  nama produk.
+- Instagram dan TikTok wajib bergambar: bila belum ada, AIOS meminta menekan
+  🖼️ Buat gambar dulu. Facebook boleh teks saja.
+- Draf masuk **antrean Buffer** semua akun jaringan itu yang tersambung di
+  Buffer, lalu Buffer memposting sesuai jadwal antreannya. Owner masih bisa
+  mengubah atau menghapusnya di Buffer sebelum terbit.
+- Setelah terkirim, draf ditandai sudah dipakai (KT3), jadi tidak terkirim dua
+  kali. Bila Buffer menolak, pesan alasannya muncul dan tombolnya tetap ada.
+- YouTube tidak lewat Buffer (YouTube perlu video).
+- Kunci Buffer hanya disimpan di server (`AIOS_BUFFER_API_KEY` di
+  `runtime.env`), diketik sendiri oleh Owner; tidak pernah lewat chat.
+
+### Persiapan Owner (sekali, di HP atau komputer)
+
+1. Buat akun di Buffer (paket gratis cukup untuk mulai).
+2. Di Buffer, sambungkan akun Instagram (akun bisnis atau kreator), halaman
+   Facebook, dan TikTok usaha.
+3. Atur jadwal antrean di Buffer (jam-jam posting).
+4. Buka pengaturan API Buffer (Settings → API), tab Personal, buat kunci baru
+   (+ New Key). **Jangan kirim kunci itu ke chat atau difoto.**
+
+### Pemasangan KT4 (sebagai `aiosadmin` di `aios-prod-01`)
+
+**KT4-a** (kode; tanpa migrasi):
+
+```
+cd /opt/aios-src && git fetch origin main && git merge --ff-only origin/main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && echo "KODE OK" && sudo systemctl restart aios && sleep 15 && systemctl is-active aios
+```
+
+Hasil: `KODE OK` lalu `active`.
+
+**KT4-b** (kunci Buffer; Owner menempelkan kuncinya sendiri saat diminta,
+kunci tidak tampil di layar):
+
+```
+F=/opt/aios/runtime/config/runtime.env && sudo grep -q "^AIOS_BUFFER_API_KEY=" "$F" && echo "SUDAH ADA" || { sudo cp -p "$F" "$F.bak-buffer" && read -rsp "Tempel kunci Buffer lalu Enter: " K && echo && printf 'AIOS_BUFFER_API_KEY=%s\n' "$K" | sudo tee -a "$F" >/dev/null && unset K && sudo systemctl restart aios && sleep 15 && systemctl is-active aios && sudo journalctl -u aios -n 80 --no-pager | grep "Buffer posting"; }
+```
+
+Hasil: `active` lalu `Buffer posting: enabled`.
+
+**KT4-c** (uji): web → 📣 Konten → buat draf Facebook (atau Instagram setelah
+🖼️ Buat gambar) → tekan **📤 Kirim ke Buffer**. Muncul "📤 Draf D-… masuk
+antrean Buffer …", dan postingnya terlihat di antrean Buffer.
+
+Mematikan: hapus baris `AIOS_BUFFER_API_KEY` dari `runtime.env`, lalu restart
+`aios`; tombol 📤 hilang, draf tetap bisa disalin manual.
