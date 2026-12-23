@@ -696,6 +696,26 @@ class WebTablesTests(Base, unittest.TestCase):
             self.assertNotIn('href="/arahan"', self.page(other, "/"))
             self.assertEqual(self.call("GET", "/arahan", cookie=other).status, 404)
 
+    def test_the_business_voice_is_set_by_the_owner(self):
+        # CR5: the Owner sets the business's way of speaking on 🧭 Arahan Owner; content writers read it.
+        import tempfile
+        from unittest import mock
+        from core.app import business_voice
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(business_voice, "PATH", __import__("pathlib").Path(root) / "gaya.json"):
+            sid, csrf = self.sign_in(OWNER)
+            self.assertIn("🗣️ Gaya bahasa usaha", self.page(sid, "/arahan"))
+            done = self.call("POST", "/arahan/gaya", {"c": csrf, "sapaan": "Kak", "tagar": "kardusuji"}, sid)
+            self.assertIn("Gaya bahasa usaha tersimpan", done.body.decode())
+            self.assertEqual(business_voice.load(), {"sapaan": "Kak", "tagar": "#kardusuji"})
+            self.assertIn('value="Kak"', self.page(sid, "/arahan"))
+            refused = self.call("POST", "/arahan/gaya", {"c": csrf, "slogan": "hubungi 0812 0000 0000"}, sid)
+            self.assertIn("Tidak disimpan", refused.body.decode())
+            self.assertEqual(business_voice.load()["sapaan"], "Kak")
+            other, other_csrf = self.sign_in(ADMIN)
+            self.assertEqual(self.call("POST", "/arahan/gaya", {"c": other_csrf, "sapaan": "X"}, other).status, 404)
+            self.assertEqual(business_voice.load()["sapaan"], "Kak")
+
     def test_the_aios_map_is_for_the_owner(self):
         sid, _ = self.sign_in(OWNER)
         home = self.page(sid, "/")

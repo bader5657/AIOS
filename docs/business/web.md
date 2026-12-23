@@ -376,6 +376,10 @@ Owner 2026-12-20: "Setuju m2-m4. Lalu semua kerjakan bertahap".
   perubahan lewat PR seperti biasa (`arahan_owner.md`).
 - Tanpa migrasi. Pemasangan: ambil kode terbaru lalu restart.
   Dipasang 2026-12-20 (AR1).
+- CR5 (dibuat 2026-12-23): bagian **🗣️ Gaya bahasa usaha** di halaman yang
+  sama, satu-satunya yang bisa diisi Owner di sini: sapaan, slogan, ciri
+  tulisan, tagar tetap, kata yang tidak dipakai. Dipakai 📣 Konten dan
+  🎨 Kampanye. Rincian: `creative_agent.md`, "CR5".
 
 ## K2: ⚖️ Neraca
 

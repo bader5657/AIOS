@@ -24,7 +24,8 @@ from zoneinfo import ZoneInfo
 from core.adapters.telegram.menu import ACTIONS, OBJECTS, SECTIONS, shown_actions
 from core.adapters.web import charts, forms
 from core.adapters.web.bridge import Page, WebFile, pressed, typed, uploaded
-from core.app import chief_of_staff, decision_engine, document_text, video_reader, owner_directives, tech_status
+from core.app import (business_voice, chief_of_staff, decision_engine, document_text, video_reader, owner_directives,
+                      tech_status)
 from core.app.web_data import JOININGS, MATERIAL_ROWS, METHODS, TEMPOS
 from core.app.web_login import ROLE_LABELS
 from core.app.xlsx import workbook
@@ -473,7 +474,8 @@ class WebServer:
                 return (Response(200, await self._people_page(session)) if session.role == "owner"
                         else self._missing())
             if path == DIRECTIVES:
-                return Response(200, self._directives_page(session)) if session.role == "owner" else self._missing()
+                return (Response(200, await self._directives_page(session)) if session.role == "owner"
+                        else self._missing())
             if path == MAP:
                 return Response(200, self._map_page(session)) if session.role == "owner" else self._missing()
             if path == RULES:
@@ -541,6 +543,12 @@ class WebServer:
             return await self._give_password(session, form)
         if path in (PEOPLE + "/tambah", PEOPLE + "/cabut") and session.role == "owner" and self.members is not None:
             return await (self._add_person if path.endswith("tambah") else self._revoke)(session, form)
+        if path == DIRECTIVES + "/gaya" and session.role == "owner":
+            # CR5: the business's way of speaking, read by every content writer.
+            refusal = await asyncio.to_thread(business_voice.save, {key: value(form, key) for key, *_ in
+                                                                      business_voice.FIELDS})
+            note = refusal or "✅ Gaya bahasa usaha tersimpan; draf konten dan rencana kampanye berikutnya memakainya."
+            return Response(200, await self._directives_page(session, note))
         if path == CATALOG + "/unggah" and session.role in ("owner", "admin") and self.data is not None:
             # AS5: the general catalog photo, for every product without a photo of its own.
             return await self._save_catalog_photo(session, files.get("berkas"))
@@ -807,9 +815,11 @@ class WebServer:
                     '<button type="submit">Keluar</button></form></div>')
         return self._layout(session, "Menu", content, MENU)
 
-    def _directives_page(self, session):
-        """The Owner's standing rules as every agent reads them now (Ingatan M4); read only."""
+    async def _directives_page(self, session, note=""):
+        """The Owner's standing rules as every agent reads them now (Ingatan M4; read only), and the business's
+        way of speaking (CR5; the Owner sets it here)."""
         found = owner_directives.load()
+        style = await asyncio.to_thread(business_voice.load)
         content = ("<h1>🧭 Arahan Owner</h1><p class=\"cat\">Aturan Owner yang dibaca agent setiap kali AI menjawab. "
                    "Arahan tidak mengubah data dan tidak memberi hak baru. Perubahan arahan lewat PR seperti biasa."
                    "</p>")
@@ -822,6 +832,16 @@ class WebServer:
                             f"<td>{_e(', '.join(AGENT_LABELS.get(name, name) for name in sorted(item.agents)))}"
                             "</td></tr>"
                             for item in found) + "</tbody></table></div>")
+        content += ('<h2>🗣️ Gaya bahasa usaha</h2><p class="cat">Dipakai AI saat menulis draf konten (📣 Konten) dan '
+                    "rencana kampanye (🎨 Kampanye). Tanpa nomor telepon, rekening, tautan, atau harga. Kosongkan "
+                    "semua lalu simpan untuk menghapus.</p>")
+        if note:
+            content += f'<p class="cat">{_e(note)}</p>'
+        content += (f'<form method="post" action="{DIRECTIVES}/gaya" class="kotak">{_hidden("c", session.csrf)}'
+                    + "".join(f'<label>{_e(label)}<input name="{key}" maxlength="{limit}" '
+                              f'value="{_e(style.get(key, ""))}" placeholder="{_e(hint)}"></label>'
+                              for key, label, hint, limit in business_voice.FIELDS)
+                    + '<button type="submit">💾 Simpan gaya bahasa</button></form>')
         return self._layout(session, "Arahan Owner", content, DIRECTIVES)
 
     def _rules_page(self, session):

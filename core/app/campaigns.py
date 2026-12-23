@@ -18,7 +18,7 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
 import re
 
-from core.app import content, content_ideas, owner_directives
+from core.app import business_voice, content, content_ideas, owner_directives
 from core.app.business_members import DENIED, Reply, _private
 from core.app.goods_receipt import _access, operator_reference
 
@@ -359,7 +359,7 @@ class CampaignMaker:
         per_week = PER_WEEK[scope]
         products = chosen_products(rows)
         hidden = tuple(_key(row["name"]).casefold() for row in rows if len(_key(row["name"])) >= 4)
-        instructions = owner_directives.block("konten") + INSTRUCTIONS.format(
+        instructions = owner_directives.block("konten") + business_voice.block() + INSTRUCTIONS.format(
             count=per_week * len(mondays), per_week=per_week, weeks=len(mondays))
         sentence = request(scope, mondays, products, note)
         for writer, model in self._models:
