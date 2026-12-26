@@ -25,7 +25,7 @@ Ukuran keberhasilan:
 | Ukuran | Target |
 |---|---|
 | Waktu Owner per video | ± 5–10 menit (baca naskah, tonton cepat hasil akhir) |
-| Biaya AI per video 10 menit | diukur di Video Uji 1; perkiraan Rp 17–30 rb (bagian 10) |
+| Biaya AI per video 10 menit | diukur di Video Uji 1; perkiraan Rp 18–33 rb (bagian 10) |
 | Video ditolak pemeriksa sebelum sampai ke Owner | semua video yang terasa cetakan, membosankan, atau melanggar aturan YouTube |
 | Kepatuhan monetisasi | tidak ada video yang masuk tiga golongan "tidak dibayar" YouTube (bagian 11) |
 
@@ -38,8 +38,9 @@ Masuk:
 - Video dibuat **AI penuh**: naskah, suara narasi, **ilustrasi kartun dan animasi** (bukan orang atau rekaman yang
   tampak nyata), video stok gratis bila cocok.
 - Unggah dan jadwal otomatis ke YouTube setelah Owner ✅.
-- Dari video panjang dipotong **klip tegak** untuk **TikTok, Instagram, Facebook** (dan YouTube Shorts), dikirim
-  lewat Buffer yang sudah berjalan (KT4).
+- Dari video panjang dipotong **klip tegak** untuk **TikTok, Instagram, Facebook** lewat Buffer yang sudah berjalan
+  (KT4; paket gratis 3 akun = tepat tiga media ini). **YouTube Shorts** diunggah langsung lewat API YouTube
+  (tahap MP6), bukan lewat Buffer, supaya tidak butuh akun Buffer keempat.
 - Laman sendiri di subdomain **`media.<domain>`** dengan 5 halaman (disetujui Owner 2026-12-26: "Untuk halaman saya
   setujui sesuai dengan harapan saya").
 
@@ -92,7 +93,7 @@ Keamanan tetap sama dengan web sekarang: aturan CSP `script-src 'self'`, hanya H
 | ✅ **Menunggu Anda** (utama) | Naskah baru (✅ Setuju / ✏️ Minta ubah / 🎤 Tambah sudut pandang / ❌ Buang / 📄 Baca lengkap); video jadi dengan nilai dan catatan pemeriksa (✅ Jadwalkan / ▶ Tonton / ✏️ Minta ubah / ❌ Buang); pilihan ide minggu depan |
 | 🎬 **Video** | Semua video dengan garis tahap (hijau selesai, kuning dikerjakan, merah gagal) dan keadaannya; saringan per kanal dan "bermasalah" |
 | 📺 **Kanal** | Profil 2 kanal: tema, gaya bahasa dan suara, jadwal tayang, klip ke media lain; ubah dengan ketik atau 🎤 |
-| 📊 **Laporan** | Penonton, pelanggan baru, jam tayang menuju syarat monetisasi, **biaya AI bulan ini vs batas**, video terbaik, saran Analis Kanal (✅ Terapkan / Abaikan), rincian biaya per video |
+| 📊 **Laporan** | Penonton, pelanggan baru, jam tayang menuju syarat monetisasi (dari YouTube Analytics API), **biaya AI bulan ini vs batas**, video terbaik, saran Analis Kanal (✅ Terapkan / Abaikan), rincian biaya per video |
 | ⚙️ **Pengaturan** | Batas biaya per bulan, jumlah video per minggu, panjang video, sakelar cek 1 dan cek 2, jeda semua, kabar Telegram, jam merakit |
 
 Tampilan mengikuti gaya web AIOS (warna, tombol, tampilan HP). Gambaran disetujui dari gambar contoh 2026-12-26.
@@ -115,7 +116,7 @@ ide → naskah → [cek 1 Owner] → suara → gambar & animasi → rakit → pe
 
 | Tahap | Agen | Skill / alat | AI | Hasil |
 |---|---|---|---|---|
-| 1 Ide | Pencari Ide | `yt-viral`, `yt-plan`, profil kanal | Claude | 3–5 ide per kanal per minggu |
+| 1 Ide | Pencari Ide | `yt-viral`, `yt-plan`, profil kanal | Claude + YouTube Data API (baca publik) | 3–5 ide per kanal per minggu. `yt-viral` butuh data: daftar 5–10 kanal pembanding per tema (diisi Owner atau diusulkan AI lalu ✅), video publiknya dikumpulkan lewat API (minimal 4 video per kanal) menjadi `collected.json` |
 | 2 Naskah | Penulis Naskah | `yt-script` (21 rumus pembuka, dinilai) | Claude Opus | Naskah ± 1.400–1.600 kata, bagian bertanda, saran sudut pandang Owner |
 | 3 Cek 1 | Owner | halaman Menunggu Anda | — | ✅ / ✏️ / 🎤 sudut pandang / ❌ |
 | 4 Judul & paket | Judul & Thumbnail | `yt-package`, `yt-seo`, `yt-chapters` | Claude | Judul + tulisan thumbnail sepasang, deskripsi, tag, bab |
@@ -126,12 +127,12 @@ ide → naskah → [cek 1 Owner] → suara → gambar & animasi → rakit → pe
 | 9 Pemeriksa | Pemeriksa Penonton | `media-periksa` (buat sendiri) + pemeriksaan teknis ffmpeg | Gemini (menonton) + Claude (naskah) | Nilai 1–10 dan catatan; di bawah ambang → kembali ke tahap yang lemah, paling banyak 2 kali |
 | 10 Cek 2 | Owner | halaman Menunggu Anda | — | ✅ Jadwalkan / ✏️ / ❌ |
 | 11 Unggah | Pengunggah | API resmi YouTube | — | Video terjadwal, label "konten buatan AI" dipasang |
-| 12 Klip | Pemotong Klip | `yt-shorts`, skill TikTok/IG/FB | Claude + ffmpeg | 3 klip tegak per video dengan keterangan per media → Buffer (setelah ✅, bisa ikut cek 2) |
+| 12 Klip | Pemotong Klip | `yt-shorts`, skill TikTok/IG/FB | Claude + ffmpeg | 3 klip tegak per video dengan keterangan per media → Buffer (TikTok, IG, FB) dan Shorts lewat API YouTube (setelah ✅, bisa ikut cek 2) |
 | 13 Laporan | Analis Kanal | `yt-retention`, `yt-audit`, `yt-comment` | Claude | Laporan mingguan, saran, draf balasan komentar (Owner ✅) |
 
 Pemeriksa Penonton menilai dari sudut pandang penonton: apakah 15 detik pertama membuat ingin menonton, apakah ada
 bagian lambat, apakah suara jelas, apakah gambar sesuai ucapan, apakah terasa seperti cetakan (aturan YouTube),
-apakah judul dan thumbnail jujur. Pemeriksaan teknis ffmpeg: kekerasan suara (loudnorm), jeda sunyi (silencedetect),
+apakah judul dan thumbnail jujur, dan apakah video ini terlalu mirip dengan 10 video terakhir kanal itu. Pemeriksaan teknis ffmpeg: kekerasan suara (loudnorm), jeda sunyi (silencedetect),
 layar hitam (blackdetect), panjang, ukuran.
 
 ## 6. Agen dan skill
@@ -199,8 +200,9 @@ Owner 2026-12-26: "buat juga seperti itu untuk media lainya", "Cukup tiga itu".
 | Merakit, subtitle, klip | **ffmpeg** | gratis | **Belum terpasang** di server (dicek Owner 2026-12-25); dipasang di tahap MP0 |
 | Merender animasi | browser Chromium tanpa layar + ffmpeg di server | gratis | CPU saja, **tanpa kartu grafis** |
 | Subtitle dan mencari klip | Whisper lokal (sudah ada) | gratis | — |
-| Unggah | **YouTube Data API** | gratis | Perlu proyek Google Cloud dan izin akun kanal |
-| Klip ke media lain | **Buffer** (sudah ada) | paket gratis | TikTok, Instagram, Facebook |
+| Unggah dan Shorts | **YouTube Data API** | gratis | Perlu proyek Google Cloud dan izin akun kanal |
+| Angka Laporan (penonton, pelanggan baru, jam tayang) | **YouTube Analytics API** | gratis | Izin baca analitik (`yt-analytics.readonly`) diminta bersama izin unggah |
+| Klip ke media lain | **Buffer** (sudah ada) | paket gratis (3 akun) | TikTok, Instagram, Facebook. Penghubung Buffer sekarang hanya mengirim gambar; MP7 menambah unggah **video** (API video Buffer) |
 
 Claude tidak bisa membuat suara atau gambar realistis (dicek 2026-12-26). Video iklan "realistis" yang ditonton Owner
 dibuat dengan kode animasi atau AI video lain; yang kita pakai adalah kode animasi.
@@ -236,6 +238,10 @@ Owner menyetujui dua baris ini bersama PRD.
 - KVM 4: 4 CPU, 16 GB RAM, 200 GB disk. AI lokal (Ollama) dibatasi 10 GB RAM.
 - Render berjalan **satu video sekali**, sebagai proses anak dari `aios.service`, pada **jam merakit** (bawaan
   22.00–05.00 WIB, bisa diubah di Pengaturan) supaya web dan AI lokal tetap ringan siang hari.
+- **Pemicu jam merakit**: putaran waktu di dalam program yang sama (`app.create_task`), sama seperti putaran
+  Saran bulanan K5b yang sudah berjalan (`core/adapters/telegram/main.py`). Tidak ada timer systemd, cron, atau
+  layanan baru. Kontrak layanan Core (`stage-9.1.1`) mengecualikan penjadwal terpisah; putaran di dalam proses
+  sudah dipakai fitur bisnis yang disetujui. **Owner menyetujui cara ini bersama PRD** (keputusan D1, bagian 13).
 - Perkiraan waktu render video 10 menit: 15–40 menit (belum diuji; diukur di Video Uji 1).
 - Aturan disk (Owner 2026-12-26: "bisa disesuaikan kembali"): Media berhenti membuat video baru bila disk kosong
   kurang dari **15% (± 30 GB)** dan memberi kabar. Pemantauan malam yang sudah ada tetap memberi peringatan di 85%
@@ -252,12 +258,12 @@ Perkiraan per video 10 menit (dipastikan di Video Uji 1):
 | Ide, naskah, judul, deskripsi | Claude | Rp 5–10 rb |
 | Kode animasi semua adegan | Claude Opus 5.6 | Rp 10–15 rb |
 | Suara narasi 10 menit | Gemini | Rp 2–5 rb |
-| Pemeriksa penonton | Gemini + Claude | Rp 1–3 rb |
+| Pemeriksa penonton (per video + kanal) | Gemini + Claude | Rp 1–3 rb |
 | Video stok | Pixabay | gratis |
 | Render, subtitle, 3 klip | server | gratis |
-| **Jumlah** | | **± Rp 17–30 rb per video** |
+| **Jumlah** | | **± Rp 18–33 rb per video** |
 
-- 3 video per minggu (2 kanal): ± Rp 220–400 rb per bulan.
+- 3 video per minggu (2 kanal): ± Rp 235–430 rb per bulan.
 - **Batas biaya bulanan** diisi Owner; Media memberi kabar di 80% dan berhenti di 100%.
 - Setiap pemanggilan AI dicatat biayanya; tampil di Laporan.
 - Owner 2026-12-26: "Nanti kita coba saja dulu satu video berapa biaya yang dibutuhkan." → **Video Uji 1**.
@@ -272,8 +278,11 @@ Aturan YouTube per Juli 2026 (diperjelas lagi akhir 2026):
   menolak video yang terasa cetakan; tiap kanal punya gaya dan tokoh sendiri.
 - Konten sintetis yang tampak nyata wajib diberi label; label tidak mengurangi penghasilan. Media memasang label AI
   pada setiap unggahan.
-- Syarat Program Partner YouTube: 1.000 pelanggan + 4.000 jam tayang setahun, atau 10 juta penonton Shorts dalam
-  90 hari. Kemajuan tampil di Laporan.
+- Syarat Program Partner YouTube (bagi hasil iklan): **1.000 pelanggan**, ditambah salah satu: 4.000 jam tayang
+  setahun, atau 10 juta penonton Shorts dalam 90 hari. Kemajuan tampil di Laporan.
+- **Pemeriksaan tingkat kanal**: YouTube menilai kanal secara keseluruhan, bukan hanya per video. Pemeriksa
+  membandingkan video baru dengan 10 video terakhir kanal itu (pembuka, susunan, judul, gaya gambar); bila terlalu
+  mirip, video dikembalikan untuk dibuat berbeda. Analis Kanal juga memeriksa keragaman ini setiap bulan.
 - Pixabay: tanpa orang dikenal, merek, atau tempat bermerek; "sumber: Pixabay" ditulis di deskripsi.
 - Musik latar hanya yang bebas royalti untuk usaha.
 - Remotion **tidak dipakai** (gratis hanya untuk usaha paling banyak 3 orang).
@@ -290,8 +299,8 @@ Aturan YouTube per Juli 2026 (diperjelas lagi akhir 2026):
 | MP5 | Pemeriksa Penonton + cek 2 | Nilai dan catatan muncul |
 | **Uji 1** | **Video Uji 1** dari awal sampai akhir, belum diunggah; biaya nyata per bagian dicatat | Owner menonton dan menilai; biaya dilaporkan |
 | MP6 | Unggah dan jadwal ke YouTube (API resmi, 2 kanal) | Video uji terjadwal **privat** dulu, lalu umum setelah Owner ✅ |
-| MP7 | Klip tegak + skill TikTok, Instagram, Facebook + Buffer | 3 klip masuk antrean Buffer setelah ✅ |
-| MP8 | Laporan + Analis Kanal + komentar (draf, Owner ✅) | Halaman Laporan terisi |
+| MP7 | Klip tegak + skill TikTok, Instagram, Facebook + unggah video lewat Buffer + Shorts lewat API YouTube | 3 klip masuk antrean Buffer dan Shorts terjadwal setelah ✅ |
+| MP8 | Laporan (YouTube Analytics API) + Analis Kanal + komentar (draf, Owner ✅) | Halaman Laporan terisi |
 
 Setiap tahap: uji otomatis, cek di browser, pemeriksaan bot review, dokumen diperbarui (rencana, peta, kesesuaian
 blueprint, web, isi server, CHANGELOG).
@@ -305,6 +314,12 @@ blueprint, web, isi server, CHANGELOG).
 5. Gaya suara tiap kanal (dari contoh suara Gemini).
 6. Jam tayang tiap kanal.
 7. Akun TikTok, Instagram, Facebook untuk klip (Buffer: paket gratis 3 akun).
+8. Kanal pembanding per tema untuk `yt-viral` (boleh diusulkan AI lalu ✅).
+
+Keputusan yang disetujui bersama PRD:
+
+- **D1** Pemicu jam merakit: putaran waktu di dalam `aios.service` (bagian 9), tanpa layanan atau timer baru.
+- **D2** Gemini dan Pixabay sebagai layanan baru (bagian 7.2).
 
 ## 14. Risiko
 
